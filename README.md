@@ -1,5 +1,26 @@
 # Young's Skills
 
+- [Install](#install)
+  - [Claude Code](#claude-code)
+  - [Codex CLI](#codex-cli)
+  - [Google Antigravity](#google-antigravity)
+  - [GitHub Copilot CLI](#github-copilot-cli)
+- [Update](#update)
+  - [Claude Code](#update-in-claude-code)
+  - [Codex CLI](#update-in-codex-cli)
+  - [Antigravity](#update-in-antigravity)
+  - [Copilot CLI](#update-in-copilot-cli)
+- [Skills](#skills)
+- [Release changes](#release-changes)
+- [Uninstall](#uninstall)
+  - [Codex CLI](#uninstall-from-codex-cli)
+  - [Antigravity](#uninstall-from-antigravity)
+  - [Copilot CLI](#uninstall-from-copilot-cli)
+- [Local development](#local-development)
+- [Contributing](#contributing)
+- [Documentation](#documentation)
+- [License](#license)
+
 A portable collection of agent skills and utilities for Claude Code, Codex
 CLI, Google Antigravity, and GitHub Copilot CLI. The repository packages one
 plugin, `yz`, for all four harnesses. Each skill follows the
@@ -9,6 +30,216 @@ at `skills/<skill-name>/SKILL.md`.
 The GitHub install commands below work after the repository is published at
 <https://github.com/young-zhang/skills>. The invocation examples are patterns:
 replace `skill-name` with the name of a skill from the list below.
+
+## Install
+
+| Harness     | Plugin | Marketplace          |
+| ----------- | ------ | -------------------- |
+| Claude Code | `yz`   | `young-zhang-skills` |
+| Codex CLI   | `yz`   | `young-zhang-skills` |
+| Antigravity | `yz`   | none (GitHub URL)    |
+| Copilot CLI | `yz`   | `young-zhang-skills` |
+
+Versions use the form `yy.ddd.n`. See
+[AGENTS.md](AGENTS.md#versions-and-releases) for the rule.
+
+### Claude Code
+
+Type these commands in a Claude Code session, not in the shell:
+
+```text
+/plugin marketplace add young-zhang/skills
+```
+
+```text
+/plugin install yz@young-zhang-skills
+```
+
+Run `/reload-plugins` or start a new session. Then invoke a skill with its
+plugin prefix:
+
+```text
+/yz:skill-name
+```
+
+Claude Code also loads a skill on its own when a request matches the skill
+description.
+
+### Codex CLI
+
+Run these commands in the shell:
+
+```sh
+codex plugin marketplace add young-zhang/skills
+```
+
+```sh
+codex plugin add yz@young-zhang-skills
+```
+
+Start a new Codex session. To find a bundled skill, type `/skills` to list the
+available skills, or type `$` to open the skill picker. Plugin skills show
+with the plugin prefix, as `yz:skill-name`.
+
+### Google Antigravity
+
+Run this command in the shell:
+
+```sh
+agy plugin install https://github.com/young-zhang/skills
+```
+
+Start a new conversation. Then invoke a skill by its name, with no plugin
+prefix:
+
+```text
+/skill-name
+```
+
+Antigravity also loads a skill on its own when a request matches the skill
+description. Run `agy plugin list` to see the installed plugins.
+
+### GitHub Copilot CLI
+
+Copilot CLI has no manifest of its own in this repository. It reads the Claude
+Code files `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
+Run these commands in the shell:
+
+```sh
+copilot plugin marketplace add young-zhang/skills
+```
+
+```sh
+copilot plugin install yz@young-zhang-skills
+```
+
+Inside a session, `/plugin marketplace add young-zhang/skills` and
+`/plugin install yz@young-zhang-skills` do the same. Start a new session. Then
+invoke a skill with its plugin prefix:
+
+```text
+/yz:skill-name
+```
+
+Slash commands run only in an interactive session. `copilot -p` passes
+`/yz:skill-name` to the model as plain text and does not load the skill. Type
+`/skills list` in a session, or run `copilot skill list` in the shell, to see
+the loaded skills. Run `copilot plugin list` to see the installed plugins.
+
+`copilot plugin install young-zhang/skills` also installs the plugin, without
+a marketplace. Copilot CLI marks this direct install as deprecated, so use the
+marketplace commands above.
+
+## Update
+
+Run these steps on each machine that has the plugin installed, after you push
+a new version.
+
+### Update in Claude Code
+
+Claude Code does not update third-party marketplaces automatically by
+default. Run these commands in the shell:
+
+```sh
+claude plugin marketplace update young-zhang-skills
+```
+
+```sh
+claude plugin update yz@young-zhang-skills
+```
+
+```sh
+claude "/yz:update-global"
+```
+
+The first command refreshes the marketplace listing. The second command
+installs the new version. The third command starts a new session that runs
+`/yz:update-global`, which copies the new preferences file into the global
+instructions. Exit that session when the skill finishes, and start a new
+one, because Claude Code reads the global instructions only when a session
+starts. In a session that was open before the update, run `/reload-plugins`
+to load the new version of the skills. To enable automatic updates for this marketplace,
+open `/plugin` in a session, go to the Marketplaces tab, and enable
+auto-update.
+
+### Update in Codex CLI
+
+Run these commands in the shell:
+
+```sh
+codex plugin marketplace upgrade young-zhang-skills
+```
+
+```sh
+codex '$yz:update-global'
+```
+
+The first command fetches the latest marketplace snapshot from GitHub and
+refreshes the installed plugin from it. The second command starts a new
+session that runs `$yz:update-global`, which copies the new preferences into
+the global instructions. The single quotes stop the shell from expanding
+`$yz`. Exit that session when the skill finishes, and start a new one. If a
+skill still shows its old text, copy the plugin again, then run the second
+command again:
+
+```sh
+codex plugin add yz@young-zhang-skills
+```
+
+`upgrade` works only for a marketplace added from GitHub. For a marketplace
+added from a local path, run `codex plugin add yz@young-zhang-skills` instead.
+Run `codex plugin list` to confirm the new version.
+
+### Update in Antigravity
+
+Antigravity has no update command for a plugin installed from a GitHub URL.
+Run the install command again in the shell. Antigravity replaces the
+installed copy. Then run the skill in a new conversation:
+
+```sh
+agy plugin install https://github.com/young-zhang/skills
+```
+
+```sh
+agy -i "/update-global"
+```
+
+The second command starts a new conversation that runs `/update-global`,
+which copies the new preferences file into the global instructions.
+Antigravity reads its rules again before each turn, so the conversation needs
+no restart.
+
+Run `agy plugin list` to confirm the new version.
+
+### Update in Copilot CLI
+
+Run these commands in the shell:
+
+```sh
+copilot plugin marketplace update young-zhang-skills
+```
+
+```sh
+copilot plugin update yz@young-zhang-skills
+```
+
+```sh
+copilot -i "/yz:update-global"
+```
+
+The first command refreshes the marketplace listing. The second command
+installs the new version. The third command starts a new interactive session
+that runs `/yz:update-global`, which copies the new preferences into the
+global instructions. Exit that session when the skill finishes, and start a
+new one. `copilot plugin update --all` updates every
+installed plugin. In a session, the `/plugin` dashboard marks a plugin that has
+a newer version and offers an **Update** action. Run `copilot plugin list` to
+confirm the new version.
+
+Copilot CLI updates only its built-in `awesome-copilot` marketplace
+automatically. To update this marketplace at the start of each session, set
+`autoUpdate: true` on its entry in `extraKnownMarketplaces` in your Copilot
+CLI user settings (`~/.copilot/settings.json`).
 
 ## Skills
 
@@ -43,96 +274,6 @@ replace `skill-name` with the name of a skill from the list below.
 A skill copied from another project records its source and changes in
 `UPSTREAM.md` in its own directory.
 
-## Install
-
-| Harness     | Plugin | Marketplace          |
-| ----------- | ------ | -------------------- |
-| Claude Code | `yz`   | `young-zhang-skills` |
-| Codex CLI   | `yz`   | `young-zhang-skills` |
-| Antigravity | `yz`   | none (GitHub URL)    |
-| Copilot CLI | `yz`   | `young-zhang-skills` |
-
-Versions use the form `yy.ddd.n`. See
-[AGENTS.md](AGENTS.md#versions-and-releases) for the rule.
-
-### Claude Code
-
-Type these commands in a Claude Code session, not in the shell:
-
-```text
-/plugin marketplace add young-zhang/skills
-/plugin install yz@young-zhang-skills
-```
-
-Run `/reload-plugins` or start a new session. Then invoke a skill with its
-plugin prefix:
-
-```text
-/yz:skill-name
-```
-
-Claude Code also loads a skill on its own when a request matches the skill
-description.
-
-### Codex CLI
-
-Run these commands in the shell:
-
-```sh
-codex plugin marketplace add young-zhang/skills
-codex plugin add yz@young-zhang-skills
-```
-
-Start a new Codex session. To find a bundled skill, type `/skills` to list the
-available skills, or type `$` to open the skill picker. Plugin skills show
-with the plugin prefix, as `yz:skill-name`.
-
-### Google Antigravity
-
-Run this command in the shell:
-
-```sh
-agy plugin install https://github.com/young-zhang/skills
-```
-
-Start a new conversation. Then invoke a skill by its name, with no plugin
-prefix:
-
-```text
-/skill-name
-```
-
-Antigravity also loads a skill on its own when a request matches the skill
-description. Run `agy plugin list` to see the installed plugins.
-
-### GitHub Copilot CLI
-
-Copilot CLI has no manifest of its own in this repository. It reads the Claude
-Code files `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
-Run these commands in the shell:
-
-```sh
-copilot plugin marketplace add young-zhang/skills
-copilot plugin install yz@young-zhang-skills
-```
-
-Inside a session, `/plugin marketplace add young-zhang/skills` and
-`/plugin install yz@young-zhang-skills` do the same. Start a new session. Then
-invoke a skill with its plugin prefix:
-
-```text
-/yz:skill-name
-```
-
-Slash commands run only in an interactive session. `copilot -p` passes
-`/yz:skill-name` to the model as plain text and does not load the skill. Type
-`/skills list` in a session, or run `copilot skill list` in the shell, to see
-the loaded skills. Run `copilot plugin list` to see the installed plugins.
-
-`copilot plugin install young-zhang/skills` also installs the plugin, without
-a marketplace. Copilot CLI marks this direct install as deprecated, so use the
-marketplace commands above.
-
 ## Release changes
 
 1. Change or add skills under `skills/`.
@@ -143,99 +284,6 @@ marketplace commands above.
    reads the version in `.claude-plugin/plugin.json`.
 3. Run the checks in [AGENTS.md](AGENTS.md#checks-before-a-commit).
 4. Commit and push to the default branch on GitHub.
-
-## Update
-
-Run these steps on each machine that has the plugin installed, after you push
-a new version.
-
-### Update in Claude Code
-
-Claude Code does not update third-party marketplaces automatically by
-default. Run these commands in the shell:
-
-```sh
-claude plugin marketplace update young-zhang-skills
-claude plugin update yz@young-zhang-skills
-claude "/yz:update-global"
-```
-
-The first command refreshes the marketplace listing. The second command
-installs the new version. The third command starts a new session that runs
-`/yz:update-global`, which copies the new preferences file into the global
-instructions. Exit that session when the skill finishes, and start a new
-one, because Claude Code reads the global instructions only when a session
-starts. In a session that was open before the update, run `/reload-plugins`
-to load the new version of the skills. To enable automatic updates for this marketplace,
-open `/plugin` in a session, go to the Marketplaces tab, and enable
-auto-update.
-
-### Update in Codex CLI
-
-Run these commands in the shell:
-
-```sh
-codex plugin marketplace upgrade young-zhang-skills
-codex '$yz:update-global'
-```
-
-The first command fetches the latest marketplace snapshot from GitHub and
-refreshes the installed plugin from it. The second command starts a new
-session that runs `$yz:update-global`, which copies the new preferences into
-the global instructions. The single quotes stop the shell from expanding
-`$yz`. Exit that session when the skill finishes, and start a new one. If a
-skill still shows its old text, copy the plugin again, then run the second
-command again:
-
-```sh
-codex plugin add yz@young-zhang-skills
-```
-
-`upgrade` works only for a marketplace added from GitHub. For a marketplace
-added from a local path, run `codex plugin add yz@young-zhang-skills` instead.
-Run `codex plugin list` to confirm the new version.
-
-### Update in Antigravity
-
-Antigravity has no update command for a plugin installed from a GitHub URL.
-Run the install command again in the shell. Antigravity replaces the
-installed copy. Then run the skill in a new conversation:
-
-```sh
-agy plugin install https://github.com/young-zhang/skills
-agy -i "/update-global"
-```
-
-The second command starts a new conversation that runs `/update-global`,
-which copies the new preferences file into the global instructions.
-Antigravity reads its rules again before each turn, so the conversation needs
-no restart.
-
-Run `agy plugin list` to confirm the new version.
-
-### Update in Copilot CLI
-
-Run these commands in the shell:
-
-```sh
-copilot plugin marketplace update young-zhang-skills
-copilot plugin update yz@young-zhang-skills
-copilot -i "/yz:update-global"
-```
-
-The first command refreshes the marketplace listing. The second command
-installs the new version. The third command starts a new interactive session
-that runs `/yz:update-global`, which copies the new preferences into the
-global instructions. Exit that session when the skill finishes, and start a
-new one. `copilot plugin update --all` updates every
-installed plugin. In a session, the `/plugin` dashboard marks a plugin that has
-a newer version and offers an **Update** action. Run `copilot plugin list` to
-confirm the new version.
-
-Copilot CLI updates only its built-in `awesome-copilot` marketplace
-automatically. To update this marketplace at the start of each session, set
-`autoUpdate: true` on its entry in `extraKnownMarketplaces` in your Copilot
-CLI user settings (`~/.copilot/settings.json`).
 
 ## Uninstall
 
