@@ -26,8 +26,7 @@ CLI, Google Antigravity, and GitHub Copilot CLI. The repository packages one
 plugin, `yz`, for all four harnesses. Each skill follows the
 [Agent Skills specification](https://agentskills.io/specification) and lives
 at `skills/<skill-name>/SKILL.md`. Related skills are together in a group
-folder, at `skills/<group>/<skill-name>/SKILL.md`. The group folders are
-`skills/ponytail/` and `skills/pua/`.
+folder, at `skills/<group>/<skill-name>/SKILL.md`.
 
 The GitHub install commands below work after the repository is published at
 <https://github.com/young-zhang/skills>. The invocation examples are patterns:

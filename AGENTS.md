@@ -91,17 +91,13 @@ root.
 
 A group folder holds related skills, for example the skills copied from one
 upstream project. A skill in a group folder is at
-`skills/<group>/<skill-name>/SKILL.md`. The group folders are:
+`skills/<group>/<skill-name>/SKILL.md`. The `skills` list in
+`.antigravity-plugin/plugin.json` has one entry for each group folder.
 
-| Group folder       | Skills                                  |
-| ------------------ | --------------------------------------- |
-| `skills/ponytail/` | `ponytail` and the `ponytail-*` skills. |
-| `skills/pua/`      | `pua` and the `pua-*` skills.           |
-
-- A group folder holds only skill directories. Do not put a `SKILL.md` or any
-  other file directly in it. A skill with the same name as its group has its
-  own directory, for example `skills/ponytail/ponytail/SKILL.md`.
-- Do not put a group folder inside a group folder.
+- A group folder holds only skill directories. Do not put a `SKILL.md`, any
+  other file, or another group folder directly in it. A skill with the same
+  name as its group has its own directory, for example
+  `skills/ponytail/ponytail/SKILL.md`.
 - The group is not part of the skill name. `skills/pua/pua-en/` is the skill
   `pua-en`, and each skill name must be different from every other skill name
   in `skills/`, in any group.
