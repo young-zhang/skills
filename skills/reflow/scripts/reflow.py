@@ -6,7 +6,11 @@
 
 Usage:
     reflow.py [--width N] [--table-max-width N] [--check]
-              [--lines A-B[,C-D] | --changed] FILE...
+              [--lines A-B[,C-D] | --changed] [--align-tables] FILE...
+
+The --align-tables option has no effect, because the script aligns tables
+without it. The script accepts it so that a command that passes it does not
+fail.
 
 What is rewritten:
 - Paragraphs, list items (with a hanging indent), and block quotes are wrapped
@@ -902,6 +906,11 @@ def main(argv: list[str] | None = None) -> int:
         "--check",
         action="store_true",
         help="write nothing; exit with 1 if a file would change",
+    )
+    parser.add_argument(
+        "--align-tables",
+        action="store_true",
+        help="accepted and ignored: tables are aligned without it",
     )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument(

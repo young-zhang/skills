@@ -585,6 +585,19 @@ class CliTests(CliCase):
         self.assertEqual(self.read(), WRAPPED + "\n")
         self.assertIn("reflowed:", err)
 
+    def test_align_tables_option_changes_nothing(self) -> None:
+        # --align-tables is accepted, and the output is the same as without
+        # it.
+        text = LONG + "\n\n| a | bb |\n|-|-|\n| ccc | d |\n"
+        self.write(text)
+        self.assertEqual(self.run_cli(str(self.path))[0], 0)
+        without = self.read()
+        self.write(text)
+        code, _ = self.run_cli("--align-tables", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), without)
+        self.assertIn("| ccc | d   |", without)
+
     def test_check_reports_a_change_and_writes_nothing(self) -> None:
         self.write(LONG + "\n")
         code, err = self.run_cli("--check", str(self.path))
