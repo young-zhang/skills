@@ -79,6 +79,10 @@ the user to install uv or Python. Do not reflow by hand instead.
 - A list item whose text starts with another block, such as `- > quote`.
 - A table directly below a list item or a block quote. A blank line above the
   table makes it a table that the script aligns.
+- A list item, a quote, or a heading with a `|` directly above a table delimiter
+  row, such as `- a | b` above `--- | ---`, and the lines below it that
+  markdown-it reads as rows of that table. markdown-it reads such lines as a
+  table, and GitHub does not.
 - A paragraph with a backtick that has no pair, or with a code span that has a
   space at a line end inside it.
 - Line endings, a byte order mark, and a missing final newline.

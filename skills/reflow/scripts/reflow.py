@@ -32,6 +32,10 @@ What is left unchanged:
 - A table directly below a list item or a block quote, with no blank line
   between them. A Markdown parser can read those lines as text of the
   paragraph above.
+- A list item, a quote, a heading, or another block whose first line has a
+  `|` and is directly above a table delimiter row, and the lines below it
+  that markdown-it reads as rows of that table. markdown-it reads such a line
+  as a table header, and GitHub reads the block.
 - A table whose rows do not all have the same indent.
 - A table that has a row with more cells than its header row. Such a row
   usually has a `|` that must be written as `\\|`.
@@ -313,6 +317,38 @@ def continues_table(lines: list[str], i: int, width: int) -> bool:
     if kind == "rule":
         return not RULE_RE.match(lines[i].strip(" \t"))
     return kind not in ("blank", "fence", "heading", "quote", "list", "marker", "html")
+
+
+def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
+    """Return the index after the lines that stay as they are below
+    ``lines[i]``, the line directly above a table delimiter row.
+
+    These lines stay when markdown-it reads the block that ends at
+    ``lines[i]`` as a table header, and GitHub reads a list item, a quote,
+    or a heading. markdown-it tries its table rule before its other block
+    rules, so it reads a line such as "- a | b" above "--- | ---" as a table
+    header, where GitHub reads a list item. The two parsers then read the
+    lines below in different ways too.
+
+    The table of markdown-it goes on to a blank line or to the start of
+    another block (see ``continues_table``). A list item of GitHub goes on
+    past blank lines, over the lines indented past its marker, and
+    markdown-it can read such a line as indented code. So the rows of that
+    table stay as they are, and after them the blank lines and the lines
+    indented past ``lines[i]``. Among those lines, a fence or a raw HTML
+    region is kept whole, except on a line indented 4 columns past
+    ``base``: such a line is indented code. ``base`` is the first column of
+    the list item that holds ``lines[i]``, or 0.
+    """
+    n = len(lines)
+    margin = indent_columns(lines[i])
+    j = i + 1
+    while j < n and continues_table(lines, j, width):
+        j += 1
+    while j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
+        opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
+        j = raw_region_end(lines, j, base) if opens else j + 1
+    return j
 
 
 def line_kind(lines: list[str], i: int, width: int) -> str:
@@ -622,6 +658,16 @@ def reflow_lines(
             j = fence_end(lines, i, fence, item_column)
             keep(i, j)
             lazy = text_above = False
+            i = j
+            continue
+
+        # markdown-it reads a list item, a quote, a heading, or another of
+        # these blocks as a table when its first line is a table header.
+        # GitHub reads the block. See header_region_end().
+        if kind in ("heading", "quote", "list", "ref", "shell", "definition", "math") and is_table_start(lines, i):
+            j = header_region_end(lines, i, item_column, width)
+            keep(i, j)
+            lazy = text_above = bool(lines[j - 1].strip(" \t"))
             i = j
             continue
 

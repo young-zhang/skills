@@ -431,6 +431,29 @@ class TableTests(unittest.TestCase):
         self.assertEqual(reflow("| a | b |\n- | -\n"), "| a | b |\n- | -\n")
         self.assertEqual(reflow("a | b\n-|-\n"), "| a   | b   |\n|-----|-----|\n")
 
+    def test_block_that_markdown_it_reads_as_a_table_stays(self) -> None:
+        # markdown-it reads each first line and the delimiter row below it as
+        # a table. GitHub reads a list item, a quote, or a heading.
+        long = "word " * 18
+        for text in (
+            "- | -\n--- | ---\n    - deep word \n",
+            "> " + long + "| b\n--- | ---\n",
+            "# a | b\n--- | ---\nmore text\n",
+            "- a | b\n--- | ---\n\n    " + long + "\n",
+            # The indented line is code, and the fence below it opens.
+            "# a | b\n--- | ---\n    ```\n```\n\na\nb\n```\n",
+            # "# End" ends the list, so the last line is indented code.
+            "- outer\n  # a | b\n  --- | ---\n# End\n\n  # Next\n    code \n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
+    def test_text_below_the_table_of_markdown_it_is_reflowed(self) -> None:
+        # The table of markdown-it ends at the heading "# Next".
+        long = "word " * 18
+        head = "# a | b\n--- | ---\n# Next\n"
+        self.assertEqual(reflow(head + long + "\n"), head + reflow(long + "\n"))
+
     def test_escaped_pipe_stays_inside_its_cell(self) -> None:
         self.assertIn(r"| a\|b | value |", reflow("| A | B |\n| --- | --- |\n| a\\|b | value |"))
 
