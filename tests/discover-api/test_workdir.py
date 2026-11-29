@@ -1,0 +1,142 @@
+"""Tests for skills/discover-api/scripts/workdir.py.
+
+Run from the repository root:
+
+    make test
+
+or, without Make:
+
+    uv run tests/discover-api/test_workdir.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import doctest
+import io
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
+
+import workdir
+
+
+class WorkdirTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.assets = self.root / "skill-assets"
+        self.assets.mkdir()
+        (self.assets / "capture-hook.js").write_text("// hook\n", encoding="utf-8")
+        patch = mock.patch.object(workdir, "ASSETS", self.assets)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_doctests(self) -> None:
+        self.assertEqual(doctest.testmod(workdir).failed, 0)
+
+    def test_start_creates_the_directory(self) -> None:
+        folder = workdir.start(self.root)
+        self.assertEqual(folder, self.root / ".discover-api")
+        self.assertTrue(workdir.is_run_dir(folder))
+        self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "*\n")
+        self.assertEqual((folder / "assets" / "capture-hook.js").read_text(encoding="utf-8"), "// hook\n")
+
+    def test_start_twice_deletes_the_files_of_the_earlier_run(self) -> None:
+        folder = workdir.start(self.root)
+        (folder / "request.json").write_text("{}", encoding="utf-8")
+        workdir.start(self.root)
+        self.assertFalse((folder / "request.json").exists())
+        self.assertTrue(workdir.is_run_dir(folder))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no permission bits for a directory")
+    def test_only_the_user_can_read_the_directory(self) -> None:
+        folder = workdir.start(self.root)
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
+
+    def test_a_marker_that_is_a_link_is_refused(self) -> None:
+        theirs = self.root / ".discover-api"
+        theirs.mkdir()
+        target = self.root / "important.txt"
+        target.write_text("keep", encoding="utf-8")
+        try:
+            (theirs / workdir.MARKER).symlink_to(target)
+        except OSError:  # Windows without the right to create links
+            self.skipTest("cannot create a link here")
+        with self.assertRaises(ValueError):
+            workdir.start(self.root)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
+    def test_start_and_clean_refuse_a_directory_of_the_user(self) -> None:
+        theirs = self.root / ".discover-api"
+        theirs.mkdir()
+        (theirs / "notes.txt").write_text("keep", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            workdir.start(self.root)
+        with self.assertRaises(ValueError):
+            workdir.clean(self.root)
+        self.assertEqual((theirs / "notes.txt").read_text(encoding="utf-8"), "keep")
+
+    def test_clean_deletes_the_directory(self) -> None:
+        self.assertFalse(workdir.clean(self.root))
+        folder = workdir.start(self.root)
+        (folder / "request.json").write_text("{}", encoding="utf-8")
+        self.assertTrue(workdir.clean(self.root))
+        self.assertFalse(folder.exists())
+
+    def test_a_link_to_another_run_directory_is_refused(self) -> None:
+        other = self.root / "other"
+        other.mkdir()
+        target = workdir.start(other)
+        try:
+            (self.root / ".discover-api").symlink_to(target, target_is_directory=True)
+        except OSError:  # Windows without the right to create links
+            self.skipTest("cannot create a directory link here")
+        with self.assertRaises(ValueError):
+            workdir.clean(self.root)
+        self.assertTrue(target.is_dir())
+
+    def test_run_file(self) -> None:
+        folder = workdir.start(self.root)
+        self.assertEqual(workdir.run_file(folder / "request.json"), folder / "request.json")
+        for outside in (self.root / "request.json", folder / "assets" / "request.json"):
+            with self.assertRaises(ValueError):
+                workdir.run_file(outside)
+
+    def test_command_line(self) -> None:
+        old = Path.cwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, old)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(workdir.main(["start"]), 0)
+            self.assertEqual(workdir.main(["clean"]), 0)
+            self.assertEqual(workdir.main(["clean"]), 0)
+        self.assertEqual(
+            out.getvalue().splitlines(),
+            [
+                "run directory: .discover-api",
+                "asset: .discover-api/assets/capture-hook.js",
+                "rows file: .discover-api/rows.json",
+                "request file: .discover-api/request.json",
+                "deleted .discover-api/",
+                "no .discover-api/ here",
+            ],
+        )
+        (self.root / ".discover-api").mkdir()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(workdir.main(["start"]), 2)
+        self.assertIn("workdir.py did not create it", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

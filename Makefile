@@ -7,7 +7,7 @@
 # The Python files that the targets cover: our own scripts and their tests.
 # List each script directory here. Do not list all of skills/: a skill that is
 # a copy from another project keeps its files as they are.
-PY_PATHS := skills/reflow/scripts tests
+PY_PATHS := skills/reflow/scripts skills/discover-api/scripts tests
 
 RUFF := uvx --from "ruff>=0.8.0" ruff
 # The tests import markdown-it-py, so mypy needs it to check them.
@@ -53,8 +53,12 @@ lint:
 .PHONY: test
 test:
 	uv run --python 3.13 tests/reflow/test_reflow.py
+	uv run --python 3.13 tests/discover-api/test_shape.py
+	uv run --python 3.13 tests/discover-api/test_workdir.py
 
 # Python 3.9 is the oldest version that the scripts of the skills support.
 .PHONY: test-py39
 test-py39:
 	uv run --python 3.9 tests/reflow/test_reflow.py
+	uv run --python 3.9 tests/discover-api/test_shape.py
+	uv run --python 3.9 tests/discover-api/test_workdir.py
