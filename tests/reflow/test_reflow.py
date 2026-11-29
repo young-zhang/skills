@@ -523,6 +523,8 @@ class TableTests(unittest.TestCase):
             "$$\na | b\n--- | ---\n$$\n" + long,
             # Inside the list item, "| a |" is a header of one cell.
             "- | a |\n  ---\n  " + long,
+            # The marker line of an alert is a header row too.
+            "> [!NOTE] a |\n> ---\n> " + long,
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
@@ -530,6 +532,9 @@ class TableTests(unittest.TestCase):
         # blank line.
         head = "- | Name | Status |\n  | --- | --- |\n\n"
         self.assertEqual(reflow(head + "  " + long), head + reflow("  " + long))
+        # The table in the quote ends with the quote.
+        head = "> [!NOTE] a |\n> ---\n> row\n"
+        self.assertEqual(reflow(head + long), head + reflow(long))
 
     def test_indented_delimiter_row_starts_no_table(self) -> None:
         # A line indented 4 columns is code, so markdown-it reads no table,

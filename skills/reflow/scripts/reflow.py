@@ -818,6 +818,12 @@ def reflow_lines(
             # and then a second run would join the quote.
             if is_markdown_it_table_start(new + lines[j : j + 1], 0, item_column):
                 frozen = max(frozen, header_region_end(lines, j - 1, item_column, width, False))
+            # The reflow above does not see the marker line of an alert. In
+            # the quote, markdown-it reads a marker line such as
+            # "[!NOTE] a |" above "---" as a table header, and the lines
+            # below it as rows. The table ends with the quote.
+            if head and is_markdown_it_table_start(inner, 0, 0):
+                new = lines[i:j]
             put(i, j, new)
             lazy = text_above = True
             i = j
