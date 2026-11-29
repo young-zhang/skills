@@ -55,6 +55,8 @@ test:
 	uv run --python 3.13 tests/reflow/test_reflow.py
 	uv run --python 3.13 tests/discover-api/test_shape.py
 	uv run --python 3.13 tests/discover-api/test_workdir.py
+	uv run --python 3.13 tests/discover-api/test_har.py
+	uv run --python 3.13 tests/discover-api/test_pick.py
 
 # Python 3.9 is the oldest version that the scripts of the skills support.
 .PHONY: test-py39
@@ -62,3 +64,5 @@ test-py39:
 	uv run --python 3.9 tests/reflow/test_reflow.py
 	uv run --python 3.9 tests/discover-api/test_shape.py
 	uv run --python 3.9 tests/discover-api/test_workdir.py
+	uv run --python 3.9 tests/discover-api/test_har.py
+	uv run --python 3.9 tests/discover-api/test_pick.py

@@ -31,6 +31,11 @@ MARKER = ".discover-api-run"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 
+class RefusalError(ValueError):
+    """A problem with a fixed message. The message has no value from a
+    captured request, so a script can print it."""
+
+
 def is_run_dir(folder: Path) -> bool:
     """Whether ``folder`` is a directory that ``start`` created."""
     marker = folder / MARKER
@@ -45,7 +50,7 @@ def run_file(path: Path) -> Path:
     """
     resolved = path.resolve()
     if not is_run_dir(resolved.parent):
-        raise ValueError(f"{path} is not in a {NAME}/ directory that workdir.py created")
+        raise RefusalError(f"{path} is not in a {NAME}/ directory that workdir.py created")
     return resolved
 
 
@@ -55,24 +60,26 @@ def load_object(text: str) -> Any:
 
     >>> load_object('Result:\\n{"method": "GET"}\\n')
     {'method': 'GET'}
-    >>> load_object("no object")
-    Traceback (most recent call last):
-    ValueError: no JSON object in the file
+    >>> try:
+    ...     load_object("no object")
+    ... except RefusalError as error:
+    ...     print(error)
+    no JSON object in the file
     """
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
-        raise ValueError("no JSON object in the file")
+        raise RefusalError("no JSON object in the file")
     return json.loads(text[start : end + 1])
 
 
 def own_folder(root: Path) -> Path:
-    """``root/.discover-api``. Raises ValueError when something is there that
+    """``root/.discover-api``. Raises RefusalError when something is there that
     ``start`` did not create, or when it is a link to another place."""
     folder = root / NAME
     if not folder.exists() and not folder.is_symlink():
         return folder
     if folder.resolve() != root.resolve() / NAME or not is_run_dir(folder):
-        raise ValueError(f"{NAME} exists and workdir.py did not create it; move it away first")
+        raise RefusalError(f"{NAME} exists and workdir.py did not create it; move it away first")
     return folder
 
 
@@ -111,8 +118,11 @@ def main(argv: list[str]) -> int:
             print(f"deleted {NAME}/" if clean(Path.cwd()) else f"no {NAME}/ here")
             return 0
         folder = start(Path.cwd())
-    except (OSError, ValueError) as error:
+    except RefusalError as error:
         print(f"workdir: {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        print(f"workdir: failed with {type(error).__name__}", file=sys.stderr)
         return 2
     print(f"run directory: {NAME}")
     for asset in sorted((folder / "assets").glob("*.js")):
