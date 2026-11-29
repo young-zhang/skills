@@ -31,7 +31,11 @@ If an argument is missing, ask for it.
    example a logout, "mark as read", or the start of an export. So read the
    path, the operation, and the field names of each request before you replay
    it. `scripts/replay.py` sends a `POST` only with `--read-post`, and never a
-   GraphQL mutation.
+   GraphQL mutation that it can see. It cannot see the operation of a persisted
+   GraphQL request: the body has `extensions.persistedQuery` and no `query`
+   field. Replay such a request only when the document of the operation, or the
+   code of the page, shows that the operation only reads. A name that looks like
+   a read is not enough. If you cannot show it, do not replay the request.
 4. **No value in the chat or in a file that Git tracks.** Write the names of
    headers, cookies, parameters, and fields, never their values. The scripts
    print names only. `references/capture.md` lists what can still reach the
@@ -92,10 +96,11 @@ When no command works, invoke the `find-python` skill. The scripts need Python
 ## Procedure
 
 1. **Start.** Run `workdir.py start`. It creates `.discover-api/` with a copy of
-   the hook, and prints the paths. Git ignores each file in that directory.
-   `start` first deletes the files of an earlier run. It refuses when
-   `.discover-api/` holds another file, for example a HAR file that the user
-   saved there. The directory is then ready: continue with step 2.
+   the hook, and prints the paths. Git ignores each file in that directory. If
+   `start` prints a note about access rights on Windows, give that note to the
+   user before you continue. `start` first deletes the files of an earlier run.
+   It refuses when `.discover-api/` holds another file, for example a HAR file
+   that the user saved there. The directory is then ready: continue with step 2.
 2. **Capture two inputs.** The user shows the wanted data two times, with two
    different inputs: input A, then input B. Examples of an input are a year, a
    date range, a person, or a page number. Two inputs prove later that the

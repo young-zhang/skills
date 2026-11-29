@@ -106,6 +106,14 @@ class PickTest(unittest.TestCase):
         self.assertEqual([group[0]["id"] for group in groups], [1, 0])
         self.assertEqual(dropped, {})
 
+    def test_a_failed_request_ranks_lower(self) -> None:
+        rows = [
+            row(0, "https://a.example/api/denied", status=403, size=5000),
+            row(1, "https://a.example/api/results", size=900),
+        ]
+        groups, _ = pick.rank(rows)
+        self.assertEqual([group[0]["id"] for group in groups], [1, 0])
+
     def test_a_request_for_both_inputs_ranks_first(self) -> None:
         rows = [
             row(0, "https://a.example/api/profile", size=60000),

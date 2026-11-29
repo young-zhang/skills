@@ -5,7 +5,9 @@ Usage:
     python scripts/workdir.py clean
 
 ``start`` creates ``.discover-api/`` in the current directory. Only the
-user can read the directory. It gets a marker file, a ``.gitignore`` that
+user can read the directory, except on Windows with a Python release that
+ignores the mode of a new directory; ``start`` then prints a note. The
+directory gets a marker file, a ``.gitignore`` that
 makes Git ignore every file in it, and a copy of the JavaScript assets of the
 skill. A browser tool that reads files only below the workspace can then load
 the assets. ``start`` first deletes a run directory that is already there,
@@ -111,6 +113,20 @@ def start(root: Path) -> Path:
     return folder
 
 
+def only_user_can_read(platform: str = sys.platform, version: tuple[int, int, int] = sys.version_info[:3]) -> bool:
+    """Whether ``mkdir(mode=0o700)`` limits a new directory to the user. On
+    Windows, a Python release before the fix for CVE-2024-4030 ignores the
+    mode, and the directory gets the access rights of its parent.
+
+    >>> only_user_can_read("linux", (3, 9, 0)), only_user_can_read("win32", (3, 13, 0))
+    (True, True)
+    >>> only_user_can_read("win32", (3, 12, 3)), only_user_can_read("win32", (3, 12, 4))
+    (False, True)
+    """
+    first_fixed = {(3, 9): 20, (3, 10): 15, (3, 11): 10, (3, 12): 4}
+    return platform != "win32" or version >= (3, 13, 0) or version[2] >= first_fixed.get(version[:2], sys.maxsize)
+
+
 def clean(root: Path) -> bool:
     """Delete the run directory in ``root``. False when there is none."""
     folder = own_folder(root)
@@ -140,6 +156,11 @@ def main(argv: list[str]) -> int:
         print(f"asset: {NAME}/assets/{asset.name}")
     print(f"rows file: {NAME}/rows.json")
     print(f"request file: {NAME}/request.json")
+    if not only_user_can_read():
+        print(
+            "note: this Python version on Windows gives the directory the access rights of the workspace. "
+            "Another account of this computer that can read the workspace can also read the directory."
+        )
     return 0
 
 

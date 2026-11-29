@@ -30,23 +30,48 @@ const answerFor = (url) => {
    return JSON.stringify({ items: YEARS[year], total: YEARS[year].length, requestId: "browser" });
 };
 
+// The parts of XMLHttpRequest that the hook and the made-up page use. As in a
+// browser, readystatechange comes before the load handler of the page.
 class FakeXHR {
    constructor() {
       this.listeners = [];
       this.responseType = "";
       this.status = 0;
+      this.readyState = 0;
+      this.onload = null;
+   }
+
+   // The browser calls the capture listeners of the object first, then the
+   // other handlers in the order in which the page added them.
+   changeState(state) {
+      this.readyState = state;
+      const listeners = this.listeners.slice();
+      listeners.filter((item) => item.capture).forEach((item) => item.listener.call(this));
+
+      if (this.onreadystatechange) {
+         this.onreadystatechange();
+      }
+
+      listeners.filter((item) => !item.capture).forEach((item) => item.listener.call(this));
    }
 
    open(method, url) {
       this.url = url;
+      this.status = 0;
+      this.responseText = "";
+      this.changeState(1);
    }
 
    setRequestHeader() {}
 
-   addEventListener(name, listener, options) {
-      if (name === "loadend") {
-         this.listeners.push({ listener: listener, once: Boolean(options && options.once) });
+   addEventListener(name, listener, capture) {
+      if (name === "readystatechange") {
+         this.listeners.push({ listener: listener, capture: Boolean(capture) });
       }
+   }
+
+   removeEventListener(name, listener) {
+      this.listeners = this.listeners.filter((item) => item.listener !== listener);
    }
 
    getResponseHeader(name) {
@@ -63,9 +88,11 @@ class FakeXHR {
       this.status = 200;
       this.responseText = answerFor(this.url);
       this.response = this.responseType === "json" ? JSON.parse(this.responseText) : this.responseText;
-      const listeners = this.listeners;
-      this.listeners = listeners.filter((entry) => !entry.once);
-      listeners.forEach((entry) => entry.listener.call(this));
+      this.changeState(4);
+
+      if (this.onload) {
+         this.onload();
+      }
    }
 }
 
@@ -84,7 +111,15 @@ const fakeFetch = async (input) => {
 
    // A parameter of a content type can hold any text.
    const type = url.includes("/api/typed") ? "application/json; note=" + TOKEN : "application/json";
-   return new Response(answerFor(url), { status: 200, headers: { "content-type": type } });
+   const body = url.includes("/api/big") ? "x".repeat(1000001) : answerFor(url);
+
+   if (url.includes("/api/latin")) {
+      // The bytes of {"name":"Andre"} with an accent on the last letter, in ISO-8859-1.
+      const bytes = Buffer.from([...Buffer.from('{"name":"Andr'), 0xe9, ...Buffer.from('"}')]);
+      return new Response(bytes, { status: 200, headers: { "content-type": "application/json; charset=iso-8859-1" } });
+   }
+
+   return new Response(body, { status: 200, headers: { "content-type": type } });
 };
 
 // Start a new document in the same tab: new window objects, the same
@@ -93,6 +128,7 @@ const newDocument = () => {
    pagehideListeners = [];
    delete globalThis.__apiHook;
    globalThis.window = globalThis;
+   globalThis.top = globalThis;
    globalThis.location = { href: base + "/app/results", origin: base };
    globalThis.document = { baseURI: base + "/app/results" };
    globalThis.addEventListener = (name, listener) => {
@@ -146,6 +182,11 @@ const messageOf = (call) => {
    await new Promise((resolve) => setTimeout(resolve, 50));
    pagehideListeners.forEach((listener) => listener());
    newDocument();
+   // The init script also runs in a frame of the page. There it must do
+   // nothing: a frame of the same site has the same sessionStorage.
+   globalThis.top = {};
+   const inFrame = initScripts.map(([script, arg]) => script(arg));
+   globalThis.top = globalThis;
    const afterLoad = initScripts.map(([script, arg]) => script(arg));
    window.__apiHook.label("B");
    await fetch(new Request(base + "/api/results?year=2023&key=made-up-query-secret", { headers: headers }));
@@ -202,11 +243,46 @@ const messageOf = (call) => {
    reused.open("GET", "/api/results?year=2023");
    reused.send();
 
+   // A page that starts the next request on the same object in its load
+   // handler.
+   const chained = new XMLHttpRequest();
+   chained.onload = () => {
+      chained.onload = null;
+      chained.open("GET", "/api/results?year=2023");
+      chained.send();
+   };
+   chained.open("GET", "/api/results?year=2024");
+   chained.send();
+
+   // The same, from a readystatechange handler that the page set before it
+   // sent the request.
+   const early = new XMLHttpRequest();
+   early.onreadystatechange = () => {
+      if (early.readyState === 4) {
+         early.onreadystatechange = null;
+         early.open("GET", "/api/results?year=2023");
+         early.send();
+      }
+   };
+   early.open("GET", "/api/results?year=2024");
+   early.send();
+
+   // A text body that starts with a byte order mark.
+   await fetch(new Request(base + "/api/search", { method: "POST", body: "\uFEFFyear=2024" }));
+
    // A Request with a body that is not text, and one with a text body.
    await fetch(new Request(base + "/api/upload", { method: "POST", body: new Uint8Array([0xff, 0x80, 0x41]) }));
    await fetch(new Request(base + "/api/search", { method: "POST", body: JSON.stringify({ year: 2024 }) }));
    await fetch("/api/typed");
+   // An answer that is longer than the hook keeps.
+   await fetch("/api/big");
+   // An answer in a charset that is not UTF-8.
+   await fetch("/api/latin");
+   // A body with many comment signs must not make the hook slow.
+   await fetch("/api/search", { method: "POST", body: "#".repeat(5000) });
    const edge = await window.__apiHook.rows();
+   const marked = window.__apiHook.export(edge.capture, 7).requests[0].body;
+   const latin = window.__apiHook.export(edge.capture, 12).requests[0].observed.body;
 
    // A request that ends after clear() belongs to the capture before.
    window.__apiHook.clear();
@@ -217,5 +293,5 @@ const messageOf = (call) => {
    await slow;
    const afterClear = await window.__apiHook.rows();
 
-   console.log(JSON.stringify({ installed, afterLoad, rows, exported, errors, secondRun, afterSecondRun, edge, afterClear }));
+   console.log(JSON.stringify({ installed, inFrame, afterLoad, rows, exported, errors, secondRun, afterSecondRun, edge, marked, latin, afterClear }));
 })();

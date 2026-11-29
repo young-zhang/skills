@@ -98,7 +98,10 @@ def score(row: dict[str, Any]) -> float:
     reads = row["method"] == "GET" or bool(READ.search(path) and not row.get("mutation"))
     points = (4.0 if "json" in str(row.get("type", "")).lower() else 0.0) + (1.0 if reads else 0.0)
     points += min(float(row.get("size") or 0) / 20000, 3.0)
-    return points - (3.0 if TRACKING.search(path) else 0.0)
+    # A request that failed did not load the data, also when its error answer is JSON.
+    status = row.get("status")
+    failed = isinstance(status, int) and not 200 <= status < 300
+    return points - (3.0 if TRACKING.search(path) else 0.0) - (4.0 if failed else 0.0)
 
 
 def rank(rows: list[dict[str, Any]], keep_noise: bool = False) -> tuple[list[list[dict[str, Any]]], dict[str, int]]:

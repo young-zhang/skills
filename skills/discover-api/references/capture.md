@@ -121,13 +121,16 @@ Do not read them into the chat, and keep the directory out of Git.
 
 On 2026-11-29, with `@playwright/mcp` 0.0.86 in extension mode, Chrome, and a
 local test site with made-up data: `browser_run_code_unsafe` loaded the hook
-with `filename` from `.discover-api/assets/`; the hook kept the request of input
-A and its label over two page loads of the same site; `browser_evaluate` with
-`filename` saved the rows and the request file as plain JSON, and the reply held
-only the path; and `pick.py` and `replay.py` gave the expected result, with both
-claims proved after 3 requests.
+with `filename` from `.discover-api/assets/`; the hook recorded the `fetch` and
+the `XMLHttpRequest` requests of the page, and the page still got its answers;
+the hook kept the request of input A and its label over two page loads of the
+same site; `browser_evaluate` with `filename` saved the rows and the request
+file as plain JSON, and the reply held only the path; and `pick.py` and
+`replay.py` gave the expected result, with both claims proved after 3 requests.
 
-Not checked in a browser: a site with a login, a HAR file that Chrome exported,
-a browser other than Chrome, and a Playwright MCP server that does not run in
-extension mode. The HAR scripts are tested only with a made-up file in the
-layout that Chrome writes.
+Not checked in a browser: a site with a login, a page with frames, an answer in
+a charset other than UTF-8, a HAR file that Chrome exported, a browser other
+than Chrome, and a Playwright MCP server that does not run in extension mode.
+The HAR scripts are tested only with a made-up file in the layout that Chrome
+writes. `tests/discover-api/test_hook.py` in the repository of the skill checks
+the other cases of the hook in Node.js.

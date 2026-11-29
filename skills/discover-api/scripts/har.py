@@ -42,12 +42,8 @@ DROPPED_HEADERS = {
 FORM_NAME = re.compile(r"[\w.\[\]-]{1,64}")
 MAX_NAMES = 40
 # A string or a comment of a GraphQL document, and the start of an operation.
-GRAPHQL_SKIPPED = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n]*')
+GRAPHQL_SKIPPED = re.compile(r'"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"|#[^\n\r]*')
 GRAPHQL_OPERATION = re.compile(r"(?<![$@\w])(query|mutation|subscription)\b\s*([A-Za-z_]\w*)?")
-# A body that is a GraphQL document itself: it starts, after comments, with an
-# operation, a fragment, or a selection set.
-GRAPHQL_DOCUMENT = re.compile(r"\s*(#[^\n]*\n\s*)*(query|mutation|subscription|fragment)\b|\s*(#[^\n]*\n\s*)*\{")
-MULTIPART_OPERATIONS = re.compile(r'name="operations"[^\n]*\r?\n(?:[^\n]*\r?\n)*?\r?\n([\s\S]*?)\r?\n--')
 
 
 def checked(document: Any) -> dict[str, Any]:
@@ -141,6 +137,45 @@ def graphql(fields: object) -> tuple[str, bool]:
     return name, "mutation" in (selected or [kind for kind, _ in operations])
 
 
+def is_graphql_document(text: str) -> bool:
+    """Whether a text body is a GraphQL document itself: after spaces,
+    commas, a byte order mark, and comments, it starts with an operation, a
+    fragment, or a selection set.
+
+    >>> is_graphql_document("# list\\r, mutation Send { send }"), is_graphql_document("{ items }")
+    (True, True)
+    >>> is_graphql_document("q=BRCA+mutation"), is_graphql_document("#" * 5000)
+    (False, False)
+    """
+    rest = text
+    while True:
+        rest = rest.lstrip(" \t\r\n,\ufeff")
+        if not rest.startswith("#"):
+            return bool(re.match(r"(?:query|mutation|subscription|fragment)\b|\{", rest))
+        rest = re.sub(r"\A#[^\n\r]*", "", rest)
+
+
+def multipart_operations(text: str) -> str | None:
+    """The content of the field ``operations`` of a multipart body, or None
+    when the body has no such field. A request with a file upload has the
+    GraphQL request there, as JSON.
+
+    >>> multipart_operations('--x\\r\\nContent-Disposition: form-data; name="operations"\\r\\n\\r\\n{"a": 1}\\r\\n--x--')
+    '{"a": 1}'
+    >>> multipart_operations("year=2024") is None, multipart_operations('name="operations"' + "\\r\\nx" * 5000)
+    (True, '')
+    """
+    start = text.find('name="operations"')
+    if start < 0:
+        return None
+    blank = re.search(r"\r?\n\r?\n", text[start:])
+    if not blank:
+        return ""
+    content = text[start + blank.end() :]
+    end = content.find("\n--")
+    return (content if end < 0 else content[:end]).rstrip("\r")
+
+
 def operation_of(text: str | None, query: str = "") -> tuple[str, bool]:
     """``graphql`` for a request, in each form that a GraphQL request can
     have: a JSON body, a JSON list of several requests, a form body with a
@@ -159,6 +194,9 @@ def operation_of(text: str | None, query: str = "") -> tuple[str, bool]:
     (('Delete', True), ('Send', True))
     >>> operation_of('{"operationName": "Send", "query": "query Read{items}mutation Send{send}"}')
     ('Send', True)
+    >>> carriage_return = json.dumps({"query": "# note\\rmutation Delete { all }"})
+    >>> operation_of(carriage_return), operation_of("\\ufeff,mutation Delete { all }")
+    (('Delete', True), ('Delete', True))
     >>> upload = '--x\\r\\nContent-Disposition: form-data; name="operations"\\r\\n\\r\\n{"query": "mutation Up { up }"}\\r\\n--x--'
     >>> operation_of(upload), operation_of("q=BRCA+mutation&page=2")
     (('Up', True), ('', False))
@@ -179,14 +217,15 @@ def operation_of(text: str | None, query: str = "") -> tuple[str, bool]:
         except ValueError:
             form = dict(parse_qsl(text))
             candidates.append(form)
-            if GRAPHQL_DOCUMENT.match(text):
+            if is_graphql_document(text):
                 candidates.append({"query": text})
             # A request with a file upload has the GraphQL request as JSON in
             # the field "operations" of a form or of a multipart body.
-            part = MULTIPART_OPERATIONS.search(text)
-            for operations in (form.get("operations"), part.group(1) if part else None):
+            for operations in (form.get("operations"), multipart_operations(text)):
+                if operations is None:
+                    continue
                 try:
-                    add_json(operations or "null")
+                    add_json(operations)
                 except ValueError:
                     candidates.append({"query": "mutation"})  # cannot be checked, so it counts as one
     candidates.append(dict(parse_qsl(query)))

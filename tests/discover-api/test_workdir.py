@@ -115,6 +115,13 @@ class WorkdirTest(unittest.TestCase):
             workdir.clean(self.root)
         self.assertTrue(target.is_dir())
 
+    def test_the_note_for_windows(self) -> None:
+        self.assertTrue(workdir.only_user_can_read("darwin", (3, 9, 0)))
+        self.assertFalse(workdir.only_user_can_read("win32", (3, 9, 19)))
+        self.assertTrue(workdir.only_user_can_read("win32", (3, 11, 10)))
+        self.assertFalse(workdir.only_user_can_read("win32", (3, 12, 3)))
+        self.assertTrue(workdir.only_user_can_read("win32", (3, 14, 0)))
+
     def test_run_file(self) -> None:
         folder = workdir.start(self.root)
         self.assertEqual(workdir.run_file(folder / "request.json"), folder / "request.json")

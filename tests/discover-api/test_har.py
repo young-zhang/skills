@@ -106,6 +106,9 @@ class HarTest(unittest.TestCase):
         rows = har.rows(document)["rows"]
         self.assertEqual((rows[0]["operation"], rows[0]["mutation"]), ("Results", False))
         self.assertEqual((rows[1]["operation"], rows[1]["mutation"]), ("", True))
+        # An escaped triple quote does not end a block string.
+        text = 'query Read { value(arg: """escaped ' + chr(92) + '""" {""") } mutation Delete { deleteAll }'
+        self.assertEqual(har.graphql({"operationName": "Delete", "query": text}), ("Delete", True))
 
     def test_a_wrong_type_in_the_har_prints_no_value(self) -> None:
         document = sample_har.document()

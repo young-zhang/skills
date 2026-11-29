@@ -98,23 +98,28 @@ def headers_of(request: dict[str, Any]) -> dict[str, str]:
 def send(request: dict[str, Any]) -> tuple[int, str, str]:
     """Send the request once, without following a redirect. Returns the
     status, the content type, and the body text."""
-    headers = headers_of(request)
+    sent = headers_of(request)
     body = request.get("body")
     data = body.encode("utf-8") if isinstance(body, str) else None
-    if data is not None and "content-type" not in headers:
+    if data is not None and "content-type" not in sent:
         # The type that a browser sends for a string body. Without it,
         # urllib would send application/x-www-form-urlencoded.
-        headers["content-type"] = "text/plain;charset=UTF-8"
-    outgoing = urllib.request.Request(request["url"], data=data, method=request["method"], headers=headers)
+        sent["content-type"] = "text/plain;charset=UTF-8"
+    outgoing = urllib.request.Request(request["url"], data=data, method=request["method"], headers=sent)
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(outgoing, timeout=TIMEOUT) as response:
-            status, raw = response.status, response.read()
-            kind = response.headers.get("content-type", "")
+            status, raw, headers = response.status, response.read(), response.headers
     except urllib.error.HTTPError as error:
-        status, raw = error.code, error.read()
-        kind = error.headers.get("content-type", "")
-    return status, kind, raw.decode("utf-8", "replace")
+        status, raw, headers = error.code, error.read(), error.headers
+    # The browser decodes an answer with the charset that the answer gives,
+    # and it drops a byte order mark at the start of UTF-8 text.
+    charset = headers.get_content_charset() or "utf-8"
+    try:
+        text = raw.decode("utf-8-sig" if charset.lower() in ("utf-8", "utf8") else charset, "replace")
+    except LookupError:  # a charset that Python does not have
+        text = raw.decode("utf-8-sig", "replace")
+    return status, headers.get("content-type", ""), text
 
 
 def refusal(requests: object, read_post: bool) -> str | None:

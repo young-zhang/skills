@@ -37,6 +37,13 @@ async (page) => {
    const hook = (options) => {
       const fromInit = Boolean(options && options.init);
 
+      // The init script also runs in each frame of the page. The hook is for
+      // the top page only: a frame of the same site would share its
+      // sessionStorage and replace the saved capture.
+      if (window !== window.top) {
+         return { installed: false, frame: true };
+      }
+
       if (window.__apiHook) {
          // The init script runs once more for each run of this file. Only a
          // run that the agent started begins a new capture.
@@ -177,6 +184,44 @@ async (page) => {
          }
       };
 
+      // Read the text of an answer from a copy of it. An answer can be a
+      // stream that never ends, so the hook reads its copy in parts and stops
+      // after maxAnswerChars characters. The page reads its own copy.
+      const readAnswer = async (copy, type) => {
+         if (!copy.body) {
+            return "";
+         }
+
+         // Decode with the charset of the answer, as XMLHttpRequest, a HAR
+         // file, and replay.py do. Without a charset the text is UTF-8.
+         const charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(type);
+         let decoder;
+
+         try {
+            decoder = new TextDecoder(charset ? charset[1] : "utf-8");
+         } catch (error) {
+            decoder = new TextDecoder();
+         }
+
+         const reader = copy.body.getReader();
+         let text = "";
+
+         for (;;) {
+            const part = await reader.read();
+
+            if (part.done) {
+               return text + decoder.decode();
+            }
+
+            text += decoder.decode(part.value, { stream: true });
+
+            if (text.length > maxAnswerChars) {
+               reader.cancel().catch(() => {});
+               return text;
+            }
+         }
+      };
+
       const originalFetch = window.fetch;
       window.fetch = async function (input, init) {
          const request = input instanceof Request ? input : null;
@@ -194,7 +239,7 @@ async (page) => {
             request.clone().arrayBuffer().then((bytes) => {
                // A body that is not valid UTF-8 text cannot be sent again as
                // text; the decoder then throws, and the state stays "changed".
-               const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+               const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
                record.bodyState = "none";
                setBody(record, text);
             }).catch(() => {});
@@ -204,7 +249,7 @@ async (page) => {
             const response = await originalFetch.apply(this, options ? [input, options] : [input]);
             record.status = response.status;
             record.type = response.headers.get("content-type") || "";
-            response.clone().text().then((text) => setAnswer(record, text), () => setAnswer(record, null));
+            readAnswer(response.clone(), record.type).then((text) => setAnswer(record, text), () => setAnswer(record, null));
             remember(record);
             return response;
          } catch (error) {
@@ -240,14 +285,23 @@ async (page) => {
                setBody(record, body);
             }
 
-            // A page can use one XMLHttpRequest object for many requests.
-            // The listener is for this request only: it runs one time, and
-            // not at all when the object already has a newer request.
-            this.addEventListener("loadend", () => {
+            // A page can use one XMLHttpRequest object for many requests, and
+            // can start the next one in a handler of the request before. So
+            // the listener takes the answer when the request is done
+            // (readyState 4). It is a capture listener, which the browser
+            // calls before the handlers of the page for the same event. It
+            // removes itself when the object already has a newer request.
+            const done = () => {
                if (this.__apiRecord !== record) {
+                  this.removeEventListener("readystatechange", done, true);
                   return;
                }
 
+               if (this.readyState !== 4) {
+                  return;
+               }
+
+               this.removeEventListener("readystatechange", done, true);
                record.status = this.status;
                record.type = this.getResponseHeader("content-type") || "";
 
@@ -260,7 +314,9 @@ async (page) => {
                }
 
                remember(record);
-            }, { once: true });
+            };
+
+            this.addEventListener("readystatechange", done, true);
          }
 
          return originalSend.apply(this, arguments);
@@ -308,7 +364,7 @@ async (page) => {
          // Keep only the text outside strings, comments, and braces. A brace
          // becomes a space, so that the words before and after a selection
          // set stay two words.
-         for (const char of fields.query.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n]*/g, " ")) {
+         for (const char of fields.query.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n])*"|#[^\n\r]*/g, " ")) {
             if (char === "{") {
                depth += 1;
                top += " ";
@@ -350,8 +406,16 @@ async (page) => {
                const form = Object.fromEntries(new URLSearchParams(text));
                candidates.push(form);
 
-               // A body that is a GraphQL document itself.
-               if (/^\s*(#[^\n]*\n\s*)*((query|mutation|subscription|fragment)\b|\{)/.test(text)) {
+               // A body that is a GraphQL document itself: after spaces,
+               // commas, a byte order mark, and comments, it starts with an
+               // operation, a fragment, or a selection set.
+               let rest = text.replace(/^[\s,\ufeff]+/, "");
+
+               while (rest.startsWith("#")) {
+                  rest = rest.replace(/^#[^\n\r]*/, "").replace(/^[\s,\ufeff]+/, "");
+               }
+
+               if (/^(?:(?:query|mutation|subscription|fragment)\b|\{)/.test(rest)) {
                   candidates.push({ query: text });
                }
 

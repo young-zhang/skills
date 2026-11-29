@@ -76,6 +76,8 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.result["installed"], {"installed": True, "records": 0})
         # The hook of the new page takes over the request of the page before.
         self.assertEqual(self.result["afterLoad"], [{"installed": True, "records": 1}])
+        # In a frame the hook does nothing, so the saved capture stays for the top page.
+        self.assertEqual(self.result["inFrame"], [{"installed": False, "frame": True}])
         self.assertEqual(self.result["secondRun"], {"installed": False, "cleared": True})
         self.assertEqual(self.result["afterSecondRun"]["rows"], [])
         self.assertNotEqual(self.result["afterSecondRun"]["capture"], self.result["rows"]["capture"])
@@ -110,7 +112,22 @@ class HookTest(unittest.TestCase):
     def test_requests_that_need_care(self) -> None:
         rows = self.result["edge"]["rows"]
         self.assertNotIn(TOKEN, json.dumps(rows))
-        relative, with_body, reused, binary, text, typed = rows
+        (
+            relative,
+            with_body,
+            reused,
+            chained_a,
+            chained_b,
+            early_a,
+            early_b,
+            marked,
+            binary,
+            text,
+            typed,
+            big,
+            latin,
+            signs,
+        ) = rows
         # A relative address follows the base address of the document, and
         # headers in a Map are captured.
         self.assertEqual((relative["url"], relative["headers"]), (self.base + "/v2/items", ["x-auth"]))
@@ -119,6 +136,21 @@ class HookTest(unittest.TestCase):
         # The request that never ended has no row, and it did not change the
         # answer of the request before it.
         self.assertEqual((reused["url"], reused["shape"]), (self.base + "/api/results", "items[2],total,requestId"))
+        # A request that the page starts in the load handler of another one.
+        self.assertEqual((chained_a["shape"], chained_a["status"]), ("items[1],total,requestId", 200))
+        self.assertEqual((chained_b["shape"], chained_b["status"]), ("items[2],total,requestId", 200))
+        # The same from a readystatechange handler that the page set first.
+        self.assertEqual((early_a["shape"], early_a["status"]), ("items[1],total,requestId", 200))
+        self.assertEqual((early_b["shape"], early_b["status"]), ("items[2],total,requestId", 200))
+        # An answer over the limit of the hook is not kept.
+        self.assertEqual((big["response"], big["size"], big["shape"]), ("cut", 0, ""))
+        # A fetch answer is decoded with its charset, as replay.py does.
+        self.assertEqual((latin["response"], latin["shape"]), ("present", "name"))
+        self.assertEqual(json.loads(self.result["latin"]), {"name": "Andr" + chr(233)})
+        self.assertEqual((signs["bodyState"], signs["mutation"]), ("exact", False))
+        # The byte order mark at the start of a text body stays.
+        self.assertEqual(marked["bodyState"], "exact")
+        self.assertEqual(self.result["marked"], chr(0xFEFF) + "year=2024")
         self.assertEqual((binary["bodyState"], binary["body"]), ("changed", []))
         self.assertEqual((text["bodyState"], text["body"]), ("exact", ["year"]))
         self.assertEqual(typed["type"], "application/json")

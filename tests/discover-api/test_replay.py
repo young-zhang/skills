@@ -98,6 +98,19 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.dumps({"data": {"items": YEARS["2024"]}})
             else:
                 data, kind = "temporarily unavailable", "text/plain"
+        elif self.path.startswith("/api/latin"):
+            self.send_response(200)
+            self.send_header("content-type", "application/json; charset=iso-8859-1")
+            self.end_headers()
+            self.wfile.write(json.dumps({"name": "Andr" + chr(233)}, ensure_ascii=False).encode("latin-1"))
+            return
+        elif self.path.startswith("/api/marked"):
+            # UTF-8 text with a byte order mark; the browser drops the mark.
+            self.send_response(200)
+            self.send_header("content-type", "text/csv")
+            self.end_headers()
+            self.wfile.write(b"\xef\xbb\xbfname,value")
+            return
         elif self.path.startswith("/api/constant"):
             data = json.dumps({"items": YEARS["2023"], "total": 2})
         elif self.path.startswith("/api/noisy"):
@@ -253,7 +266,7 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("structure of the answer for input A:", out)
 
     def test_post_only_with_the_flag_and_with_the_same_body(self) -> None:
-        body = '{"year":2024,  "name": "Zoë"}'
+        body = '{"year":2024,  "name": "Zo\u00eb"}'
         post = self.request("/api/search", method="POST", body=body)
         status, out = self.run_replay([post])
         self.assertEqual((status, SEEN), (2, []), out)
@@ -357,6 +370,16 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(len(SEEN), 2)  # the request for B is not sent
         self.assertIn("works outside the browser: not proved: the answer differs", out)
         self.assertIn("the input selects the data: not tested: the first claim is not proved", out)
+
+    def test_the_charset_of_the_answer_is_used(self) -> None:
+        status, out = self.run_replay([self.request("/api/latin", seen={"name": "Andr" + chr(233)})])
+        self.assertEqual(status, 0, out)
+        self.assertIn("works outside the browser: proved", out)
+
+    def test_a_byte_order_mark_in_the_answer_is_dropped(self) -> None:
+        observed = {"status": 200, "type": "text/csv", "state": "present", "body": "name,value"}
+        status, out = self.run_replay([self.request("/api/marked", observed=observed)])
+        self.assertEqual(status, 0, out)
 
     def test_documents_with_different_structures_are_not_equal(self) -> None:
         self.assertIsNotNone(replay.compare('{"a.b": 1}', '{"a": {"b": 1}}', set(), ""))
