@@ -109,6 +109,9 @@ REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s")
 # A Markdown hard line break: two trailing spaces or a trailing backslash.
 HARD_BREAK_RE = re.compile(r"(  |\\)$")
 DELIMITER_CELL_RE = re.compile(r":?-+:?")
+# The characters that markdown-it removes from both ends of a table header
+# row before it counts the cells. Among them is the non-breaking space.
+MARKDOWN_IT_SPACES = "\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000" + "".join(map(chr, range(0x2000, 0x200B)))
 # The first line of a GitHub alert or an Obsidian callout, without the `>`.
 ALERT_RE = re.compile(r"^\[![A-Za-z][\w-]*\][+-]?(\s.*)?$")
 # A definition line of a definition list (Pandoc, PHP Markdown Extra).
@@ -308,6 +311,36 @@ def is_table_start(lines: list[str], i: int) -> bool:
     return is_delimiter(delimiter) and len(split_row(lines[i])) == len(delimiter)
 
 
+def is_markdown_it_table_start(lines: list[str], i: int, base: int) -> bool:
+    """True if markdown-it can read ``lines[i]`` as a table header row.
+
+    markdown-it reads more pairs of lines as a table than
+    ``is_table_start`` finds:
+
+    - A header row of one cell, such as "a |", above a delimiter row with
+      no "|", such as "---" or ":---". GitHub reads such a pair as a table
+      only when the delimiter row has a colon. Without one, GitHub reads a
+      heading.
+    - A header row that ends with a non-breaking space or another space
+      character in ``MARKDOWN_IT_SPACES``. markdown-it removes these
+      characters before it counts the cells.
+
+    A delimiter row indented 4 columns past ``base`` is indented code, and
+    is not a delimiter row. ``base`` is the first column of the list item
+    that holds ``lines[i]``, or 0.
+    """
+    if i + 1 >= len(lines) or indent_columns(lines[i + 1]) >= base + 4:
+        return False
+    if is_table_start(lines, i):
+        return True
+    header = lines[i].strip(MARKDOWN_IT_SPACES)
+    row = lines[i + 1]
+    if "|" not in header or LIST_RE.match(row):
+        return False
+    delimiter = split_row(row) if "|" in row else [row.strip(" \t")]
+    return len(row.strip(" \t")) > 1 and is_delimiter(delimiter) and len(split_row(header)) == len(delimiter)
+
+
 def continues_table(lines: list[str], i: int, width: int) -> bool:
     """True if ``lines[i]``, directly below a table, is a row of that table.
 
@@ -347,7 +380,8 @@ def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
     """
     n = len(lines)
     margin = indent_columns(lines[i])
-    j = i + 1
+    # The delimiter row can be "---", which continues_table() reads as a rule.
+    j = i + 2
     while j < n and continues_table(lines, j, width):
         j += 1
     while j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
@@ -471,14 +505,21 @@ def wrap_block(
 
     A source line that ends with a hard break ends a wrapped line too.
     Return None when joining the lines would change text (see
-    ``keeps_line_ends``), or when the wrapped lines would not be read as one block of
-    prose again; the caller then keeps the source lines. ``below`` holds
-    the source line under the block, if there is one: a wrapped last line
-    must not become the header row of a table whose delimiter row is that
-    line. ``container`` is the first column of the list item that holds
-    the block, or 0.
+    ``keeps_line_ends``), when two source lines are a table header row and
+    its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
+    or when the wrapped lines would not be read as one block of prose
+    again; the caller then keeps the source lines. ``below`` holds the
+    source line under the block, if there is one: a wrapped last line must
+    not become the header row of a table whose delimiter row is that line.
+    ``container`` is the first column of the list item that holds the
+    block, or 0.
     """
     if keeps_line_ends(parts, container):
+        return None
+    # Such a pair is a one-column table, such as "a |" above ":---", which
+    # is_table_start() does not find. GitHub reads it as a table too when
+    # the delimiter row has a colon.
+    if any(is_markdown_it_table_start(parts, k, container) for k in range(len(parts) - 1)):
         return None
     out: list[str] = []
     chunk: list[str] = []
@@ -501,7 +542,7 @@ def wrap_block(
         flush(False)
 
     check = out + below
-    if is_table_start(check, 0):
+    if any(is_markdown_it_table_start(check, k, container) for k in range(len(out))):
         return None
     if any(line_kind(check, k, width) != "text" for k in range(1, len(out))):
         return None
@@ -673,7 +714,9 @@ def reflow_lines(
         # markdown-it reads a list item, a quote, a heading, or another of
         # these blocks as a table when its first line is a table header.
         # GitHub reads the block. See header_region_end().
-        if kind in ("heading", "quote", "list", "ref", "shell", "definition", "math") and is_table_start(lines, i):
+        if kind in ("heading", "quote", "list", "ref", "shell", "definition", "math") and is_markdown_it_table_start(
+            lines, i, item_column
+        ):
             frozen = max(frozen, header_region_end(lines, i, item_column, width))
 
         if kind in ("heading", "rule", "ref", "shell", "definition", "meta", "marker"):
@@ -749,7 +792,7 @@ def reflow_lines(
             # markdown-it reads such a line as a table header. The lines below
             # stay as they are too: a rewrite can remove the delimiter row,
             # and then a second run would join the quote.
-            if is_table_start(new + lines[j : j + 1], 0):
+            if is_markdown_it_table_start(new + lines[j : j + 1], 0, item_column):
                 frozen = max(frozen, header_region_end(lines, j - 1, item_column, width))
             put(i, j, new)
             lazy = text_above = True

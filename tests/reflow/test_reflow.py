@@ -460,8 +460,40 @@ class TableTests(unittest.TestCase):
         self.assertEqual(reflow(text), text)
         # Below the kept lines, "2. x" starts a list, and the fence in it
         # stays.
-        text = "> a | b\n> c\n    --- | ---\n\n    code\n2. x\n    ```\n   a\n   b\n    ```\n"
+        text = "> a | b\n> c\n   --- | ---\n\n    code\n2. x\n    ```\n   a\n   b\n    ```\n"
         self.assertEqual(reflow(text), text)
+
+    def test_one_column_table_of_markdown_it_is_not_made(self) -> None:
+        # markdown-it also reads a header row of one cell above a delimiter
+        # row without a "|", such as "---" or ":---", as a table.
+        long = "word " * 18
+        for text, width in (
+            ("> a\n> b |\n---\n", 80),
+            ("> " + long + "|\n---\n", 80),
+            # The long line is a row of the table for markdown-it.
+            ("> a |\n---\n" + long + "\n", 80),
+            ("a | :---\n", 4),
+            ("- a | :---\n", 6),
+            ("intro a | :---\n", 5),
+            # markdown-it removes the non-breaking space before it counts
+            # the cells of the header row.
+            ("a |\u00a0 :---\n", 4),
+            ("a | b |\u00a0 -|-\n", 8),
+            # GitHub reads these lines as a table too.
+            ("a |\n:---\n", 80),
+            ("intro\na |\n:---\n", 80),
+            ("- a |\n  :---\n", 80),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width), text)
+
+    def test_indented_delimiter_row_starts_no_table(self) -> None:
+        # A line indented 4 columns is code, so markdown-it reads no table,
+        # and the text below is reflowed.
+        long = "word " * 18
+        for head in ("# a | b\n    --- | ---\n", "# Pipe \\|\n    ---\n"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + long + "\n"), head + reflow(long + "\n"))
 
     def test_text_below_the_table_of_markdown_it_is_reflowed(self) -> None:
         # The table of markdown-it ends at the heading "# Next".
