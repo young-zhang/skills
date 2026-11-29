@@ -278,11 +278,12 @@ does not start on its own. You must invoke it by name.
 
 ### Utilities and setup
 
-| Skill           | What it does                                                                  | Source                                                                   | License |
-| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
-| `find-python`   | Finds uv or Python on the system to run a Python script.                      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-| `reflow`        | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-| `update-global` | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| Skill              | What it does                                                                  | Source                                                                   | License |
+| ------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| `find-python`      | Finds uv or Python on the system to run a Python script.                      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `reflow`           | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `setup-playwright` | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `update-global`    | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 
 ### ponytail skills
 
