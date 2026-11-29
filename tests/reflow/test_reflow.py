@@ -124,6 +124,12 @@ class WrapTests(unittest.TestCase):
         lines = reflow(text).split("\n")
         self.assertEqual(lines, [FILL_PULLED, "bbbb --", "x" * 79])
 
+    def test_paragraph_without_a_safe_break_is_unchanged(self) -> None:
+        # The first line is one long word, so no word can move down to the
+        # line that would start with "- ".
+        text = "u" * 79 + " - note about it " + LONG
+        self.assertEqual(reflow(text), text)
+
     def test_code_span_with_spaces_stays_on_one_line(self) -> None:
         span = "`git log -1 <ref> -- <dir>`"
         text = "aaaa " * 13 + span + " and the rest of the sentence."

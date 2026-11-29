@@ -228,9 +228,10 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
     """Wrap ``text`` to ``width`` columns.
 
     ``first`` is the prefix of the first line and ``rest`` the prefix of
-    every other line. A line after the first never starts a block: when the
-    next word would start one, words move down from the line above. If that
-    does not help, the word stays on the line above, past the width.
+    every other line. A line after the first must not start a block: when
+    the next word would start one, words move down from the line above. If
+    no earlier break helps, the line stays as it is, and ``wrap_block``
+    rejects the result.
     """
     words: list[tuple[int, str]] = []  # spaces before the word, the word
     position = 0
@@ -240,11 +241,10 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
     if not words:
         return [first.rstrip()]
 
-    def fill(start: int, prefix: str, stop: int = len(words), forced: int = 0) -> tuple[int, str]:
+    def fill(start: int, prefix: str, stop: int = len(words)) -> tuple[int, str]:
         """Build the line that starts at word ``start``.
 
-        Return the index after its last word, and the line. Words before
-        index ``forced`` are added even when they pass the width.
+        Return the index after its last word, and the line.
         """
         line = prefix + words[start][1]
         used = columns(line)
@@ -257,7 +257,7 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
                 # gap keeps the word off this line. A second run then sees
                 # the same line.
                 gap = 1
-                if used + gap + need > width and end >= forced:
+                if used + gap + need > width:
                     break
             line += " " * gap + word
             used += gap + need
@@ -280,13 +280,6 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
                     rows[-1] = (above, *fill(above, above_prefix, stop=earlier))
                     start, end, line = earlier, new_end, candidate
                     break
-            else:
-                later = start + 1
-                while later < len(words) and unsafe(fill(later, rest)[1]):
-                    later += 1
-                rows[-1] = (above, *fill(above, above_prefix, stop=later, forced=later))
-                start = later
-                continue
         rows.append((start, end, line))
         start = end
     return [line for _, _, line in rows]
