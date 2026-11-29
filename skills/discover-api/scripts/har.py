@@ -44,6 +44,10 @@ MAX_NAMES = 40
 # A string or a comment of a GraphQL document, and the start of an operation.
 GRAPHQL_SKIPPED = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|#[^\n]*')
 GRAPHQL_OPERATION = re.compile(r"(?<![$@\w])(query|mutation|subscription)\b\s*([A-Za-z_]\w*)?")
+# A body that is a GraphQL document itself: it starts, after comments, with an
+# operation, a fragment, or a selection set.
+GRAPHQL_DOCUMENT = re.compile(r"\s*(#[^\n]*\n\s*)*(query|mutation|subscription|fragment)\b|\s*(#[^\n]*\n\s*)*\{")
+MULTIPART_OPERATIONS = re.compile(r'name="operations"[^\n]*\r?\n(?:[^\n]*\r?\n)*?\r?\n([\s\S]*?)\r?\n--')
 
 
 def checked(document: Any) -> dict[str, Any]:
@@ -118,10 +122,14 @@ def graphql(fields: object) -> tuple[str, bool]:
         return "", False
     top, depth = [], 0
     for char in GRAPHQL_SKIPPED.sub(" ", fields["query"]):
+        # A brace becomes a space, so that the words before and after a
+        # selection set stay two words.
         if char == "{":
             depth += 1
+            top.append(" ")
         elif char == "}":
             depth = max(depth - 1, 0)
+            top.append(" ")
         elif depth == 0:
             top.append(char)
     operations = GRAPHQL_OPERATION.findall("".join(top))
@@ -134,21 +142,67 @@ def graphql(fields: object) -> tuple[str, bool]:
 
 
 def operation_of(text: str | None, query: str = "") -> tuple[str, bool]:
-    """``graphql`` for a request: for its JSON body, or for the query string
-    of its address when the body is not a GraphQL request.
+    """``graphql`` for a request, in each form that a GraphQL request can
+    have: a JSON body, a JSON list of several requests, a form body with a
+    ``query`` field, a body that is the document itself, and the query string
+    of the address. The result is the first operation name that one of them
+    gives, and whether one of them is a mutation. A text body that only holds
+    the word ``mutation`` outside braces also counts; a wrong "yes" stops a
+    replay, and a wrong "no" could change data.
 
     >>> operation_of('{"query": "mutation { send }"}')
     ('', True)
+    >>> operation_of('[{"query": "{ a }"}, {"query": "mutation Send { send }"}]')
+    ('Send', True)
+    >>> operation_of("mutation Delete { deleteAll }"), operation_of("query=mutation+Send+%7B+send+%7D")
+    (('Delete', True), ('Send', True))
+    >>> operation_of('{"operationName": "Send", "query": "query Read{items}mutation Send{send}"}')
+    ('Send', True)
+    >>> upload = '--x\\r\\nContent-Disposition: form-data; name="operations"\\r\\n\\r\\n{"query": "mutation Up { up }"}\\r\\n--x--'
+    >>> operation_of(upload), operation_of("q=BRCA+mutation&page=2")
+    (('Up', True), ('', False))
     >>> operation_of(None, "operationName=Results&query=query+Results+%7B+a+%7D")
     ('Results', False)
     >>> operation_of("year=2024", "year=2024")
     ('', False)
     """
-    try:
-        found = graphql(json.loads(text or ""))
-    except ValueError:
-        found = "", False
-    return found if found != ("", False) else graphql(dict(parse_qsl(query)))
+    candidates: list[object] = []
+
+    def add_json(source: str) -> None:
+        parsed = json.loads(source)
+        candidates.extend(parsed if isinstance(parsed, list) else [parsed])
+
+    if text:
+        try:
+            add_json(text)
+        except ValueError:
+            form = dict(parse_qsl(text))
+            candidates.append(form)
+            if GRAPHQL_DOCUMENT.match(text):
+                candidates.append({"query": text})
+            # A request with a file upload has the GraphQL request as JSON in
+            # the field "operations" of a form or of a multipart body.
+            part = MULTIPART_OPERATIONS.search(text)
+            for operations in (form.get("operations"), part.group(1) if part else None):
+                try:
+                    add_json(operations or "null")
+                except ValueError:
+                    candidates.append({"query": "mutation"})  # cannot be checked, so it counts as one
+    candidates.append(dict(parse_qsl(query)))
+    found = [graphql(candidate) for candidate in candidates]
+    return next((name for name, _ in found if name), ""), any(mutation for _, mutation in found)
+
+
+def media_type(value: object) -> str:
+    """The media type of a Content-Type value, without its parameters, or an
+    empty string when the value does not have the form of a media type. A
+    script prints only this part, because a parameter can hold any text.
+
+    >>> media_type("Application/JSON; charset=utf-8"), media_type("made-up value"), media_type(None)
+    ('application/json', '', '')
+    """
+    head = str(value or "").split(";")[0].strip().lower()
+    return head if re.fullmatch(r"[\w.+-]+/[\w.+-]+", head) else ""
 
 
 def top_shape(text: str) -> str:
@@ -226,6 +280,7 @@ def rows(document: dict[str, Any]) -> dict[str, Any]:
         state, text = answer(entry)
         content = response.get("content") or {}
         size = content.get("size")
+        status = response.get("status")
         out.append(
             {
                 "id": index,
@@ -238,8 +293,8 @@ def rows(document: dict[str, Any]) -> dict[str, Any]:
                 "bodyState": body_state,
                 "operation": operation,
                 "mutation": mutation,
-                "status": response.get("status"),
-                "type": str(content.get("mimeType") or ""),
+                "status": status if isinstance(status, int) else None,
+                "type": media_type(content.get("mimeType")),
                 "size": len(text) if text is not None else max(size if isinstance(size, int) else 0, 0),
                 "response": state,
                 "shape": top_shape(text) if text else "",
@@ -269,7 +324,7 @@ def request_of(document: dict[str, Any], index: int, label: str) -> dict[str, An
         "body": body,
         "observed": {
             "status": (entry.get("response") or {}).get("status"),
-            "type": str(content.get("mimeType") or ""),
+            "type": media_type(content.get("mimeType")),
             "state": state,
             "body": text,
         },

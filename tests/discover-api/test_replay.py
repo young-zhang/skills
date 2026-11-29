@@ -1,0 +1,417 @@
+"""Tests for skills/discover-api/scripts/replay.py against a local test
+server with made-up data.
+
+Run from the repository root:
+
+    make test
+
+or, without Make:
+
+    uv run tests/discover-api/test_replay.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import doctest
+import io
+import itertools
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
+
+import replay
+import workdir
+
+TOKEN = "made-up-token-value-1234567890"
+SECRETS = [TOKEN, "Pat Example", "PAT-77", "91", "77"]
+SEEN: list[dict[str, Any]] = []
+COUNTER = itertools.count(1)
+YEARS = {
+    "2024": [{"name": "Pat Example", "value": 91}],
+    "2023": [{"name": "Pat Example", "value": 77}, {"name": "Pat Example", "value": 78}],
+}
+
+
+def results(year: str) -> dict[str, Any]:
+    """The answer of the made-up site for one year. ``requestId`` changes
+    with each request."""
+    return {"items": YEARS[year], "total": len(YEARS[year]), "requestId": f"r{next(COUNTER)}"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 - the name that http.server calls
+        self.answer()
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.answer()
+
+    def answer(self) -> None:
+        size = int(self.headers.get("content-length") or 0)
+        body = self.rfile.read(size).decode()
+        SEEN.append(
+            {
+                "method": self.command,
+                "path": self.path,
+                "cookie": self.headers.get("cookie"),
+                "type": self.headers.get("content-type"),
+                "encoding": self.headers.get("accept-encoding"),
+                "body": body,
+            }
+        )
+        year = "2023" if "2023" in self.path + body else "2024"
+        status, kind = 200, "application/json"
+        if self.path.startswith("/moved"):
+            self.send_response(302)
+            self.send_header("location", "/api/results?year=2024")
+            self.end_headers()
+            return
+        if self.path.startswith("/busy"):
+            status, data = 429, json.dumps({"message": "slow down"})
+        elif self.headers.get("x-auth") != TOKEN:
+            data, kind = "<html><form>login</form></html>", "text/html"
+        elif self.path.startswith("/api/ignores-input"):
+            data = json.dumps(results("2024"))
+        elif self.path.startswith("/api/text"):
+            data, kind = "plain answer", "text/plain"
+        elif self.path.startswith("/api/drift"):
+            # One item is always wrong, and another item changes with each request.
+            data = json.dumps({"items": [{"value": 999}, {"value": next(COUNTER)}], "a": 1, "b": 2, "c": 3})
+        elif self.path.startswith("/api/partial"):
+            part = {"data": {"items": YEARS["2024"]}} if year == "2024" else {"error": f"e{next(COUNTER)}"}
+            data = json.dumps(part)
+        elif self.path.startswith("/api/typed"):
+            data, kind = json.dumps(results(year)), "application/json; note=" + TOKEN
+        elif self.path.startswith("/api/grows"):
+            # Each second answer has one more item.
+            data = json.dumps({"items": [1] if next(COUNTER) % 2 else [1, 999]})
+        elif self.path.startswith("/api/b-is-text"):
+            if year == "2024":
+                data = json.dumps({"data": {"items": YEARS["2024"]}})
+            else:
+                data, kind = "temporarily unavailable", "text/plain"
+        elif self.path.startswith("/api/constant"):
+            data = json.dumps({"items": YEARS["2023"], "total": 2})
+        elif self.path.startswith("/api/noisy"):
+            noise = {f"n{index}": next(COUNTER) for index in range(8)}
+            data = json.dumps({"meta": noise, "data": {"items": YEARS[year]}})
+        else:
+            data = json.dumps(results(year))
+        raw = data.encode()
+        self.send_response(status)
+        self.send_header("content-type", kind)
+        self.send_header("content-length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, *args: Any) -> None:
+        pass
+
+
+class ReplayTest(unittest.TestCase):
+    server: HTTPServer
+    base: str
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+        replay.PAUSE = 0
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self) -> None:
+        SEEN.clear()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.file = workdir.start(self.root) / "request.json"
+
+    def request(self, path: str, label: str = "A", seen: object = None, **changes: Any) -> dict[str, Any]:
+        """A request of the file. ``seen`` is the answer that the browser got;
+        the default is the answer of the site for the year in ``path``."""
+        if seen is None:
+            seen = results("2023" if "2023" in path else "2024")
+        text = seen if isinstance(seen, str) else json.dumps(seen)
+        request: dict[str, Any] = {
+            "label": label,
+            "method": "GET",
+            "url": self.base + path,
+            "headers": [["x-auth", TOKEN], ["accept", "application/json"]],
+            "body": None,
+            "observed": {"status": 200, "type": "application/json", "state": "present", "body": text},
+        }
+        request.update(changes)
+        return request
+
+    def run_replay(self, requests: list[dict[str, Any]], *args: str, file: Path | None = None) -> tuple[int, str]:
+        target = file or self.file
+        target.write_text(json.dumps({"source": "har", "requests": requests}), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            status = replay.main([str(target), *args])
+        return status, out.getvalue()
+
+    def test_doctests(self) -> None:
+        self.assertEqual(doctest.testmod(replay).failed, 0)
+
+    def test_both_claims_are_proved(self) -> None:
+        first = "/api/results/PAT-77?year=2024&k=a%20b&k=c"
+        second = "/api/results/PAT-77?year=2023&k=a%20b&k=c"
+        status, out = self.run_replay([self.request(first), self.request(second, "B")])
+        self.assertEqual(status, 0, out)
+        self.assertFalse(self.file.exists())
+        self.assertEqual([seen["path"] for seen in SEEN], [first, first, second])
+        self.assertEqual({seen["encoding"] for seen in SEEN}, {"identity"})
+        for secret in SECRETS:
+            self.assertNotIn(secret, out)
+        self.assertIn("input A: GET -> 200", out)
+        self.assertIn("not compared, because they change between two equal requests: 1 field: requestId", out)
+        self.assertIn("headers sent: accept, x-auth", out)
+        self.assertIn("requests sent: 3", out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn("the input selects the data: proved", out)
+        self.assertIn("items[].name | str len 11", out)
+
+    def test_a_site_that_ignores_the_input_is_not_proved(self) -> None:
+        requests = [
+            self.request("/api/ignores-input?year=2024"),
+            self.request("/api/ignores-input?year=2023", "B", seen=results("2023")),
+        ]
+        status, out = self.run_replay(requests)
+        self.assertEqual(status, 1, out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn(
+            "the input selects the data: not proved: the answer differs from the answer of the browser in 3 fields: "
+            "items[].name, items[].value, total",
+            out,
+        )
+        for secret in SECRETS:
+            self.assertNotIn(secret, out)
+
+    def test_changed_data_is_not_proved(self) -> None:
+        stale = {"items": [{"name": "Pat Example", "value": 5}], "total": 1, "requestId": "r0"}
+        status, out = self.run_replay([self.request("/api/results?year=2024", seen=stale)])
+        self.assertEqual(status, 1, out)
+        self.assertIn(
+            "works outside the browser: not proved: the answer differs from the answer of the browser in 1 field: items[].value",
+            out,
+        )
+
+    def test_one_request_leaves_the_second_claim_untested(self) -> None:
+        status, out = self.run_replay([self.request("/api/results?year=2024")])
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(SEEN), 2)
+        self.assertIn("the input selects the data: not tested: the file has no request for input B", out)
+
+    def test_the_same_data_for_both_inputs_is_not_proved(self) -> None:
+        requests = [self.request("/api/results?year=2024"), self.request("/api/results?year=2024&page=1", "B")]
+        status, out = self.run_replay(requests)
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 2)
+        self.assertIn("not proved: the browser got the same data for input A and input B", out)
+
+    def test_a_login_page_stops_after_one_request(self) -> None:
+        requests = [self.request("/api/results?year=2024", headers=[]), self.request("/api/results?year=2023", "B")]
+        status, out = self.run_replay(requests)
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 1)
+        self.assertIn("not proved: HTML where the browser got data: a login page or a challenge page", out)
+        self.assertIn("the input selects the data: not tested: the request for input A failed", out)
+        self.assertNotIn("login</form>", out)
+
+    def test_a_redirect_is_not_followed(self) -> None:
+        status, out = self.run_replay([self.request("/moved")])
+        self.assertEqual(status, 1, out)
+        self.assertEqual([seen["path"] for seen in SEEN], ["/moved"])
+        self.assertIn("status 302, a redirect", out)
+
+    def test_too_many_requests(self) -> None:
+        status, out = self.run_replay([self.request("/busy")])
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 1)
+        self.assertIn("status 429, too many requests. Stop", out)
+
+    def test_no_answer_of_the_browser(self) -> None:
+        observed = {"status": 200, "type": "application/json", "state": "missing", "body": None}
+        status, out = self.run_replay([self.request("/api/results?year=2024", observed=observed)])
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 1)
+        self.assertIn("not tested: the capture has no answer of the browser for input A (missing)", out)
+        self.assertIn("structure of the answer for input A:", out)
+
+    def test_post_only_with_the_flag_and_with_the_same_body(self) -> None:
+        body = '{"year":2024,  "name": "Zoë"}'
+        post = self.request("/api/search", method="POST", body=body)
+        status, out = self.run_replay([post])
+        self.assertEqual((status, SEEN), (2, []), out)
+        self.assertIn("POST not sent", out)
+        self.assertFalse(self.file.exists())
+        status, out = self.run_replay([post], "--read-post")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(SEEN[0]["body"], body)
+        self.assertEqual(SEEN[0]["type"], "text/plain;charset=UTF-8")
+
+    def test_requests_that_are_never_sent(self) -> None:
+        mutation = json.dumps({"query": "mutation Send { send }"})
+        minified = json.dumps({"operationName": "Send", "query": "query Read{items}mutation Send{send}"})
+        upload = (
+            '--x\r\nContent-Disposition: form-data; name="operations"\r\n\r\n'
+            + mutation
+            + '\r\n--x\r\nContent-Disposition: form-data; name="0"; filename="a.txt"\r\n\r\ntext\r\n--x--'
+        )
+        cases = [
+            ([self.request("/api/x", method="PUT")], "PUT not sent"),
+            ([self.request("/graphql", method="POST", body=mutation)], "a GraphQL mutation changes data"),
+            ([self.request("/graphql", method="POST", body="[" + mutation + "]")], "a GraphQL mutation changes data"),
+            ([self.request("/graphql", method="POST", body="mutation Delete { deleteAll }")], "a GraphQL mutation"),
+            ([self.request("/graphql", method="POST", body="query=mutation+Send+%7B+send+%7D")], "a GraphQL mutation"),
+            ([self.request("/api/x", method=TOKEN)], "This method is not sent"),
+            ([self.request("/graphql", method="POST", body=minified)], "a GraphQL mutation changes data"),
+            ([self.request("/graphql", method="POST", body=upload)], "a GraphQL mutation changes data"),
+            ([self.request("/a"), self.request("/b", "B", url="http://other.example/b")], "different hosts"),
+            ([self.request("/a", url="file:///etc/passwd")], "only http and https"),
+            ([], "one or two requests"),
+        ]
+        for requests, message in cases:
+            status, out = self.run_replay(requests, "--read-post")
+            self.assertEqual((status, SEEN), (2, []), out)
+            self.assertIn(message, out)
+            self.assertNotIn(TOKEN.upper(), out.upper())
+            self.assertFalse(self.file.exists())
+
+    def test_root_limits_the_comparison(self) -> None:
+        seen = {"meta": {f"n{index}": 0 for index in range(8)}, "data": {"items": YEARS["2024"]}}
+        status, out = self.run_replay([self.request("/api/noisy?year=2024", seen=seen)])
+        self.assertEqual(status, 1, out)
+        self.assertIn("8 values change between two equal requests and only 2 stay the same", out)
+        status, out = self.run_replay([self.request("/api/noisy?year=2024", seen=seen)], "--root", "data")
+        self.assertEqual(status, 0, out)
+        self.assertIn("items[].value | number", out)
+        self.assertNotIn("meta", out)
+        SEEN.clear()
+        status, out = self.run_replay([self.request("/api/noisy?year=2024", seen=seen)], "--root", "other")
+        self.assertEqual((status, SEEN), (2, []), out)
+        self.assertIn("the --root path is not in the answer", out)
+
+    def test_a_missing_root_in_the_answers_for_b_is_not_proved(self) -> None:
+        requests = [
+            self.request("/api/partial?year=2024", seen={"data": {"items": YEARS["2024"]}}),
+            self.request("/api/partial?year=2023", "B", seen={"error": "e0"}),
+        ]
+        status, out = self.run_replay(requests, "--root", "data")
+        self.assertEqual(status, 1, out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn("the input selects the data: not proved: the --root path is not in one of the two answers", out)
+
+    def test_a_value_that_changes_does_not_hide_a_wrong_value_in_another_item(self) -> None:
+        seen = {"items": [{"value": 10}, {"value": 20}], "a": 1, "b": 2, "c": 3}
+        status, out = self.run_replay([self.request("/api/drift", seen=seen)])
+        self.assertEqual(status, 1, out)
+        self.assertIn("not compared, because they change between two equal requests: 1 field: items[].value", out)
+        self.assertIn("not proved: the answer differs from the answer of the browser in 1 field: items[].value", out)
+
+    def test_a_form_with_the_word_mutation_is_sent(self) -> None:
+        post = self.request("/api/search", method="POST", body="q=BRCA+mutation&year=2024")
+        status, out = self.run_replay([post], "--read-post")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(SEEN[0]["body"], "q=BRCA+mutation&year=2024")
+
+    def test_an_item_that_only_one_of_two_equal_requests_has_is_not_hidden(self) -> None:
+        status, out = self.run_replay([self.request("/api/grows", seen={"items": [1, 2]})])
+        self.assertEqual(status, 1, out)
+        self.assertIn(
+            "not proved: two equal requests gave answers with different fields: 1 field: items[]",
+            out,
+        )
+
+    def test_a_text_answer_has_no_root(self) -> None:
+        requests = [
+            self.request("/api/b-is-text?year=2024", seen={"data": {"items": YEARS["2024"]}}),
+            self.request("/api/b-is-text?year=2023", "B", seen="temporarily unavailable"),
+        ]
+        status, out = self.run_replay(requests, "--root", "data")
+        self.assertEqual(status, 1, out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn("the input selects the data: not proved: an answer is not JSON, so it has no --root path", out)
+
+    def test_the_same_answer_for_each_input_proves_nothing(self) -> None:
+        requests = [
+            self.request("/api/constant?year=2024", seen={"items": YEARS["2024"], "total": 1}),
+            self.request("/api/constant?year=2023", "B", seen={"items": YEARS["2023"], "total": 2}),
+        ]
+        status, out = self.run_replay(requests)
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 2)  # the request for B is not sent
+        self.assertIn("works outside the browser: not proved: the answer differs", out)
+        self.assertIn("the input selects the data: not tested: the first claim is not proved", out)
+
+    def test_documents_with_different_structures_are_not_equal(self) -> None:
+        self.assertIsNotNone(replay.compare('{"a.b": 1}', '{"a": {"b": 1}}', set(), ""))
+        self.assertIsNotNone(replay.compare('{"a": [1]}', '{"a": {"0": 1}}', set(), ""))
+        self.assertIsNone(replay.compare('{"a": 1, "b": [2]}', '{"b": [2], "a": 1}', set(), ""))
+
+    def test_a_parameter_of_the_content_type_is_not_printed(self) -> None:
+        status, out = self.run_replay([self.request("/api/typed?year=2024")])
+        self.assertEqual(status, 0, out)
+        self.assertIn("input A: GET -> 200, ", out)
+        self.assertIn(" characters, application/json\n", out)
+        self.assertNotIn(TOKEN, out)
+        observed = {"status": 200, "type": "application/json", "state": TOKEN, "body": None}
+        status, out = self.run_replay([self.request("/api/results?year=2024", observed=observed)])
+        self.assertIn("for input A (missing)", out)
+        self.assertNotIn(TOKEN, out)
+
+    def test_an_answer_that_is_not_json(self) -> None:
+        observed = {"status": 200, "type": "text/plain", "state": "present", "body": "plain answer"}
+        status, out = self.run_replay([self.request("/api/text", observed=observed)])
+        self.assertEqual(status, 0, out)
+        self.assertIn("structure of the answer for input A: not JSON", out)
+        observed["body"] = "other answer"
+        status, out = self.run_replay([self.request("/api/text", observed=observed)])
+        self.assertEqual(status, 1, out)
+        self.assertIn("its text differs from the text that the browser got", out)
+
+    def test_two_cookie_headers_become_one(self) -> None:
+        headers = [["x-auth", TOKEN], ["cookie", "a=1"], ["cookie", "b=2"], ["accept-encoding", "gzip"]]
+        status, out = self.run_replay([self.request("/api/results?year=2024", headers=headers)])
+        self.assertEqual(status, 0, out)
+        self.assertEqual(SEEN[0]["cookie"], "a=1; b=2")
+        self.assertEqual(SEEN[0]["encoding"], "identity")
+
+    def test_errors_print_no_value_and_delete_the_file(self) -> None:
+        bad_header = self.request("/api/results?year=2024", headers=[["x-auth", TOKEN + "\nx"]])
+        status, out = self.run_replay([bad_header])
+        self.assertEqual(status, 2, out)
+        self.assertIn("failed with", out)
+        self.assertNotIn(TOKEN, out)
+        self.assertFalse(self.file.exists())
+        self.file.write_text("{not json " + TOKEN, encoding="utf-8")
+        out_file = io.StringIO()
+        with contextlib.redirect_stderr(out_file):
+            self.assertEqual(replay.main([str(self.file)]), 2)
+        self.assertNotIn(TOKEN, out_file.getvalue())
+        self.assertFalse(self.file.exists())
+
+    def test_a_file_outside_a_run_directory_is_refused_and_kept(self) -> None:
+        outside = self.root / "request.json"
+        status, out = self.run_replay([self.request("/api/results?year=2024")], file=outside)
+        self.assertEqual((status, SEEN), (2, []), out)
+        self.assertIn("not in a .discover-api/ directory", out)
+        self.assertTrue(outside.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

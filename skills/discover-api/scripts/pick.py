@@ -153,12 +153,15 @@ def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
         first = group[0]
         operation = f" operation {first['operation']}" if first.get("operation") else ""
         mutation = " MUTATION (changes data)" if first.get("mutation") else ""
-        lines.append(f"{number}. {first['method']} {masked(first['url'])}{operation}{mutation}")
+        # A method, a status, and a type are printed only in a known form.
+        method = first["method"] if re.fullmatch(r"[A-Z]{1,10}", str(first["method"])) else "OTHER"
+        lines.append(f"{number}. {method} {masked(first['url'])}{operation}{mutation}")
         lines.append(f"   {names_line(first)}")
         for row in group:
             label = row.get("label") or "-"
+            status = row["status"] if isinstance(row.get("status"), int) else "none"
             lines.append(
-                f"   #{row['id']} input {label}: status {row.get('status')}, {row.get('type') or 'no type'}, "
+                f"   #{row['id']} input {label}: status {status}, {har.media_type(row.get('type')) or 'no type'}, "
                 f"{row.get('size') or 0} characters, answer {row.get('response')}, cookies {row.get('cookies')}"
                 + (f", {row['shape']}" if row.get("shape") else "")
             )
