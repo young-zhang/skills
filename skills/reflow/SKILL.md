@@ -114,14 +114,18 @@ install uv or Python. Do not reflow by hand instead.
 - A `Key: value` line that fits in the width. It stays on its own line.
 - The first line of a GitHub alert or an Obsidian callout, such as `> [!NOTE]`.
 - A list item whose text starts with another block, such as `- > quote`.
+- A table directly below a list item or a block quote. A blank line above the
+  table makes it a table that the script aligns.
+- A paragraph with a backtick that has no pair, or with a code span that has a
+  space at a line end inside it.
 - Line endings, a byte order mark, and a missing final newline.
 
 Some lines stay longer than the width. That is correct, so do not fix them by
 hand:
 
 - A table is never wrapped. It is as wide as its widest row.
-- A word is never split. A URL, a code span, and a `[[wikilink]]` each count as
-  one word.
+- A word is never split. A URL, a code span, a `[[wikilink]]`, and an HTML tag
+  each count as one word.
 
 ## After the run
 

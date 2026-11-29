@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import random
 import re
 import shutil
 import stat
@@ -105,13 +106,19 @@ class WrapTests(unittest.TestCase):
         self.assertEqual(reflow(text), text)
 
     def test_wrapped_line_never_starts_a_block(self) -> None:
-        for marker in ("-", "+", "*", ">", "1.", "2)", "#", "<dir>", "|", "```", "$$", ":"):
+        for marker in ("-", "+", "*", ">", "1.", "2)", "#", "<dir>", "|", "$$", ":"):
             with self.subTest(marker=marker):
                 text = FILL + " " + marker + " rest of the sentence goes on for a while."
                 lines = reflow(text).split("\n")
                 self.assertEqual(words(" ".join(lines)), words(text))
                 self.assertEqual(lines[0], FILL_PULLED)
                 self.assertTrue(lines[1].startswith("bbbb " + marker + " rest"))
+
+    def test_paragraph_with_a_backtick_run_that_has_no_pair_is_unchanged(self) -> None:
+        # The run can open a code span that closes in another block, so the
+        # paragraph keeps its lines.
+        text = FILL + " ``` rest of the sentence goes on for a while."
+        self.assertEqual(reflow(text), text)
 
     def test_wrapped_line_never_starts_with_a_key_value_pair(self) -> None:
         text = FILL + " Example: the thing goes on and on for a while here."
@@ -152,6 +159,52 @@ class WrapTests(unittest.TestCase):
         result = reflow(NBSP + LONG)
         self.assertEqual(result.count(NBSP), 1)
         self.assertEqual(reflow(result), result)
+
+    def test_wrapped_line_does_not_end_with_a_backslash(self) -> None:
+        # A backslash before a line end is a hard break, and it is not shown.
+        self.assertEqual(reflow("word " * 15 + "abc\\ def"), " ".join(["word"] * 15) + "\nabc\\ def")
+
+    def test_html_tag_with_attributes_stays_on_one_line(self) -> None:
+        tag = '<a href="some file name.md">'
+        self.assertIn(tag, reflow("word " * 12 + tag + "link</a>"))
+
+    def test_html_tag_with_an_angle_bracket_in_an_attribute_stays_on_one_line(self) -> None:
+        tag = '<a href="some > file name.md">'
+        self.assertIn(tag, reflow("word " * 12 + tag + "link</a>"))
+
+    def test_html_tag_with_a_line_end_in_an_attribute_keeps_the_paragraph(self) -> None:
+        text = 'see <a href="some\nfile.md">link</a> ' + LONG
+        self.assertEqual(reflow(text), text)
+
+    def test_code_span_with_a_space_at_a_line_end_keeps_the_paragraph(self) -> None:
+        # The spaces next to the line end are text of the code span.
+        for text in ("`a \n b`", "`a \nb` " + LONG, "- `a\n     b` " + LONG):
+            with self.subTest(text=text[:8]):
+                self.assertEqual(reflow(text), text)
+
+    def test_code_span_in_an_indented_paragraph_keeps_its_spaces(self) -> None:
+        # The indent of the second line is not the indent of a list item, so
+        # a parser can read it as text of the code span.
+        self.assertEqual(reflow("  `a\n  b`"), "  `a\n  b`")
+
+    def test_escaped_backtick_does_not_open_a_code_span(self) -> None:
+        text = "\\` x `a \n b`"
+        self.assertEqual(reflow(text), text)
+        result = reflow("the \\` character and " + LONG)
+        self.assertTrue(all(len(line) <= 80 for line in result.split("\n")))
+
+    def test_block_that_does_not_close_a_code_span_or_a_tag_is_unchanged(self) -> None:
+        # The "Key: value" line ends the block, but the code span or the tag
+        # goes on below it.
+        for text in (
+            "`a \nKey: value\n b`",
+            "word " * 12 + '<a href="some > file name\nKey: value\n z.md">link</a>',
+        ):
+            with self.subTest(text=text[:12]):
+                self.assertEqual(reflow(text), text)
+
+    def test_code_span_over_two_lines_is_joined(self) -> None:
+        self.assertEqual(reflow("`a\nb` and c"), "`a b` and c")
 
     def test_wide_gap_is_narrowed_when_the_word_then_fits(self) -> None:
         # 78 columns, two spaces, one character: 81 columns with the gap, 80 with one space.
@@ -221,6 +274,77 @@ class BlockTests(unittest.TestCase):
 
     def test_tag_name_that_starts_with_pre_does_not_stop_the_reflow(self) -> None:
         self.assertEqual(reflow("<pretty> x\n\n" + LONG), "<pretty> x\n\n" + WRAPPED)
+
+    def test_fence_in_a_list_item_ends_where_the_item_ends(self) -> None:
+        # "outside" is left of the text of the item, so it ends the item and
+        # its code block. The next fence line opens a block that holds LONG.
+        self.assert_unchanged("- item\n\n  ```\n  code\noutside\n```\n" + LONG)
+
+    def test_fence_below_a_paragraph_that_starts_with_a_tag_keeps_its_code(self) -> None:
+        # "<b>" does not start an HTML block, so "~~~" opens a code block
+        # that holds the blank line and LONG.
+        self.assert_unchanged("<b>bold</b> start\n~~~\n\n" + LONG)
+
+    def test_key_value_line_below_a_list_item_does_not_end_the_item(self) -> None:
+        # "Key: value" continues the paragraph of the item, so the fence is
+        # in the item, and the line with LONG is code.
+        self.assert_unchanged("- item\nKey: value\n    ```\n  " + LONG + "\n    ```")
+
+    def test_html_block_with_a_comment_inside_ends_at_a_blank_line(self) -> None:
+        # The line with ">" is in the HTML block, so it is not a quote.
+        self.assert_unchanged("<div>\n<!-- note -->\n> " + LONG + "\n</div>")
+
+    def test_number_that_cannot_start_a_list_does_not_open_one(self) -> None:
+        # Only the number 1 can start a list directly below a paragraph. So
+        # "2024." is text, no list is open, and the indented line is code.
+        self.assert_unchanged("The year was\n2024. Then it ended.\n\n    " + LONG + "\n")
+
+    def test_fence_inside_a_math_block_keeps_its_code(self) -> None:
+        self.assert_unchanged("$$\n```\n$$\n\n" + LONG)
+
+    def test_quote_in_an_outer_list_item_and_a_quote_at_the_margin_stay_separate(self) -> None:
+        self.assert_unchanged("- item\n  - nested\n  > in the item\n> at the margin")
+
+    def test_fence_on_a_list_marker_line_keeps_its_code(self) -> None:
+        self.assert_unchanged("- ```\n  a\n\n  b\n  c\n  ```")
+
+    def test_fence_line_indented_four_columns_does_not_close_an_indented_fence(self) -> None:
+        self.assert_unchanged("   ```\n    ```\na b\nc d\n```")
+
+    def test_thematic_break_with_tabs_is_a_rule(self) -> None:
+        self.assert_unchanged("*\t*\t*\n    - deep\nplain text")
+
+    def test_indented_code_below_a_list_item_that_it_ends_is_unchanged(self) -> None:
+        # The text of the item starts at column 5, so the lines with 4
+        # columns of indent are outside the item: they are indented code.
+        self.assert_unchanged("-    ```\n    a\n    b")
+        self.assert_unchanged("- a\n        - deep item\n\n      " + LONG)
+
+    def test_tab_indented_fence_in_a_list_item_keeps_its_code(self) -> None:
+        self.assert_unchanged("- item\n\t```\n  a\n  b\n\t```")
+
+    def test_tab_indented_fence_line_does_not_close_a_fence(self) -> None:
+        self.assert_unchanged("```\n\t```\na\nb\n```")
+
+    def test_list_below_a_reference_definition_is_a_list(self) -> None:
+        # A reference definition is not paragraph text, so "2." starts a
+        # list, and the fence is in its item.
+        self.assert_unchanged("[r]: /u\n2. x\n    ```\n   a\n   b\n    ```")
+
+    def test_reference_definition_below_a_paragraph_is_text(self) -> None:
+        # Directly below a paragraph, the line is text of that paragraph. So
+        # "2)" starts no list, and the indented line is code.
+        self.assert_unchanged("some text\n[ref]: https://example.com\n2) second\n\n    " + LONG + "\n")
+
+    def test_line_with_only_a_list_marker_is_not_joined(self) -> None:
+        for text in ("- ```\n*\na b", "+\nword", "1.\nword", "text\n*\nmore"):
+            with self.subTest(text=text[:8]):
+                self.assert_unchanged(text)
+
+    def test_fence_run_after_a_number_that_starts_no_list_is_text(self) -> None:
+        # "2." cannot start a list below a paragraph, so the backticks are a
+        # code span of that paragraph, not a code block.
+        self.assert_unchanged("a\n2. ```\nb\n c\n2. ```")
 
     def test_hard_break_inside_a_quote_survives(self) -> None:
         self.assert_unchanged("> line one  \n> line two")
@@ -335,6 +459,52 @@ class TableTests(unittest.TestCase):
     def test_pipe_lines_without_a_delimiter_row_are_unchanged(self) -> None:
         text = "| not | a table |\n| " + LONG + " |"
         self.assertEqual(reflow(text), text)
+
+    def test_table_directly_below_a_list_item_or_a_quote_is_unchanged(self) -> None:
+        # With no blank line above, a parser reads these lines as text of the
+        # paragraph in the list item or in the quote, not as a table.
+        for text in (
+            "- item\na | b\n--- | ---",
+            "- item\n| a | b |\n|-|-|",
+            "> quote\n| a | b |\n|-|-|",
+            "1. item\n\n   more of the item\n| a | b |\n|-|-|",
+        ):
+            with self.subTest(text=text[:10]):
+                self.assertEqual(reflow(text), text)
+
+    def test_table_directly_below_a_paragraph_is_aligned(self) -> None:
+        self.assertEqual(
+            reflow("Intro:\n| a | b |\n|-|-|\n\n# Title\n|a|b|\n|-|-|"),
+            "Intro:\n| a   | b   |\n|-----|-----|\n\n# Title\n| a   | b   |\n|-----|-----|",
+        )
+
+    def test_paragraph_that_would_become_a_table_header_is_unchanged(self) -> None:
+        # Joined, the two lines have two cells, like the delimiter row below.
+        text = "a | b\nplain words\n|---|---|"
+        self.assertEqual(reflow(text), text)
+
+    def test_lines_below_a_table_stay_separate_rows(self) -> None:
+        # Up to a blank line, each of these lines is a row of the table.
+        self.assertEqual(
+            reflow("| a | b |\n|---|---|\n$$\nSetext\n--\nlast"),
+            "| a   | b   |\n|-----|-----|\n$$\nSetext\n--\nlast",
+        )
+
+    def test_table_below_a_setext_line_under_an_indented_paragraph_is_unchanged(self) -> None:
+        # "===" is text of the paragraph in the list item, and so is the table.
+        text = "- item\n\n  more\n===\n|a|b|\n|-|-|"
+        self.assertEqual(reflow(text), text)
+
+    def test_line_at_the_margin_is_not_a_row_of_a_table_in_a_list_item(self) -> None:
+        self.assertEqual(
+            reflow("- item\n\n  |a|b|\n  |-|-|\n|x|y|"),
+            "- item\n\n  | a   | b   |\n  |-----|-----|\n|x|y|",
+        )
+
+    def test_table_with_rows_of_different_indents_is_unchanged(self) -> None:
+        for text in ("|a|b|\n    |-|-|", "a | b\n  --- | ---\n1 | 2"):
+            with self.subTest(text=text[:8]):
+                self.assertEqual(reflow(text), text)
 
     def test_table_max_width_leaves_a_wide_table_compact(self) -> None:
         text = "|a|b|\n|-|:-:|\n|" + "x" * 30 + "|2|"
@@ -539,16 +709,35 @@ class ChangedTests(CliCase):
 FRONTMATTER = re.compile(r"\A(---|\+\+\+)\n.*?\n\1\n", re.S)
 
 
+CODE_HTML = re.compile(r"(<pre>.*?</pre>|<code>.*?</code>)", re.S)
+TAG_HTML = re.compile(r"""(<[A-Za-z/](?:"[^"]*"|'[^']*'|[^<>"'])*>)""")
+QUOTED_HTML = re.compile(r"""("[^"]*"|'[^']*')""")
+
+
+def squeeze(text: str) -> str:
+    return re.sub(r"[ \t\n]+", " ", text)
+
+
 def render(text: str) -> str:
     """Render to HTML and remove differences that a reflow is allowed to make.
 
-    Outside code blocks, a run of spaces, tabs, and line breaks counts as one
-    space. The text of a code block is compared exactly.
+    A run of spaces, tabs, and line breaks counts as one space. Three kinds
+    of text are compared exactly: a code block, a code span, and a quoted
+    attribute value of an HTML tag.
     """
     body = FRONTMATTER.sub("", text, count=1)
     html = MarkdownIt("commonmark").enable("table").enable("strikethrough").render(body)
-    parts = re.split(r"(<pre>.*?</pre>)", html, flags=re.S)
-    parts[0::2] = [re.sub(r"[ \t\n]+", " ", part).replace("> <", "><") for part in parts[0::2]]
+    parts = CODE_HTML.split(html)
+    for k in range(0, len(parts), 2):
+        pieces = TAG_HTML.split(parts[k])
+        # Text between tags: one space for each run, and no space-only text.
+        pieces[0::2] = [squeeze(piece) if piece.strip() else "" for piece in pieces[0::2]]
+        # Tags: each quoted attribute value is kept as it is.
+        pieces[1::2] = [
+            "".join(part if n % 2 else squeeze(part) for n, part in enumerate(QUOTED_HTML.split(tag)))
+            for tag in pieces[1::2]
+        ]
+        parts[k] = "".join(pieces)
     return "".join(parts).strip()
 
 
@@ -585,6 +774,89 @@ class CorpusTests(unittest.TestCase):
                 before, after = render(text), render(reflow(text))
                 if before != after:
                     self.fail(first_difference(before, after))
+
+
+# Lines for the documents of RandomDocumentTests. Each line starts, continues,
+# or ends a kind of block. The last lines put a block marker at a wrap point.
+WORDS = "word " * 9
+PIECES = [
+    "",
+    "",
+    "plain text line " + WORDS,
+    "another line with `code span here` and [a link](<a b.md>) " + WORDS,
+    "Key: value",
+    "Note: " + WORDS + WORDS,
+    "- item " + WORDS + WORDS,
+    "- [ ] task " + WORDS,
+    "* star item",
+    "1. first " + WORDS + WORDS,
+    "2) second",
+    "  - nested " + WORDS + WORDS,
+    "    - deep " + WORDS,
+    "   continued " + WORDS + WORDS,
+    "    indented four " + WORDS,
+    "      indented six",
+    "> quote " + WORDS + WORDS,
+    " > quote one space",
+    "> [!NOTE]",
+    ">",
+    "  > quote in item " + WORDS,
+    "# Heading " + WORDS + WORDS,
+    "Setext",
+    "===",
+    "---",
+    "--",
+    "***",
+    "```",
+    "```sh",
+    "    ```",
+    "~~~",
+    "| a | b |",
+    "|---|---|",
+    "| 1 | 2 | ",
+    "a | b",
+    "--- | ---",
+    "<div>",
+    "</div>",
+    "<!-- comment -->",
+    "<b>bold</b> start " + WORDS,
+    "$$",
+    "[ref]: https://example.com",
+    "text with trailing break  ",
+    "text with backslash\\",
+    "5 - 3 and a + b and x > y " + WORDS + WORDS,
+    "see 1. and 2. then # and <dir> " + WORDS + WORDS,
+    FILL + " - end",
+    FILL + " > end",
+    FILL + " 1. end",
+    FILL + " # end",
+    FILL + " <div> end",
+    FILL + " | end",
+    FILL + " === end",
+    FILL + " -- " + "x" * 79,
+]
+
+
+@unittest.skipUnless(HAVE_MARKDOWN_IT, "markdown-it-py is not installed")
+class RandomDocumentTests(unittest.TestCase):
+    """Reflow documents of random lines. Most of them are not sensible Markdown.
+
+    The test finds a case where the script and a Markdown parser read the
+    lines in different ways, for example a code block that the script takes
+    for prose. The random numbers have a fixed seed, so each run uses the
+    same documents.
+    """
+
+    def test_random_documents_keep_their_rendering(self) -> None:
+        numbers = random.Random(20261128)
+        for _ in range(3000):
+            document = "\n".join(numbers.choice(PIECES) for _ in range(numbers.randint(2, 7)))
+            result = reflow(document)
+            if reflow(result) != result:
+                self.fail(f"a second run changed the text of {document!r}")
+            before, after = render(document), render(result)
+            if before != after:
+                self.fail(f"{document!r}\n{first_difference(before, after)}")
 
 
 if __name__ == "__main__":
