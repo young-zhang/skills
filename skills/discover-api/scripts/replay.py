@@ -1,0 +1,380 @@
+"""Send the requests of a request file from Python, outside the browser, and
+compare each answer with the answer that the browser got.
+
+Usage:
+    python scripts/replay.py [FILE] [--read-post] [--root PATH]
+
+``FILE`` is the request file that the page hook or ``har.py`` wrote. The
+default is ``.discover-api/request.json``. The file holds the login values
+of a browser session, so it must be in a run directory that ``workdir.py
+start`` created, and this script deletes it in every case, before it sends
+anything.
+
+The file has the request that the page sent for input A, and optionally the
+request for input B. The script sends at most three requests, one at a
+time, with a pause between them: A, A again, and B. It sends each request
+as it was captured and follows no redirect. It sends ``GET`` only; ``POST``
+only with ``--read-post``, which is for a request that only reads, for
+example a search. It never sends a GraphQL mutation.
+
+A value that both answers for A have, and that differs between them, changes
+on its own, for example a request ID or a time. Such values are left out of
+each comparison, and the script prints their field names. The script then
+reports two claims:
+
+- "works outside the browser": the answer for A from Python equals the
+  answer for A that the browser got. The claim is not proved when the two
+  answers for A have different fields.
+- "the input selects the data": the browser got different data for A and
+  B, and the answer for B from Python equals the answer for B that the
+  browser got. The script sends request B, and tests this claim, only when
+  the first claim is proved.
+
+Each claim is ``proved``, ``not proved``, or ``not tested``, with the
+reason. ``--root`` is a dotted path, for example ``data.items``, that
+limits the comparison to one part of the answer.
+
+The output has field names, counts, and the structure of the answer from
+``shape.py``. It never has a header value, a body value, or the address,
+which can hold an ID. Exit status 0 means that the first claim is proved
+and the second claim is proved or not tested. Exit status 1 is any other
+result of a request that was sent. Exit status 2 means that nothing useful
+was sent: a refused file or method, or an error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Union
+from urllib.parse import urlsplit
+
+import har
+import shape
+import workdir
+
+PAUSE = 1.0  # seconds between two requests
+TIMEOUT = 30
+MAX_NAMES = 10
+STATES = ("present", "empty", "missing", "cut", "unreadable")
+# The path of a value in a JSON document: the object keys and list indexes
+# that lead to it. Two different documents never give the same paths.
+JsonPath = tuple[Union[str, int], ...]
+# What ``fields`` returns for an answer that does not have the --root path.
+NO_ROOT: dict[JsonPath, str] = {("(the --root path is not in this answer)",): ""}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Report a redirect as its status. To follow it could send the login
+    headers to another host."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def headers_of(request: dict[str, Any]) -> dict[str, str]:
+    """The headers to send. The Python client sets its own connection
+    headers. A name that the capture has twice becomes one header, as HTTP
+    allows: cookies joined with ``; ``, other values with ``, ``.
+
+    >>> headers_of({"headers": [["cookie", "a=1"], ["Cookie", "b=2"], ["host", "x"], ["accept", "*/*"]]})
+    {'cookie': 'a=1; b=2', 'accept': '*/*'}
+    """
+    headers: dict[str, str] = {}
+    for name, value in request.get("headers") or []:
+        name = str(name).lower()
+        if name in har.DROPPED_HEADERS:
+            continue
+        separator = "; " if name == "cookie" else ", "
+        headers[name] = headers[name] + separator + str(value) if name in headers else str(value)
+    return headers
+
+
+def send(request: dict[str, Any]) -> tuple[int, str, str]:
+    """Send the request once, without following a redirect. Returns the
+    status, the content type, and the body text."""
+    sent = headers_of(request)
+    body = request.get("body")
+    data = body.encode("utf-8") if isinstance(body, str) else None
+    if data is not None and "content-type" not in sent:
+        # The type that a browser sends for a string body. Without it,
+        # urllib would send application/x-www-form-urlencoded.
+        sent["content-type"] = "text/plain;charset=UTF-8"
+    outgoing = urllib.request.Request(request["url"], data=data, method=request["method"], headers=sent)
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(outgoing, timeout=TIMEOUT) as response:
+            status, raw, headers = response.status, response.read(), response.headers
+    except urllib.error.HTTPError as error:
+        status, raw, headers = error.code, error.read(), error.headers
+    # The browser decodes an answer with the charset that the answer gives,
+    # and it drops a byte order mark at the start of UTF-8 text.
+    charset = headers.get_content_charset() or "utf-8"
+    try:
+        text = raw.decode("utf-8-sig" if charset.lower() in ("utf-8", "utf8") else charset, "replace")
+    except LookupError:  # a charset that Python does not have
+        text = raw.decode("utf-8-sig", "replace")
+    return status, headers.get("content-type", ""), text
+
+
+def refusal(requests: object, read_post: bool) -> str | None:
+    """Why the requests of a file must not be sent, or None."""
+    if not isinstance(requests, list) or not 1 <= len(requests) <= 2:
+        return "the file must hold one or two requests"
+    origins = set()
+    for request in requests:
+        if not isinstance(request, dict) or not isinstance(request.get("url"), str):
+            return "a request in the file has no address"
+        split = urlsplit(request["url"])
+        if split.scheme not in ("http", "https") or not split.netloc:
+            return "only http and https addresses are sent"
+        origins.add((split.scheme, split.netloc))
+        method = str(request.get("method", "")).upper()
+        if method != "GET" and not (method == "POST" and read_post):
+            # A method of the file is printed only when it is a known word.
+            known = method if method in ("POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS") else "This method is"
+            return f"{known} not sent. Only GET is sent, and POST only with --read-post."
+        body = request.get("body")
+        if har.operation_of(body if isinstance(body, str) else None, split.query)[1]:
+            return "a GraphQL mutation changes data; not sent"
+        request["method"] = method
+    if len(origins) > 1:
+        return "the two requests go to different hosts; replay them one at a time"
+    return None
+
+
+def fields(text: str, root: str) -> dict[JsonPath, str] | None:
+    """The values of a JSON answer by path, each value as JSON text, or None
+    when the answer is not JSON.
+
+    >>> fields('{"items": [{"id": 1}, {"id": true}], "next": null, "tags": []}', "")
+    {('items', 0, 'id'): '1', ('items', 1, 'id'): 'true', ('next',): 'null', ('tags',): '[]'}
+    >>> fields('{"data": {"items": [7]}}', "data.items")
+    {(0,): '7'}
+    >>> fields('{"a.b": 1}', "") == fields('{"a": {"b": 1}}', "")
+    False
+    >>> fields("<html>", "") is None, fields('{"data": 1}', "other") == NO_ROOT
+    (True, True)
+    """
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return None
+    if root:
+        try:
+            document = shape.descend(document, root)
+        except (LookupError, TypeError, ValueError):
+            return dict(NO_ROOT)
+    found: dict[JsonPath, str] = {}
+
+    def walk(node: object, path: JsonPath) -> None:
+        if isinstance(node, dict) and node:
+            for key, value in node.items():
+                walk(value, (*path, str(key)))
+        elif isinstance(node, list) and node:
+            for index, value in enumerate(node):
+                walk(value, (*path, index))
+        else:
+            found[path] = json.dumps(node, sort_keys=True)
+
+    walk(document, ())
+    return found
+
+
+def differing(first: dict[JsonPath, str], second: dict[JsonPath, str]) -> set[JsonPath]:
+    """The paths whose value is not the same in both documents, or that only
+    one document has."""
+    return {path for path in first.keys() | second.keys() if first.get(path) != second.get(path)}
+
+
+def field_names(paths: set[JsonPath]) -> list[str]:
+    """The names to print for a set of paths, without the list indexes, so
+    that the same field of many list items shows once.
+
+    >>> field_names({("items", 0, "value"), ("items", 12, "value"), ("total",), ()})
+    ['(root)', 'items[].value', 'total']
+    """
+    names = set()
+    for path in paths:
+        name = ""
+        for part in path:
+            name += "[]" if isinstance(part, int) else ("." if name else "") + part
+        names.add(name or "(root)")
+    return sorted(names)
+
+
+def name_list(paths: set[JsonPath]) -> str:
+    """The count and the names of a set of fields, at most MAX_NAMES names."""
+    names = field_names(paths)
+    more = f", and {len(names) - MAX_NAMES} more" if len(names) > MAX_NAMES else ""
+    return f"{len(names)} field{'' if len(names) == 1 else 's'}: " + ", ".join(names[:MAX_NAMES]) + more
+
+
+def state_of(observed: dict[str, Any]) -> str:
+    """The state of the answer of the browser in a request file. A state of
+    the file is printed only when it is a known word."""
+    state = observed.get("state")
+    return state if state in STATES and state != "present" else "missing"
+
+
+def compare(sent: str, seen: str, volatile: set[JsonPath], root: str) -> str | None:
+    """Why the answer from Python does not equal the answer of the browser,
+    or None when it does. The values at the paths in ``volatile`` are not
+    compared."""
+    ours, theirs = fields(sent, root), fields(seen, root)
+    if root and (ours is None or theirs is None):
+        return "an answer is not JSON, so it has no --root path"
+    if ours is None and theirs is None:
+        return (
+            None if sent == seen else "the answer is not JSON, and its text differs from the text that the browser got"
+        )
+    if ours is None or theirs is None:
+        return "one answer is JSON and the other is not"
+    if NO_ROOT in (ours, theirs):
+        return "the --root path is not in one of the two answers"
+    stable = set(ours) - volatile
+    if len(stable) < len(volatile):
+        return (
+            f"{len(volatile)} values change between two equal requests and only {len(stable)} stay the same; "
+            "too few to compare. Use --root to compare only the part with the data."
+        )
+    different = differing(ours, theirs) - volatile
+    if different:
+        return f"the answer differs from the answer of the browser in {name_list(different)}"
+    return None
+
+
+def failure(status: int, kind: str, text: str, observed: dict[str, Any]) -> str | None:
+    """Why an answer is a failed request, or None."""
+    if status == 429:
+        return "status 429, too many requests. Stop; send nothing more to this site now."
+    if 300 <= status < 400:
+        return f"status {status}, a redirect, often to the login page"
+    if not 200 <= status < 300:
+        return f"status {status}"
+
+    def is_html(content_type: object, body: object) -> bool:
+        return "html" in str(content_type).lower() or str(body or "").lstrip()[:1] == "<"
+
+    if is_html(kind, text) and not is_html(observed.get("type"), observed.get("body")):
+        return "HTML where the browser got data: a login page or a challenge page"
+    return None
+
+
+def run(requests: list[dict[str, Any]], root: str) -> tuple[list[str], bool]:
+    """Send the requests and return the lines to print, and whether the
+    first claim is proved and the second claim is proved or not tested."""
+    lines: list[str] = []
+    answers: list[str] = []
+
+    def ask(request: dict[str, Any], title: str) -> str | None:
+        """Send one request. Returns why it failed, or None."""
+        if answers:
+            time.sleep(PAUSE)
+        status, kind, text = send(request)
+        answers.append(text)
+        media = har.media_type(kind) or "no content type"
+        lines.append(f"{title}: {request['method']} -> {status}, {len(text)} characters, {media}")
+        return failure(status, kind, text, request.get("observed") or {})
+
+    def finish(works: str, selects: str) -> tuple[list[str], bool]:
+        lines.append(f"headers sent: {', '.join(sorted(headers_of(first))) or 'none'}")
+        lines.append(f"requests sent: {len(answers)}")
+        lines.append(f"works outside the browser: {works}")
+        lines.append(f"the input selects the data: {selects}")
+        try:
+            document = json.loads(answers[0])
+            lines.append("structure of the answer for input A:")
+            lines.extend(shape.render(shape.descend(document, root) if root else document))
+        except (LookupError, TypeError, ValueError):
+            lines.append("structure of the answer for input A: not JSON, or no --root path in it")
+        return lines, works == "proved" and not selects.startswith("not proved")
+
+    first = requests[0]
+    seen_a = first.get("observed") or {}
+    problem = ask(first, "input A")
+    if problem:
+        return finish(f"not proved: {problem}", "not tested: the request for input A failed")
+    if seen_a.get("state") != "present" or not isinstance(seen_a.get("body"), str):
+        reason = f"not tested: the capture has no answer of the browser for input A ({state_of(seen_a)})"
+        return finish(reason, reason)
+
+    problem = ask(first, "input A again")
+    if problem:
+        return finish(f"not proved: the second equal request failed: {problem}", "not tested")
+    twice = [fields(answer, root) for answer in answers]
+    if twice[0] is None or twice[1] is None:
+        volatile: set[JsonPath] = set()
+        problem = None if answers[0] == answers[1] else "the answer is not JSON and changes between two equal requests"
+    else:
+        # Only a value that both answers have, and that differs, changes on
+        # its own. A field that only one answer has is a different structure.
+        changed = differing(twice[0], twice[1])
+        volatile = {path for path in changed if path in twice[0] and path in twice[1]}
+        problem = None
+        if changed - volatile:
+            problem = f"two equal requests gave answers with different fields: {name_list(changed - volatile)}"
+    problem = problem or compare(answers[0], seen_a["body"], volatile, root)
+    works = f"not proved: {problem}" if problem else "proved"
+    if volatile:
+        lines.append(f"not compared, because they change between two equal requests: {name_list(volatile)}")
+
+    if problem:
+        # A request for B that passes proves nothing when A did not pass: the
+        # server could give the data of B for each input.
+        return finish(works, "not tested: the first claim is not proved")
+    if len(requests) < 2:
+        return finish(works, "not tested: the file has no request for input B")
+    second = requests[1]
+    seen_b = second.get("observed") or {}
+    if seen_b.get("state") != "present" or not isinstance(seen_b.get("body"), str):
+        reason = f"not tested: the capture has no answer of the browser for input B ({state_of(seen_b)})"
+        return finish(works, reason)
+    if compare(seen_a["body"], seen_b["body"], volatile, root) is None:
+        return finish(works, "not proved: the browser got the same data for input A and input B")
+    problem = ask(second, "input B") or compare(answers[-1], seen_b["body"], volatile, root)
+    return finish(works, f"not proved: {problem}" if problem else "proved")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("file", type=Path, nargs="?", default=Path(workdir.NAME) / "request.json")
+    parser.add_argument("--read-post", action="store_true", help="also send a POST that only reads")
+    parser.add_argument("--root", default="", metavar="PATH", help="dotted path of the part to compare")
+    args = parser.parse_args(argv)
+    try:
+        path = workdir.run_file(args.file)
+    except ValueError as error:
+        print(f"replay: {error}", file=sys.stderr)
+        return 2
+    # An error message can quote a header or body value, so only the type
+    # of an error is printed.
+    try:
+        try:
+            text = path.read_text(encoding="utf-8")
+        finally:
+            path.unlink(missing_ok=True)
+        requests = workdir.load_object(text).get("requests")
+        problem = refusal(requests, args.read_post)
+        if not problem and args.root:
+            seen = (requests[0].get("observed") or {}).get("body")
+            if isinstance(seen, str) and fields(seen, args.root) == NO_ROOT:
+                problem = "the --root path is not in the answer that the browser got for input A"
+        if problem:
+            print(f"replay: {problem}", file=sys.stderr)
+            return 2
+        lines, ok = run(requests, args.root)
+    except Exception as error:  # noqa: BLE001 - print only the type
+        print(f"replay: failed with {type(error).__name__}", file=sys.stderr)
+        return 2
+    print("\n".join(lines))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

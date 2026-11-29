@@ -355,7 +355,13 @@ the oldest version that the scripts support. Every test must pass in both. uv
 downloads a Python version that is not installed. `make help` lists the targets.
 The settings are in `ruff.toml` and `mypy.ini`.
 
+`tests/discover-api/test_hook.py` runs the JavaScript page hook of the
+`discover-api` skill in Node.js. Its tests are skipped when `node` is not on the
+`PATH`, so run the targets on a system that has Node.js when you change
+`skills/discover-api/assets/capture-hook.js`.
+
 The targets cover only the directories in `PY_PATHS` in the `Makefile`. When you
-add a script directory to a skill of your own, add it to `PY_PATHS`, and add
-each new test file to the `test` target. Do not add a skill that is a copy from
-another project: its files stay as they are.
+add a script directory to a skill of your own, add it to `PY_PATHS`. Do not add
+a skill that is a copy from another project: its files stay as they are. The
+test targets find each file `tests/<skill-name>/test_*.py`, so a new test file
+with such a name needs no change in the `Makefile`.

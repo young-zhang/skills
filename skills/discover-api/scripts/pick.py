@@ -1,0 +1,200 @@
+"""Rank the captured requests, so that the request that loaded the wanted
+data is near the top.
+
+Usage:
+    python scripts/pick.py FILE [--all]
+
+``FILE`` is the rows file that the page hook saved, or a HAR file. The
+output lists the candidates with the best first: the address without the
+query values, the names of the query parameters, the headers, and the body
+fields, and one line for each time the page sent the request. A request
+has a number (``#12``) to give to the export step. Static files and requests
+to analytics services are left out; ``--all`` lists them last.
+
+The output has names only, never a value. A part of a path that looks like
+an ID shows as ``<id>``. Field names and the other parts of a path are
+printed as they are, and a site can put a name or an ID there.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import har
+import workdir
+
+# Requests that are left out: hosts of analytics and session recording
+# services, other browser extensions, and static files.
+ANALYTICS_HOST = re.compile(
+    r"google-analytics|googletagmanager|doubleclick|bat\.bing|hotjar|fullstory|clarity\.ms|sentry|datadoghq"
+    r"|browser-intake|segment\.(io|com)|mixpanel|amplitude|posthog|newrelic|nr-data|dynatrace|quantummetric"
+    r"|glassbox|telemetry\.",
+    re.IGNORECASE,
+)
+STATIC_FILE = re.compile(r"\.(js|css|woff2?|ttf|png|jpe?g|gif|svg|ico|map)$", re.IGNORECASE)
+# Path words of first-party tracking. A site can also use them for real
+# data, so such a request gets a lower rank and stays in the list.
+TRACKING = re.compile(
+    r"/(rum|beacon|collect|telemetry|track|metrics|stats|log|logs|events?|ping|pixel)(/|$)", re.IGNORECASE
+)
+READ = re.compile(
+    r"search|query|graphql|list|get|find|lookup|load|fetch|summary|history|results?|documents?|messages?", re.IGNORECASE
+)
+ID_PART = re.compile(
+    r"\d{5,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|(?=.*\d)[\w.~%=-]{24,}|.*(@|%40).*",
+    re.IGNORECASE,
+)
+MAX_GROUPS = 8
+
+
+def load_rows(path: Path) -> dict[str, Any]:
+    """The rows in ``path``: a rows file of the page hook, or a HAR file."""
+    document = workdir.load_object(path.read_text(encoding="utf-8-sig"))
+    if "log" in document:
+        return har.rows(har.checked(document))
+    if not isinstance(document.get("rows"), list):
+        raise workdir.RefusalError("no rows in the file: give a rows file of the page hook or a HAR file")
+    result: dict[str, Any] = document
+    return result
+
+
+def masked(url: str) -> str:
+    """The address with each path part that looks like an ID as ``<id>``.
+
+    >>> masked("https://portal.example/api/patients/1234567/results/2024")
+    'https://portal.example/api/patients/<id>/results/2024'
+    >>> masked("https://a.example/u/pat%40mail.example/3f2a9c1e-0b7d-4c55-9a10-1f2e3d4c5b6a")
+    'https://a.example/u/<id>/<id>'
+    """
+    split = urlsplit(url)
+    parts = ["<id>" if ID_PART.fullmatch(part) else part for part in split.path.split("/")]
+    return f"{split.scheme}://{split.netloc}{'/'.join(parts)}"
+
+
+def is_noise(url: str) -> bool:
+    """Whether a request is a static file, or goes to an analytics service or
+    to another browser extension. Only the host is checked for a service, so
+    a path of the site itself with such a word in it stays.
+
+    >>> is_noise("https://www.google-analytics.com/collect"), is_noise("https://a.example/static/app.js")
+    (True, True)
+    >>> is_noise("https://a.example/api/amplitude"), is_noise("https://a.example/api/data.json")
+    (False, False)
+    """
+    split = urlsplit(url)
+    pixel = split.netloc.lower().endswith("facebook.com") and split.path.startswith("/tr")
+    extension = split.scheme in ("chrome-extension", "moz-extension")
+    return bool(extension or pixel or ANALYTICS_HOST.search(split.netloc) or STATIC_FILE.search(split.path))
+
+
+def score(row: dict[str, Any]) -> float:
+    """A higher number for a request that is more likely to carry data."""
+    path = urlsplit(row["url"]).path
+    reads = row["method"] == "GET" or bool(READ.search(path) and not row.get("mutation"))
+    points = (4.0 if "json" in str(row.get("type", "")).lower() else 0.0) + (1.0 if reads else 0.0)
+    points += min(float(row.get("size") or 0) / 20000, 3.0)
+    # A request that failed did not load the data, also when its error answer is JSON.
+    status = row.get("status")
+    failed = isinstance(status, int) and not 200 <= status < 300
+    return points - (3.0 if TRACKING.search(path) else 0.0) - (4.0 if failed else 0.0)
+
+
+def rank(rows: list[dict[str, Any]], keep_noise: bool = False) -> tuple[list[list[dict[str, Any]]], dict[str, int]]:
+    """The groups of requests, best first, and the number of static files and
+    analytics requests for each host. Those requests are left out, or with
+    ``keep_noise`` they come last. A group holds the requests with the same
+    method, address, and GraphQL operation; a mutation is never in a group
+    with a request that reads. A group that the page sent for both inputs, A
+    and B, gets a higher rank."""
+    groups: dict[tuple[str, str, str, bool], list[dict[str, Any]]] = {}
+    noise: dict[str, int] = {}
+    for row in rows:
+        if is_noise(row["url"]):
+            host = urlsplit(row["url"]).netloc or row["url"].split(":")[0]
+            noise[host] = noise.get(host, 0) + 1
+            if not keep_noise:
+                continue
+        key = (row["method"], row["url"], row.get("operation", ""), bool(row.get("mutation")))
+        groups.setdefault(key, []).append(row)
+
+    def group_score(group: list[dict[str, Any]]) -> float:
+        both = {"A", "B"} <= {row.get("label") for row in group}
+        last = 100.0 if is_noise(group[0]["url"]) else 0.0
+        return max(score(row) for row in group) + (4.0 if both else 0.0) - last
+
+    return sorted(groups.values(), key=group_score, reverse=True), noise
+
+
+def names_line(row: dict[str, Any]) -> str:
+    def join(names: list[str]) -> str:
+        return ", ".join(names) or "-"
+
+    body = join(row.get("body") or [])
+    if row.get("bodyState") == "changed":
+        body += " (the body was cut or converted; it cannot be sent again)"
+    elif row.get("bodyState") == "exact" and body == "-":
+        body = "text"
+    return f"query: {join(row.get('query') or [])} | headers: {join(row.get('headers') or [])} | body: {body}"
+
+
+def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
+    """The lines to print for the rows of one capture."""
+    groups, noise = rank(document["rows"], keep_noise=show_all)
+    capture = f", capture {document['capture']}" if document.get("capture") else ""
+    lines = [f"source: {document.get('source', 'unknown')}{capture}, {len(document['rows'])} requests"]
+    if noise:
+        hosts = ", ".join(f"{host} {count}" for host, count in sorted(noise.items()))
+        action = "listed last" if show_all else "left out; add --all to list them"
+        lines.append(f"static files and analytics, {action}: {hosts}")
+    shown = groups if show_all else groups[:MAX_GROUPS]
+    for number, group in enumerate(shown, 1):
+        first = group[0]
+        operation = f" operation {first['operation']}" if first.get("operation") else ""
+        mutation = " MUTATION (changes data)" if first.get("mutation") else ""
+        # A method, a status, and a type are printed only in a known form.
+        method = first["method"] if re.fullmatch(r"[A-Z]{1,10}", str(first["method"])) else "OTHER"
+        lines.append(f"{number}. {method} {masked(first['url'])}{operation}{mutation}")
+        lines.append(f"   {names_line(first)}")
+        for row in group:
+            label = row.get("label") or "-"
+            status = row["status"] if isinstance(row.get("status"), int) else "none"
+            lines.append(
+                f"   #{row['id']} input {label}: status {status}, {har.media_type(row.get('type')) or 'no type'}, "
+                f"{row.get('size') or 0} characters, answer {row.get('response')}, cookies {row.get('cookies')}"
+                + (f", {row['shape']}" if row.get("shape") else "")
+            )
+            if names_line(row) != names_line(first):
+                lines.append(f"      {names_line(row)}")
+    if len(groups) > len(shown):
+        lines.append(f"{len(groups) - len(shown)} more candidates; add --all to list them")
+    if not groups:
+        lines.append("no candidates")
+    return lines
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("file", type=Path, help="rows file of the page hook, or a HAR file")
+    parser.add_argument("--all", action="store_true", help="list every request, also static files and analytics")
+    args = parser.parse_args(argv)
+    # An error message can quote a value from the file, so only a RefusalError,
+    # which has a fixed message, is printed. Any other error prints its type.
+    try:
+        lines = render(load_rows(args.file), args.all)
+    except workdir.RefusalError as error:
+        print(f"pick: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:  # noqa: BLE001 - print only the type
+        print(f"pick: failed with {type(error).__name__}", file=sys.stderr)
+        return 2
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

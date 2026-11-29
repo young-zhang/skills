@@ -1,0 +1,257 @@
+# Playwright MCP Extension Setup
+
+This file is a set of instructions for Claude Code. It configures Playwright MCP
+to control a running Chrome browser through Playwright Extension. Playwright
+uses the logins and cookies of the Default Chrome profile. It does not start a
+separate browser with an empty profile, and Chrome needs no debug port.
+
+The user provides one value: `PLAYWRIGHT_MCP_EXTENSION_TOKEN`. Claude Code does
+the rest of the configuration. The user then restarts Claude Code.
+
+## Steps for the user
+
+1. Install Playwright Extension in the Default profile of Chrome:
+   [https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm)
+2. Click the extension icon in Chrome. A status page opens.
+3. Copy the token from the status page. Each extension installation generates
+   its own token, so a token from another computer fails.
+4. Send this message to Claude Code, with this file available on the computer:
+
+   ```
+   Follow the instructions in "Playwright MCP Extension.md". Token: <TOKEN>
+   ```
+
+5. Restart Claude Code when Claude Code asks for a restart.
+6. Send this message to the new session:
+
+   ```
+   Run the section "Verify after the restart" in "Playwright MCP Extension.md".
+   ```
+
+## Instructions for Claude Code
+
+### Rules
+
+- Do not write the token to a project file, a `.mcp.json` file, a note, or a
+  commit.
+- Do not repeat the token in a reply.
+- Do not add a `mcpServers` entry to `~/.claude/settings.json`. On Claude Code
+  2.1.316, `claude mcp add -s user` writes to `~/.claude.json`, and the running
+  server used the arguments from that file. It did not use a different entry in
+  `~/.claude/settings.json`.
+- Stop and report to the user if a check in this section fails. Do not start the
+  next step.
+
+### Step 1: Normalize the token
+
+The copy button on the status page copies the full text
+`PLAYWRIGHT_MCP_EXTENSION_TOKEN=<value>`. The user can send that text or only
+the value. Remove the prefix if it is present:
+
+```bash
+INPUT='<text from the user>'
+TOKEN="${INPUT#PLAYWRIGHT_MCP_EXTENSION_TOKEN=}"
+```
+
+If the result is empty, stop and ask the user for the token.
+
+### Step 2: Check the prerequisites
+
+Run:
+
+```bash
+claude --version
+node --version
+npx --version
+```
+
+`@playwright/mcp` 0.0.83 declares `"node": ">=18"` in its `package.json`. If
+Node.js is older than 18 or a command is not found, stop and report it.
+
+Find the Chrome user data directory and the profiles that have the extension:
+
+```bash
+case "$(uname -s)" in
+  Darwin) CHROME_DIR="$HOME/Library/Application Support/Google/Chrome" ;;
+  Linux)  CHROME_DIR="$HOME/.config/google-chrome" ;;
+  *)      CHROME_DIR="$LOCALAPPDATA/Google/Chrome/User Data" ;;
+esac
+ls -d "$CHROME_DIR"/*/Extensions/mmlmfjhmonkocbjadbfplnigmagldckm
+```
+
+Use the result as follows:
+
+| Result of `ls -d`              | Action                                       |
+|--------------------------------|----------------------------------------------|
+| Only `Default` is listed       | Use the command in step 5 with no change.    |
+| `Default` and other profiles   | Add the profile variable in step 5.          |
+| `Default` is not listed        | Stop. Ask the user to install it in Default. |
+| The command finds no directory | Stop. Ask the user to install the extension. |
+
+The server selects a profile in this order, and the first profile with the
+extension is used: the last used profile, then `Default`, then `Profile 1`,
+`Profile 2`, and so on. For this reason, an extension in a second profile can
+cause the server to select that profile instead of `Default`.
+
+### Step 3: Disable the marketplace plugin
+
+The `playwright@claude-plugins-official` plugin starts `@playwright/mcp@latest`
+without `--extension`, so it opens a separate browser. Disable it:
+
+```bash
+claude plugin disable playwright@claude-plugins-official
+```
+
+The message `is already disabled` and exit status 1 are correct results here.
+The same message appeared in a test on a configuration with no plugins
+installed. Report any other error.
+
+### Step 4: Examine existing entries
+
+Run:
+
+```bash
+claude mcp get playwright
+```
+
+If the command finds no server, go to step 5. Otherwise, read the `Scope` line
+and do the action for that scope:
+
+| Scope in the output | Action                                                 |
+|---------------------|--------------------------------------------------------|
+| User config         | Run `claude mcp remove playwright -s user`.            |
+| Local config        | Run `claude mcp remove playwright -s local`.           |
+| Project config      | Stop. Ask the user how to change the `.mcp.json` file. |
+
+Run `claude mcp get playwright` again and repeat this step until it finds no
+server. An entry in another scope can replace the entry from step 5. If `claude
+mcp add` reports that the server already exists, this step is not complete.
+
+### Step 5: Add the server
+
+Run this command for the usual case, where only `Default` has the extension:
+
+```bash
+claude mcp add -s user playwright -e PLAYWRIGHT_MCP_EXTENSION_TOKEN="$TOKEN" -- npx @playwright/mcp@latest --extension
+```
+
+If other profiles also have the extension, run this command to select `Default`:
+
+```bash
+claude mcp add -s user playwright -e PLAYWRIGHT_MCP_EXTENSION_TOKEN="$TOKEN" -e PLAYWRIGHT_MCP_PROFILE_DIR_NAME=Default -- npx @playwright/mcp@latest --extension
+```
+
+Shell state does not always persist between Bash tool calls. Set `TOKEN` in the
+same call as this command.
+
+### Step 6: Check the stored entry
+
+Run:
+
+```bash
+claude mcp get playwright | sed -E 's/(PLAYWRIGHT_MCP_EXTENSION_TOKEN=).*/\1<redacted>/'
+```
+
+The output must show these values:
+
+```
+Scope: User config (available in all your projects)
+Command: npx
+Args: @playwright/mcp@latest --extension
+PLAYWRIGHT_MCP_EXTENSION_TOKEN=<redacted>
+```
+
+`Status: Connected` does not prove that the token is correct. It appeared in a
+test with a dummy token. Only the browser test in the next section checks the
+token and the extension.
+
+### Step 7: Ask for the restart
+
+Claude Code connects to MCP servers when a session starts, so the Playwright
+tools are not available in this session. Tell the user to restart Claude Code
+and to send the verification message from "Steps for the user". End the session
+here.
+
+## Verify after the restart
+
+Run these checks in the new session:
+
+1. Load `mcp__playwright__browser_navigate`, `mcp__playwright__browser_tabs`,
+   and `mcp__playwright__browser_close`. If the tools are deferred, use
+   ToolSearch. If they do not exist, run `claude mcp list` and use the failure
+   table below.
+2. Call `mcp__playwright__browser_navigate` with `https://example.com`. The
+   result must show `Page URL: https://example.com/` and `Page Title: Example
+   Domain`.
+3. Call `mcp__playwright__browser_tabs` with `action: "list"`. The result must
+   list the Example Domain tab.
+4. Ask the user to confirm that the Example Domain tab appears in their normal
+   Chrome window, with their usual extensions and profile. An empty, separate
+   Chrome window means that the setup failed.
+5. Call `mcp__playwright__browser_close`.
+
+Report the setup as complete only if all of these checks pass. A permission
+prompt can appear at the first tool call. The user must approve it.
+
+## Failures
+
+| Symptom                                              | Cause                                                                                 | Action                                                                                                                  |
+|------------------------------------------------------|---------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| `Playwright extension did not connect within 30s`    | The token does not match, the extension is disabled, or the wrong profile opened.     | Check `chrome://extensions`. Copy the token again, then repeat steps 4 to 7.                                            |
+| The connect page shows `Invalid token provided.`     | The token does not match the token in this extension installation.                    | Copy the token from the status page, then repeat steps 4 to 7.                                                          |
+| `Playwright Extension not found in ...`              | The extension is not in the selected profile, or Chrome uses a nonstandard directory. | Install the extension in Default. For a nonstandard location, add `-e PLAYWRIGHT_MCP_EXECUTABLE_PATH=<path>` in step 5. |
+| `executable not found`                               | Chrome is not at a standard location.                                                 | Add `-e PLAYWRIGHT_MCP_EXECUTABLE_PATH=<path>` in step 5.                                                               |
+| A tab picker appears and the tool call waits         | The server process has no token.                                                      | Run step 6. Without a token, the server has no connection timeout and waits for the user.                               |
+| A separate Chrome window opens with an empty profile | The active server has no `--extension`.                                               | Run `claude plugin list --json` and `claude mcp get playwright`. Repeat steps 3 to 7.                                   |
+| The Playwright tools are not in the session          | The session started before the change, or the server failed to start.                 | Restart Claude Code. Run `claude mcp list`.                                                                             |
+
+If the user clicks "Generate new token" on the status page, the stored token
+stops working. Copy the new token and repeat steps 4 to 7.
+
+## How the connection works
+
+1. Claude Code starts `npx @playwright/mcp@latest --extension` as a stdio MCP
+   server. `npx` can download a newer package version when one is released.
+2. The server starts a local WebSocket relay on a random port.
+3. The server runs the Chrome executable with a `connect.html` page of the
+   extension as the URL. That URL contains the relay address and the token.
+4. If Chrome is already running, Chrome normally opens the URL as a tab in the
+   running process. This setup needs no `--remote-debugging-port` flag.
+5. The extension compares the token in the URL with the token in its
+   `localStorage`. If they match, the connect page skips the tab picker and
+   connects its own tab.
+6. The extension connects to the relay and calls `chrome.debugger.attach` on
+   that tab. The relay sends Chrome DevTools Protocol commands to the tab
+   through `chrome.debugger.sendCommand`.
+
+## Limits and risks
+
+- Playwright starts in the connect tab, not in one of the open tabs. It has the
+  logins of the profile, but it does not start on the page the user has open.
+- The extension has the `debugger` and `<all_urls>` permissions. The token skips
+  the manual approval step, and it is stored as plain text in `~/.claude.json`.
+  It also appears in the transcript of the setup session. A local program that
+  has the token can connect without an approval. If the token is exposed,
+  generate a new one on the status page and repeat steps 4 to 7.
+- The server writes page snapshots and console logs to `.playwright-mcp/` in the
+  working directory. Add that directory to `.gitignore` in a Git repository.
+
+## Tested versions
+
+This procedure was tested on Windows 11 with Claude Code 2.1.316, Node.js
+24.15.0, `@playwright/mcp` 0.0.83, and Playwright Extension 0.4.0. The live
+browser test and the commands in steps 1 to 6 ran on this configuration. The
+commands that changed the configuration used a temporary `CLAUDE_CONFIG_DIR`.
+The live browser test used the existing configuration, not a configuration that
+these commands created.
+
+These items were not run. Their descriptions come from reading the code of those
+versions:
+
+- macOS and Linux. The Chrome directories in step 2 come from the Playwright
+  source code.
+- `PLAYWRIGHT_MCP_PROFILE_DIR_NAME` and `PLAYWRIGHT_MCP_EXECUTABLE_PATH` in a
+  live browser connection.
+- The failure messages in the failure table.
+- The `Local config` and `Project config` scope labels in step 4. They were not
+  observed in a test.

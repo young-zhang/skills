@@ -1,0 +1,136 @@
+# Capture: the page hook, the ranking, and what reaches the chat
+
+Parts of this file are adapted from webapp-re `plugin/references/capture.md`
+(commit `83ebcaa`, MIT License; see `LICENSE` and `UPSTREAM.md` in the directory
+of the skill).
+
+## Limits of the page hook
+
+`assets/capture-hook.js` replaces `fetch` and `XMLHttpRequest` in the page. It
+does not see:
+
+- **Requests made before it ran**, and requests through a copy of `fetch` that a
+  page script kept before the hook ran. The hook also registers itself as an
+  init script, so after it runs once, each later load of the tab runs it before
+  the page scripts. If the wanted request comes on page load, load the page
+  again (`browser_navigate` to the same address) after you set the label.
+- **Frames.** A page inside an `iframe` has its own `fetch`. The hook is only in
+  the top page. Use a HAR file.
+- **Other channels**: WebSocket messages, server-sent events, `sendBeacon`, form
+  posts that load a new page, and requests of a service worker.
+- **Cookies.** A page script cannot see the `Cookie` header, and it cannot read
+  an `HttpOnly` cookie at all. So the request file of the hook has no cookies,
+  and `pick.py` shows `cookies unknown`. A site that logs in only with cookies
+  fails in `replay.py` with a login page, a redirect, or HTTP 401 or 403. Then
+  use a HAR file, or the request works only in the browser.
+- **Headers of the browser.** The hook has only the headers that a page script
+  set. The export adds `user-agent` and `origin`. It does not add `referer` or
+  the `sec-` headers.
+- **Long bodies.** A request body over 65,536 characters, and a body that is not
+  text (a file upload, a `FormData`), cannot be sent again; `pick.py` says so.
+  An answer over 1,000,000 characters is not kept; `pick.py` shows `answer cut`.
+  The hook keeps the last 200 requests.
+- **Another site.** The hook keeps its records when the tab loads another page
+  of the same site. When the tab goes to a different site (another scheme, host,
+  or port), the capture starts empty there.
+
+A HAR file has the cookies, the headers of the browser, the long bodies, and the
+requests of frames, but it holds every secret of the session. The scripts read
+only the HTTP requests of a HAR file. WebSocket messages and server-sent events
+are outside this skill with both capture sources.
+
+## What `pick.py` leaves out, and what it ranks lower
+
+Left out, and counted by host on the second line of the output. `--all` lists
+them last:
+
+| Pattern                                                                      | What it is                       |
+|------------------------------------------------------------------------------|----------------------------------|
+| Hosts with `google-analytics`, `googletagmanager`                            | Google Analytics and Tag Manager |
+| Hosts with `segment.io`, `segment.com`, `mixpanel`, `amplitude`, `posthog`   | Product analytics                |
+| Hosts with `sentry`                                                          | Error reports                    |
+| Hosts with `datadoghq`, `browser-intake`, `newrelic`, `nr-data`, `dynatrace` | Performance monitoring           |
+| Hosts with `hotjar`, `fullstory`, `clarity.ms`, `quantummetric`, `glassbox`  | Session recording                |
+| Hosts with `doubleclick`, `bat.bing`; `facebook.com/tr`                      | Ad pixels                        |
+| Paths that end in `.js`, `.css`, a font, an image, or `.map`                 | Static files                     |
+| `chrome-extension://`, `moz-extension://`                                    | Other browser extensions         |
+
+Only the host is checked for a service. A path of the site itself with such a
+word in it, for example `/api/amplitude`, stays in the list.
+
+Ranked lower, but listed: a path with a part such as `/track`, `/metrics`,
+`/stats`, `/log`, `/events`, `/ping`, `/pixel`, `/beacon`, `/collect`, `/rum`,
+or `/telemetry`. Most sites use these for tracking, and some use them for real
+data.
+
+Ranked higher: a JSON answer, a large answer, a `GET` or a path with a read
+word such as `search` or `list`, and most of all a request that the page sent
+for both input A and input B.
+
+## When no candidate is right
+
+Try the cheapest place first.
+
+1. **The capture again.** A capture with many actions has many candidates. Start
+   a new capture, and ask the user to do only the one action for each input.
+2. **The page state.** Some pages get their data with the HTML, so there is no
+   data request. Look with a short `browser_evaluate` that returns names and
+   counts only:
+   - `__NEXT_DATA__` (a `script` element), `__NUXT__`, `__remixContext`, or
+     another JSON `script` element in the page;
+   - `window.__APOLLO_CLIENT__.cache.extract()` for GraphQL pages;
+   - a store on `window`, for example Redux.
+
+   If the data is there, the request to record is the page itself. Say so in the
+   report.
+3. **A frame or another channel.** See the limits above. Use a HAR file.
+
+A request that appears before the user showed the data is not the data request.
+
+## Values that page code computes
+
+Some sites sign each request. Signs of this: a header or a parameter that
+changes with every request, that has a fixed length of hex or Base64 text, or
+that has a name like `sign`, `signature`, `nonce`, or `_token`. A replay of the
+captured request can still pass for a short time and fail later. Stop and tell
+the user. This skill does not rebuild such code.
+
+## What still reaches the chat
+
+- Each `browser_run_code_unsafe` reply repeats the code that ran, so the text of
+  the hook file appears once in the reply. A Playwright MCP server started with
+  `--codegen none` does not repeat the code.
+- Playwright MCP adds the title and the address of the page to its replies. They
+  can hold a name or an ID.
+- `pick.py` prints paths, field names, header names, and GraphQL operation
+  names. It shows a path part that looks like an ID as `<id>`, but a site can
+  put a name or an ID in any of these.
+- `replay.py` and `shape.py` print field names and the structure of an answer.
+
+No script and no function of the hook returns a header value, a query value, a
+body value, or a value of an answer, with one exception: `export` of the hook
+returns the request file. Always save that result with `filename`.
+
+A `browser_evaluate` result that is saved with `filename` does not appear in the
+reply. Playwright MCP also writes a snapshot of the page and the messages of the
+browser console to files in `.playwright-mcp/` in the workspace, and it gives
+the paths of those files in its replies. Those files can hold text of the page.
+Do not read them into the chat, and keep the directory out of Git.
+
+## Checked behavior
+
+On 2026-11-29, with `@playwright/mcp` 0.0.86 in extension mode, Chrome, and a
+local test site with made-up data: `browser_run_code_unsafe` loaded the hook
+with `filename` from `.discover-api/assets/`; the hook recorded the `fetch` and
+the `XMLHttpRequest` requests of the page, and the page still got its answers;
+the hook kept the request of input A and its label over two page loads of the
+same site; `browser_evaluate` with `filename` saved the rows and the request
+file as plain JSON, and the reply held only the path; and `pick.py` and
+`replay.py` gave the expected result, with both claims proved after 3 requests.
+
+Not checked in a browser: a site with a login, a page with frames, an answer in
+a charset other than UTF-8, a HAR file that Chrome exported, a browser other
+than Chrome, and a Playwright MCP server that does not run in extension mode.
+The HAR scripts are tested only with a made-up file in the layout that Chrome
+writes. `tests/discover-api/test_hook.py` in the repository of the skill checks
+the other cases of the hook in Node.js.
