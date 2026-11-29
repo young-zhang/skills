@@ -112,11 +112,12 @@ the browser tools and for the scripts.
 ## Procedure
 
 1. **Start.** Run `workdir.py start`. It creates `.discover-api/` with a copy of
-   the hook, and prints the paths. Git ignores each file in that directory. If
-   `start` prints a note about access rights on Windows, give that note to the
-   user before you continue. `start` first deletes the files of an earlier run.
-   It refuses when `.discover-api/` holds another file, for example a HAR file
-   that the user saved there. The directory is then ready: continue with step 2.
+   the hook and a loader for it, and prints the paths. Git ignores each file in
+   that directory. If `start` prints a note about access rights on Windows, give
+   that note to the user before you continue. `start` first deletes the files of
+   an earlier run. It refuses when `.discover-api/` holds another file, for
+   example a HAR file that the user saved there. The directory is then ready:
+   continue with step 2.
 2. **Capture two inputs.** The user shows the wanted data two times, with two
    different inputs: input A, then input B. Examples of an input are a year, a
    date range, a person, or a page number. Two inputs prove later that the
@@ -160,32 +161,41 @@ the browser tools and for the scripts.
 
 ### Capture with the page hook
 
-1. Open a new tab with `browser_tabs` and `action: "new"`. Then
-   `browser_navigate` to the page. If a login page shows, ask the user to log in
+1. Open a new tab with `browser_tabs` and `action: "new"`. Do not load the page
+   yet.
+2. Install the hook in the empty tab: `browser_run_code_unsafe` with `filename`
+   set to `.discover-api/assets/install-hook.js`. This file is a loader of 4
+   lines that `workdir.py start` wrote. The reply repeats the code that ran, so
+   it repeats only those lines: Playwright reads the hook file itself. The hook
+   is then in each page that the tab loads from now on, before the scripts of
+   the page. It records nothing until a label is set, so it does not keep the
+   request of a login form. If the tool does not find the file or refuses it,
+   the workspace of Playwright MCP is not the working directory, and the files
+   that the tool saves later would go to another place. The error message gives
+   the directories that the tool allows. Run `workdir.py clean`, then run
+   `workdir.py start` with one of those directories as the working directory,
+   and use that directory for each later command. If that is not possible, use a
+   HAR file. Do not give the loader or the hook as `code` to work around this.
+3. `browser_navigate` to the page. If a login page shows, ask the user to log in
    in that tab, then check the page again.
-2. Install the hook: `browser_run_code_unsafe` with `filename` set to
-   `.discover-api/assets/capture-hook.js`. If the tool does not find the file or
-   refuses it, the workspace of Playwright MCP is not the working directory, and
-   the files that the tool saves later would go to another place. The error
-   message gives the directories that the tool allows. Run `workdir.py clean`,
-   then run `workdir.py start` with one of those directories as the working
-   directory, and use that directory for each later command. If that is not
-   possible, use a HAR file. Do not give the hook as `code` to work around this.
-3. Mark input A: `browser_evaluate` with `() => window.__apiHook.label("A")`.
-4. Ask the user: "Show <data wanted> in the new tab, for example open the list
+4. Mark input A: `browser_evaluate` with `() => window.__apiHook.label("A")`.
+   The hook records from now on. If the call fails because the page has no
+   `window.__apiHook`, the tab loaded the page before step 2: do step 3 again.
+5. Ask the user: "Show <data wanted> in the new tab, for example open the list
    or pick a date range. Change nothing. Then answer here." The agent may itself
    click a menu link or a tab that only shows data. If the data loads with the
-   page, load the page again now with `browser_navigate`; the hook is then in
-   place before the scripts of the page.
-5. Mark input B with `() => window.__apiHook.label("B")`. Ask the user to show
+   page, load the page again now with `browser_navigate`; the capture and the
+   label stay over a page load of the same site.
+6. Mark input B with `() => window.__apiHook.label("B")`. Ask the user to show
    the same kind of data for another input.
-6. Save the rows: `browser_evaluate` with the function
+7. Save the rows: `browser_evaluate` with the function
    `() => window.__apiHook.rows()` and `filename` set to
    `.discover-api/rows.json`. This stops the capture. The reply gives the path
    of the saved file; it must be in the run directory of step 1.
 
-To capture again, run the hook file again, or call
-`() => window.__apiHook.clear()`. Both start a new capture with new IDs.
+To capture again, call `() => window.__apiHook.clear()`, then set the label
+again. `clear` starts a new capture with new IDs and no label. Do not run the
+loader a second time.
 
 ### Capture with a HAR file
 

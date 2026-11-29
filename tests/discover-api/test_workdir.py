@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import doctest
 import io
+import json
 import os
 import stat
 import sys
@@ -49,6 +50,11 @@ class WorkdirTest(unittest.TestCase):
         self.assertTrue(workdir.is_run_dir(folder))
         self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "*\n")
         self.assertEqual((folder / "assets" / "capture-hook.js").read_text(encoding="utf-8"), "// hook\n")
+        # The loader has the absolute path of the copy of the hook, with "/" on each system.
+        loader = (folder / "assets" / "install-hook.js").read_text(encoding="utf-8")
+        hook = (folder / "assets" / "capture-hook.js").as_posix()
+        self.assertIn("await page.addInitScript({ path: " + json.dumps(hook) + " });", loader)
+        self.assertNotIn("\\", loader)
 
     def test_start_twice_deletes_the_files_of_the_earlier_run(self) -> None:
         folder = workdir.start(self.root)
@@ -142,7 +148,7 @@ class WorkdirTest(unittest.TestCase):
             out.getvalue().splitlines(),
             [
                 "run directory: .discover-api",
-                "asset: .discover-api/assets/capture-hook.js",
+                "hook loader: .discover-api/assets/install-hook.js",
                 "rows file: .discover-api/rows.json",
                 "request file: .discover-api/request.json",
                 "deleted .discover-api/",
@@ -179,7 +185,7 @@ class WorkdirTest(unittest.TestCase):
             [
                 "no .temp/run/.discover-api/ here",
                 "run directory: .temp/run/.discover-api",
-                "asset: .temp/run/.discover-api/assets/capture-hook.js",
+                "hook loader: .temp/run/.discover-api/assets/install-hook.js",
                 "rows file: .temp/run/.discover-api/rows.json",
                 "request file: .temp/run/.discover-api/request.json",
                 "deleted .temp/run/.discover-api/",

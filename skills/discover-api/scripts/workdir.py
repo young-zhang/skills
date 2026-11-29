@@ -5,17 +5,18 @@ Usage:
     python scripts/workdir.py clean [--dir PATH]
 
 ``start`` creates ``.discover-api/`` in the current directory, or in the
-directory ``PATH``, which it creates when it is missing. Only the
-user can read the directory, except on Windows with a Python release that
-ignores the mode of a new directory; ``start`` then prints a note. The
-directory gets a marker file, a ``.gitignore`` that
-makes Git ignore every file in it, and a copy of the JavaScript assets of the
-skill. A browser tool that reads files only below the workspace can then load
-the assets. ``start`` first deletes a run directory that is already there,
-with the files of the earlier run. It refuses when that directory holds a
-file that the skill did not make, for example a HAR file of the user.
-``clean`` deletes the directory with each file in it. It never deletes
-``PATH`` itself.
+directory ``PATH``, which it creates when it is missing. Only the user can
+read the directory, except on Windows with a Python release that ignores
+the mode of a new directory; ``start`` then prints a note. The directory
+gets a marker file, a ``.gitignore`` that makes Git ignore every file in
+it, a copy of the JavaScript assets of the skill, and
+``assets/install-hook.js``, a short loader with the absolute path of the
+copy of the hook. A browser tool that reads files only below the workspace
+can then run the loader. ``start`` first deletes a run directory that is
+already there, with the files of the earlier run. It refuses when that
+directory holds a file that the skill did not make, for example a HAR file
+of the user. ``clean`` deletes the directory with each file in it. It never
+deletes ``PATH`` itself.
 
 ``start`` prints the path of each file with ``/`` as the separator on each
 system. The paths are relative to the current directory when ``PATH`` is
@@ -43,6 +44,16 @@ MARKER = ".discover-api-run"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 # The entries of a run directory that the skill makes.
 OWN_FILES = {MARKER, ".gitignore", "assets", "rows.json", "request.json"}
+HOOK = "capture-hook.js"
+LOADER = "install-hook.js"
+# The code that a browser tool runs to put the hook into a tab. The reply of
+# the tool repeats the code that it ran, so the loader is short: Playwright
+# reads the hook file itself, from the absolute path at ``%s``.
+LOADER_CODE = """async (page) => {
+   await page.addInitScript({ path: %s });
+   return { hook: "in each page that this tab loads from now on", inThisPage: await page.evaluate(() => Boolean(window.__apiHook)) };
+}
+"""
 
 
 class RefusalError(ValueError):
@@ -98,10 +109,11 @@ def own_folder(root: Path) -> Path:
 
 
 def start(root: Path) -> Path:
-    """Create the run directory in ``root`` and copy the assets into it. A
-    run directory that is already there is deleted first, so no file or link
-    of an earlier run stays. It is not deleted when it holds a file that the
-    skill did not make, for example a HAR file of the user."""
+    """Create the run directory in ``root``, copy the assets into it, and
+    write the loader of the hook. A run directory that is already there is
+    deleted first, so no file or link of an earlier run stays. It is not
+    deleted when it holds a file that the skill did not make, for example a
+    HAR file of the user."""
     folder = own_folder(root)
     if folder.exists():
         others = [entry for entry in folder.iterdir() if entry.name not in OWN_FILES]
@@ -118,6 +130,10 @@ def start(root: Path) -> Path:
     assets.mkdir()
     for source in sorted(ASSETS.glob("*.js")):
         shutil.copyfile(source, assets / source.name)
+    # A JSON string is also a JavaScript string. The path has "/" on each
+    # system, so it has no backslash that JavaScript could read as an escape.
+    hook = json.dumps((assets / HOOK).resolve().as_posix())
+    (assets / LOADER).write_text(LOADER_CODE % hook, encoding="utf-8")
     return folder
 
 
@@ -159,7 +175,7 @@ def main(argv: list[str]) -> int:
             print(f"deleted {shown}/" if clean(args.dir) else f"no {shown}/ here")
             return 0
         args.dir.mkdir(parents=True, exist_ok=True)
-        folder = start(args.dir)
+        start(args.dir)
     except RefusalError as error:
         print(f"workdir: {error}", file=sys.stderr)
         return 2
@@ -167,8 +183,7 @@ def main(argv: list[str]) -> int:
         print(f"workdir: failed with {type(error).__name__}", file=sys.stderr)
         return 2
     print(f"run directory: {shown}")
-    for asset in sorted((folder / "assets").glob("*.js")):
-        print(f"asset: {shown}/assets/{asset.name}")
+    print(f"hook loader: {shown}/assets/{LOADER}")
     print(f"rows file: {shown}/rows.json")
     print(f"request file: {shown}/request.json")
     if not only_user_can_read():

@@ -21,8 +21,9 @@ const YEARS = {
 };
 
 const source = fs.readFileSync(path.join(__dirname, "..", "..", "skills", "discover-api", "assets", "capture-hook.js"), "utf8");
-// Playwright MCP runs the file in the same way: as one function expression.
-const install = vm.runInThisContext("(" + source + ")");
+// The browser runs the file in the same way, as an init script of each new
+// document: as one script.
+const runHook = () => vm.runInThisContext(source);
 
 // The answer of the made-up site, as the browser would get it.
 const answerFor = (url) => {
@@ -162,17 +163,19 @@ const messageOf = (call) => {
 };
 
 (async () => {
-   const initScripts = [];
-   const page = {
-      addInitScript: async (script, arg) => {
-         initScripts.push([script, arg]);
-      },
-      evaluate: async (script, arg) => script(arg),
-   };
    const headers = { "X-Auth": TOKEN, Accept: "application/json" };
 
    newDocument();
-   const installed = await install(page);
+   runHook();
+   const installed = Boolean(window.__apiHook);
+
+   // Before the first label the hook records nothing, so it does not keep
+   // the request of a login form.
+   await fetch("/login", { method: "POST", body: JSON.stringify({ password: TOKEN }) });
+   const login = new XMLHttpRequest();
+   login.open("POST", "/login");
+   login.send("password=" + TOKEN);
+
    window.__apiHook.label("A");
    await fetch("/api/results?year=2024&key=made-up-query-secret", { headers: headers });
 
@@ -181,13 +184,20 @@ const messageOf = (call) => {
    // and the label must continue.
    await new Promise((resolve) => setTimeout(resolve, 50));
    pagehideListeners.forEach((listener) => listener());
+   const stored = storage.get("__apiHookStore") || "";
+   const storedRecords = JSON.parse(stored).records.length;
+   const storedLogin = /login|password/.test(stored);
    newDocument();
    // The init script also runs in a frame of the page. There it must do
    // nothing: a frame of the same site has the same sessionStorage.
    globalThis.top = {};
-   const inFrame = initScripts.map(([script, arg]) => script(arg));
+   runHook();
+   const inFrame = Boolean(window.__apiHook);
    globalThis.top = globalThis;
-   const afterLoad = initScripts.map(([script, arg]) => script(arg));
+   runHook();
+   // When the loader ran two times, the document runs the file two times.
+   // The second run must not start a new capture.
+   runHook();
    window.__apiHook.label("B");
    await fetch(new Request(base + "/api/results?year=2023&key=made-up-query-secret", { headers: headers }));
 
@@ -212,6 +222,11 @@ const messageOf = (call) => {
    const rows = await window.__apiHook.rows();
    // The capture is stopped now, so this request gets no row.
    await fetch("/api/late");
+   // The same for an object that the page uses again: the new request must
+   // not change the record of the request before.
+   typed.open("GET", "/api/results?year=2023");
+   typed.send();
+   const typedAfter = window.__apiHook.export(rows.capture, 6).requests[0].observed.body;
    const exported = window.__apiHook.export(rows.capture, 0, 1);
    const errors = [
       messageOf(() => window.__apiHook.export("other", 0, 1)),
@@ -219,12 +234,14 @@ const messageOf = (call) => {
       messageOf(() => window.__apiHook.export(rows.capture, 99)),
    ];
 
-   // A second run of the file starts a new capture.
-   const secondRun = await install(page);
-   const afterSecondRun = await window.__apiHook.rows();
+   // clear() starts a new capture. It records nothing until a label is set.
+   window.__apiHook.clear();
+   await fetch("/api/unlabeled");
+   const afterNewCapture = await window.__apiHook.rows();
 
    // A third capture, with requests that need care.
    window.__apiHook.clear();
+   window.__apiHook.label("A");
    // A <base> element changes the address of a relative request, and a page
    // can give the headers as a Map.
    document.baseURI = base + "/v2/";
@@ -288,10 +305,17 @@ const messageOf = (call) => {
    window.__apiHook.clear();
    window.__apiHook.label("A");
    const slow = fetch("/api/slow");
+   // A request that the page opens before clear() and sends after it has no
+   // record, and its object keeps no header and no body.
+   const stale = new XMLHttpRequest();
+   stale.open("POST", "/login");
    window.__apiHook.clear();
+   stale.setRequestHeader("X-Auth", TOKEN);
+   stale.send("password=" + TOKEN);
+   const staleRecord = stale.__apiRecord;
    releaseSlow();
    await slow;
    const afterClear = await window.__apiHook.rows();
 
-   console.log(JSON.stringify({ installed, inFrame, afterLoad, rows, exported, errors, secondRun, afterSecondRun, edge, marked, latin, afterClear }));
+   console.log(JSON.stringify({ installed, storedRecords, storedLogin, inFrame, rows, typedAfter, exported, errors, afterNewCapture, edge, marked, latin, staleRecord, afterClear }));
 })();

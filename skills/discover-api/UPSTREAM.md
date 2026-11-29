@@ -25,6 +25,12 @@ Files with upstream material:
   `plugin/assets/reverse-capture.js` (the names of a request), and
   `plugin/assets/reverse-export.js` (the export of one request). The local file
   differs as follows:
+  - The file is a page script, not a function for `browser_run_code_unsafe`. A
+    loader of 4 lines, which `scripts/workdir.py` writes into the run directory,
+    registers it as an init script with `page.addInitScript({ path })`. The
+    reply of the browser tool then repeats the loader and not the hook.
+  - The hook records only while a label is set, so it does not keep the request
+    of a login form that comes before the first label.
   - The page gets one object, `window.__apiHook`, with the functions `label`,
     `rows`, `export`, and `clear`. The records are not on `window`.
   - Each record has the label of an input, A or B, and the state of its answer

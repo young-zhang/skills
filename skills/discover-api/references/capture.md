@@ -9,11 +9,15 @@ of the skill).
 `assets/capture-hook.js` replaces `fetch` and `XMLHttpRequest` in the page. It
 does not see:
 
-- **Requests made before it ran**, and requests through a copy of `fetch` that a
-  page script kept before the hook ran. The hook also registers itself as an
-  init script, so after it runs once, each later load of the tab runs it before
-  the page scripts. If the wanted request comes on page load, load the page
-  again (`browser_navigate` to the same address) after you set the label.
+- **Requests with no label.** The hook records only while a label is set: not
+  before the first `label` call, and not after `clear` until the next `label`
+  call. So the request of a login form, which comes before the first label, is
+  never kept. The loader `install-hook.js` registers the hook as an init script
+  of the tab. Each page that the tab loads after that runs the hook before the
+  page scripts. If the wanted request comes on page load, load the page again
+  (`browser_navigate` to the same address) after you set the label.
+- **A page that was loaded before the loader ran.** The hook is not in that
+  page, and `window.__apiHook` does not exist there. Load the page again.
 - **Frames.** A page inside an `iframe` has its own `fetch`. The hook is only in
   the top page. Use a HAR file.
 - **Other channels**: WebSocket messages, server-sent events, `sendBeacon`, form
@@ -30,9 +34,9 @@ does not see:
   text (a file upload, a `FormData`), cannot be sent again; `pick.py` says so.
   An answer over 1,000,000 characters is not kept; `pick.py` shows `answer cut`.
   The hook keeps the last 200 requests.
-- **Another site.** The hook keeps its records when the tab loads another page
-  of the same site. When the tab goes to a different site (another scheme, host,
-  or port), the capture starts empty there.
+- **Another site.** The hook keeps its records and its label when the tab loads
+  another page of the same site. When the tab goes to a different site (another
+  scheme, host, or port), the capture starts empty there, with no label.
 
 A HAR file has the cookies, the headers of the browser, the long bodies, and the
 requests of frames, but it holds every secret of the session. The scripts read
@@ -108,9 +112,11 @@ the user. This skill does not rebuild such code.
 
 ## What still reaches the chat
 
-- Each `browser_run_code_unsafe` reply repeats the code that ran, so the text of
-  the hook file appears once in the reply. A Playwright MCP server started with
-  `--codegen none` does not repeat the code.
+- Each `browser_run_code_unsafe` reply repeats the code that ran. The skill runs
+  only the loader `install-hook.js` with that tool, so the reply has the 4 lines
+  of the loader, with the absolute path of the run directory. The text of the
+  hook file does not appear: Playwright reads that file itself. A Playwright MCP
+  server started with `--codegen none` does not repeat the code.
 - Playwright MCP adds the title and the address of the page to its replies. They
   can hold a name or an ID.
 - `pick.py` prints paths, field names, header names, and GraphQL operation
@@ -130,14 +136,19 @@ Do not read them into the chat, and keep the directory out of Git.
 
 ## Checked behavior
 
-On 2026-11-29, with `@playwright/mcp` 0.0.86 in extension mode, Chrome, and a
-local test site with made-up data: `browser_run_code_unsafe` loaded the hook
-with `filename` from `.discover-api/assets/`; the hook recorded the `fetch` and
-the `XMLHttpRequest` requests of the page, and the page still got its answers;
-the hook kept the request of input A and its label over two page loads of the
-same site; `browser_evaluate` with `filename` saved the rows and the request
-file as plain JSON, and the reply held only the path; and `pick.py` and
-`replay.py` gave the expected result, with both claims proved after 3 requests.
+On 2026-11-29, with `@playwright/mcp` 0.0.86 in extension mode and Chrome, on
+the search page of clinicaltrials.gov, a public site with no login:
+`browser_run_code_unsafe` ran the loader with `filename` from
+`.discover-api/assets/` in an empty tab, and the reply repeated only the 4 lines
+of the loader; the hook was in the page after the next `browser_navigate`; it
+recorded nothing before the first label, and the `fetch` requests of the page
+after it, and the page still got its answers; the hook kept the request of input
+A and its label over two page loads of the same site; `browser_evaluate` with
+`filename` saved the rows and the request file as plain JSON, and the reply held
+only the path; and `pick.py` and `replay.py` gave the expected result, with both
+claims proved after 3 requests. An init script that is registered by its path,
+as the loader does it, also ran on a page with a Content-Security-Policy that
+blocks inline scripts (github.com).
 
 Not checked in a browser: a site with a login, a page with frames, an answer in
 a charset other than UTF-8, a HAR file that Chrome exported, a browser other
