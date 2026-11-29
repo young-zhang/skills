@@ -1,7 +1,7 @@
 # Upstream
 
-Parts of this skill are adapted from the `webapp-re` plugin by stafawashere.
-The method of the skill comes from the `reverse` skill of that plugin.
+Parts of this skill are adapted from the `webapp-re` plugin by stafawashere. The
+method of the skill comes from the `reverse` skill of that plugin.
 
 - Repository: <https://github.com/stafawashere/webapp-re>
 - Source path: `plugin/skills/reverse/SKILL.md`
@@ -36,18 +36,41 @@ Files with upstream material:
   - `export` gives one or two requests with their values and with the answers
     that the page got. `scripts/replay.py` compares its own answers with them.
   - The address of a request is made absolute when the request starts.
+- `SKILL.md` follows the method of `plugin/skills/reverse/SKILL.md`: capture the
+  traffic of one action, pick the request, and replay it outside the browser.
+  The text is new. It has no site workspace, no knowledge base, and no removal
+  test, and it adds the HAR file, the two inputs, and the rule to ask before the
+  login values leave the browser.
+- `references/capture.md` uses the table of requests to ignore and the list of
+  places to look from `plugin/references/capture.md` and
+  `plugin/references/identify-and-ablate.md`. The limits of the hook and the
+  list of what reaches the chat are new.
+- `references/failure-classification.md` is adapted from
+  `plugin/references/failure-classification.md`: read the body before the
+  status, and the table of symptoms. The rows for `replay.py` are new.
+- `references/pacing-and-safety.md` is adapted from
+  `plugin/references/pacing-and-safety.md`. The limits are those of `replay.py`:
+  at most 3 requests for each run, and at most 3 runs.
 
 Not used from upstream:
 
-- `plugin/assets/reverse-ablate.js`. This skill has no removal test: it does
-  not send a request again without one of its parameters or headers.
+- `plugin/assets/reverse-ablate.js`. This skill has no removal test: it does not
+  send a request again without one of its parameters or headers.
 - The other skills, assets, and references of the plugin (`scope`, `plan`,
   `engineer`, `optimize`, the knowledge base, and the OpenAPI output).
 
 Local additions, with no upstream material:
 
-- `scripts/shape.py`, `scripts/workdir.py`, `scripts/har.py`,
-  `scripts/pick.py`, and `scripts/replay.py`.
-- The HAR file as a second capture source.
+- `scripts/shape.py`, `scripts/workdir.py`, `scripts/har.py`, `scripts/pick.py`,
+  and `scripts/replay.py`.
+- `references/har.md`, and the HAR file as a second capture source.
 - The comparison of each answer from Python with the answer that the browser
   got, in place of a replay with a changed input.
+
+## Other sources
+
+Two rules of `SKILL.md` follow the `reverse-api-engineer` project by kalil0321
+(<https://github.com/kalil0321/reverse-api-engineer>, MIT License, commit
+`276e37667de5e290487c97c351c09ea53b11b468`): state the data that is wanted and
+not the clicks, and let the user complete a login or a challenge. This skill has
+no text and no code of that project, so `/check-upstream` does not compare it.
