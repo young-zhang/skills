@@ -167,6 +167,18 @@ class PickTest(unittest.TestCase):
         )
         self.assertNotIn("no usable answer", "\n".join(everything))
 
+    def test_a_failed_request_with_no_answer_stays_in_the_list(self) -> None:
+        url = "https://a.example/api/results"
+        empty = {"size": 0, "response": "empty", "shape": ""}
+        rows = [
+            row(0, url, label="A"),
+            row(1, url, label="B", status=429, **empty),  # the site asks the browser to slow down
+            row(2, url, label="B", status=304, **empty),
+        ]
+        lines = pick.render({"source": "hook", "rows": rows})
+        self.assertIn("   #1 input B: status 429, application/json, 0 characters, answer empty, cookies unknown", lines)
+        self.assertEqual(lines[-1], "   1 request with no usable answer (1 empty for input B); add --all to list them")
+
     def test_a_request_with_no_usable_answer_gives_no_rank(self) -> None:
         cancelled = {"size": 0, "response": "unreadable", "shape": ""}
         rows = [

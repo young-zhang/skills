@@ -101,6 +101,14 @@ class ShapeTest(unittest.TestCase):
             ],
         )
 
+    def test_a_document_with_many_nested_levels(self) -> None:
+        deep: dict[str, object] = {}
+        for _ in range(1200):  # more levels than Python allows for a function that calls itself
+            deep = {"a": deep}
+        lines = shape.render(deep)
+        self.assertEqual(lines[1:4], ["a | object len 1", "a.a | object len 1", "a.a.a | object len 1"])
+        self.assertEqual(lines[4], "not shown: 1197 fields deeper than 3 levels (--depth N shows more levels)")
+
     def test_the_depth_option_counts_from_the_root_part(self) -> None:
         out = run(["--root", "results.1", "--depth", "1"], stdin=json.dumps({"results": [0, {"a": {"b": {"c": 1}}}]}))
         self.assertEqual(

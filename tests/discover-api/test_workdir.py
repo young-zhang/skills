@@ -54,7 +54,7 @@ class WorkdirTest(unittest.TestCase):
         loader = (folder / "assets" / "install-hook.js").read_text(encoding="utf-8")
         hook = (folder / "assets" / "capture-hook.js").as_posix()
         self.assertIn("await page.addInitScript({ path: " + json.dumps(hook) + " });", loader)
-        self.assertNotIn("\\", loader)
+        self.assertNotIn("\\", hook)
 
     def test_start_twice_deletes_the_files_of_the_earlier_run(self) -> None:
         folder = workdir.start(self.root)

@@ -93,6 +93,12 @@ class Handler(BaseHTTPRequestHandler):
         elif "year=1999" in self.path:
             # A year with no data: an error field and an empty list.
             data = json.dumps({"error": {"code": "no-data"}, "items": []})
+        elif "year=nested" in self.path:
+            # More nested levels than Python reads, around the word of a bot protection service.
+            data = "[" * 5000 + '"captcha"' + "]" * 5000
+        elif "year=word" in self.path:
+            # Data that holds the word of a bot protection service.
+            data = json.dumps({"items": [{"name": "a captcha story", "value": 1}], "total": 1, "requestId": "r0"})
         elif self.path.startswith("/api/needs"):
             # For the removal test. "key" is required, and "limit" cuts the
             # list. The address /api/needs-calm blocks a request that has no
@@ -111,6 +117,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route.path.endswith("-soft") and "human" not in names:
                 # A challenge with status 200 and a JSON body.
                 data = json.dumps({"url": "https://geo.captcha-delivery.example/captcha/?c=datadome"})
+            elif route.path.endswith("-widget") and "human" not in names:
+                # A challenge page with status 200 and the widget of another service.
+                data, kind = "<html><div class='g-recaptcha'>check</div></html>", "text/html"
             elif "key" not in names:
                 status, data = 400, json.dumps({"error": {"code": "no-key"}})
             else:
@@ -172,9 +181,12 @@ class Handler(BaseHTTPRequestHandler):
         elif coding == "both":
             # Two encodings, each one in a header of its own.
             raw, coding = gzip.compress(zlib.compress(raw)), "deflate gzip"
+        # A body that ends before the length that the header gives.
+        cut = "year=busy-cut" in self.path
+        self.close_connection = cut
         self.send_response(status)
         self.send_header("content-type", kind)
-        self.send_header("content-length", str(len(raw)))
+        self.send_header("content-length", str(len(raw) + (50 if cut else 0)))
         for name in coding.split():
             self.send_header("content-encoding", name)
         self.end_headers()
@@ -430,11 +442,12 @@ class ReplayTest(unittest.TestCase):
                 "/api/search", "B", seen=results("2023"), method="POST", body=body % ("2023", "10", "false", "a", key)
             ),
         ]
-        args = ["--read-post", "--set", "year=2023", "--set", "paging.size=50", "--set", "paging.all=true"]
+        # A number goes into the body as it is written here. Python reads 1e-999 as 0.0.
+        args = ["--read-post", "--set", "year=2023", "--set", "paging.size=1e-999", "--set", "paging.all=true"]
         status, out = self.run_replay(requests, *args, "--set", "tags.0=" + TOKEN)
         self.assertEqual(status, 0, out)
         self.assertEqual(len(SEEN), 4)
-        self.assertEqual(SEEN[3]["body"], body % ("2023", "50", "true", TOKEN, key))
+        self.assertEqual(SEEN[3]["body"], body % ("2023", "1e-999", "true", TOKEN, key))
         self.assertIn("--set year, paging.size, paging.all, tags.0: POST -> 200", out)
         self.assertNotIn(TOKEN, out)
 
@@ -452,8 +465,9 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("the request with --set was not sent", out)
 
     def test_set_that_gets_status_429_fails_and_keeps_the_claims(self) -> None:
-        # The second value gives status 429 with a body that the script cannot read.
-        for value in ("busy", "busy-br"):
+        # The other values give status 429 with a body that the script cannot
+        # read, and with a body that ends too early.
+        for value in ("busy", "busy-br", "busy-cut"):
             status, out = self.run_replay(self.both(), "--set", "year=" + value)
             self.assertEqual(status, 1, out)
             self.assertIn("works outside the browser: proved", out)
@@ -472,6 +486,26 @@ class ReplayTest(unittest.TestCase):
             self.assertIn("the request with --set failed: no answer (", out)
             # A run that stopped does not propose more requests.
             self.assertNotIn("a removal test can find", out)
+
+    def test_set_with_data_that_has_the_word_of_a_challenge_is_not_blocked(self) -> None:
+        status, out = self.run_replay(self.both(), "--set", "year=word")
+        self.assertEqual(status, 0, out)
+        self.assertNotIn("challenge", out)
+        self.assertIn("field names: the same as in the answer for input A", out)
+
+    def test_set_with_an_answer_that_cannot_be_analyzed_keeps_the_claims(self) -> None:
+        with mock.patch.object(replay, "other_input", side_effect=RecursionError):
+            status, out = self.run_replay(self.both(), "--set", "year=2023")
+        self.assertEqual(status, 0, out)
+        self.assertIn("the input selects the data: proved", out)
+        self.assertIn("the answer with --set could not be read (RecursionError)", out)
+        # A real answer with too many nested levels. Its structure is unknown,
+        # and it has the word of a bot protection service, so it stops the run.
+        status, out = self.run_replay(self.both(), "--set", "year=nested")
+        self.assertEqual(status, 1, out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn("the input selects the data: proved", out)
+        self.assertIn("the request with --set failed: a challenge page of a bot protection service", out)
 
     def test_set_that_gets_a_failure_status_shows_its_field_names(self) -> None:
         status, out = self.run_replay(self.both(), "--set", "year=bad")
@@ -642,8 +676,9 @@ class ReplayTest(unittest.TestCase):
         cases = [
             ("calm", "calm", "the removal test stopped: status 429.", 1),
             ("human", "human", challenge, 1),
-            # A challenge with status 200.
+            # A challenge with status 200: as JSON, and as a page with the widget of another service.
             ("soft", "human", challenge, 1),
+            ("widget", "human", challenge, 1),
         ]
         for route, name, message, expected in cases:
             SEEN.clear()

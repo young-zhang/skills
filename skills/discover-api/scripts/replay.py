@@ -112,8 +112,9 @@ GRAPHQL_FIXED = ("operationName", "extensions", "doc_id", "documentId", "queryId
 # A name of a query parameter or of a header that can prevent a change, for
 # example a "dry run" switch. The removal test never removes one.
 GUARD_NAME = re.compile(r"dry.?run|read.?only|simulat|preview|validate.?only|no.?op|test.?mode|confirm", re.IGNORECASE)
-# Text in the challenge page of a bot protection service.
-CHALLENGE = re.compile(r"cf-chl|_abck|px-captcha|datadome", re.IGNORECASE)
+# Text in the challenge of a bot protection service: the word "captcha", as
+# in g-recaptcha, hcaptcha, and px-captcha, and the names of other services.
+CHALLENGE = re.compile(r"captcha|cf-chl|_abck|datadome", re.IGNORECASE)
 # The start of the reason when a request of --set or --remove got no answer
 # that the script can read. Such a request stops the run, but the site did
 # not block it.
@@ -183,20 +184,22 @@ def send(request: dict[str, Any]) -> tuple[int, str, str]:
         sent["content-type"] = "text/plain;charset=UTF-8"
     outgoing = urllib.request.Request(request["url"], data=data, method=request["method"], headers=sent)
     opener = urllib.request.build_opener(NoRedirect)
+
+    def body_of(answer: Any) -> bytes:
+        # An answer can have the header more than one time, one for each encoding.
+        return uncompressed(answer.read(), ", ".join(answer.headers.get_all("content-encoding") or []))
+
     try:
         with opener.open(outgoing, timeout=TIMEOUT) as response:
-            status, raw, headers = response.status, response.read(), response.headers
+            status, headers, raw = response.status, response.headers, body_of(response)
     except urllib.error.HTTPError as error:
-        status, raw, headers = error.code, error.read(), error.headers
-    try:
-        # An answer can have the header more than one time, one for each encoding.
-        raw = uncompressed(raw, ", ".join(headers.get_all("content-encoding") or []))
-    except Exception:
-        # A failure status, for example 429, must not get lost when its body
-        # cannot be read. The status says enough.
-        if 200 <= status < 300:
-            raise
-        raw = b""
+        status, headers = error.code, error.headers
+        try:
+            raw = body_of(error)
+        except Exception:  # noqa: BLE001
+            # A failure status, for example 429, must not get lost when its
+            # body is cut or cannot be read. The status says enough.
+            raw = b""
     # The browser decodes an answer with the charset that the answer gives,
     # and it drops a byte order mark at the start of UTF-8 text.
     charset = headers.get_content_charset() or "utf-8"
@@ -389,7 +392,10 @@ def override(request: dict[str, Any], settings: list[str]) -> tuple[dict[str, An
             raise workdir.RefusalError(f"--set {name}: the field is not a text, a number, or a bool")
         try:
             start, end = value_span(body, name.split("."))
-            text = body[:start] + json.dumps(new, ensure_ascii=False) + body[end:]
+            # A number or a bool goes into the body as the user wrote it. The
+            # float that Python reads can differ: 1e-999 becomes 0.0.
+            written = json.dumps(new, ensure_ascii=False) if kind == "str" else value.strip()
+            text = body[:start] + written + body[end:]
             placed = shape.descend(json.loads(text), name) == new
         except (LookupError, TypeError, ValueError):
             placed = False
@@ -702,6 +708,32 @@ def other_input(text: str, baseline: str, root: str) -> list[str]:
     return lines
 
 
+def challenged(text: str, seen: str, failed: bool) -> bool:
+    """Whether an answer is the challenge of a bot protection service, and
+    not data. It has the text of such a service, and ``seen``, the answer
+    that the browser got, does not. And it is not data of the same kind: the
+    request failed, or the answer has none of the top-level fields of
+    ``seen``. A challenge can come with status 200 and as JSON.
+
+    >>> data = '{"items": [], "total": 0}'
+    >>> challenged('{"url": "https://c.example/captcha/"}', data, False), challenged("<html>captcha</html>", data, True)
+    (True, True)
+    >>> challenged('{"items": [{"title": "a captcha"}], "total": 1}', data, False), challenged(data, data, True)
+    (False, False)
+    """
+    if not CHALLENGE.search(text) or CHALLENGE.search(seen):
+        return False
+
+    def top_names(document: str) -> set[str]:
+        try:
+            parsed = json.loads(document)
+        except (ValueError, RecursionError):  # not JSON, or too many nested levels
+            return set()
+        return set(parsed) if isinstance(parsed, dict) else {type(parsed).__name__}
+
+    return failed or not top_names(text) & top_names(seen)
+
+
 def failure(status: int, kind: str, text: str, observed: dict[str, Any]) -> str | None:
     """Why an answer is a failed request, or None."""
     if status == 429:
@@ -813,11 +845,12 @@ def run(
     if problem:
         return finish(works, f"not proved: {problem}")
 
-    def tried(request: dict[str, Any], title: str, seen: str) -> tuple[str, str, str]:
+    def tried(request: dict[str, Any], title: str, seen: str, compared: bool = True) -> tuple[str, str, str]:
         """Send one changed request, after both claims are proved. Returns
         three texts, each one empty when it does not apply: why the request
         failed, why its answer is not ``seen``, the answer of the browser,
-        and why no more request must follow. Each error stops here, so that
+        and why no more request must follow. Without ``compared``, the
+        answer is not compared with ``seen``. Each error stops here, so that
         the two proved claims are still printed: no connection, or an answer
         that the script cannot read. The message of an error can quote a
         value, so only its type is in the text."""
@@ -828,25 +861,25 @@ def run(
             return reason, "", reason
         if failed and failed.startswith("status 429"):
             return failed, "", "status 429"
-        # A challenge can come with status 200. The text of a bot protection
-        # service in this answer, and not in the answer that the browser got,
-        # is a challenge.
-        if CHALLENGE.search(answers[-1]) and not CHALLENGE.search(seen):
+        if challenged(answers[-1], seen, bool(failed)):
             challenge = "a challenge page of a bot protection service"
             return failed or challenge, "", challenge
-        if failed:
-            return failed, "", ""
+        if failed or not compared:
+            return failed or "", "", ""
         return "", compare(answers[-1], seen, volatile, root) or "", ""
 
     notes.clear()
     blocked, stop = False, ""
     if other:
-        failed, _, stop = tried(other[0], f"--set {', '.join(other[1])}", seen_a["body"])
+        failed, _, stop = tried(other[0], f"--set {', '.join(other[1])}", seen_a["body"], compared=False)
         blocked = bool(stop) and not stop.startswith(NO_ANSWER)
         if failed:
             notes.append(f"the request with --set failed: {failed}")
         if not failed.startswith(NO_ANSWER):
-            notes.extend(other_input(answers[-1], answers[0], root))
+            try:
+                notes.extend(other_input(answers[-1], answers[0], root))
+            except Exception as error:  # noqa: BLE001 - the two claims must still be printed
+                notes.append(f"the answer with --set could not be read ({type(error).__name__})")
     size = removal_size(first, second) if first["method"] == "GET" else 0
     if remove and stop:
         notes.append(f"the removal test did not run, because the request with --set stopped the run: {stop}")

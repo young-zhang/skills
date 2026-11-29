@@ -84,7 +84,9 @@ with their number, and `--all` lists each one. Such a request gives its address
 no rank, and an address with no usable answer at all comes after the other
 candidates. Static files and analytics still come last with `--all`. An answer
 that was `cut` stays in the list: the request can be the right one, and a HAR
-file holds its full answer.
+file holds its full answer. A request with a failure status, 400 or higher, also
+stays in the list with no usable answer, because status 429 tells the agent to
+stop.
 
 ## When no candidate is right
 

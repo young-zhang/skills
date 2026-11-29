@@ -63,16 +63,20 @@ def note(table: dict[str, dict[str, Any]], path: str, value: object, level: int)
 def walk(node: object, path: str, table: dict[str, dict[str, Any]], level: int) -> None:
     """Note every value under ``node``. List items share the path ``a[]``.
     ``level`` is the number of field names in ``path``: a key of an object
-    adds one level, and an item of a list adds none."""
-    if isinstance(node, list):
-        children = [(path + "[]", item, level) for item in node]
-    elif isinstance(node, dict):
-        children = [(f"{path}.{k}" if path else k, v, level + 1) for k, v in node.items()]
-    else:
-        return
-    for child, value, child_level in children:
-        note(table, child, value, child_level)
-        walk(value, child, table, child_level)
+    adds one level, and an item of a list adds none. The function does not
+    call itself, so a document can have any number of nested levels."""
+    todo = [(node, path, level)]
+    while todo:
+        node, path, level = todo.pop()
+        if isinstance(node, list):
+            children = [(path + "[]", item, level) for item in node]
+        elif isinstance(node, dict):
+            children = [(f"{path}.{k}" if path else k, v, level + 1) for k, v in node.items()]
+        else:
+            continue
+        for child, value, child_level in children:
+            note(table, child, value, child_level)
+            todo.append((value, child, child_level))
 
 
 def descend(document: Any, root: str) -> Any:

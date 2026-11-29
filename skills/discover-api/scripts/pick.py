@@ -11,7 +11,8 @@ fields, and one line for each time the page sent the request. A request
 has a number (``#12``) to give to the export step. Static files and requests
 to analytics services are left out; ``--all`` lists them last. A request
 with no usable answer, for example one that the page cancelled, is counted
-on one line for its address; ``--all`` lists each one.
+on one line for its address; ``--all`` lists each one. A request with a
+failure status, 400 or higher, is listed in each case.
 
 The output has names only, never a value. A part of a path that looks like
 an ID shows as ``<id>``. Field names and the other parts of a path are
@@ -153,6 +154,20 @@ def names_line(row: dict[str, Any]) -> str:
     return f"query: {join(row.get('query') or [])} | headers: {join(row.get('headers') or [])} | body: {body}"
 
 
+def is_listed(row: dict[str, Any]) -> bool:
+    """Whether a request gets a line of its own: it has a usable answer, or
+    it failed. A failure status must stay in view also with an empty answer:
+    status 429 tells the agent to stop.
+
+    >>> is_listed({"status": 200, "response": "present"}), is_listed({"status": 429, "response": "empty"})
+    (True, True)
+    >>> is_listed({"status": 200, "response": "unreadable"}), is_listed({"status": None, "response": "missing"})
+    (False, False)
+    """
+    status = row.get("status")
+    return row.get("response") in LISTED or (isinstance(status, int) and status >= 400)
+
+
 def no_answer_line(rows: list[dict[str, Any]]) -> str:
     """One line for the requests of a group that have no usable answer: their
     number for each answer state and each input.
@@ -181,8 +196,8 @@ def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
         lines.append(f"static files and analytics, {action}: {hosts}")
     shown = groups if show_all else groups[:MAX_GROUPS]
     for number, group in enumerate(shown, 1):
-        listed = [row for row in group if show_all or row.get("response") in LISTED]
-        hidden = [row for row in group if not show_all and row.get("response") not in LISTED]
+        listed = [row for row in group if show_all or is_listed(row)]
+        hidden = [row for row in group if not show_all and not is_listed(row)]
         # The names in the heading are those of the first listed request.
         first = (listed or group)[0]
         operation = f" operation {first['operation']}" if first.get("operation") else ""

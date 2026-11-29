@@ -52,7 +52,7 @@ If an argument is missing, ask for it.
    limit: at most 3 requests for each run of `replay.py`, one more with `--set`,
    and at most 3 runs. The answer covers this host and this request only. The
    removal test (`--remove`) sends more requests, so it needs its own answer
-   with its own number of requests.
+   with its own number of requests. A run with `--remove` is one of the 3 runs.
 8. **Stop on a block.** HTTP 429, a challenge page, or an account warning stops
    the whole run. Tell the user. Do not try again. Also stop after 5 failed
    tries to find the request, and report what each try did.
