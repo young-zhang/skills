@@ -320,8 +320,8 @@ def continues_table(lines: list[str], i: int, width: int) -> bool:
 
 
 def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
-    """Return the index after the lines that stay as they are below
-    ``lines[i]``, the line directly above a table delimiter row.
+    """Return the end of the lines that stay as they are below ``lines[i]``,
+    the line directly above a table delimiter row.
 
     These lines stay when markdown-it reads the block that ends at
     ``lines[i]`` as a table header, and GitHub reads a list item, a quote,
@@ -333,12 +333,15 @@ def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
     The table of markdown-it goes on to a blank line or to the start of
     another block (see ``continues_table``). A list item of GitHub goes on
     past blank lines, over the lines indented past its marker, and
-    markdown-it can read such a line as indented code. So the rows of that
-    table stay as they are, and after them the blank lines and the lines
-    indented past ``lines[i]``. Among those lines, a fence or a raw HTML
-    region is kept whole, except on a line indented 4 columns past
-    ``base``: such a line is indented code. ``base`` is the first column of
-    the list item that holds ``lines[i]``, or 0.
+    markdown-it can read such a line as indented code. So the end is after
+    the rows of that table, and after the blank lines and the lines
+    indented past ``lines[i]`` that follow them.
+
+    A fence or a raw HTML region among those lines goes on to its closing
+    line for markdown-it, which has no list item there. So the end is after
+    that closing line. A line indented 4 columns past ``base`` opens no
+    such region: it is indented code. ``base`` is the first column of the
+    list item that holds ``lines[i]``, or 0.
     """
     n = len(lines)
     margin = indent_columns(lines[i])
@@ -577,12 +580,16 @@ def reflow_lines(
     """
     out: list[tuple[str, int]] = []
     n = len(lines)
+    # A block that starts above this index stays as it is. The loop still
+    # reads each such block, so that the state below stays correct. See
+    # header_region_end().
+    frozen = 0
 
     def keep(i: int, j: int) -> None:
         out.extend((lines[k], k) for k in range(i, j))
 
     def put(i: int, j: int, new: list[str] | None) -> None:
-        if new is None or new == lines[i:j] or (selected and not selected(i, j)):
+        if new is None or new == lines[i:j] or i < frozen or (selected and not selected(i, j)):
             keep(i, j)
         else:
             out.extend((text, i) for text in new[:-1])
@@ -665,11 +672,7 @@ def reflow_lines(
         # these blocks as a table when its first line is a table header.
         # GitHub reads the block. See header_region_end().
         if kind in ("heading", "quote", "list", "ref", "shell", "definition", "math") and is_table_start(lines, i):
-            j = header_region_end(lines, i, item_column, width)
-            keep(i, j)
-            lazy = text_above = bool(lines[j - 1].strip(" \t"))
-            i = j
-            continue
+            frozen = max(frozen, header_region_end(lines, i, item_column, width))
 
         if kind in ("heading", "rule", "ref", "shell", "definition", "meta", "marker"):
             if kind == "heading" or RULE_RE.match(line.strip(" \t")):

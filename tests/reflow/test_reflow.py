@@ -444,6 +444,10 @@ class TableTests(unittest.TestCase):
             "# a | b\n--- | ---\n    ```\n```\n\na\nb\n```\n",
             # "# End" ends the list, so the last line is indented code.
             "- outer\n  # a | b\n  --- | ---\n# End\n\n  # Next\n    code \n",
+            # Below the code, "2. x" starts a list, and the fence in it stays.
+            "# a | b\n--- | ---\n\n    code\n2. x\n    ```\n   a\n   b\n    ```\n",
+            # For markdown-it, the fence goes on to its closing line.
+            "- a | b\n--- | ---\n  ```\na\nb\n  ```\n",
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
