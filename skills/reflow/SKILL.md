@@ -50,12 +50,13 @@ A command can be on the `PATH` and still not work. On Windows, `python` and
 `python3` can be Microsoft Store stubs that print "Python was not found". When a
 command fails before the script starts, try the next one.
 
-When a command is not found, invoke the `find-python` skill. It lists the
-default locations of uv and Python on each system.
+When no command in the list works, invoke the `find-python` skill. It lists the
+default locations of uv and Python on each system, for the case that a program
+is installed and not on the `PATH`.
 
 The script needs Python 3.9 or later and no packages. With uv it leaves no
-`.venv` and no `uv.lock` in the project. If no command works, tell the user to
-install uv or Python. Do not reflow by hand instead.
+`.venv` and no `uv.lock` in the project. If no command works after that, tell
+the user to install uv or Python. Do not reflow by hand instead.
 
 ## Options
 

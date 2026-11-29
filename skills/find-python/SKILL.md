@@ -13,15 +13,10 @@ path that has a space.
 
 ## Commands to try
 
-Look at the top of the script first. A script has inline metadata when a comment
-block that starts with `# /// script` is there.
-
 Try the commands for the system in this order, and use the first one that starts
 the script:
 
-1. Any system, when uv is installed:
-   - for a script with inline metadata: `uv run --script SCRIPT ARGS`
-   - for a script without it: `uv run --no-project SCRIPT ARGS`
+1. Any system, when uv is installed: `uv run --no-project --script SCRIPT ARGS`
 2. Windows: `py -3 SCRIPT ARGS`, then `python SCRIPT ARGS`
 3. macOS and Linux: `python3 SCRIPT ARGS`, then `python SCRIPT ARGS`
 
@@ -29,11 +24,19 @@ A command can be on the `PATH` and still not work. On Windows, `python` and
 `python3` can be Microsoft Store stubs that print "Python was not found". When a
 command fails before the script starts, try the next one.
 
-With inline metadata, uv uses a Python version that the script accepts, installs
-the packages that the script lists, and leaves no `.venv` and no `uv.lock` in a
-project. Do not leave out `--no-project` for a script without inline metadata:
-uv can then set up a project and create `.venv` and `uv.lock` in it. uv 0.13.10
-does this when the script is inside a project.
+The two uv options make the command correct for every script:
+
+- `--script` runs the file as a Python script, with or without a `.py`
+  extension. Without it, uv tries to start a file that has no extension as a
+  program.
+- `--no-project` stops uv from the setup of a project. Without it, uv 0.13.10
+  creates `.venv` and `uv.lock` in a project when the script is inside that
+  project and has no inline metadata. uv can print a warning that it found no
+  project. The script still runs.
+
+Inline metadata is a comment block near the top of the script that starts with
+`# /// script`. When the script has it, uv also uses a Python version that the
+script accepts, and it installs the packages that the script lists.
 
 A system Python has only the packages that are installed for it. If the script
 needs a package or a minimum Python version, check that first, for example with
