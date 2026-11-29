@@ -156,14 +156,15 @@ claude "/yz:update-global all"
 The first command refreshes the marketplace listing. The second command
 installs the new version. The third command starts a new session that runs
 `/yz:update-global all`, which copies the new preferences file into the
-global instructions of all four harnesses: Claude Code, Codex CLI,
-Antigravity, and Copilot CLI. It also creates the instructions file of a
-harness that is not installed. To change only Claude Code, leave out `all`.
-Exit that session when the skill finishes, and start a new one, because
-Claude Code reads the global instructions only when a session starts. An
-open Codex CLI or Copilot CLI session also needs a restart. In a session
-that was open before the update, run `/reload-plugins` to load the new
-version of the skills. To enable automatic updates for this marketplace,
+global instructions of each of the four harnesses that is installed: Claude
+Code, Codex CLI, Antigravity, and Copilot CLI. The skill skips every harness
+whose home folder does not exist. The default home folders are `~/.claude`,
+`~/.codex`, `~/.gemini`, and `~/.copilot`. To change only Claude Code, leave
+out `all`. Exit that session when the skill finishes, and start a new one,
+because Claude Code reads the global instructions only when a session
+starts. An open Codex CLI or Copilot CLI session also needs a restart. In a
+session that was open before the update, run `/reload-plugins` to load the
+new version of the skills. To enable automatic updates for this marketplace,
 open `/plugin` in a session, go to the Marketplaces tab, and enable
 auto-update.
 
@@ -265,7 +266,7 @@ CLI user settings (`~/.copilot/settings.json`).
 | `pony-review`     | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
 | `problem-solving` | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
 | `reflow`          | Reflows Markdown prose to 80 columns and aligns Markdown tables.         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `update-global`   | Adds the yz preferences to global instructions. Runs only when invoked.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
+| `update-global`   | Adds the yz preferences to installed harnesses. Runs only when invoked.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
 | `pua`             | Pushes the agent to retry, change approach, and prove work with output.  | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-en`          | English version of `pua`.                                                | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-ja`          | Japanese version of `pua`.                                               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
