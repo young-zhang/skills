@@ -38,12 +38,13 @@ The script is `scripts/reflow.py`, relative to the directory of this `SKILL.md`.
 Run it by its full path, and keep the file arguments relative to the working
 directory of the user. Quote each path that has a space.
 
-Try these commands in this order, and use the first one that starts the script:
+Try the commands for the system in this order, and use the first one that starts
+the script:
 
-1. `uv run --script scripts/reflow.py ARGS`
-2. On Windows: `py -3 scripts/reflow.py ARGS`
-3. `python3 scripts/reflow.py ARGS`
-4. `python scripts/reflow.py ARGS`
+1. Any system, when uv is installed: `uv run --script scripts/reflow.py ARGS`
+2. Windows: `py -3 scripts/reflow.py ARGS`, then `python scripts/reflow.py ARGS`
+3. macOS and Linux: `python3 scripts/reflow.py ARGS`, then
+   `python scripts/reflow.py ARGS`
 
 A command can be on the `PATH` and still not work. On Windows, `python` and
 `python3` can be Microsoft Store stubs that print "Python was not found". When a
