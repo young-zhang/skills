@@ -50,7 +50,9 @@ If an argument is missing, ask for it.
    a request file, ask the user once. Give the host, the method, the path as
    `scripts/pick.py` shows it, the reason why the request only reads, and the
    limit: at most 3 requests for each run of `replay.py`, one more with `--set`,
-   and at most 3 runs. The answer covers this host and this request only.
+   and at most 3 runs. The answer covers this host and this request only. The
+   removal test (`--remove`) sends more requests, so it needs its own answer
+   with its own number of requests.
 8. **Stop on a block.** HTTP 429, a challenge page, or an account warning stops
    the whole run. Tell the user. Do not try again. Also stop after 5 failed
    tries to find the request, and report what each try did.
@@ -87,13 +89,13 @@ that starts the script:
 When no command works, invoke the `find-python` skill. The scripts need Python
 3.9 or later and no packages.
 
-| Script                                                                        | What it does                                                                     |
-|-------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| `workdir.py start [--dir PATH]`, `workdir.py clean [--dir PATH]`              | Creates and deletes the private run directory `.discover-api/` in the workspace. |
-| `pick.py FILE [--all]`                                                        | Ranks the captured requests. `FILE` is the rows file of the hook, or a HAR file. |
-| `har.py HAR --a ID [--b ID] [--out FILE]`                                     | Writes the request file from a HAR file.                                         |
-| `replay.py [FILE] [--read-post] [--root PATH] [--depth N] [--set NAME=VALUE]` | Sends the requests of the request file from Python and compares the answers.     |
-| `shape.py FILE [--root PATH] [--depth N]`                                     | Prints the structure of a saved JSON document, without values.                   |
+| Script                                                                                     | What it does                                                                     |
+|--------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `workdir.py start [--dir PATH]`, `workdir.py clean [--dir PATH]`                           | Creates and deletes the private run directory `.discover-api/` in the workspace. |
+| `pick.py FILE [--all]`                                                                     | Ranks the captured requests. `FILE` is the rows file of the hook, or a HAR file. |
+| `har.py HAR --a ID [--b ID] [--out FILE]`                                                  | Writes the request file from a HAR file.                                         |
+| `replay.py [FILE] [--read-post] [--root PATH] [--depth N] [--set NAME=VALUE] [--remove N]` | Sends the requests of the request file from Python and compares the answers.     |
+| `shape.py FILE [--root PATH] [--depth N]`                                                  | Prints the structure of a saved JSON document, without values.                   |
 
 ### The location of the run directory
 
@@ -277,6 +279,49 @@ Export again first (step 5), because each run deletes the request file.
   a value that selects other data.
 - The value is in the command, so it is in the chat. Rule 4 gives the limit.
 
+### Find the needed parameters and headers with `--remove`
+
+A normal run shows which query parameters and headers the page sent, not which
+of them the request needs. The removal test finds that, for a `GET` only. It is
+optional. It sends more requests than a normal run, and some of them fail on
+purpose, so it needs its own answer from the user.
+
+1. A run of `replay.py` with both claims proved prints the number: "it sends up
+   to N more requests". That is one request for each query parameter and each
+   header that the test removes, and two last requests.
+2. Read the names of the query parameters and of the headers (rule 3). The test
+   keeps a name that can prevent a change, such as `dryRun`, `preview`, or
+   `confirm`, but it cannot know each such name. If the request has another
+   parameter of that kind, do not run the test.
+3. Ask the user. Give the host, the path, and the number N. Say that some
+   requests fail on purpose, for example a request without the login header, and
+   that a site can count such failures.
+4. Export again (step 5 of the procedure), then run `replay.py --remove N`. The
+   script sends the 3 normal requests first. It refuses, before it sends
+   anything, when the test can need more than N requests.
+
+What the test does, and how to read it:
+
+- It sends request A one time without each query parameter and without each
+  header. A name is "needed" when the request then fails, or when its answer is
+  not the answer that the browser got for input A. So a parameter such as
+  `pageSize` or `sort` is needed, also when the site accepts a request without
+  it: "needed" means "needed for the same answer".
+- A name whose value differs between input A and input B stays, and the test
+  does not remove it. It is an input, or it changes with each request.
+- Then it sends request A and request B without each name that is not needed.
+  Both answers must be the answers of the browser. If one is not, the output
+  says "not confirmed": some names are needed together, or for input B only. Do
+  not use the lists then.
+- It stops at once at status 429, at a challenge page, and when a request gets
+  no answer. Rule 8 applies.
+- When the test removes `user-agent`, Python sends its own user agent. "Not
+  needed" then means that the site does not need the user agent of the browser.
+
+The result holds for the two inputs and the login of this run. Write the lists
+in the record as "needed" and "not needed", and say that the removal test gave
+them.
+
 ## How to write a request
 
 ```text
@@ -285,6 +330,7 @@ capture: page hook, 2026-11-29
 input: year (query parameter); A and B were two years
 query parameters seen: year, pageSize
 headers seen: accept, x-csrf-token (from the meta element "_csrf")
+removal test: needed year (input), pageSize, x-csrf-token; not needed accept
 cookies: not captured by the page hook
 body: none
 response: <the structure that replay.py printed, or the main fields>
@@ -298,8 +344,10 @@ changes: <what expires or changes, for example the CSRF token on each page load>
 
 - Give each value by its name and, when you saw it, its source. Never write the
   value itself.
-- The parameters and headers are the ones that the page sent. This skill does
-  not test which of them the server needs. Write "seen", not "needed".
+- The parameters and headers are the ones that the page sent. Write "seen", not
+  "needed". Only the removal test shows which of them the request needs: write
+  its line only when the test ran and confirmed its lists, and leave the line
+  out in each other case.
 - Write an ID in a path as a placeholder, for example `<patientId>`. `pick.py`
   shows such a part as `<id>`.
 - Mark each fact that you did not observe as "inferred".

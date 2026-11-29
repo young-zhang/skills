@@ -3,7 +3,7 @@ compare each answer with the answer that the browser got.
 
 Usage:
     python scripts/replay.py [FILE] [--read-post] [--root PATH] [--depth N]
-                             [--set NAME=VALUE]...
+                             [--set NAME=VALUE]... [--remove N]
 
 ``FILE`` is the request file that the page hook or ``har.py`` wrote. The
 default is ``.discover-api/request.json``. The file holds the login values
@@ -48,15 +48,30 @@ GraphQL operation, and a change that makes the request a mutation. The
 ``VALUE`` is on the command line, so it is not a secret to this script: use
 ``--set`` for an input such as a date or a page size.
 
+``--remove N`` runs the removal test, for a ``GET`` with both claims proved.
+The test finds the query parameters and the headers that the request needs.
+It sends request A one time without each of them. A name is needed when the
+request then fails, or when its answer is not the answer that the browser
+got for input A. Then it sends request A and request B without each name
+that is not needed; both answers must be the answers of the browser. A name
+whose value differs between input A and input B stays and is not tested,
+and so does a name that can prevent a change, such as ``dryRun``. The test
+sends one request for each name that it removes, and two last requests.
+``N`` is the number of requests that the user approved for it. The script
+refuses, before it sends anything, when the test can need more than ``N``.
+A run without ``--remove`` prints the number. The test stops at once at
+status 429, at a challenge page, and when a request gets no answer.
+
 The output has field names, counts, and the structure of the answer from
 ``shape.py``. The structure has 3 levels of field names; ``--depth`` gives
 another number of levels and does not change what is compared. The output
 never has a header value, a body value, or the address, which can hold an
 ID. Exit status 0 means that the first claim is proved
 and the second claim is proved or not tested. Exit status 1 is any other
-result of a request that was sent, also status 429 for the request of
-``--set``. Exit status 2 means that nothing useful was sent: a refused
-file, method, or ``--set``, or an error.
+result of a request that was sent, also status 429 or a challenge page for
+a request of ``--set`` or ``--remove``. Exit status 2 means that nothing
+useful was sent: a refused file, method, ``--set``, or ``--remove``, or an
+error.
 """
 
 from __future__ import annotations
@@ -65,12 +80,13 @@ import argparse
 import http.client
 import json
 import math
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, Callable, Union
 from urllib.parse import quote, unquote_plus, urlsplit
 
 import har
@@ -89,6 +105,11 @@ NO_ROOT: dict[JsonPath, str] = {("(the --root path is not in this answer)",): ""
 # Field names that select the operation of a GraphQL request: its name, and
 # the ID of a persisted query. --set never changes a field with such a name.
 GRAPHQL_FIXED = ("operationName", "extensions")
+# A name of a query parameter or of a header that can prevent a change, for
+# example a "dry run" switch. The removal test never removes one.
+GUARD_NAME = re.compile(r"dry.?run|read.?only|simulat|preview|validate.?only|no.?op|test.?mode|confirm", re.IGNORECASE)
+# Text in the challenge page of a bot protection service.
+CHALLENGE = re.compile(r"cf-chl|_abck|px-captcha|datadome", re.IGNORECASE)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -185,6 +206,33 @@ def selects_operation(parts: list[str], old: object) -> bool:
     return document or any(part in GRAPHQL_FIXED for part in parts)
 
 
+def split_query(url: str) -> tuple[str, list[str], str]:
+    """An address in three parts: the text before the ``?``, the
+    ``name=value`` pairs of the query string as the page sent them, and the
+    text after the query string. A changed address is put together from
+    these parts, so each pair that stays keeps its characters.
+
+    >>> split_query("https://a.example/x?q=a%20b&&year=2024#top")
+    ('https://a.example/x', ['q=a%20b', '', 'year=2024'], '#top')
+    >>> split_query("https://a.example/x#top?year=2024"), split_query("https://a.example/x?")
+    (('https://a.example/x#top?year=2024', [], ''), ('https://a.example/x?', [], ''))
+    """
+    query = urlsplit(url).query
+    start = url.find("?") + 1
+    if not query or not start or url[start : start + len(query)] != query:
+        return url, [], ""
+    return url[: start - 1], query.split("&"), url[start + len(query) :]
+
+
+def pair_name(pair: str) -> str:
+    """The name in one ``name=value`` pair of a query string, decoded.
+
+    >>> pair_name("date%5Bfrom%5D=2024-01-01"), pair_name("flag")
+    ('date[from]', 'flag')
+    """
+    return unquote_plus(pair.partition("=")[0])
+
+
 def value_span(text: str, parts: list[str]) -> tuple[int, int]:
     """Where the value at a path starts and ends in JSON text. With it, a
     new value can take the place of the old one, and each other character
@@ -250,9 +298,8 @@ def override(request: dict[str, Any], settings: list[str]) -> tuple[dict[str, An
         if not name or not equals:
             raise workdir.RefusalError("--set needs NAME=VALUE")
         names.append(name)
-        split = urlsplit(changed["url"])
-        pairs = split.query.split("&") if split.query else []
-        hits = [index for index, pair in enumerate(pairs) if unquote_plus(pair.partition("=")[0]) == name]
+        head, pairs, tail = split_query(changed["url"])
+        hits = [index for index, pair in enumerate(pairs) if pair_name(pair) == name]
         body: Any = changed.get("body")
         document: Any = None
         old: Any = None
@@ -283,12 +330,7 @@ def override(request: dict[str, Any], settings: list[str]) -> tuple[dict[str, An
         # sent it.
         if hits:
             pairs[hits[0]] = f"{raw_name}={quote(value, safe='')}"
-            url = changed["url"]
-            start = url.find("?") + 1
-            end = start + len(split.query)
-            if not start or url[start:end] != split.query:
-                raise workdir.RefusalError(f"--set {name}: the query string cannot be changed in the address")
-            changed["url"] = url[:start] + "&".join(pairs) + url[end:]
+            changed["url"] = head + "?" + "&".join(pairs) + tail
             continue
         new: object = value
         if kind in ("number", "bool"):
@@ -311,6 +353,175 @@ def override(request: dict[str, Any], settings: list[str]) -> tuple[dict[str, An
             raise workdir.RefusalError(f"--set {name}: the field cannot be changed in the text of the body")
         changed["body"] = text
     return changed, names
+
+
+def without(request: dict[str, Any], query: set[str], headers: set[str]) -> dict[str, Any]:
+    """A copy of ``request`` without the query parameters and the headers
+    with these names. A header name is in lowercase. Each pair and each
+    header that stays keeps its characters.
+
+    >>> request = {"url": "https://a.example/x?a=1&b=2&a=3#top", "headers": [["Accept", "*/*"], ["x-auth", "t"]]}
+    >>> without(request, {"a"}, {"accept"})
+    {'url': 'https://a.example/x?b=2#top', 'headers': [['x-auth', 't']]}
+    >>> without(request, {"a", "b"}, set())["url"], without(request, {"c"}, set())["url"]
+    ('https://a.example/x#top', 'https://a.example/x?a=1&b=2&a=3#top')
+    """
+    head, pairs, tail = split_query(request["url"])
+    kept = [pair for pair in pairs if pair_name(pair) not in query]
+    changed = dict(request)
+    if len(kept) < len(pairs):
+        changed["url"] = head + ("?" + "&".join(kept) if kept else "") + tail
+    changed["headers"] = [pair for pair in request.get("headers") or [] if str(pair[0]).lower() not in headers]
+    return changed
+
+
+def removal_plan(first: dict[str, Any], second: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """What the removal test does with each query parameter and with each
+    header of request A. The two results, for the query parameters and for
+    the headers, give each name with an empty text when the test removes it,
+    or with the reason why it stays and is not tested:
+
+    - Its value differs between input A and input B. It is an input, or it
+      changes with each request. A test with input A alone could find an
+      input "not needed", when the value for A is also the default of the
+      site.
+    - Its name shows that it can prevent a change, for example ``dryRun``.
+    - Without it, the request is one that this script does not send, for
+      example a GraphQL document with a mutation and no operation name.
+
+    >>> first = {"method": "GET", "url": "https://a.example/x?year=2024&size=10&dryRun=1", "headers": [["accept", "*/*"]]}
+    >>> second = {"method": "GET", "url": "https://a.example/x?year=2023&size=10&dryRun=1", "headers": [["accept", "*/*"]]}
+    >>> removal_plan(first, second)[0]
+    {'year': 'its value differs between input A and input B', 'size': '', 'dryRun': 'its name can prevent a change'}
+    >>> removal_plan(first, second)[1], removal_size(first, second)
+    ({'accept': ''}, 4)
+    """
+
+    def reason(name: str, differs: bool, query: set[str], headers: set[str]) -> str:
+        if differs:
+            return "its value differs between input A and input B"
+        if GUARD_NAME.search(name):
+            return "its name can prevent a change"
+        # The last step of the test also sends request B without the name.
+        sent = all(refusal([without(request, query, headers)], False) is None for request in (first, second))
+        return "" if sent else "the request without it is not sent"
+
+    def values(request: dict[str, Any], name: str) -> list[str]:
+        return [pair.partition("=")[2] for pair in split_query(request["url"])[1] if pair_name(pair) == name]
+
+    query: dict[str, str] = {}
+    for name in map(pair_name, split_query(first["url"])[1]):
+        if name and name not in query:
+            query[name] = reason(name, values(first, name) != values(second, name), {name}, set())
+    other = headers_of(second)
+    headers = {name: reason(name, other.get(name) != value, set(), {name}) for name, value in headers_of(first).items()}
+    return query, headers
+
+
+def removal_size(first: dict[str, Any], second: dict[str, Any]) -> int:
+    """The largest number of requests that the removal test sends: one for
+    each name that it removes, and two last requests, for input A and for
+    input B, without the names that are not needed. 0 when it removes no
+    name."""
+    tests = sum(not reason for plan in removal_plan(first, second) for reason in plan.values())
+    return tests + 2 if tests else 0
+
+
+def removal_refusal(requests: list[dict[str, Any]], approved: int) -> str | None:
+    """Why the removal test must not run for the requests of a file, or
+    None. ``approved`` is the number of requests that the user approved."""
+    if len(requests) < 2:
+        return "--remove needs the request for input B in the file"
+    if any(request["method"] != "GET" for request in requests):
+        return "--remove is for a GET only"
+    size = removal_size(requests[0], requests[1])
+    if not size:
+        return "--remove: the request has no query parameter and no header that the test can remove"
+    if approved < size:
+        return (
+            f"--remove {approved} is too small: the removal test sends up to {size} requests. "
+            f"Ask the user to approve that number, then give --remove {size}."
+        )
+    return None
+
+
+def removal(
+    first: dict[str, Any],
+    second: dict[str, Any],
+    seen: tuple[str, str],
+    tried: Callable[[dict[str, Any], str, str], tuple[str, str, str]],
+) -> tuple[list[str], bool]:
+    """Run the removal test. ``seen`` has the answers that the browser got
+    for input A and for input B. ``tried`` sends one changed request and
+    returns three texts, each one empty when it does not apply: why the
+    request failed, why its answer is not the answer of the browser, and why
+    the test must stop. Returns the lines to print, and whether the site
+    blocked a request.
+
+    The test sends request A one time without each query parameter and
+    without each header that ``removal_plan`` gives. A name is needed when
+    the request then fails, or when its answer is not the answer that the
+    browser got for input A. Then the test sends request A and request B
+    without each name that is not needed. Both answers must be the answers
+    of the browser. That check finds names that are needed only together,
+    and names that are needed for input B only."""
+    kinds = ("query parameter", "header")
+    plans = dict(zip(kinds, removal_plan(first, second)))
+    results: dict[str, dict[str, str]] = {kind: {} for kind in kinds}
+    stop = ""
+    for kind in kinds:
+        for name, kept in plans[kind].items():
+            if kept or stop:
+                continue
+            changed = without(first, {name} if kind == kinds[0] else set(), {name} if kind == kinds[1] else set())
+            failed, differs, stop = tried(changed, f"without the {kind} {name}", seen[0])
+            if not stop:
+                # The first words of a failure, for example "status 401".
+                results[kind][name] = failed.split(",")[0].split(":")[0] or ("the answer differs" if differs else "")
+
+    lines = ["removal test: request A without one query parameter or one header at a time"]
+    for kind in kinds:
+        parts = {
+            "needed": [f"{name} ({reason})" for name, reason in results[kind].items() if reason],
+            "not needed": [name for name, reason in results[kind].items() if not reason],
+            "kept and not tested": [f"{name} ({reason})" for name, reason in plans[kind].items() if reason],
+        }
+        lines += [f"{kind}s, {title}: {', '.join(names)}" for title, names in parts.items() if names]
+    if "user-agent" in results[kinds[1]]:
+        lines.append("note: when the header user-agent is removed, Python sends its own user agent")
+    spare = [{name for name, reason in results[kind].items() if not reason} for kind in kinds]
+    if not stop and not any(spare):
+        return [*lines, "each name that the test removed is needed, so there is no shorter request to check"], False
+    shorter = [without(request, spare[0], spare[1]) for request in (first, second)]
+    if not stop and refusal(shorter, False):
+        # Each name alone can go, but not all of them together.
+        lines.append(
+            "not confirmed: without the names that are not needed, the request is one that this script does not "
+            "send. Do not use the lists."
+        )
+        return lines, False
+    for label, request, answer in (("A", shorter[0], seen[0]), ("B", shorter[1], seen[1])):
+        if stop:
+            break
+        failed, differs, stop = tried(request, f"input {label} with only the other names", answer)
+        if (failed or differs) and not stop:
+            lines.append(
+                f"not confirmed: request {label} without the names that are not needed: {failed or differs}. "
+                "Some of them are needed together or for input B, or the site refuses requests now. "
+                "Do not use the lists."
+            )
+            return lines, False
+    if stop:
+        blocked = not stop.startswith("no answer")
+        lines.append(
+            f"the removal test stopped: {stop}. The lists are not complete and not confirmed."
+            + (" Send nothing more to this site now." if blocked else "")
+        )
+        return lines, blocked
+    lines.append(
+        "confirmed: request A and request B without the names that are not needed gave the answers of the browser"
+    )
+    return lines, False
 
 
 def fields(text: str, root: str) -> dict[JsonPath, str] | None:
@@ -469,18 +680,22 @@ def run(
     root: str,
     depth: int = shape.DEPTH,
     other: tuple[dict[str, Any], list[str]] | None = None,
+    remove: bool = False,
 ) -> tuple[list[str], bool]:
     """Send the requests and return the lines to print, and whether the
     first claim is proved and the second claim is proved or not tested.
     ``depth`` is the number of levels of the structure to print. ``other``
-    is the request of ``--set`` with the names that it changes; it is sent
-    last, and only when both claims are proved. Status 429 for it makes the
-    result False."""
+    is the request of ``--set`` with the names that it changes. ``remove``
+    asks for the removal test. Both come after the request for input B, and
+    only when both claims are proved. The result is also False when the site
+    blocks one of their requests: status 429, or a challenge page."""
     lines: list[str] = []
     answers: list[str] = []
     sent = 0  # the requests that were sent, also one that got no answer
-    # The lines about the request of --set, which come after the two claims.
+    # The lines about --set and --remove, which come after the two claims.
     notes = ["the request with --set was not sent: both claims must be proved first"] if other else []
+    if remove:
+        notes.append("the removal test did not run: both claims must be proved first")
 
     def ask(request: dict[str, Any], title: str) -> str | None:
         """Send one request. Returns why it failed, or None."""
@@ -551,18 +766,53 @@ def run(
     if compare(seen_a["body"], seen_b["body"], volatile, root) is None:
         return finish(works, "not proved: the browser got the same data for input A and input B")
     problem = ask(second, "input B") or compare(answers[-1], seen_b["body"], volatile, root)
-    if problem or not other:
-        return finish(works, f"not proved: {problem}" if problem else "proved")
-    try:
-        problem = ask(other[0], f"--set {', '.join(other[1])}")
-    except (OSError, http.client.HTTPException) as error:
-        # The two claims stay proved. The message of an error can quote a
-        # value, so only its type is printed.
-        notes[:] = [f"the request with --set failed: no answer ({type(error).__name__})"]
-        return finish(works, "proved")
-    notes[:] = [f"the request with --set failed: {problem}"] if problem else []
-    notes.extend(other_input(answers[-1], answers[0], root))
-    return finish(works, "proved", blocked=bool(problem and problem.startswith("status 429")))
+    if problem:
+        return finish(works, f"not proved: {problem}")
+
+    def tried(request: dict[str, Any], title: str, seen: str) -> tuple[str, str, str]:
+        """Send one changed request, after both claims are proved. Returns
+        three texts, each one empty when it does not apply: why the request
+        failed, why its answer is not ``seen``, the answer of the browser,
+        and why no more request must follow. The message of an error can
+        quote a value, so only its type is in the text."""
+        try:
+            failed = ask(request, title)
+        except (OSError, http.client.HTTPException) as error:
+            reason = f"no answer ({type(error).__name__})"
+            return reason, "", reason
+        if failed and failed.startswith("status 429"):
+            return failed, "", "status 429"
+        # A challenge can come with status 200. The text of a bot protection
+        # service in this answer, and not in the answer that the browser got,
+        # is a challenge.
+        if CHALLENGE.search(answers[-1]) and not CHALLENGE.search(seen):
+            challenge = "a challenge page of a bot protection service"
+            return failed or challenge, "", challenge
+        if failed:
+            return failed, "", ""
+        return "", compare(answers[-1], seen, volatile, root) or "", ""
+
+    notes.clear()
+    blocked, stop = False, ""
+    if other:
+        failed, _, stop = tried(other[0], f"--set {', '.join(other[1])}", seen_a["body"])
+        blocked = bool(stop) and not stop.startswith("no answer")
+        if failed:
+            notes.append(f"the request with --set failed: {failed}")
+        if not failed.startswith("no answer"):
+            notes.extend(other_input(answers[-1], answers[0], root))
+    size = removal_size(first, second) if first["method"] == "GET" else 0
+    if remove and stop:
+        notes.append(f"the removal test did not run, because the request with --set stopped the run: {stop}")
+    elif remove:
+        tested, blocked = removal(first, second, (seen_a["body"], seen_b["body"]), tried)
+        notes.extend(tested)
+    elif size:
+        notes.append(
+            f"a removal test can find the query parameters and headers that are needed: it sends up to {size} more "
+            f"requests. After the user approved that number, export again and add --remove {size}."
+        )
+    return finish(works, "proved", blocked)
 
 
 def main(argv: list[str]) -> int:
@@ -578,6 +828,12 @@ def main(argv: list[str]) -> int:
         dest="settings",
         metavar="NAME=VALUE",
         help="send one more request, with this value for a query parameter or a JSON body field",
+    )
+    parser.add_argument(
+        "--remove",
+        type=int,
+        metavar="N",
+        help="run the removal test; N is the number of its requests that the user approved",
     )
     args = parser.parse_args(argv)
     try:
@@ -604,10 +860,12 @@ def main(argv: list[str]) -> int:
             # The changed request must pass the same checks, so that --set
             # cannot make a request that changes data.
             problem = refusal([other[0]], args.read_post)
+        if not problem and args.remove is not None:
+            problem = removal_refusal(requests, args.remove)
         if problem:
             print(f"replay: {problem}", file=sys.stderr)
             return 2
-        lines, ok = run(requests, args.root, args.depth, other)
+        lines, ok = run(requests, args.root, args.depth, other, args.remove is not None)
     except workdir.RefusalError as error:
         print(f"replay: {error}", file=sys.stderr)
         return 2

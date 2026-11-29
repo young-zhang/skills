@@ -44,9 +44,10 @@ Files with upstream material:
   - The address of a request is made absolute when the request starts.
 - `SKILL.md` follows the method of `plugin/skills/reverse/SKILL.md`: capture the
   traffic of one action, pick the request, and replay it outside the browser.
-  The text is new. It has no site workspace, no knowledge base, and no removal
-  test, and it adds the HAR file, the two inputs, and the rule to ask before the
-  login values leave the browser.
+  The text is new. It has no site workspace and no knowledge base, and it adds
+  the HAR file, the two inputs, and the rule to ask before the login values
+  leave the browser. Its removal test is optional and has other rules than the
+  one of upstream; see "Local additions" below.
 - `references/capture.md` uses the table of requests to ignore and the list of
   places to look from `plugin/references/capture.md` and
   `plugin/references/identify-and-ablate.md`. The limits of the hook and the
@@ -60,8 +61,9 @@ Files with upstream material:
 
 Not used from upstream:
 
-- `plugin/assets/reverse-ablate.js`. This skill has no removal test: it does not
-  send a request again without one of its parameters or headers.
+- `plugin/assets/reverse-ablate.js`, the removal test of upstream, which runs in
+  the page. The removal test of this skill is `replay.py --remove`. It has no
+  code of that file.
 - The other skills, assets, and references of the plugin (`scope`, `plan`,
   `engineer`, `optimize`, the knowledge base, and the OpenAPI output).
 
@@ -70,6 +72,11 @@ Local additions, with no upstream material:
 - `scripts/shape.py`, `scripts/workdir.py`, `scripts/har.py`, `scripts/pick.py`,
   and `scripts/replay.py`.
 - `references/har.md`, and the HAR file as a second capture source.
+- The removal test `replay.py --remove`. It runs from Python, after both claims
+  are proved, for a `GET` only. It needs a number of requests that the user
+  approved. It keeps each name whose value differs between the two inputs, and
+  it checks the request without the names that are not needed against the
+  answers of the browser for both inputs.
 - The comparison of each answer from Python with the answer that the browser
   got. The replay with a changed input is `replay.py --set`: one more request
   after that comparison, with no proof, because the browser has no answer for

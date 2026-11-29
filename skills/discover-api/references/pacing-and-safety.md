@@ -12,6 +12,12 @@ a run, and tell the user to keep them in a script that uses the request record:
   `replay.py` sends at most 3 requests, and one more with `--set`, with a pause
   of 1 second between them. One run of the skill has at most 3 runs of
   `replay.py`. More runs need a new answer from the user.
+- The removal test, `replay.py --remove N`, sends more: one request for each
+  query parameter and each header that it removes, and two last requests. The
+  user approves the number N before the run, and the script refuses when the
+  test can need more. Some of these requests fail on purpose, for example a
+  request without the login header. A site can count such failures, so run the
+  test at most one time for a request.
 - The agent never calls `fetch` in the page to send a request of its own, and
   never loads a page in a loop.
 - Retry only a connection error, one time, after a pause of 5 seconds.

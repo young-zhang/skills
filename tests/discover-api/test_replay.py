@@ -24,6 +24,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
+from unittest import mock
+from urllib.parse import parse_qsl, urlsplit
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
@@ -64,6 +66,8 @@ class Handler(BaseHTTPRequestHandler):
                 "cookie": self.headers.get("cookie"),
                 "type": self.headers.get("content-type"),
                 "encoding": self.headers.get("accept-encoding"),
+                "accept": self.headers.get("accept"),
+                "agent": self.headers.get("user-agent"),
                 "body": body,
             }
         )
@@ -87,6 +91,29 @@ class Handler(BaseHTTPRequestHandler):
         elif "year=1999" in self.path:
             # A year with no data: an error field and an empty list.
             data = json.dumps({"error": {"code": "no-data"}, "items": []})
+        elif self.path.startswith("/api/needs"):
+            # For the removal test. "key" is required, and "limit" cuts the
+            # list. The address /api/needs-calm blocks a request that has no
+            # "calm", /api/needs-human shows it a challenge page when it has
+            # no "human", and /api/needs-alive gives no answer when it has
+            # no "alive". Each other parameter does nothing.
+            route = urlsplit(self.path)
+            names = dict(parse_qsl(route.query))
+            if route.path.endswith("-alive") and "alive" not in names:
+                self.close_connection = True
+                return
+            if route.path.endswith("-calm") and "calm" not in names:
+                status, data = 429, json.dumps({"message": "slow down"})
+            elif route.path.endswith("-human") and "human" not in names:
+                status, data, kind = 403, "<html><div id='cf-chl-widget'>check</div></html>", "text/html"
+            elif route.path.endswith("-soft") and "human" not in names:
+                # A challenge with status 200 and a JSON body.
+                data = json.dumps({"url": "https://geo.captcha-delivery.example/captcha/?c=datadome"})
+            elif "key" not in names:
+                status, data = 400, json.dumps({"error": {"code": "no-key"}})
+            else:
+                items = YEARS[year][: int(names.get("limit", 99))]
+                data = json.dumps({"items": items, "total": len(items), "requestId": f"r{next(COUNTER)}"})
         elif self.path.startswith("/api/ignores-input"):
             data = json.dumps(results("2024"))
         elif self.path.startswith("/api/text"):
@@ -477,6 +504,200 @@ class ReplayTest(unittest.TestCase):
             self.assertIn(message, out)
             self.assertNotIn(TOKEN, out)
             self.assertFalse(self.file.exists())
+
+    NEEDS = "/api/needs?year={}&key=k1&fmt=json&dryRun=0"
+    AGENT = ["user-agent", "made-up browser"]
+
+    def needs(self, path: str = NEEDS) -> list[dict[str, Any]]:
+        """The two requests for the removal test, with a user agent header."""
+        return self.both(path, headers=[["x-auth", TOKEN], ["accept", "application/json"], self.AGENT])
+
+    def test_remove_finds_the_needed_names(self) -> None:
+        status, out = self.run_replay(self.needs(), "--remove", "7")
+        self.assertEqual(status, 0, out)
+        for secret in [*SECRETS, "k1"]:
+            self.assertNotIn(secret, out)
+        # The test removes key, fmt, x-auth, accept, and user-agent: 5 requests, and 2 last requests.
+        self.assertEqual(len(SEEN), 10)
+        self.assertIn("requests sent: 10", out)
+        self.assertEqual(SEEN[3]["path"], "/api/needs?year=2024&fmt=json&dryRun=0")
+        self.assertEqual(SEEN[4]["path"], "/api/needs?year=2024&key=k1&dryRun=0")
+        self.assertIn("without the query parameter key: GET -> 400", out)
+        self.assertIn("without the header accept: GET -> 200", out)
+        expected = [
+            "removal test: request A without one query parameter or one header at a time",
+            "query parameters, needed: key (status 400)",
+            "query parameters, not needed: fmt",
+            "query parameters, kept and not tested: year (its value differs between input A and input B), "
+            "dryRun (its name can prevent a change)",
+            "headers, needed: x-auth (HTML where the browser got data)",
+            "headers, not needed: accept, user-agent",
+            "note: when the header user-agent is removed, Python sends its own user agent",
+            "confirmed: request A and request B without the names that are not needed gave the answers of the browser",
+        ]
+        lines = out.splitlines()
+        start = lines.index(expected[0])
+        self.assertEqual(lines[start : start + len(expected)], expected)
+        # The two last requests have only the names that are needed or kept.
+        for seen, year in ((SEEN[8], "2024"), (SEEN[9], "2023")):
+            self.assertEqual(seen["path"], f"/api/needs?year={year}&key=k1&dryRun=0")
+            self.assertIsNone(seen["accept"])
+            self.assertTrue(seen["agent"].startswith("Python-urllib"), seen["agent"])
+        # A header that the test removed for one request is in the next one again.
+        self.assertEqual((SEEN[5]["accept"], SEEN[6]["accept"]), ("application/json", None))
+        self.assertEqual(SEEN[6]["agent"], "made-up browser")
+
+    def test_a_run_without_remove_gives_the_number_of_requests(self) -> None:
+        status, out = self.run_replay(self.needs())
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(SEEN), 3)
+        self.assertIn("it sends up to 7 more requests", out)
+        self.assertIn("export again and add --remove 7", out)
+        # Not after a claim that is not proved, and not for a POST.
+        SEEN.clear()
+        status, out = self.run_replay([self.request("/api/needs?year=2024&key=k1")])
+        self.assertNotIn("removal test", out)
+        post = {"method": "POST", "body": '{"a": 1}'}
+        status, out = self.run_replay(self.both("/api/results?year={}&k=1", **post), "--read-post")
+        self.assertEqual(status, 0, out)
+        self.assertNotIn("removal test", out)
+
+    def test_remove_refuses_before_any_request(self) -> None:
+        post = {"method": "POST", "body": '{"a": 1}'}
+        cases = [
+            (self.needs(), "6", "--remove 6 is too small: the removal test sends up to 7 requests."),
+            (self.needs()[:1], "7", "--remove needs the request for input B in the file"),
+            (self.both("/api/needs?year={}&key=k1", **post), "7", "--remove is for a GET only"),
+            (self.both("/api/results?year={}", headers=[]), "7", "no query parameter and no header that the test can"),
+        ]
+        for requests, approved, message in cases:
+            status, out = self.run_replay(requests, "--read-post", "--remove", approved)
+            self.assertEqual((status, SEEN), (2, []), out)
+            self.assertIn(message, out)
+            self.assertFalse(self.file.exists())
+
+    def test_remove_does_not_run_before_both_claims_are_proved(self) -> None:
+        requests = [
+            self.request("/api/ignores-input?year=2024&key=k1"),
+            self.request("/api/ignores-input?year=2023&key=k1", "B", seen=results("2023")),
+        ]
+        status, out = self.run_replay(requests, "--remove", "9")
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 3)
+        self.assertIn("the removal test did not run: both claims must be proved first", out)
+
+    def test_remove_finds_a_name_that_only_input_b_needs(self) -> None:
+        # With limit=1 the browser got one item for each year. The year 2024
+        # has one item, so the answer for input A is the same without the
+        # limit. The year 2023 has two.
+        requests = self.both("/api/needs?year={}&key=k1&limit=1")
+        requests[1]["observed"]["body"] = json.dumps({"items": YEARS["2023"][:1], "total": 1, "requestId": "r0"})
+        status, out = self.run_replay(requests, "--remove", "6")
+        self.assertEqual(status, 0, out)
+        self.assertIn("query parameters, not needed: limit", out)
+        self.assertIn("input A with only the other names: GET -> 200", out)
+        self.assertIn(
+            "not confirmed: request B without the names that are not needed: "
+            "the answer differs from the answer of the browser in",
+            out,
+        )
+        self.assertIn("Do not use the lists.", out)
+        self.assertNotIn("confirmed: request A and request B", out)
+        self.assertEqual(SEEN[-1]["path"], "/api/needs?year=2023&key=k1")
+
+    def test_remove_stops_when_the_site_blocks_a_request(self) -> None:
+        challenge = "the removal test stopped: a challenge page of a bot protection service."
+        cases = [
+            ("calm", "calm", "the removal test stopped: status 429.", 1),
+            ("human", "human", challenge, 1),
+            # A challenge with status 200.
+            ("soft", "human", challenge, 1),
+        ]
+        for route, name, message, expected in cases:
+            SEEN.clear()
+            requests = self.both(f"/api/needs-{route}?year={{}}&key=k1&{name}=1&fmt=json")
+            status, out = self.run_replay(requests, "--remove", "7")
+            self.assertEqual(status, expected, out)
+            # After key and the blocked name, no request follows: not for fmt, and no last request.
+            self.assertEqual(len(SEEN), 5, out)
+            self.assertIn("query parameters, needed: key (status 400)", out)
+            self.assertNotIn(f"needed: {name}", out)
+            self.assertIn(message + " The lists are not complete and not confirmed. Send nothing more", out)
+            self.assertIn("the input selects the data: proved", out)
+
+    def test_remove_stops_when_a_request_gets_no_answer(self) -> None:
+        requests = self.both("/api/needs-alive?year={}&key=k1&alive=1&fmt=json")
+        status, out = self.run_replay(requests, "--remove", "7")
+        self.assertEqual(status, 0, out)
+        # After key and the name that gets no answer, no request follows.
+        self.assertEqual(len(SEEN), 5, out)
+        self.assertIn("requests sent: 5", out)
+        self.assertIn("the removal test stopped: no answer (", out)
+        self.assertNotIn("Send nothing more", out)
+
+    def test_remove_when_each_name_is_needed(self) -> None:
+        requests = self.both("/api/needs?year={}&key=k1", headers=[["x-auth", TOKEN]])
+        status, out = self.run_replay(requests, "--remove", "4")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(SEEN), 5)  # no last request
+        self.assertIn("each name that the test removed is needed, so there is no shorter request to check", out)
+
+    def test_set_and_remove_in_one_run(self) -> None:
+        status, out = self.run_replay(self.needs(), "--set", "fmt=xml", "--remove", "7")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(SEEN), 11)
+        self.assertEqual(SEEN[3]["path"], "/api/needs?year=2024&key=k1&fmt=xml&dryRun=0")
+        self.assertIn("field names: the same as in the answer for input A", out)
+        self.assertIn("confirmed: request A and request B", out)
+        # A request with --set that the site blocks, or that gets no answer,
+        # stops the run before the removal test.
+        for value, status_expected, reason in (("busy", 1, "status 429"), ("drop", 0, "no answer (")):
+            SEEN.clear()
+            requests = self.both("/api/results?year={}&k=1")
+            status, out = self.run_replay(requests, "--set", "year=" + value, "--remove", "5")
+            self.assertEqual(status, status_expected, out)
+            self.assertEqual(len(SEEN), 4)
+            self.assertIn(
+                "the removal test did not run, because the request with --set stopped the run: " + reason, out
+            )
+
+    def test_the_removal_plan_keeps_a_name_that_selects_a_graphql_operation(self) -> None:
+        document = "query+Read%7Ba%7Dmutation+Send%7Bb%7D"
+        url = self.base + "/graphql?operationName=Read&query=" + document + "&year={}"
+        first, second = ({"method": "GET", "url": url.format(year), "headers": []} for year in ("2024", "2023"))
+        query, headers = replay.removal_plan(first, second)
+        self.assertEqual(
+            query,
+            {
+                # Without the operation name, the mutation in the document counts.
+                "operationName": "the request without it is not sent",
+                "query": "",
+                "year": "its value differs between input A and input B",
+            },
+        )
+        self.assertEqual(headers, {})
+        # Only the document of request B has a mutation. The last step of the
+        # test sends request B without each name that is not needed, so the
+        # operation name stays also then.
+        first["url"] = self.base + "/graphql?operationName=Read&query=query+Read%7Ba%7D&year=2024"
+        self.assertEqual(replay.removal_plan(first, second)[0]["operationName"], "the request without it is not sent")
+
+    def test_the_last_requests_of_the_removal_test_pass_the_same_checks(self) -> None:
+        first, second = self.needs()
+        calls: list[str] = []
+
+        def tried(request: dict[str, Any], title: str, seen: str) -> tuple[str, str, str]:
+            calls.append(title)
+            return "", "", ""  # each name can go
+
+        # The requests with one name removed are sent, and the request with
+        # each name removed is not.
+        refused = [None] * 10 + ["not sent"]
+        with mock.patch.object(replay, "refusal", side_effect=refused):
+            lines, blocked = replay.removal(first, second, ("{}", "{}"), tried)
+        self.assertEqual(len(calls), 5)  # no last request
+        self.assertFalse(blocked)
+        self.assertIn("not confirmed: without the names that are not needed, the request is one that", lines[-1])
 
     def test_set_may_change_a_search_text_with_the_name_query(self) -> None:
         requests = self.both("/api/results?year={}&query=asthma")
