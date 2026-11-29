@@ -9,7 +9,9 @@ output lists the candidates with the best first: the address without the
 query values, the names of the query parameters, the headers, and the body
 fields, and one line for each time the page sent the request. A request
 has a number (``#12``) to give to the export step. Static files and requests
-to analytics services are left out; ``--all`` lists them last.
+to analytics services are left out; ``--all`` lists them last. A request
+with no usable answer, for example one that the page cancelled, is counted
+on one line for its address; ``--all`` lists each one.
 
 The output has names only, never a value. A part of a path that looks like
 an ID shows as ``<id>``. Field names and the other parts of a path are
@@ -50,6 +52,11 @@ ID_PART = re.compile(
     re.IGNORECASE,
 )
 MAX_GROUPS = 8
+# The answer states of a request that is listed. ``cut`` is an answer that was
+# too long for the hook to keep; it stays in the list because it shows that a
+# HAR file can help. A request with another state has no usable answer, for
+# example a request that the page cancelled.
+LISTED = ("present", "cut")
 
 
 def load_rows(path: Path) -> dict[str, Any]:
@@ -109,8 +116,11 @@ def rank(rows: list[dict[str, Any]], keep_noise: bool = False) -> tuple[list[lis
     analytics requests for each host. Those requests are left out, or with
     ``keep_noise`` they come last. A group holds the requests with the same
     method, address, and GraphQL operation; a mutation is never in a group
-    with a request that reads. A group that the page sent for both inputs, A
-    and B, gets a higher rank."""
+    with a request that reads. A group with an answer for both inputs, A and
+    B, gets a higher rank. A group in which no request has a usable answer
+    comes after each other candidate. Static files and analytics requests
+    are not candidates: with ``keep_noise`` they come after every candidate,
+    also when they have an answer."""
     groups: dict[tuple[str, str, str, bool], list[dict[str, Any]]] = {}
     noise: dict[str, int] = {}
     for row in rows:
@@ -123,8 +133,9 @@ def rank(rows: list[dict[str, Any]], keep_noise: bool = False) -> tuple[list[lis
         groups.setdefault(key, []).append(row)
 
     def group_score(group: list[dict[str, Any]]) -> float:
-        both = {"A", "B"} <= {row.get("label") for row in group}
-        last = 100.0 if is_noise(group[0]["url"]) else 0.0
+        answered = {row.get("label") for row in group if row.get("response") in LISTED}
+        both = {"A", "B"} <= answered
+        last = (100.0 if is_noise(group[0]["url"]) else 0.0) + (0.0 if answered else 50.0)
         return max(score(row) for row in group) + (4.0 if both else 0.0) - last
 
     return sorted(groups.values(), key=group_score, reverse=True), noise
@@ -142,8 +153,25 @@ def names_line(row: dict[str, Any]) -> str:
     return f"query: {join(row.get('query') or [])} | headers: {join(row.get('headers') or [])} | body: {body}"
 
 
+def no_answer_line(rows: list[dict[str, Any]]) -> str:
+    """One line for the requests of a group that have no usable answer: their
+    number for each answer state and each input.
+
+    >>> no_answer_line([{"label": "A", "response": "missing"}, {"label": "", "response": "unreadable"}])
+    '2 requests with no usable answer (1 missing for input A, 1 unreadable for input -); add --all to list them'
+    """
+    counts: dict[tuple[str, str], int] = {}
+    for row in rows:
+        key = (str(row.get("response")), row.get("label") or "-")
+        counts[key] = counts.get(key, 0) + 1
+    detail = ", ".join(f"{count} {state} for input {label}" for (state, label), count in counts.items())
+    requests = "request" if len(rows) == 1 else "requests"
+    return f"{len(rows)} {requests} with no usable answer ({detail}); add --all to list them"
+
+
 def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
-    """The lines to print for the rows of one capture."""
+    """The lines to print for the rows of one capture. A request with no
+    usable answer is counted and not listed, except with ``show_all``."""
     groups, noise = rank(document["rows"], keep_noise=show_all)
     capture = f", capture {document['capture']}" if document.get("capture") else ""
     lines = [f"source: {document.get('source', 'unknown')}{capture}, {len(document['rows'])} requests"]
@@ -153,14 +181,17 @@ def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
         lines.append(f"static files and analytics, {action}: {hosts}")
     shown = groups if show_all else groups[:MAX_GROUPS]
     for number, group in enumerate(shown, 1):
-        first = group[0]
+        listed = [row for row in group if show_all or row.get("response") in LISTED]
+        hidden = [row for row in group if not show_all and row.get("response") not in LISTED]
+        # The names in the heading are those of the first listed request.
+        first = (listed or group)[0]
         operation = f" operation {first['operation']}" if first.get("operation") else ""
         mutation = " MUTATION (changes data)" if first.get("mutation") else ""
         # A method, a status, and a type are printed only in a known form.
         method = first["method"] if re.fullmatch(r"[A-Z]{1,10}", str(first["method"])) else "OTHER"
         lines.append(f"{number}. {method} {masked(first['url'])}{operation}{mutation}")
         lines.append(f"   {names_line(first)}")
-        for row in group:
+        for row in listed:
             label = row.get("label") or "-"
             status = row["status"] if isinstance(row.get("status"), int) else "none"
             lines.append(
@@ -170,6 +201,8 @@ def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
             )
             if names_line(row) != names_line(first):
                 lines.append(f"      {names_line(row)}")
+        if hidden:
+            lines.append(f"   {no_answer_line(hidden)}")
     if len(groups) > len(shown):
         lines.append(f"{len(groups) - len(shown)} more candidates; add --all to list them")
     if not groups:

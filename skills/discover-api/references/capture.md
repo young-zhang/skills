@@ -64,8 +64,19 @@ or `/telemetry`. Most sites use these for tracking, and some use them for real
 data.
 
 Ranked higher: a JSON answer, a large answer, a `GET` or a path with a read
-word such as `search` or `list`, and most of all a request that the page sent
-for both input A and input B.
+word such as `search` or `list`, and most of all a request with an answer for
+both input A and input B.
+
+Counted, and not listed: a request with no usable answer. Its answer is
+`missing` (no answer came, or a HAR file does not hold the text), `unreadable`
+(not text, or the page stopped the request before the answer was complete), or
+`empty`. Most of them are requests that the page cancelled and sent again, for
+example one request for each letter in a search box. Each address gets one line
+with their number, and `--all` lists each one. Such a request gives its address
+no rank, and an address with no usable answer at all comes after the other
+candidates. Static files and analytics still come last with `--all`. An answer
+that was `cut` stays in the list: the request can be the right one, and a HAR
+file holds its full answer.
 
 ## When no candidate is right
 

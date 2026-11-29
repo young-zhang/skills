@@ -112,7 +112,11 @@ When no command works, invoke the `find-python` skill. The scripts need Python
    one answer for input A and one for input B. Read the structure at the end of
    each line. If the top candidate is not right, read the next ones, or add
    `--all`. If no candidate is right, read `references/capture.md`. A line with
-   `MUTATION` changes data: never pick it.
+   `MUTATION` changes data: never pick it. A line
+   `N requests with no usable answer` counts the requests that the page
+   cancelled, or whose answer the capture does not hold; `--all` lists them.
+   When a HAR file has such a line for each address, the user exported it
+   without the content.
 4. **Ask** as rule 7 says.
 5. **Export the two requests.** The result is `.discover-api/request.json`.
    - Page hook: `browser_evaluate` with the function
