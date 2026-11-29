@@ -236,6 +236,22 @@ class BlockTests(unittest.TestCase):
                     f"{marker}\nname: {'x' * 100}\n{marker}\n\n````text\n```bash\n" + "code " * 30 + "\n```\n````\n"
                 )
 
+    def test_indented_line_does_not_close_frontmatter(self) -> None:
+        long = "word " * 18
+        for text in (
+            # With no closing line at column 0, "---" is a rule, and "~~~"
+            # opens a fence that goes on to the end.
+            "---\n~~~\n    ---\n- item " + long + "\n",
+            # The YAML text has an indented "---", and the long value stays.
+            "---\nnote: >\n    ---\nlong: " + long + "\n---\n\nBody.\n",
+            # Hugo accepts an indented first line, and Jekyll accepts a
+            # form feed after the closing line.
+            " +++\ntitle = '" + long + "'\n+++\n\nBody.\n",
+            "---\ntitle: " + long + "\n---\f\n\nBody.\n",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
     def test_heading_shell_line_and_indented_code_are_unchanged(self) -> None:
         for line in (
             "# " + "title " * 30,

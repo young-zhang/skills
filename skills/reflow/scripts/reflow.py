@@ -661,9 +661,11 @@ def reflow_lines(
             out.append((new[-1], j - 1))
 
     i = 0
+    # The closing line of frontmatter starts at column 0, as Jekyll and Hugo
+    # require. An indented line such as "    ---" does not close it.
     if top and lines and lines[0].strip() in ("---", "+++"):
         marker = lines[0].strip()
-        close = next((k for k in range(1, n) if lines[k].strip() == marker), None)
+        close = next((k for k in range(1, n) if lines[k].rstrip() == marker), None)
         if close is not None:
             keep(0, close + 1)
             i = close + 1
