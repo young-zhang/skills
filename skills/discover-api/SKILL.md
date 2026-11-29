@@ -138,6 +138,15 @@ the browser tools and for the scripts.
    cancelled, or whose answer the capture does not hold; `--all` lists them.
    When a HAR file has such a line for each address, the user exported it
    without the content.
+
+   A page can send one address several times for one input, for example one
+   request for each kind of result. A line then ends with marks, such as
+   `| query q~1 type~3`. A mark stands for a value: the same number is the same
+   value, and the number is not a part of the value. A mark is not a label for
+   an input: a page can change the value of the input for each kind of result,
+   and the requests of one input then have several marks for it. Pick two
+   requests that have the same mark for each other name and another mark for the
+   input: `q~1 type~3` and `q~2 type~3`.
 4. **Ask** as rule 7 says.
 5. **Export the two requests.** The result is `.discover-api/request.json`.
    - Page hook: `browser_evaluate` with the function
@@ -217,10 +226,12 @@ loader a second time.
    deletes that directory.
 3. A HAR has no labels for the inputs. `pick.py` lists the requests of one
    address in the order of the file, which is the order of time in an export of
-   Chrome. So the first one is usually input A and the second one input B. Check
-   this with the structure at the end of each line, for example the number of
-   items. If an address has more than two requests, or only one, or the order is
-   not clear, ask the user what they did.
+   Chrome. So the first one is usually input A and the second one input B. When
+   an address has more than two requests, use the marks as step 3 of the
+   procedure says: the two requests must have the same mark for each name but
+   the input. The order of the file then shows which of the two is input A. If
+   an address has only one request, or the marks and the order do not show which
+   request belongs to which input, ask the user what they did.
 
 ## Read the result of the replay
 

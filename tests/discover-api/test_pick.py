@@ -90,11 +90,19 @@ class PickTest(unittest.TestCase):
             lines[3],
             "   query: year, key | headers: accept, authorization, cookie, accept-encoding, if-none-match | body: -",
         )
+        # The two requests have another year and the same key, so only the year gets a mark.
         self.assertEqual(
             lines[4],
-            "   #2 input -: status 200, application/json, 61 characters, answer present, cookies sent, items[1],total",
+            "   values that differ: query year (2). "
+            "A number after ~ stands for one value: the same number is the same value.",
         )
-        self.assertTrue(lines[5].startswith("   #3 input -: status 200"), lines[5])
+        self.assertEqual(
+            lines[5],
+            "   #2 input -: status 200, application/json, 61 characters, answer present, cookies sent, items[1],total"
+            " | query year~1",
+        )
+        self.assertTrue(lines[6].startswith("   #3 input -: status 200"), lines[6])
+        self.assertTrue(lines[6].endswith(" | query year~2"), lines[6])
         self.assertIn("MUTATION (changes data)", out)
         self.assertIn("body: - (the body was cut or converted; it cannot be sent again)", out)
         # The answer of /api/report is not text, so the request is counted and not listed.
@@ -168,6 +176,94 @@ class PickTest(unittest.TestCase):
             [line.split()[0] for line in everything if line.startswith("   #")], [f"#{n}" for n in range(6)]
         )
         self.assertNotIn("no usable answer", "\n".join(everything))
+
+    def address_lines(self, rows: list[dict[str, Any]], show_all: bool = False) -> list[str]:
+        """The lines of ``pick.py`` for the one address of ``rows``, without the source line and the heading."""
+        return pick.render({"source": "hook", "rows": rows}, show_all)[2:]
+
+    def test_marks_show_which_requests_have_the_same_value(self) -> None:
+        # The page sends one address for each kind of result: 2 inputs and 3 kinds.
+        url = "https://a.example/search/count"
+        marks = [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]]
+        rows = [
+            row(number, url, label="AB"[number // 3], query=["q", "type"], queryMarks=pair, shape="total")
+            for number, pair in enumerate(marks)
+        ]
+        lines = self.address_lines(rows)
+        self.assertEqual(lines[0], "   query: q, type | headers: - | body: -")
+        self.assertEqual(
+            lines[1],
+            "   values that differ: query q (2), type (3). "
+            "A number after ~ stands for one value: the same number is the same value.",
+        )
+        line = "   #{} input {}: status 200, application/json, 500 characters, answer present, cookies unknown, total"
+        self.assertEqual(
+            lines[2:],
+            [
+                line.format(0, "A") + " | query q~1 type~1",
+                line.format(1, "A") + " | query q~1 type~2",
+                line.format(2, "A") + " | query q~1 type~3",
+                line.format(3, "B") + " | query q~2 type~1",
+                line.format(4, "B") + " | query q~2 type~2",
+                line.format(5, "B") + " | query q~2 type~3",
+            ],
+        )
+
+    def test_a_name_with_one_value_gets_no_mark(self) -> None:
+        url = "https://a.example/api/results"
+        rows = [row(number, url, query=["key"], queryMarks=[1], body=["page"], bodyMarks=[1]) for number in range(2)]
+        text = "\n".join(self.address_lines(rows))
+        self.assertNotIn("~", text)
+        self.assertNotIn("values that differ", text)
+
+    def test_marks_of_a_body_and_of_a_name_in_both_places(self) -> None:
+        url = "https://a.example/graphql"
+        fields = {"method": "POST", "query": ["year"], "body": ["variables.year", "year"]}
+        rows = [
+            row(0, url, queryMarks=[1], bodyMarks=[1, 5], **fields),
+            row(1, url, queryMarks=[1], bodyMarks=[2, 7], **fields),
+        ]
+        lines = self.address_lines(rows)
+        # The query parameter "year" has one value. The body field "year" has two.
+        self.assertIn("   values that differ: body variables.year (2), year (2). ", lines[1])
+        self.assertTrue(lines[2].endswith(" | body variables.year~1 year~5"), lines[2])
+        self.assertTrue(lines[3].endswith(" | body variables.year~2 year~7"), lines[3])
+
+    def test_a_list_that_is_not_marks_is_never_printed(self) -> None:
+        url = "https://a.example/api/results"
+        value = sample_har.TOKEN
+        rows = [
+            row(0, url, query=["year"], queryMarks=[1]),
+            row(1, url, query=["year"], queryMarks=[2]),
+            # Text in place of a mark, a list of another length, a bool, and no list.
+            row(2, url, query=["year"], queryMarks=[value]),
+            row(3, url, query=["year"], queryMarks=[1, 2]),
+            row(4, url, query=["year"], queryMarks=[True]),
+            row(5, url, query=["year"], queryMarks=None),
+        ]
+        del rows[5]["queryMarks"], rows[5]["bodyMarks"]  # a row of an older copy of the hook
+        lines = self.address_lines(rows)
+        self.assertNotIn(value, "\n".join(lines))
+        self.assertIn("values that differ: query year (2).", lines[1])
+        self.assertEqual([line.rpartition(" | ")[2] for line in lines[2:4]], ["query year~1", "query year~2"])
+        # A request with no valid marks gets none: its value is not known.
+        self.assertEqual([("~" in line) for line in lines[4:]], [False, False, False, False])
+
+    def test_marks_count_each_request_also_one_that_is_not_listed(self) -> None:
+        url = "https://a.example/api/results"
+        cancelled = {"size": 0, "response": "missing", "shape": "", "status": None}
+        rows = [
+            row(0, url, query=["year"], queryMarks=[1], **cancelled),
+            row(1, url, query=["year"], queryMarks=[2]),
+            row(2, url, query=["year"], queryMarks=[2]),
+        ]
+        # The listed requests have one value. The request that is not listed has another one.
+        lines = self.address_lines(rows)
+        self.assertIn("values that differ: query year (2).", lines[1])
+        self.assertTrue(all(line.endswith(" | query year~2") for line in lines[2:4]), lines)
+        everything = self.address_lines(rows, show_all=True)
+        self.assertTrue(everything[2].endswith(" | query year~1"), everything[2])
+        self.assertTrue(everything[3].endswith(" | query year~2"), everything[3])
 
     def test_a_failed_request_with_no_answer_stays_in_the_list(self) -> None:
         url = "https://a.example/api/results"

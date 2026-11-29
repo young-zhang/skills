@@ -41,6 +41,9 @@ does not see:
   text (a file upload, a `FormData`), cannot be sent again; `pick.py` says so.
   An answer over 1,000,000 characters is not kept; `pick.py` shows `answer cut`.
   The hook keeps the last 200 requests.
+- **Marks for long numbers.** The hook reads a JSON body as the browser does. So
+  two whole numbers above 2^53 that differ only in their last digits get the
+  same mark in the output of `pick.py`. A HAR file does not have this limit.
 - **Another site.** The hook keeps its records and its label when the tab loads
   another page of the same site. When the tab goes to a different site (another
   scheme, host, or port), the capture starts empty there, with no label.
@@ -131,6 +134,12 @@ the user. This skill does not rebuild such code.
 - `pick.py` prints paths, field names, header names, and GraphQL operation
   names. It shows a path part that looks like an ID as `<id>`, but a site can
   put a name or an ID in any of these.
+- `pick.py` prints a mark for a query parameter or a body field that does not
+  have the same value in each request of an address, for example `type~3`. The
+  number is not a part of the value and not a hash of it. It shows which
+  requests have the same value, and how many different values a name has. When a
+  name has few possible values, for example true and false, a reader who knows
+  one of them can work out the others.
 - `replay.py` and `shape.py` print field names and the structure of an answer.
 
 No script and no function of the hook returns a header value, a query value, a
@@ -197,6 +206,12 @@ of these runs gave the expected result:
   The developer tools had the setting "Allow to generate HAR with sensitive
   data", and the control **Export HAR (either sanitized or with sensitive
   data)**, as `references/har.md` describes them.
+- **The marks of `pick.py`.** In a hook capture of clinicaltrials.gov, the two
+  requests of `/api/int/studies` had `cond~1` and `cond~2`. In a HAR file from
+  the developer tools of Chrome 158, of two public search pages of github.com,
+  the 20 requests of `GET /search/count` had 10 values of `type` and 6 values of
+  `q`: the page changes `q` for some kinds of result. The marks gave the two
+  requests of one kind, and `replay.py` proved both claims for that pair.
 
 Not checked in a browser: a HAR file of a site with the login of a real account
 (the HAR runs used a made-up login and public pages), a page with frames, an

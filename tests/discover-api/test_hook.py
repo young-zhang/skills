@@ -231,8 +231,11 @@ class HookTest(unittest.TestCase):
         self.assertEqual(lines[0], f"source: hook, capture {self.result['rows']['capture']}, 7 requests")
         self.assertIn("www.google-analytics.com 1", lines[1])
         self.assertEqual(lines[2], f"1. GET {self.base}/api/results")
-        self.assertTrue(lines[4].startswith("   #0 input A: status 200"), lines[4])
-        self.assertTrue(lines[5].startswith("   #1 input B: status 200"), lines[5])
+        self.assertTrue(lines[4].startswith("   values that differ: query year (2)."), lines[4])
+        self.assertTrue(lines[5].startswith("   #0 input A: status 200"), lines[5])
+        self.assertTrue(lines[5].endswith(" | query year~1"), lines[5])
+        self.assertTrue(lines[6].startswith("   #1 input B: status 200"), lines[6])
+        self.assertTrue(lines[6].endswith(" | query year~2"), lines[6])
 
     def test_export_refuses(self) -> None:
         self.assertEqual(
