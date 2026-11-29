@@ -29,8 +29,11 @@ does not see:
 - **Cookies.** A page script cannot see the `Cookie` header, and it cannot read
   an `HttpOnly` cookie at all. So the request file of the hook has no cookies,
   and `pick.py` shows `cookies unknown`. A site that logs in only with cookies
-  fails in `replay.py` with a login page, a redirect, or HTTP 401 or 403. Then
-  use a HAR file, or the request works only in the browser.
+  fails in `replay.py` with a login page, a redirect, or HTTP 401 or 403. A site
+  can also answer a request that has no cookies with status 200 and only the
+  public part of the data. `replay.py` then reports that the answer differs from
+  the answer of the browser, for example in a count. In each of these cases, use
+  a HAR file, or the request works only in the browser.
 - **Headers of the browser.** The hook has only the headers that a page script
   set. The export adds `user-agent` and `origin`. It does not add `referer` or
   the `sec-` headers.
@@ -171,10 +174,34 @@ of these runs gave the expected result:
 - **github.com**, for the loader only. An init script that is registered by its
   path, as the loader does it, ran on a page with a Content-Security-Policy that
   blocks inline scripts.
+- **github.com with the login of a real account**, with the page hook. The
+  search page sends `GET /search/count` with `fetch`, and the hook recorded it.
+  For a search in a public repository, `replay.py` proved both claims with no
+  cookies. For a search that also covers private repositories, the request with
+  no cookies got status 200 and another `total`, and the first claim was "not
+  proved: the answer differs from the answer of the browser in 1 field". So the
+  missing cookie showed as other data, not as status 401 or as an HTML page.
+- **HAR files from the developer tools of Chrome 158.** A separate Chrome with a
+  new profile recorded the pages, and the code behind the **Export HAR** button
+  wrote each file. That code ran through the debugging port, so no person
+  clicked the button, and the "Save as" dialog was not used.
+  - The local test site with the `HttpOnly` cookie. From the export with
+    sensitive data, `pick.py` showed `cookies sent`, `replay.py` proved both
+    claims, and the removal test found the header `cookie` needed and 12 other
+    headers not needed. From the sanitized export, `pick.py` showed
+    `cookies unknown`, and the replay failed with status 401.
+  - Two public search pages of github.com: a file of 16 MB with 188 requests.
+    `pick.py` listed them, and `replay.py` proved both claims for
+    `GET /search/count`.
 
-Not checked in a browser: a site with the login of a real account, a page with
-frames, an answer in a charset other than UTF-8, a HAR file that Chrome
-exported, a browser other than Chrome, and a Playwright MCP server that does not
-run in extension mode. The HAR scripts are tested only with a made-up file in
-the layout that Chrome writes. `tests/discover-api/test_hook.py` in the
-repository of the skill checks the other cases of the hook in Node.js.
+  The developer tools had the setting "Allow to generate HAR with sensitive
+  data", and the control **Export HAR (either sanitized or with sensitive
+  data)**, as `references/har.md` describes them.
+
+Not checked in a browser: a HAR file of a site with the login of a real account
+(the HAR runs used a made-up login and public pages), a page with frames, an
+answer in a charset other than UTF-8, a browser other than Chrome, and a
+Playwright MCP server that does not run in extension mode. The tests of the HAR
+scripts in the repository use a made-up file in the layout that Chrome writes.
+`tests/discover-api/test_hook.py` in the repository of the skill checks the
+other cases of the hook in Node.js.
