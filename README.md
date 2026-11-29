@@ -150,16 +150,20 @@ claude plugin update yz@young-zhang-skills
 ```
 
 ```sh
-claude "/yz:update-global"
+claude "/yz:update-global all"
 ```
 
 The first command refreshes the marketplace listing. The second command
 installs the new version. The third command starts a new session that runs
-`/yz:update-global`, which copies the new preferences file into the global
-instructions. Exit that session when the skill finishes, and start a new
-one, because Claude Code reads the global instructions only when a session
-starts. In a session that was open before the update, run `/reload-plugins`
-to load the new version of the skills. To enable automatic updates for this marketplace,
+`/yz:update-global all`, which copies the new preferences file into the
+global instructions of all four harnesses: Claude Code, Codex CLI,
+Antigravity, and Copilot CLI. It also creates the instructions file of a
+harness that is not installed. To change only Claude Code, leave out `all`.
+Exit that session when the skill finishes, and start a new one, because
+Claude Code reads the global instructions only when a session starts. An
+open Codex CLI or Copilot CLI session also needs a restart. In a session
+that was open before the update, run `/reload-plugins` to load the new
+version of the skills. To enable automatic updates for this marketplace,
 open `/plugin` in a session, go to the Marketplaces tab, and enable
 auto-update.
 
