@@ -111,10 +111,11 @@ upstream project. A skill in a group folder is at
   each directory that they scan. Without the entry, they do not load the skills
   in the group, and they report no error. Codex CLI and Copilot CLI also search
   the subdirectories of `skills/`, so they need no entry.
-- After you add or change a group folder, confirm that no skill is missing. If
-  Antigravity is installed, `agy plugin validate .` prints the number of skills
-  that it loads. That number must equal the number of `SKILL.md` files under
-  `skills/`.
+- After you add or change a group folder, confirm that no skill is missing.
+  `claude plugin validate .` prints one `skills: yz:<skill-name>` line for each
+  skill that Claude Code loads. If Antigravity is installed,
+  `agy plugin validate .` prints the number of skills that it loads. Each
+  number must equal the number of `SKILL.md` files under `skills/`.
 
 ### README
 
