@@ -11,7 +11,7 @@ instructions apply to every agent and person that changes the repository.
 | ---------------------------------- | ------------------------------------------------------------- |
 | `skills/<skill-name>/SKILL.md`     | One packaged skill.                                           |
 | `tests/<skill-name>/`              | Tests for the scripts of one skill. Not needed at run time.   |
-| `Makefile`                         | Targets `help`, `format`, `lint`, and `test` for the scripts. |
+| `Makefile`                         | Development targets for the scripts. `make help` lists them.  |
 | `ruff.toml`, `mypy.ini`            | Settings for ruff and mypy, which check the Python scripts.   |
 | `.claude-plugin/plugin.json`       | Claude Code and Copilot CLI plugin manifest.                  |
 | `.claude-plugin/marketplace.json`  | Claude Code and Copilot CLI marketplace `young-zhang-skills`. |
@@ -275,11 +275,14 @@ They need GNU Make and uv:
 make format
 make lint
 make test
+make test-py39
 ```
 
 `make format` formats the Python files with ruff. `make lint` runs the ruff
 linter and the mypy type checker, and it must report no error. `make test` runs
-the tests in `tests/`, and every test must pass. `make help` lists the targets.
+the tests in `tests/` on Python 3.13. `make test-py39` runs them on Python 3.9,
+the oldest version that the scripts support. Every test must pass in both. uv
+downloads a Python version that is not installed. `make help` lists the targets.
 The settings are in `ruff.toml` and `mypy.ini`.
 
 The targets cover only the directories in `PY_PATHS` in the `Makefile`. When you

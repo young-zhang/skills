@@ -33,7 +33,8 @@ help:
 	$(info $(GREEN)  help$(RESET)      Show this help message)
 	$(info $(GREEN)  format$(RESET)    Format the Python files with ruff)
 	$(info $(GREEN)  lint$(RESET)      Run the ruff linter and the mypy type checker)
-	$(info $(GREEN)  test$(RESET)      Run the tests in tests/)
+	$(info $(GREEN)  test$(RESET)      Run the tests in tests/ on Python 3.13)
+	$(info $(GREEN)  test-py39$(RESET) Run the tests on Python 3.9, the oldest supported version)
 	$(info )
 	@:
 
@@ -46,6 +47,14 @@ lint:
 	$(RUFF) check $(PY_PATHS)
 	$(MYPY) $(PY_PATHS)
 
+# uv keeps one environment for a script, with the Python version that ran
+# the script last. So each test target gives its Python version. uv downloads
+# a version that is not installed.
 .PHONY: test
 test:
-	uv run tests/reflow/test_reflow.py
+	uv run --python 3.13 tests/reflow/test_reflow.py
+
+# Python 3.9 is the oldest version that the scripts of the skills support.
+.PHONY: test-py39
+test-py39:
+	uv run --python 3.9 tests/reflow/test_reflow.py
