@@ -146,8 +146,9 @@ def operation_of(text: str | None, query: str = "") -> tuple[str, bool]:
     have: a JSON body, a JSON list of several requests, a form body with a
     ``query`` field, a body that is the document itself, and the query string
     of the address. The result is the first operation name that one of them
-    gives, and whether one of them is a mutation. A text body that only holds
-    the word ``mutation`` outside braces also counts; a wrong "yes" stops a
+    gives, and whether one of them is a mutation. A request for a file upload
+    has the GraphQL request in a field ``operations``; when that field cannot
+    be read as JSON, it counts as a mutation. A wrong "yes" only stops a
     replay, and a wrong "no" could change data.
 
     >>> operation_of('{"query": "mutation { send }"}')

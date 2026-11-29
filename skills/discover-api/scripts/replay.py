@@ -17,15 +17,18 @@ as it was captured and follows no redirect. It sends ``GET`` only; ``POST``
 only with ``--read-post``, which is for a request that only reads, for
 example a search. It never sends a GraphQL mutation.
 
-The fields that differ between the two answers for A change on their own,
-for example a request ID or a time. They are left out of each comparison.
-The script then reports two claims:
+A value that both answers for A have, and that differs between them, changes
+on its own, for example a request ID or a time. Such values are left out of
+each comparison, and the script prints their field names. The script then
+reports two claims:
 
 - "works outside the browser": the answer for A from Python equals the
-  answer for A that the browser got.
+  answer for A that the browser got. The claim is not proved when the two
+  answers for A have different fields.
 - "the input selects the data": the browser got different data for A and
   B, and the answer for B from Python equals the answer for B that the
-  browser got.
+  browser got. The script sends request B, and tests this claim, only when
+  the first claim is proved.
 
 Each claim is ``proved``, ``not proved``, or ``not tested``, with the
 reason. ``--root`` is a dotted path, for example ``data.items``, that

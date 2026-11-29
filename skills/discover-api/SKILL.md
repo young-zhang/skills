@@ -93,9 +93,9 @@ When no command works, invoke the `find-python` skill. The scripts need Python
 
 1. **Start.** Run `workdir.py start`. It creates `.discover-api/` with a copy of
    the hook, and prints the paths. Git ignores each file in that directory.
-   `start` first deletes a `.discover-api/` directory of an earlier run, with
-   each file in it. So if the user gave a HAR file that is already in
-   `.discover-api/`, do not run `start`; the directory is ready.
+   `start` first deletes the files of an earlier run. It refuses when
+   `.discover-api/` holds another file, for example a HAR file that the user
+   saved there. The directory is then ready: continue with step 2.
 2. **Capture two inputs.** The user shows the wanted data two times, with two
    different inputs: input A, then input B. Examples of an input are a year, a
    date range, a person, or a page number. Two inputs prove later that the

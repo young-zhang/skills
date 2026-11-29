@@ -57,6 +57,17 @@ class WorkdirTest(unittest.TestCase):
         self.assertFalse((folder / "request.json").exists())
         self.assertTrue(workdir.is_run_dir(folder))
 
+    def test_start_keeps_a_file_of_the_user(self) -> None:
+        folder = workdir.start(self.root)
+        (folder / "rows.json").write_text("{}", encoding="utf-8")
+        (folder / "portal.har").write_text("{}", encoding="utf-8")
+        with self.assertRaises(workdir.RefusalError):
+            workdir.start(self.root)
+        self.assertTrue((folder / "portal.har").is_file())
+        self.assertTrue((folder / "rows.json").is_file())
+        self.assertTrue(workdir.clean(self.root))
+        self.assertFalse(folder.exists())
+
     @unittest.skipIf(os.name == "nt", "Windows has no permission bits for a directory")
     def test_only_the_user_can_read_the_directory(self) -> None:
         folder = workdir.start(self.root)

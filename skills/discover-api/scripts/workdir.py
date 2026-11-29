@@ -9,7 +9,9 @@ user can read the directory. It gets a marker file, a ``.gitignore`` that
 makes Git ignore every file in it, and a copy of the JavaScript assets of the
 skill. A browser tool that reads files only below the workspace can then load
 the assets. ``start`` first deletes a run directory that is already there,
-with the files of the earlier run. ``clean`` deletes the directory.
+with the files of the earlier run. It refuses when that directory holds a
+file that the skill did not make, for example a HAR file of the user.
+``clean`` deletes the directory with each file in it.
 
 The rows file and the request file of a run are in this directory. The
 request file holds the login values of a browser session. The other scripts
@@ -29,6 +31,8 @@ from typing import Any
 NAME = ".discover-api"
 MARKER = ".discover-api-run"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
+# The entries of a run directory that the skill makes.
+OWN_FILES = {MARKER, ".gitignore", "assets", "rows.json", "request.json"}
 
 
 class RefusalError(ValueError):
@@ -86,9 +90,16 @@ def own_folder(root: Path) -> Path:
 def start(root: Path) -> Path:
     """Create the run directory in ``root`` and copy the assets into it. A
     run directory that is already there is deleted first, so no file or link
-    of an earlier run stays."""
+    of an earlier run stays. It is not deleted when it holds a file that the
+    skill did not make, for example a HAR file of the user."""
     folder = own_folder(root)
     if folder.exists():
+        others = [entry for entry in folder.iterdir() if entry.name not in OWN_FILES]
+        if others:
+            raise RefusalError(
+                f"{NAME} holds {len(others)} other file(s), for example a HAR file. "
+                "Use the directory as it is, move the files away, or delete all with 'workdir.py clean'."
+            )
         shutil.rmtree(folder)
     folder.mkdir(mode=0o700)
     (folder / MARKER).write_text("", encoding="utf-8")
