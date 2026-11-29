@@ -126,12 +126,14 @@ tool in Plan mode. In Default mode, it has the tool only when the feature
    effective state, which the configuration of the current project can
    change.
 2. If the feature is enabled, do nothing.
-3. If it is not enabled, ask the user whether to enable it. Say that Codex
-   CLI marks the feature as under development. If the user agrees, run
+3. If it is not enabled and the `codex` command is not found, do not ask,
+   and do not edit `config.toml` yourself. Tell the user which line to add,
+   and go on.
+4. If it is not enabled and the command is found, ask the user whether to
+   enable it. Say that Codex CLI marks the feature as under development. If
+   the user agrees, run
    `codex features enable default_mode_request_user_input`. The command
    writes the line to the `[features]` section of `<home>/config.toml`.
-4. If the `codex` command is not found, do not edit `config.toml` yourself.
-   Tell the user which line to add, and go on.
 
 ## 8. Report
 
