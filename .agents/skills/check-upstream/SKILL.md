@@ -29,9 +29,14 @@ Run it from the root of the Young's Skills repository. If `AGENTS.md` and
 
 ## 1. Find the copied skills
 
-List every `skills/<skill-name>/UPSTREAM.md`. If there are none, say "No
-skill in skills/ has an UPSTREAM.md" and stop. If the user named skills, check
-only those.
+List every `UPSTREAM.md` of a skill: `skills/<skill-name>/UPSTREAM.md` and,
+for a skill in a group folder, `skills/<group>/<skill-name>/UPSTREAM.md`
+("Group folders" in `AGENTS.md`). If there are none, say "No skill in skills/
+has an UPSTREAM.md" and stop. If the user named skills, check only those.
+
+The local skill directory is the directory that holds `UPSTREAM.md`. The steps
+below write it as `skills/<skill-name>/`. For a skill in a group folder, use
+`skills/<group>/<skill-name>/` in its place.
 
 From each `UPSTREAM.md`, read these lines:
 

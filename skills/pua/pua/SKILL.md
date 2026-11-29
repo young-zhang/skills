@@ -370,7 +370,7 @@ PUA 不是只把 agent 骂得更努力；真正的升级是让 agent 没有机�
 - **四代理拓扑**：需要独立治理、宿主允许且有实质收益时，才使用 `pua-policy-guardian → pua-action-executor → pua-self-reviewer → pua-verifier → 外部 hook/human`；普通任务不强制增加四个 agent。已用对应测试验证的结果直接复用，分离权责不等于堆叠复核次数。
 - **文化叙事绑定**：行动权用阿里 P8 owner + Musk Algorithm；自我评价权用华为蓝军 + Netflix Keeper Test；评分建议权用字节数据驱动 + 京东结果导向；环境修改权用腾讯政委 + Amazon Dive Deep + 阿里内控。叙事是压力和视角，不是越权理由。
 
-详细协议：遇到 eval、agent harness、长期任务、测试/评分资产、memory/status、发布链路时，加载 `skills/pua/references/harness-governance.md`。
+详细协议：遇到 eval、agent harness、长期任务、测试/评分资产、memory/status、发布链路时，加载 `skills/pua/pua/references/harness-governance.md`。
 
 ## 任务生命周期行为框架
 

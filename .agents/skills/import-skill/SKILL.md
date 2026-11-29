@@ -7,9 +7,9 @@ disable-model-invocation: true
 
 # Import skill
 
-This skill copies a skill from another project into `skills/<skill-name>/`
-and records where it came from. It follows "Adapted third-party skills" in
-`AGENTS.md`, and it writes every value explicitly: nothing that
+This skill copies a skill from another project into its own directory in
+`skills/` and records where it came from. It follows "Adapted third-party
+skills" in `AGENTS.md`, and it writes every value explicitly: nothing that
 `/check-upstream` needs is left for a later step to work out.
 
 Run it from the root of the Young's Skills repository. If `AGENTS.md` and
@@ -85,16 +85,22 @@ If several match, list them and ask the user to pick.
    picked several skills, import each one with the steps below.
 2. List its files: `git -C <up> ls-tree -r --name-only <ref> -- <dir>`.
 3. Read the frontmatter of `SKILL.md`. Check `name` against "Portable skill
-   names" in `AGENTS.md`, and check that no directory with that name exists in
-   `skills/` or `.agents/skills/`. If the name breaks a rule or is taken,
-   propose a new name and confirm it in step 5. A new name is a change to
-   record in `UPSTREAM.md`.
-4. Find the license: first in `<dir>`, then at the repository root
+   names" in `AGENTS.md`, and check that no skill directory with that name
+   exists in `skills/`, in a group folder of `skills/`, or in
+   `.agents/skills/`. If the name breaks a rule or is taken, propose a new
+   name and confirm it in step 5. A new name is a change to record in
+   `UPSTREAM.md`.
+4. Pick the target directory `<target>`. If a group folder in `skills/`
+   holds the skills from this upstream repository ("Group folders" in
+   `AGENTS.md`), `<target>` is `skills/<group>/<skill-name>`. Otherwise it is
+   `skills/<skill-name>`. Do not create a group folder unless the user asks
+   for one: a new group folder needs a change in two plugin manifests.
+5. Find the license: first in `<dir>`, then at the repository root
    (`LICENSE*`, `COPYING*`). Name its SPDX identifier. If there is no license,
    or it does not allow redistribution and modification, say so and stop.
-5. Find required notices: `NOTICE*` files in `<dir>` and at the repository
+6. Find required notices: `NOTICE*` files in `<dir>` and at the repository
    root, and copyright or attribution lines in the skill files.
-6. Find what a portable copy needs. Report each item:
+7. Find what a portable copy needs. Report each item:
    - `disable-model-invocation: true` in the frontmatter: Claude Code,
      Antigravity, and Copilot CLI honor it. Codex CLI ignores it, so the
      import adds `agents/openai.yaml` with
@@ -128,7 +134,7 @@ outside `<dir>`.
 Show the plan and stop until the user confirms it:
 
 - Source: repository URL, path, `<ref>`, and full SHA with its date.
-- Skill name and target directory `skills/<skill-name>/`.
+- Skill name and target directory `<target>/`.
 - License (SPDX), the license file to copy, and the notices to copy.
 - Every file to copy, and every change from step 4.
 - The checkout key, and whether `.env.example` already has it.
@@ -136,14 +142,14 @@ Show the plan and stop until the user confirms it:
 
 ## 6. Write the files
 
-1. Copy each file from `<dir>` at `<ref>` into `skills/<skill-name>/`, keeping
-   the relative paths. Read the files with `git -C <up> show <ref>:<path>`;
-   do not check them out in a local checkout.
-2. Copy the license text, unchanged, to `skills/<skill-name>/LICENSE` (or the
-   upstream file name). Copy each required notice file unchanged.
+1. Copy each file from `<dir>` at `<ref>` into `<target>/`, keeping the
+   relative paths. Read the files with `git -C <up> show <ref>:<path>`; do not
+   check them out in a local checkout.
+2. Copy the license text, unchanged, to `<target>/LICENSE` (or the upstream
+   file name). Copy each required notice file unchanged.
 3. Make the changes from step 4.
-4. Write `skills/<skill-name>/UPSTREAM.md` in this form. `/check-upstream`
-   reads these exact labels:
+4. Write `<target>/UPSTREAM.md` in this form. `/check-upstream` reads these
+   exact labels:
 
    ```markdown
    # Upstream
@@ -167,11 +173,11 @@ Show the plan and stop until the user confirms it:
    of the file, after exactly one blank line:
 
    ```text
-   # <repository URL> (skills/<skill-name>)
+   # <repository URL> (<target>)
    <KEY>=
    ```
 
-   If the key is there, add `skills/<skill-name>` to its comment.
+   If the key is there, add `<target>` to its comment.
 6. If step 1 gave a local path and `.env` has no value for the key, add
    `<KEY>=<checkout root>` to `.env`, with forward slashes. Create `.env` if it
    does not exist. If step 2 used a temporary clone, ask whether the user has

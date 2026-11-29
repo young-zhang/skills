@@ -1,10 +1,10 @@
 # Upstream
 
-This skill is copied from the `ding` skill of the PUA plugin by
+This skill is copied from the `shot` skill of the PUA plugin by
 探微安全实验室 (TanWei Security Lab).
 
 - Repository: <https://github.com/tanweai/pua>
-- Source path: `skills/ding/SKILL.md`
+- Source path: `skills/shot/SKILL.md`
 - Commit: `e6e6cd237ad17750d179674bff52f8184abea8fd` (2026-09-09)
 - License: MIT. The license text is in `LICENSE` in this directory.
   The upstream repository has no license file; see "Changes".
@@ -13,13 +13,15 @@ This skill is copied from the `ding` skill of the PUA plugin by
 
 ## Changes
 
-- Renamed the skill from `ding` to `pua-ding`: the directory name and the `name`
+- Renamed the skill from `shot` to `pua-shot`: the directory name and the `name`
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
   `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:ding`, is unchanged.
-- Added `references/display-protocol.md`, copied unchanged from the upstream
+  as `/pua:shot`, is unchanged.
+- Added `references/flavors.md`, `references/p7-protocol.md`,
+  `references/p9-protocol.md`, `references/p10-protocol.md`,
+  `references/platform.md`, copied unchanged from the upstream
   `skills/pua/references/` directory. The skill or one of these files names
   them, but the upstream skill directory does not contain them.
 - Added `LICENSE`: the standard MIT License text with the copyright line
@@ -30,6 +32,12 @@ This skill is copied from the `ding` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- Changed two paths in `SKILL.md`: `skills/pua/SKILL.md` is now
+  `skills/pua/pua/SKILL.md`, and `skills/pua/references/p7-protocol.md` is now
+  `skills/pua/pua/references/p7-protocol.md`. This repository keeps the `pua`
+  skill in `skills/pua/pua/`, one directory deeper than the upstream
+  `skills/pua/`, so the upstream paths do not exist here. The Glob patterns on
+  the same lines are unchanged.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

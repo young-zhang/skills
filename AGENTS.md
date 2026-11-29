@@ -10,6 +10,7 @@ instructions apply to every agent and person that changes the repository.
 | Path                               | Purpose                                                       |
 | ---------------------------------- | ------------------------------------------------------------- |
 | `skills/<skill-name>/SKILL.md`     | One packaged skill.                                           |
+| `skills/<group>/<name>/SKILL.md`   | One packaged skill in a group folder.                         |
 | `tests/<skill-name>/`              | Tests for the scripts of one skill. Not needed at run time.   |
 | `Makefile`                         | Development targets for the scripts. `make help` lists them.  |
 | `ruff.toml`, `mypy.ini`            | Settings for ruff and mypy, which check the Python scripts.   |
@@ -27,9 +28,14 @@ instructions apply to every agent and person that changes the repository.
 The repository root is the plugin root for all four harnesses. Each manifest
 refers to `skills/` with a relative path or with the harness default:
 
-- Claude Code, Codex CLI, and Copilot CLI: `"skills": "./skills/"`.
-- Antigravity: no `skills` field. Antigravity always loads `skills/` at the
-  plugin root, and its `skills` field only adds extra directories.
+- Claude Code and Copilot CLI: the `skills` field of
+  `.claude-plugin/plugin.json` lists `./skills/` and each group folder.
+- Codex CLI: `"skills": "./skills/"`.
+- Antigravity: the `skills` field lists only the group folders. Antigravity
+  always loads `skills/` at the plugin root, and its `skills` field only adds
+  extra directories.
+
+"Group folders" below explains why two manifests list the group folders.
 
 Copilot CLI has no manifest of its own here. It looks for a plugin manifest at
 `.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json`, and
@@ -39,9 +45,10 @@ It looks for a marketplace at `marketplace.json`, `.plugin/marketplace.json`,
 the same way. Do not add a file at any of the earlier paths. Copilot CLI would
 read it in place of the `.claude-plugin/` file.
 
-Do not add a second directory of packaged skills, a copy of a skill, or a
-symbolic link to a skill. A new directory under `skills/` is packaged for
-every harness with no manifest change.
+Do not add a directory of packaged skills outside `skills/`, a copy of a
+skill, or a symbolic link to a skill. A new skill directory is packaged for
+every harness with no manifest change when it is directly in `skills/` or in
+a group folder that the manifests already list.
 
 ## Repository-only skills
 
@@ -79,6 +86,32 @@ Antigravity, and Copilot CLI) and has `agents/openai.yaml` with
 Put each skill in its own directory: `skills/<skill-name>/SKILL.md`. Do not
 nest skills inside other skills. Do not put a `SKILL.md` at the repository
 root.
+
+### Group folders
+
+A group folder holds related skills, for example the skills copied from one
+upstream project. A skill in a group folder is at
+`skills/<group>/<skill-name>/SKILL.md`. The `skills` list in
+`.antigravity-plugin/plugin.json` has one entry for each group folder.
+
+- A group folder holds only skill directories. Do not put a `SKILL.md`, any
+  other file, or another group folder directly in it. A skill with the same
+  name as its group has its own directory, for example
+  `skills/ponytail/ponytail/SKILL.md`.
+- The group is not part of the skill name. `skills/pua/pua-en/` is the skill
+  `pua-en`, and each skill name must be different from every other skill name
+  in `skills/`, in any group.
+- When you add a group folder, add `./skills/<group>/` to the `skills` list in
+  `.claude-plugin/plugin.json` and in `.antigravity-plugin/plugin.json`, in the
+  same commit. Claude Code and Antigravity look for skills only one level below
+  each directory that they scan. Without the entry, they do not load the skills
+  in the group, and they report no error. Codex CLI and Copilot CLI also search
+  the subdirectories of `skills/`, so they need no entry.
+- After you add or change a group folder, confirm that no skill is missing.
+  `claude plugin validate .` prints one `skills: yz:<skill-name>` line for each
+  skill that Claude Code loads. If Antigravity is installed,
+  `agy plugin validate .` prints the number of skills that it loads. Each
+  number must equal the number of `SKILL.md` files under `skills/`.
 
 ### README
 

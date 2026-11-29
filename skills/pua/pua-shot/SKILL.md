@@ -398,8 +398,8 @@ P8 收到任务
 ### DON'T — 禁区
 [不要碰的文件/不要引入的依赖]
 
-开工前先用 Read 工具读取 找到 pua 插件目录下的 skills/pua/SKILL.md（用 Glob 搜索 **/pua/skills/pua/SKILL.md）（了解 PUA 行为协议），
-再读取 skills/pua/references/p7-protocol.md（Glob: **/pua/skills/pua/references/p7-protocol.md）（进入 P7 方案驱动模式）。
+开工前先用 Read 工具读取 找到 pua 插件目录下的 skills/pua/pua/SKILL.md（用 Glob 搜索 **/pua/skills/pua/SKILL.md）（了解 PUA 行为协议），
+再读取 skills/pua/pua/references/p7-protocol.md（Glob: **/pua/skills/pua/references/p7-protocol.md）（进入 P7 方案驱动模式）。
 ```
 
 P8 不需要写 WHY（P7 在 P8 内部，上下文已共享）和 HOW MUCH（P8 自己控制资源）。
