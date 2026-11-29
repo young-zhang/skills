@@ -58,6 +58,7 @@ test:
 	uv run --python 3.13 tests/discover-api/test_har.py
 	uv run --python 3.13 tests/discover-api/test_pick.py
 	uv run --python 3.13 tests/discover-api/test_replay.py
+	uv run --python 3.13 tests/discover-api/test_hook.py
 
 # Python 3.9 is the oldest version that the scripts of the skills support.
 .PHONY: test-py39
@@ -68,3 +69,4 @@ test-py39:
 	uv run --python 3.9 tests/discover-api/test_har.py
 	uv run --python 3.9 tests/discover-api/test_pick.py
 	uv run --python 3.9 tests/discover-api/test_replay.py
+	uv run --python 3.9 tests/discover-api/test_hook.py
