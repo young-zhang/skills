@@ -16,12 +16,13 @@ permission prompts.
   task notes without the user's approval. Extra work is a change outside what
   the user asked for.
 * If you think extra work is needed, do not start it. Ask the user with the
-  question tool of the harness: `AskUserQuestion` in Claude Code, or the
-  equivalent tool in another harness. If the harness has no such tool, or does
-  not allow it for this question, state the extra work in one line and STOP.
-  In both cases, wait for the answer. If you cannot ask the user directly, for
-  example because you are a subagent, report the decision to the agent that
-  gave you the task, and stop.
+  question tool of the harness: `AskUserQuestion` in Claude Code,
+  `request_user_input` in Codex, or the equivalent tool in another harness.
+  If the harness has no such tool, or does not allow it for this question,
+  state the extra work in one line and STOP. In both cases, wait for the
+  answer. If you cannot ask the user directly, for example because you are a
+  subagent, report the decision to the agent that gave you the task, and
+  stop.
 
 # Git
 
