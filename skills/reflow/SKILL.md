@@ -50,61 +50,8 @@ A command can be on the `PATH` and still not work. On Windows, `python` and
 `python3` can be Microsoft Store stubs that print "Python was not found". When a
 command fails before the script starts, try the next one.
 
-The shell of an agent can have a shorter `PATH` than the terminal of the user.
-When a command is not found, look for the program and run it by its full path.
-To list what the `PATH` has, run `which -a uv python3` on macOS and Linux. On
-Windows, run `where.exe uv py python`, and `py -0p` lists the installed Python
-versions. These are the default locations:
-
-- **macOS**
-  - uv: `~/.local/bin/uv` (the uv installer, or pipx), `/opt/homebrew/bin/uv`
-    (Homebrew on Apple silicon), `/usr/local/bin/uv` (Homebrew on Intel),
-    `/opt/local/bin/uv` (MacPorts).
-  - Python: `/opt/homebrew/bin/python3` or `/usr/local/bin/python3` (Homebrew or
-    the python.org installer), `/opt/local/bin/python3.X` (MacPorts; `X` is the
-    minor version, and `python3` is there only after `port select`),
-    `~/.pyenv/shims/python3` (pyenv), and `/usr/bin/python3`. The last one works
-    only when Xcode or its Command Line Tools are installed.
-- **Linux**
-  - uv: `~/.local/bin/uv` (the uv installer, or pipx), `/usr/bin/uv` (a package
-    of the system: pacman, dnf, apk, or apt on Debian 14 and Ubuntu 26.10 or
-    later), `/usr/local/bin/uv`, and `/snap/bin/uv` or `/snap/bin/astral-uv.uv`
-    (the snap `astral-uv`).
-  - Python: `/usr/bin/python3` (a package of the system),
-    `/usr/local/bin/python3` (built from source), `~/.pyenv/shims/python3`
-    (pyenv). Many systems have `python3` and no `python`.
-- **Windows**
-  - uv: `%USERPROFILE%\.local\bin\uv.exe` (the uv installer, or pipx),
-    `%LOCALAPPDATA%\Microsoft\WinGet\Links\uv.exe` (WinGet),
-    `%USERPROFILE%\scoop\shims\uv.exe` (Scoop),
-    `C:\ProgramData\chocolatey\bin\uv.exe` (Chocolatey).
-  - Python launcher: `C:\Windows\py.exe`,
-    `%LOCALAPPDATA%\Programs\Python\Launcher\py.exe`, or
-    `%LOCALAPPDATA%\Microsoft\WindowsApps\py.exe`.
-  - Python: `%LOCALAPPDATA%\Programs\Python\Python3XX\python.exe` or
-    `C:\Program Files\Python3XX\python.exe` (the python.org installer, also
-    through WinGet), `C:\Python3XX\python.exe` (Chocolatey), or
-    `%USERPROFILE%\scoop\shims\python.exe` (Scoop). `3XX` is the version, for
-    example `Python312`.
-  - `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe` can be a real Python, or a
-    stub that only prints a message. Run it to find out.
-  - These paths have the `cmd.exe` form. In PowerShell, write `$env:USERPROFILE`
-    for `%USERPROFILE%`, and put `&` before a path in quotes. In Git Bash, write
-    `$USERPROFILE` and forward slashes.
-- **Any system**
-  - uv from Cargo, or from the uv installer before uv 0.5, is in `~/.cargo/bin`.
-    uv from `pip install uv` is in the `bin` directory of that Python or virtual
-    environment (`Scripts` on Windows). uv from `pip install --user uv` is in
-    the scripts directory of the user: `~/.local/bin` on Linux,
-    `~/Library/Python/3.X/bin` on macOS, and
-    `%APPDATA%\Python\Python3XX\Scripts` on Windows. The variable
-    `UV_INSTALL_DIR` changes the directory of the uv installer.
-  - Python from conda is in the `bin` directory of the conda installation, for
-    example `~/miniconda3/bin/python3` (the installation directory itself on
-    Windows).
-
-Look for uv first. uv finds a Python by itself, and by default it downloads one
-when none is installed.
+When a command is not found, invoke the `find-python` skill. It lists the
+default locations of uv and Python on each system.
 
 The script needs Python 3.9 or later and no packages. With uv it leaves no
 `.venv` and no `uv.lock` in the project. If no command works, tell the user to
