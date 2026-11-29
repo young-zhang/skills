@@ -273,6 +273,7 @@ CLI user settings (`~/.copilot/settings.json`).
 | `pua-pro`         | Adds local progress notes, state recovery, and flavors to `pua`.         | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-shot`        | A compact all-in-one `pua` reference to give to subagents.               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-yes`         | Same rules as `pua`, in an encouraging voice instead of pressure.        | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
+| `interview-me`    | Asks focused questions to clarify an unclear goal, scope, or constraint. | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills)     | MIT     |
 
 A skill copied from another project records its source and changes in
 `UPSTREAM.md` in its own directory.
