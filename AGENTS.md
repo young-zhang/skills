@@ -10,6 +10,7 @@ instructions apply to every agent and person that changes the repository.
 | Path                               | Purpose                                                       |
 | ---------------------------------- | ------------------------------------------------------------- |
 | `skills/<skill-name>/SKILL.md`     | One packaged skill.                                           |
+| `tests/<skill-name>/`              | Tests for the scripts of one skill. Not needed at run time.   |
 | `.claude-plugin/plugin.json`       | Claude Code and Copilot CLI plugin manifest.                  |
 | `.claude-plugin/marketplace.json`  | Claude Code and Copilot CLI marketplace `young-zhang-skills`. |
 | `.codex-plugin/plugin.json`        | Codex CLI plugin manifest.                                    |
