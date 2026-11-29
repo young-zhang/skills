@@ -854,6 +854,7 @@ PIECES = [
     FILL + " | end",
     FILL + " === end",
     FILL + " -- " + "x" * 79,
+    "- | -",
 ]
 
 
