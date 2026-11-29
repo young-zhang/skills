@@ -85,13 +85,13 @@ that starts the script:
 When no command works, invoke the `find-python` skill. The scripts need Python
 3.9 or later and no packages.
 
-| Script                                  | What it does                                                                     |
-|-----------------------------------------|----------------------------------------------------------------------------------|
-| `workdir.py start`, `workdir.py clean`  | Creates and deletes the private run directory `.discover-api/` in the workspace. |
-| `pick.py FILE [--all]`                  | Ranks the captured requests. `FILE` is the rows file of the hook, or a HAR file. |
-| `har.py HAR --a ID [--b ID]`            | Writes the request file from a HAR file.                                         |
-| `replay.py [--read-post] [--root PATH]` | Sends the requests of the request file from Python and compares the answers.     |
-| `shape.py FILE [--root PATH]`           | Prints the structure of a saved JSON document, without values.                   |
+| Script                                              | What it does                                                                     |
+|-----------------------------------------------------|----------------------------------------------------------------------------------|
+| `workdir.py start`, `workdir.py clean`              | Creates and deletes the private run directory `.discover-api/` in the workspace. |
+| `pick.py FILE [--all]`                              | Ranks the captured requests. `FILE` is the rows file of the hook, or a HAR file. |
+| `har.py HAR --a ID [--b ID]`                        | Writes the request file from a HAR file.                                         |
+| `replay.py [--read-post] [--root PATH] [--depth N]` | Sends the requests of the request file from Python and compares the answers.     |
+| `shape.py FILE [--root PATH] [--depth N]`           | Prints the structure of a saved JSON document, without values.                   |
 
 ## Procedure
 
@@ -201,6 +201,12 @@ reason. Values that change between the two equal requests for A, such as a
 request ID or a time, are not compared; the script lists their field names. The
 script sends request B, and tests the second claim, only when the first claim is
 proved.
+
+The output ends with the structure of the answer for input A, to 3 levels of
+field names. A list adds no level, so `items[].id` has 2 levels. One last line
+gives the number of deeper fields that are not shown. `--depth N` prints `N`
+levels. It changes only the output: the script compares each field of the answer
+at every depth.
 
 | Result                                                              | Meaning and next step                                                                                                                                                                                                                                                                                                                                                               |
 |---------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

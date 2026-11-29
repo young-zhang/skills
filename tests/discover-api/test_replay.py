@@ -319,6 +319,17 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual((status, SEEN), (2, []), out)
         self.assertIn("the --root path is not in the answer", out)
 
+    def test_depth_limits_the_printed_structure_and_not_the_comparison(self) -> None:
+        status, out = self.run_replay([self.request("/api/results?year=2024")], "--depth", "1")
+        self.assertEqual(status, 0, out)
+        self.assertIn("items[] | object len 2", out)
+        self.assertNotIn("items[].name", out)
+        self.assertIn("not shown: 2 fields deeper than 1 level (--depth N shows more levels)", out)
+        stale = {"items": [{"name": "Pat Example", "value": 5}], "total": 1, "requestId": "r0"}
+        status, out = self.run_replay([self.request("/api/results?year=2024", seen=stale)], "--depth", "1")
+        self.assertEqual(status, 1, out)
+        self.assertIn("differs from the answer of the browser in 1 field: items[].value", out)
+
     def test_a_missing_root_in_the_answers_for_b_is_not_proved(self) -> None:
         requests = [
             self.request("/api/partial?year=2024", seen={"data": {"items": YEARS["2024"]}}),

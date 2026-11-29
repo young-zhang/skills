@@ -2,7 +2,7 @@
 compare each answer with the answer that the browser got.
 
 Usage:
-    python scripts/replay.py [FILE] [--read-post] [--root PATH]
+    python scripts/replay.py [FILE] [--read-post] [--root PATH] [--depth N]
 
 ``FILE`` is the request file that the page hook or ``har.py`` wrote. The
 default is ``.discover-api/request.json``. The file holds the login values
@@ -35,8 +35,10 @@ reason. ``--root`` is a dotted path, for example ``data.items``, that
 limits the comparison to one part of the answer.
 
 The output has field names, counts, and the structure of the answer from
-``shape.py``. It never has a header value, a body value, or the address,
-which can hold an ID. Exit status 0 means that the first claim is proved
+``shape.py``. The structure has 3 levels of field names; ``--depth`` gives
+another number of levels and does not change what is compared. The output
+never has a header value, a body value, or the address, which can hold an
+ID. Exit status 0 means that the first claim is proved
 and the second claim is proved or not tested. Exit status 1 is any other
 result of a request that was sent. Exit status 2 means that nothing useful
 was sent: a refused file or method, or an error.
@@ -266,9 +268,10 @@ def failure(status: int, kind: str, text: str, observed: dict[str, Any]) -> str 
     return None
 
 
-def run(requests: list[dict[str, Any]], root: str) -> tuple[list[str], bool]:
+def run(requests: list[dict[str, Any]], root: str, depth: int = shape.DEPTH) -> tuple[list[str], bool]:
     """Send the requests and return the lines to print, and whether the
-    first claim is proved and the second claim is proved or not tested."""
+    first claim is proved and the second claim is proved or not tested.
+    ``depth`` is the number of levels of the structure to print."""
     lines: list[str] = []
     answers: list[str] = []
 
@@ -290,7 +293,7 @@ def run(requests: list[dict[str, Any]], root: str) -> tuple[list[str], bool]:
         try:
             document = json.loads(answers[0])
             lines.append("structure of the answer for input A:")
-            lines.extend(shape.render(shape.descend(document, root) if root else document))
+            lines.extend(shape.render(shape.descend(document, root) if root else document, depth))
         except (LookupError, TypeError, ValueError):
             lines.append("structure of the answer for input A: not JSON, or no --root path in it")
         return lines, works == "proved" and not selects.startswith("not proved")
@@ -346,6 +349,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("file", type=Path, nargs="?", default=Path(workdir.NAME) / "request.json")
     parser.add_argument("--read-post", action="store_true", help="also send a POST that only reads")
     parser.add_argument("--root", default="", metavar="PATH", help="dotted path of the part to compare")
+    parser.add_argument("--depth", type=int, default=shape.DEPTH, metavar="N", help="levels of the structure to print")
     args = parser.parse_args(argv)
     try:
         path = workdir.run_file(args.file)
@@ -368,7 +372,7 @@ def main(argv: list[str]) -> int:
         if problem:
             print(f"replay: {problem}", file=sys.stderr)
             return 2
-        lines, ok = run(requests, args.root)
+        lines, ok = run(requests, args.root, args.depth)
     except Exception as error:  # noqa: BLE001 - print only the type
         print(f"replay: failed with {type(error).__name__}", file=sys.stderr)
         return 2
