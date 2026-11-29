@@ -358,32 +358,35 @@ def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
     """Return the end of the lines that stay as they are below ``lines[i]``,
     the line directly above a table delimiter row.
 
-    These lines stay when markdown-it reads the block that ends at
-    ``lines[i]`` as a table header, or would read it so after a rewrite,
-    and GitHub reads a list item, a quote, or a heading. markdown-it tries
+    These lines stay when markdown-it reads ``lines[i]`` as a table
+    header, or would read it so after a rewrite, and GitHub reads another
+    block, such as a list item, a quote, or a heading. markdown-it tries
     its table rule before its other block rules, so it reads a line such as
     "- a | b" above "--- | ---" as a table header, where GitHub reads a list
     item. The two parsers then read the lines below in different ways too.
 
-    The table of markdown-it goes on to a blank line or to the start of
-    another block (see ``continues_table``). A list item of GitHub goes on
-    past blank lines, over the lines indented past its marker, and
-    markdown-it can read such a line as indented code. So the end is after
-    the rows of that table, and after the blank lines and the lines
-    indented past ``lines[i]`` that follow them.
+    The table of markdown-it goes on to a blank line, to a line left of
+    ``base``, or to the start of another block (see ``continues_table``).
+    ``base`` is the first column of the list item that holds ``lines[i]``,
+    or 0. So the end is after the rows of that table.
 
-    A fence or a raw HTML region among those lines goes on to its closing
-    line for markdown-it, which has no list item there. So the end is after
-    that closing line. A line indented 4 columns past ``base`` opens no
-    such region: it is indented code. ``base`` is the first column of the
-    list item that holds ``lines[i]``, or 0.
+    When ``lines[i]`` starts a list item, the item of GitHub goes on past
+    blank lines, over the lines indented past its marker, and markdown-it
+    can read such a line as indented code. So the end is then after the
+    blank lines and the indented lines below the rows too. A fence or a
+    raw HTML region among those lines goes on to its closing line for
+    markdown-it, which has no list item there. So the end is after that
+    closing line. A line indented 4 columns past ``base`` opens no such
+    region: it is indented code.
     """
     n = len(lines)
-    margin = indent_columns(lines[i])
     # The delimiter row can be "---", which continues_table() reads as a rule.
     j = i + 2
-    while j < n and continues_table(lines, j, width):
+    while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width):
         j += 1
+    if not LIST_RE.match(lines[i]):
+        return j
+    margin = indent_columns(lines[i])
     while j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
         opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
         j = raw_region_end(lines, j, base) if opens else j + 1
@@ -855,6 +858,10 @@ def reflow_lines(
                 and line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
                 and not (j < n and UNDERLINE_RE.match(lines[j].strip()))
             )
+            # As below a paragraph, a last line with a "|" above an underline
+            # is a table header row for markdown-it.
+            if j < n and UNDERLINE_RE.match(lines[j].strip()) and is_markdown_it_table_start(lines, j - 1, len(prefix)):
+                frozen = max(frozen, header_region_end(lines, j - 1, len(prefix), width))
             parts = [content] + lines[i + 1 : j]
             below = lines[j : j + 1]
             put(i, j, wrap_block(parts, prefix, " " * len(prefix), width, below, len(prefix)) if is_prose else None)
@@ -870,6 +877,10 @@ def reflow_lines(
         while j < n and line_kind(lines, j, width) == "text":
             j += 1
         if j < n and UNDERLINE_RE.match(lines[j].strip()):
+            # markdown-it reads a last line with a "|" above an underline
+            # such as "---" as the header row of a one-column table.
+            if is_markdown_it_table_start(lines, j - 1, item_column):
+                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width))
             keep(i, j + 1)
             # Below an indented paragraph, the underline can be text of a
             # list item, and so can the lines after it.

@@ -487,6 +487,28 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
 
+    def test_rows_below_a_one_column_table_of_markdown_it_stay(self) -> None:
+        # GitHub reads a heading and a paragraph. markdown-it reads a table,
+        # and the long line is a row of it.
+        long = "word " * 18
+        for text in (
+            "a |\n---\n" + long + "\n",
+            "intro\na |\n--\n" + long + "\n",
+            "- x\n  a |\n  ---\n  " + long + "\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # A blank line or a line left of the list item ends the table, and
+        # "===" is no delimiter row.
+        for head, tail in (
+            ("a |\n---\n\n", long),
+            ("a |\n---\n\n", "  " + long),
+            ("- x\n  a |\n  ---\n", long),
+            ("a |\n===\n", long),
+        ):
+            with self.subTest(head=head, tail=tail):
+                self.assertEqual(reflow(head + tail + "\n"), head + reflow(tail + "\n"))
+
     def test_indented_delimiter_row_starts_no_table(self) -> None:
         # A line indented 4 columns is code, so markdown-it reads no table,
         # and the text below is reflowed.
