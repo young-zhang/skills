@@ -1,6 +1,6 @@
 ---
 name: update-global
-description: Installs the yz preferences file (assets/YZ_PREF.md) into the global instructions of Claude Code, Codex CLI, Antigravity, or Copilot CLI. Copies the file to a fixed path in the harness home folder and adds a marked block to the global instructions file that imports the copy, or holds the full text where the harness cannot import a file. Runs again safely to refresh the preferences. Runs only when invoked explicitly, with an optional harness name.
+description: Installs the yz preferences file (assets/YZ_PREF.md) into the global instructions of Claude Code, Codex CLI, Antigravity, or Copilot CLI. Copies the file to a fixed path in the harness home folder and adds a marked block to the global instructions file that imports the copy, or holds the full text where the harness cannot import a file. For Codex CLI, also offers to enable the feature that makes the question tool available in Default mode. Runs again safely to refresh the preferences. Runs only when invoked explicitly, with an optional harness name.
 argument-hint: "[claude|codex|antigravity|copilot|all]"
 disable-model-invocation: true
 compatibility: Claude Code, Codex CLI, Antigravity, and Copilot CLI. Writes files in the home folder of each selected harness.
@@ -112,7 +112,28 @@ Antigravity cuts each rule file at 24,000 bytes, after it puts in the text of
 imported files. If the Antigravity global file plus `YZ_PREF.md` is larger
 than that, tell the user.
 
-## 7. Report
+## 7. Check the question tool of Codex CLI
+
+Do this step only if Codex CLI is selected. The preferences tell the agent to
+ask the user with the `request_user_input` tool in Codex. Codex CLI has that
+tool in Plan mode. In Default mode, it has the tool only when the feature
+`default_mode_request_user_input` is enabled.
+
+1. Find the global state of the feature: search `<home>/config.toml` for
+   `default_mode_request_user_input`. The feature is enabled when the
+   `[features]` section has `default_mode_request_user_input = true`. Do not
+   take the state from `codex features list`. That command shows the
+   effective state, which the configuration of the current project can
+   change.
+2. If the feature is enabled, do nothing.
+3. If it is not enabled, ask the user whether to enable it. Say that Codex
+   CLI marks the feature as under development. If the user agrees, run
+   `codex features enable default_mode_request_user_input`. The command
+   writes the line to the `[features]` section of `<home>/config.toml`.
+4. If the `codex` command is not found, do not edit `config.toml` yourself.
+   Tell the user which line to add, and go on.
+
+## 8. Report
 
 For each harness, list the files that you created or changed. Claude Code,
 Codex CLI, and Copilot CLI read their global instructions when a session
