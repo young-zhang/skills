@@ -119,7 +119,10 @@ For each skill, with `<dir>` as the upstream skill directory:
    reported first, because it decides whether the skill may stay here. A
    skill can have no license file on either side: the `License:` line of its
    `UPSTREAM.md` then says so, and that state is not a change. A license file
-   that upstream added since the recorded commit is a changed license.
+   that upstream added since the recorded commit is a changed license. When
+   that line says that the upstream README states the license, compare the
+   license that the README names at `<ref>` with the recorded one. A changed
+   or removed statement is a changed license.
 6. Compare each upstream file at the recorded commit
    (`git -C <up> show <commit>:<path>`) with the local file. Every difference
    must appear in the `## Changes` list of `UPSTREAM.md`. Report any
@@ -160,8 +163,9 @@ For each picked skill:
    upstream text, stop and ask the user how to proceed.
 3. If the upstream license text changed, replace the local license file with
    it and tell the user. If upstream added a license file to a skill that had
-   none, copy it, and set the new license in the `License:` line of
-   `UPSTREAM.md`, in the `license` frontmatter field, and in the README row.
+   none, copy it. If the license changed, or a license file was added, also
+   update the `License:` line of `UPSTREAM.md`, the `license` frontmatter
+   field, and the README row.
 4. In `UPSTREAM.md`, set `Commit:` to the new SHA and its commit date
    (`git -C <up> log -1 --format="%H (%ad)" --date=short <ref>`). Update
    `## Changes` if an entry changed.

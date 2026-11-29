@@ -204,7 +204,11 @@ by hand:
    `none stated upstream, treated as MIT` as the license in steps 5 and 8,
    and in the README row.
 2. Copy the upstream license text, unchanged, into the skill directory as
-   `LICENSE` (or the file name the upstream project uses).
+   `LICENSE` (or the file name the upstream project uses). If the upstream
+   project has no license file and its README only names the license, there
+   is no license text to copy. Do not write a license file yourself. Say in
+   the `License:` line of `UPSTREAM.md` (step 5) where the license is stated,
+   and write `(see UPSTREAM.md)` in place of `(see LICENSE)` in step 8.
 3. If the upstream project has a `NOTICE` file or other required notices,
    copy them unchanged into the skill directory. The Apache License 2.0, for
    example, requires that you keep the `NOTICE` text.
