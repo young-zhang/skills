@@ -3,6 +3,7 @@ compare each answer with the answer that the browser got.
 
 Usage:
     python scripts/replay.py [FILE] [--read-post] [--root PATH] [--depth N]
+                             [--set NAME=VALUE]...
 
 ``FILE`` is the request file that the page hook or ``har.py`` wrote. The
 default is ``.discover-api/request.json``. The file holds the login values
@@ -34,27 +35,43 @@ Each claim is ``proved``, ``not proved``, or ``not tested``, with the
 reason. ``--root`` is a dotted path, for example ``data.items``, that
 limits the comparison to one part of the answer.
 
+``--set NAME=VALUE`` sends one more request, for an input that the capture
+does not have: request A with ``VALUE`` in place of the value that the page
+sent. ``NAME`` is a query parameter of the request, or the dotted path of a
+field in a JSON body. The option can repeat; each one changes the same
+request. The script sends that request only when both claims are proved.
+The browser has no answer for this input, so the script compares no value.
+It prints the status, the type, and how the field names differ from the
+answer for input A. ``--set`` changes only a single value that the request
+has, and keeps the type of a JSON value. It refuses a field that selects a
+GraphQL operation, and a change that makes the request a mutation. The
+``VALUE`` is on the command line, so it is not a secret to this script: use
+``--set`` for an input such as a date or a page size.
+
 The output has field names, counts, and the structure of the answer from
 ``shape.py``. The structure has 3 levels of field names; ``--depth`` gives
 another number of levels and does not change what is compared. The output
 never has a header value, a body value, or the address, which can hold an
 ID. Exit status 0 means that the first claim is proved
 and the second claim is proved or not tested. Exit status 1 is any other
-result of a request that was sent. Exit status 2 means that nothing useful
-was sent: a refused file or method, or an error.
+result of a request that was sent, also status 429 for the request of
+``--set``. Exit status 2 means that nothing useful was sent: a refused
+file, method, or ``--set``, or an error.
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
+import math
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Union
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote_plus, urlsplit
 
 import har
 import shape
@@ -69,6 +86,9 @@ STATES = ("present", "empty", "missing", "cut", "unreadable")
 JsonPath = tuple[Union[str, int], ...]
 # What ``fields`` returns for an answer that does not have the --root path.
 NO_ROOT: dict[JsonPath, str] = {("(the --root path is not in this answer)",): ""}
+# Field names that select the operation of a GraphQL request: its name, and
+# the ID of a persisted query. --set never changes a field with such a name.
+GRAPHQL_FIXED = ("operationName", "extensions")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -150,6 +170,149 @@ def refusal(requests: object, read_post: bool) -> str | None:
     return None
 
 
+def selects_operation(parts: list[str], old: object) -> bool:
+    """Whether a field selects the operation of a GraphQL request: the
+    operation name, the ID of a persisted query, or the document itself.
+    Another operation could change data, and the script cannot see that for
+    a persisted query.
+
+    >>> selects_operation(["extensions", "persistedQuery", "sha256Hash"], "abc"), selects_operation(["query"], "{ a }")
+    (True, True)
+    >>> selects_operation(["query"], "asthma"), selects_operation(["variables", "year"], 2024)
+    (False, False)
+    """
+    document = parts[-1] == "query" and isinstance(old, str) and har.is_graphql_document(old)
+    return document or any(part in GRAPHQL_FIXED for part in parts)
+
+
+def value_span(text: str, parts: list[str]) -> tuple[int, int]:
+    """Where the value at a path starts and ends in JSON text. With it, a
+    new value can take the place of the old one, and each other character
+    of the text stays as it is. A part of the path for a list is an index.
+    Raises ValueError or LookupError when the text has no such path.
+
+    >>> text = '{"a": [1, {"b c": "x,}" , "d": 0.10}], "d": 5}'
+    >>> [text[slice(*value_span(text, parts))] for parts in (["a", "1", "d"], ["a", "1", "b c"], ["d"], ["a", "0"])]
+    ['0.10', '"x,}"', '5', '1']
+    """
+    decoder = json.JSONDecoder()
+
+    def skip(index: int) -> int:
+        """The index of the next character that is not white space."""
+        while text[index : index + 1] in (" ", "\t", "\n", "\r"):
+            index += 1
+        return index
+
+    index = skip(0)
+    for part in parts:
+        opener = text[index : index + 1]
+        if opener not in ("{", "["):
+            raise LookupError(part)
+        index = skip(index + 1)
+        position = 0
+        while True:
+            if text[index : index + 1] in ("}", "]", ""):
+                raise LookupError(part)
+            if opener == "{":
+                key, index = decoder.raw_decode(text, index)
+                index = skip(skip(index) + 1)  # after the ":"
+                found = key == part
+            else:
+                found = position == int(part)
+            if found:
+                break
+            index = skip(decoder.raw_decode(text, index)[1])
+            if text[index : index + 1] == ",":
+                index = skip(index + 1)
+            position += 1
+    return index, decoder.raw_decode(text, index)[1]
+
+
+def override(request: dict[str, Any], settings: list[str]) -> tuple[dict[str, Any], list[str]]:
+    """A copy of ``request`` with the value of each ``NAME=VALUE`` in place
+    of the value that the page sent, and the names. ``NAME`` is a query
+    parameter that the request has one time, or the dotted path of a text, a
+    number, or a bool in a JSON body. A value of a JSON body keeps its type.
+    Raises RefusalError for any other name, and for a field that selects a
+    GraphQL operation. A message has the name and never the value.
+
+    >>> changed, names = override({"url": "https://a.example/x?q=a%20b&year=2024&k=1", "body": None}, ["year=2023/4"])
+    >>> changed["url"], names
+    ('https://a.example/x?q=a%20b&year=2023%2F4&k=1', ['year'])
+    >>> body = '{"variables": {"year": 2024,  "tags": ["a"]}, "query": "{ a }"}'
+    >>> override({"url": "https://a.example/graphql", "body": body}, ["variables.year=2023", "variables.tags.0=b"])[0]["body"]
+    '{"variables": {"year": 2023,  "tags": ["b"]}, "query": "{ a }"}'
+    """
+    changed = dict(request)
+    names: list[str] = []
+    for setting in settings:
+        name, equals, value = setting.partition("=")
+        if not name or not equals:
+            raise workdir.RefusalError("--set needs NAME=VALUE")
+        names.append(name)
+        split = urlsplit(changed["url"])
+        pairs = split.query.split("&") if split.query else []
+        hits = [index for index, pair in enumerate(pairs) if unquote_plus(pair.partition("=")[0]) == name]
+        body: Any = changed.get("body")
+        document: Any = None
+        old: Any = None
+        in_body = False
+        if isinstance(body, str):
+            try:
+                document = json.loads(body)
+                old = shape.descend(document, name)
+                in_body = isinstance(document, (dict, list))
+            except (LookupError, TypeError, ValueError):
+                pass
+        if hits and in_body:
+            raise workdir.RefusalError(f"--set {name}: the name is a query parameter and a field of the body")
+        if len(hits) > 1:
+            raise workdir.RefusalError(f"--set {name}: the request has this query parameter {len(hits)} times")
+        if not hits and not in_body:
+            raise workdir.RefusalError(
+                f"--set {name}: the request has no query parameter and no field of a JSON body with this name"
+            )
+        if hits:
+            raw_name, _, raw_value = pairs[hits[0]].partition("=")
+            old = unquote_plus(raw_value)
+        kind = shape.kind_of(old)
+        if selects_operation(name.split(".") if in_body else [name], old):
+            raise workdir.RefusalError(f"--set {name}: the field selects a GraphQL operation; it must stay as it is")
+        # The new value takes the place of the old one in the text of the
+        # address or of the body. Each other character stays as the page
+        # sent it.
+        if hits:
+            pairs[hits[0]] = f"{raw_name}={quote(value, safe='')}"
+            url = changed["url"]
+            start = url.find("?") + 1
+            end = start + len(split.query)
+            if not start or url[start:end] != split.query:
+                raise workdir.RefusalError(f"--set {name}: the query string cannot be changed in the address")
+            changed["url"] = url[:start] + "&".join(pairs) + url[end:]
+            continue
+        new: object = value
+        if kind in ("number", "bool"):
+            try:
+                new = json.loads(value)
+            except ValueError:
+                new = None
+            # NaN and Infinity are not JSON, and a number such as 1e999 is read as Infinity.
+            if shape.kind_of(new) != kind or (isinstance(new, float) and not math.isfinite(new)):
+                raise workdir.RefusalError(f"--set {name}: the value must be a {kind}, as the value that the page sent")
+        elif kind != "str":
+            raise workdir.RefusalError(f"--set {name}: the field is not a text, a number, or a bool")
+        try:
+            start, end = value_span(body, name.split("."))
+            text = body[:start] + json.dumps(new, ensure_ascii=False) + body[end:]
+            placed = shape.descend(json.loads(text), name) == new
+        except (LookupError, TypeError, ValueError):
+            placed = False
+        if not placed:  # for example, an object has the name two times
+            raise workdir.RefusalError(f"--set {name}: the field cannot be changed in the text of the body")
+        changed["body"] = text
+    return changed, names
+
+
 def fields(text: str, root: str) -> dict[JsonPath, str] | None:
     """The values of a JSON answer by path, each value as JSON text, or None
     when the answer is not JSON.
@@ -210,11 +373,15 @@ def field_names(paths: set[JsonPath]) -> list[str]:
     return sorted(names)
 
 
-def name_list(paths: set[JsonPath]) -> str:
-    """The count and the names of a set of fields, at most MAX_NAMES names."""
-    names = field_names(paths)
+def listed(names: list[str]) -> str:
+    """The count of some field names, and at most MAX_NAMES of them."""
     more = f", and {len(names) - MAX_NAMES} more" if len(names) > MAX_NAMES else ""
     return f"{len(names)} field{'' if len(names) == 1 else 's'}: " + ", ".join(names[:MAX_NAMES]) + more
+
+
+def name_list(paths: set[JsonPath]) -> str:
+    """The count and the names of a set of fields, at most MAX_NAMES names."""
+    return listed(field_names(paths))
 
 
 def state_of(observed: dict[str, Any]) -> str:
@@ -251,6 +418,35 @@ def compare(sent: str, seen: str, volatile: set[JsonPath], root: str) -> str | N
     return None
 
 
+def other_input(text: str, baseline: str, root: str) -> list[str]:
+    """The lines for the answer to the request of ``--set``, next to
+    ``baseline``, the answer for input A from Python. The browser has no
+    answer for this input, so no value is compared: the lines give how the
+    field names differ, and the top-level structure of both answers. They
+    are also printed for an answer with a failure status, because its field
+    names can show the cause."""
+    lines = [
+        "the answer with --set is not compared: the browser has no answer for this input. "
+        "Checked: the status, the type, and the field names."
+    ]
+    ours, theirs = fields(text, root), fields(baseline, root)
+    if ours is None or theirs is None:
+        lines.append("field names: not compared, because an answer is not JSON")
+    elif NO_ROOT in (ours, theirs):
+        lines.append("field names: not compared, because the --root path is not in the answer with --set")
+    else:
+        new, old = set(field_names(set(ours))), set(field_names(set(theirs)))
+        if new == old:
+            lines.append("field names: the same as in the answer for input A")
+        if new - old:
+            lines.append(f"field names only in the answer with --set: {listed(sorted(new - old))}")
+        if old - new:
+            lines.append(f"field names only in the answer for input A: {listed(sorted(old - new))}")
+    lines.append(f"top level of the answer with --set: {har.top_shape(text)}")
+    lines.append(f"top level of the answer for input A: {har.top_shape(baseline)}")
+    return lines
+
+
 def failure(status: int, kind: str, text: str, observed: dict[str, Any]) -> str | None:
     """Why an answer is a failed request, or None."""
     if status == 429:
@@ -268,35 +464,49 @@ def failure(status: int, kind: str, text: str, observed: dict[str, Any]) -> str 
     return None
 
 
-def run(requests: list[dict[str, Any]], root: str, depth: int = shape.DEPTH) -> tuple[list[str], bool]:
+def run(
+    requests: list[dict[str, Any]],
+    root: str,
+    depth: int = shape.DEPTH,
+    other: tuple[dict[str, Any], list[str]] | None = None,
+) -> tuple[list[str], bool]:
     """Send the requests and return the lines to print, and whether the
     first claim is proved and the second claim is proved or not tested.
-    ``depth`` is the number of levels of the structure to print."""
+    ``depth`` is the number of levels of the structure to print. ``other``
+    is the request of ``--set`` with the names that it changes; it is sent
+    last, and only when both claims are proved. Status 429 for it makes the
+    result False."""
     lines: list[str] = []
     answers: list[str] = []
+    sent = 0  # the requests that were sent, also one that got no answer
+    # The lines about the request of --set, which come after the two claims.
+    notes = ["the request with --set was not sent: both claims must be proved first"] if other else []
 
     def ask(request: dict[str, Any], title: str) -> str | None:
         """Send one request. Returns why it failed, or None."""
-        if answers:
+        nonlocal sent
+        if sent:
             time.sleep(PAUSE)
+        sent += 1
         status, kind, text = send(request)
         answers.append(text)
         media = har.media_type(kind) or "no content type"
         lines.append(f"{title}: {request['method']} -> {status}, {len(text)} characters, {media}")
         return failure(status, kind, text, request.get("observed") or {})
 
-    def finish(works: str, selects: str) -> tuple[list[str], bool]:
+    def finish(works: str, selects: str, blocked: bool = False) -> tuple[list[str], bool]:
         lines.append(f"headers sent: {', '.join(sorted(headers_of(first))) or 'none'}")
-        lines.append(f"requests sent: {len(answers)}")
+        lines.append(f"requests sent: {sent}")
         lines.append(f"works outside the browser: {works}")
         lines.append(f"the input selects the data: {selects}")
+        lines.extend(notes)
         try:
             document = json.loads(answers[0])
             lines.append("structure of the answer for input A:")
             lines.extend(shape.render(shape.descend(document, root) if root else document, depth))
         except (LookupError, TypeError, ValueError):
             lines.append("structure of the answer for input A: not JSON, or no --root path in it")
-        return lines, works == "proved" and not selects.startswith("not proved")
+        return lines, works == "proved" and not selects.startswith("not proved") and not blocked
 
     first = requests[0]
     seen_a = first.get("observed") or {}
@@ -341,7 +551,18 @@ def run(requests: list[dict[str, Any]], root: str, depth: int = shape.DEPTH) -> 
     if compare(seen_a["body"], seen_b["body"], volatile, root) is None:
         return finish(works, "not proved: the browser got the same data for input A and input B")
     problem = ask(second, "input B") or compare(answers[-1], seen_b["body"], volatile, root)
-    return finish(works, f"not proved: {problem}" if problem else "proved")
+    if problem or not other:
+        return finish(works, f"not proved: {problem}" if problem else "proved")
+    try:
+        problem = ask(other[0], f"--set {', '.join(other[1])}")
+    except (OSError, http.client.HTTPException) as error:
+        # The two claims stay proved. The message of an error can quote a
+        # value, so only its type is printed.
+        notes[:] = [f"the request with --set failed: no answer ({type(error).__name__})"]
+        return finish(works, "proved")
+    notes[:] = [f"the request with --set failed: {problem}"] if problem else []
+    notes.extend(other_input(answers[-1], answers[0], root))
+    return finish(works, "proved", blocked=bool(problem and problem.startswith("status 429")))
 
 
 def main(argv: list[str]) -> int:
@@ -350,6 +571,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--read-post", action="store_true", help="also send a POST that only reads")
     parser.add_argument("--root", default="", metavar="PATH", help="dotted path of the part to compare")
     parser.add_argument("--depth", type=int, default=shape.DEPTH, metavar="N", help="levels of the structure to print")
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        dest="settings",
+        metavar="NAME=VALUE",
+        help="send one more request, with this value for a query parameter or a JSON body field",
+    )
     args = parser.parse_args(argv)
     try:
         path = workdir.run_file(args.file)
@@ -357,7 +586,7 @@ def main(argv: list[str]) -> int:
         print(f"replay: {error}", file=sys.stderr)
         return 2
     # An error message can quote a header or body value, so only the type
-    # of an error is printed.
+    # of an error is printed. A RefusalError has a fixed message.
     try:
         try:
             text = path.read_text(encoding="utf-8")
@@ -369,10 +598,19 @@ def main(argv: list[str]) -> int:
             seen = (requests[0].get("observed") or {}).get("body")
             if isinstance(seen, str) and fields(seen, args.root) == NO_ROOT:
                 problem = "the --root path is not in the answer that the browser got for input A"
+        other = None
+        if not problem and args.settings:
+            other = override(requests[0], args.settings)
+            # The changed request must pass the same checks, so that --set
+            # cannot make a request that changes data.
+            problem = refusal([other[0]], args.read_post)
         if problem:
             print(f"replay: {problem}", file=sys.stderr)
             return 2
-        lines, ok = run(requests, args.root, args.depth)
+        lines, ok = run(requests, args.root, args.depth, other)
+    except workdir.RefusalError as error:
+        print(f"replay: {error}", file=sys.stderr)
+        return 2
     except Exception as error:  # noqa: BLE001 - print only the type
         print(f"replay: failed with {type(error).__name__}", file=sys.stderr)
         return 2

@@ -56,7 +56,7 @@ Files with upstream material:
   status, and the table of symptoms. The rows for `replay.py` are new.
 - `references/pacing-and-safety.md` is adapted from
   `plugin/references/pacing-and-safety.md`. The limits are those of `replay.py`:
-  at most 3 requests for each run, and at most 3 runs.
+  at most 3 requests for each run, one more with `--set`, and at most 3 runs.
 
 Not used from upstream:
 
@@ -71,7 +71,9 @@ Local additions, with no upstream material:
   and `scripts/replay.py`.
 - `references/har.md`, and the HAR file as a second capture source.
 - The comparison of each answer from Python with the answer that the browser
-  got, in place of a replay with a changed input.
+  got. The replay with a changed input is `replay.py --set`: one more request
+  after that comparison, with no proof, because the browser has no answer for
+  the changed input.
 
 ## Other sources
 

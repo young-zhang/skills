@@ -74,10 +74,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("location", "/api/results?year=2024")
             self.end_headers()
             return
-        if self.path.startswith("/busy"):
+        if "year=drop" in self.path:
+            # Close the connection with no answer.
+            self.close_connection = True
+            return
+        if self.path.startswith("/busy") or "year=busy" in self.path:
             status, data = 429, json.dumps({"message": "slow down"})
+        elif "year=bad" in self.path:
+            status, data = 400, json.dumps({"error": {"code": "bad-year"}})
         elif self.headers.get("x-auth") != TOKEN:
             data, kind = "<html><form>login</form></html>", "text/html"
+        elif "year=1999" in self.path:
+            # A year with no data: an error field and an empty list.
+            data = json.dumps({"error": {"code": "no-data"}, "items": []})
         elif self.path.startswith("/api/ignores-input"):
             data = json.dumps(results("2024"))
         elif self.path.startswith("/api/text"):
@@ -329,6 +338,151 @@ class ReplayTest(unittest.TestCase):
         status, out = self.run_replay([self.request("/api/results?year=2024", seen=stale)], "--depth", "1")
         self.assertEqual(status, 1, out)
         self.assertIn("differs from the answer of the browser in 1 field: items[].value", out)
+
+    def both(self, path: str = "/api/results?year={}&k=a%20b", **changes: Any) -> list[dict[str, Any]]:
+        """The requests for input A, the year 2024, and input B, the year 2023."""
+        return [
+            self.request(path.format("2024"), **changes),
+            self.request(path.format("2023"), "B", seen=results("2023"), **changes),
+        ]
+
+    def test_set_sends_one_more_request_for_another_input(self) -> None:
+        status, out = self.run_replay(self.both(), "--set", "year=2023")
+        self.assertEqual(status, 0, out)
+        # The other pairs of the query string stay as the page sent them.
+        self.assertEqual(SEEN[3]["path"], "/api/results?year=2023&k=a%20b")
+        self.assertEqual(len(SEEN), 4)
+        self.assertIn("--set year: GET -> 200", out)
+        self.assertIn("requests sent: 4", out)
+        self.assertIn("the answer with --set is not compared: the browser has no answer for this input.", out)
+        self.assertIn("field names: the same as in the answer for input A", out)
+        self.assertIn("top level of the answer with --set: items[2],total,requestId", out)
+        self.assertIn("top level of the answer for input A: items[1],total,requestId", out)
+        for secret in SECRETS:
+            self.assertNotIn(secret, out)
+
+    def test_set_shows_the_field_names_that_differ(self) -> None:
+        status, out = self.run_replay(self.both(), "--set", "year=1999")
+        self.assertEqual(status, 0, out)
+        self.assertIn("field names only in the answer with --set: 2 fields: error.code, items", out)
+        self.assertIn(
+            "field names only in the answer for input A: 4 fields: items[].name, items[].value, requestId, total", out
+        )
+        self.assertNotIn("no-data", out)
+
+    def test_set_changes_a_field_of_a_json_body_and_keeps_its_type(self) -> None:
+        # The text of the body has two spaces after a comma, a number with
+        # more digits than a float keeps, and a letter that is not ASCII.
+        # Each character that --set does not change must stay.
+        body = (
+            '{"year": %s,  "ratio": 0.1234567890123456789, "paging": {"size": %s, "all": %s}, "tags": ["%s"], "%s": 1}'
+        )
+        key = "Zo" + chr(235)
+        requests = [
+            self.request("/api/search", method="POST", body=body % ("2024", "10", "false", "a", key)),
+            self.request(
+                "/api/search", "B", seen=results("2023"), method="POST", body=body % ("2023", "10", "false", "a", key)
+            ),
+        ]
+        args = ["--read-post", "--set", "year=2023", "--set", "paging.size=50", "--set", "paging.all=true"]
+        status, out = self.run_replay(requests, *args, "--set", "tags.0=" + TOKEN)
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(SEEN), 4)
+        self.assertEqual(SEEN[3]["body"], body % ("2023", "50", "true", TOKEN, key))
+        self.assertIn("--set year, paging.size, paging.all, tags.0: POST -> 200", out)
+        self.assertNotIn(TOKEN, out)
+
+    def test_set_is_not_sent_before_both_claims_are_proved(self) -> None:
+        status, out = self.run_replay([self.request("/api/results?year=2024")], "--set", "year=2023")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(SEEN), 2)
+        self.assertIn("the request with --set was not sent: both claims must be proved first", out)
+        SEEN.clear()
+        stale = {"items": [{"name": "Pat Example", "value": 5}], "total": 1, "requestId": "r0"}
+        requests = [self.request("/api/results?year=2024", seen=stale), self.request("/api/results?year=2023", "B")]
+        status, out = self.run_replay(requests, "--set", "year=2023")
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(SEEN), 2)
+        self.assertIn("the request with --set was not sent", out)
+
+    def test_set_that_gets_status_429_fails_and_keeps_the_claims(self) -> None:
+        status, out = self.run_replay(self.both(), "--set", "year=busy")
+        self.assertEqual(status, 1, out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn("the input selects the data: proved", out)
+        self.assertIn("the request with --set failed: status 429, too many requests. Stop", out)
+
+    def test_set_that_gets_no_answer_keeps_the_claims(self) -> None:
+        status, out = self.run_replay(self.both(), "--set", "year=drop")
+        self.assertEqual(status, 0, out)
+        self.assertIn("requests sent: 4", out)
+        self.assertIn("works outside the browser: proved", out)
+        self.assertIn("the input selects the data: proved", out)
+        self.assertIn("the request with --set failed: no answer (", out)
+
+    def test_set_that_gets_a_failure_status_shows_its_field_names(self) -> None:
+        status, out = self.run_replay(self.both(), "--set", "year=bad")
+        self.assertEqual(status, 0, out)
+        self.assertIn("the request with --set failed: status 400", out)
+        self.assertIn("field names only in the answer with --set: 1 field: error.code", out)
+        self.assertIn("top level of the answer with --set: error", out)
+        self.assertNotIn("bad-year", out)
+
+    def test_set_refuses_what_it_must_not_change(self) -> None:
+        graphql = json.dumps(
+            {
+                "operationName": "Results",
+                "query": "query Results { a }",
+                "variables": {"year": 2024, "filter": {"status": "final"}, "none": None},
+                "extensions": {"persistedQuery": {"sha256Hash": "abc"}},
+            }
+        )
+        post = {"method": "POST", "body": graphql}
+        search = {"method": "POST", "body": '{"query": "asthma", "year": 2024, "all": false}'}
+        cases: list[tuple[str, dict[str, Any], str, str]] = [
+            ("/api/results?year=2024", {}, "year", "--set needs NAME=VALUE"),
+            ("/api/results?year=2024", {}, "=" + TOKEN, "--set needs NAME=VALUE"),
+            (
+                "/api/results?year=2024",
+                {},
+                "page=" + TOKEN,
+                "--set page: the request has no query parameter and no field",
+            ),
+            ("/api/results?k=1&k=2", {}, "k=" + TOKEN, "--set k: the request has this query parameter 2 times"),
+            ("/graphql?operationName=Results", {}, "operationName=Send", "selects a GraphQL operation"),
+            ("/graphql?query=%7B+a+%7D", {}, "query={ b }", "--set query: the field selects a GraphQL operation"),
+            ("/graphql", post, "operationName=Send", "selects a GraphQL operation"),
+            ("/graphql", post, "query=query Other { b }", "selects a GraphQL operation"),
+            ("/graphql", post, "extensions.persistedQuery.sha256Hash=def", "selects a GraphQL operation"),
+            ("/graphql", post, "variables.filter=" + TOKEN, "the field is not a text, a number, or a bool"),
+            ("/graphql", post, "variables.none=1", "the field is not a text, a number, or a bool"),
+            ("/graphql", post, "variables.year=" + TOKEN, "the value must be a number"),
+            ("/graphql", post, "variables.year=true", "the value must be a number"),
+            ("/api/search", search, "all=1", "--set all: the value must be a bool"),
+            ("/api/search", search, "year=NaN", "--set year: the value must be a number"),
+            ("/api/search", search, "year=-Infinity", "--set year: the value must be a number"),
+            ("/api/search", search, "year=1e999", "--set year: the value must be a number"),
+            (
+                "/api/search",
+                {"method": "POST", "body": '{"year": 2024, "year": 2024}'},
+                "year=2023",
+                "--set year: the field cannot be changed in the text of the body",
+            ),
+            ("/api/search", search, "query=mutation { deleteAll }", "a GraphQL mutation changes data"),
+            ("/api/search?year=2024", search, "year=2023", "the name is a query parameter and a field of the body"),
+        ]
+        for path, changes, setting, message in cases:
+            status, out = self.run_replay([self.request(path, **changes)], "--read-post", "--set", setting)
+            self.assertEqual((status, SEEN), (2, []), out)
+            self.assertIn(message, out)
+            self.assertNotIn(TOKEN, out)
+            self.assertFalse(self.file.exists())
+
+    def test_set_may_change_a_search_text_with_the_name_query(self) -> None:
+        requests = self.both("/api/results?year={}&query=asthma")
+        status, out = self.run_replay(requests, "--set", "query=a b&c")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(SEEN[3]["path"], "/api/results?year=2024&query=a%20b%26c")
 
     def test_a_missing_root_in_the_answers_for_b_is_not_proved(self) -> None:
         requests = [

@@ -9,9 +9,9 @@ a run, and tell the user to keep them in a script that uses the request record:
 
 - One request at a time. Never run two browser tool calls in parallel.
 - The agent sends requests to the site only through `replay.py`. One run of
-  `replay.py` sends at most 3 requests, with a pause of 1 second between them.
-  One run of the skill has at most 3 runs of `replay.py`. More runs need a new
-  answer from the user.
+  `replay.py` sends at most 3 requests, and one more with `--set`, with a pause
+  of 1 second between them. One run of the skill has at most 3 runs of
+  `replay.py`. More runs need a new answer from the user.
 - The agent never calls `fetch` in the page to send a request of its own, and
   never loads a page in a loop.
 - Retry only a connection error, one time, after a pause of 5 seconds.
