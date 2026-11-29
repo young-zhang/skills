@@ -47,26 +47,29 @@ lint:
 	$(RUFF) check $(PY_PATHS)
 	$(MYPY) $(PY_PATHS)
 
-# uv keeps one environment for a script, with the Python version that ran
-# the script last. So each test target gives its Python version. uv downloads
-# a version that is not installed.
+# The test files: each tests/<skill-name>/test_*.py. make finds them, so a new
+# test file needs no change here.
+TESTS := $(sort $(wildcard tests/*/test_*.py))
+
+# A line break, to put each command of run_tests on its own recipe line.
+define NEWLINE
+
+
+endef
+
+# Run each test file on the Python version in $(1). Each file is its own uv
+# script, so a file can give its packages in inline metadata. make stops at
+# the first file that fails. uv keeps one environment for a script, with the
+# Python version that ran the script last, so each command gives the version.
+# uv downloads a version that is not installed. With no test file, the target
+# fails: without the check, it would pass and run nothing.
+run_tests = $(if $(TESTS),,$(error no test file matches tests/*/test_*.py))$(foreach test,$(TESTS),uv run --python $(1) $(test)$(NEWLINE))
+
 .PHONY: test
 test:
-	uv run --python 3.13 tests/reflow/test_reflow.py
-	uv run --python 3.13 tests/discover-api/test_shape.py
-	uv run --python 3.13 tests/discover-api/test_workdir.py
-	uv run --python 3.13 tests/discover-api/test_har.py
-	uv run --python 3.13 tests/discover-api/test_pick.py
-	uv run --python 3.13 tests/discover-api/test_replay.py
-	uv run --python 3.13 tests/discover-api/test_hook.py
+	$(call run_tests,3.13)
 
 # Python 3.9 is the oldest version that the scripts of the skills support.
 .PHONY: test-py39
 test-py39:
-	uv run --python 3.9 tests/reflow/test_reflow.py
-	uv run --python 3.9 tests/discover-api/test_shape.py
-	uv run --python 3.9 tests/discover-api/test_workdir.py
-	uv run --python 3.9 tests/discover-api/test_har.py
-	uv run --python 3.9 tests/discover-api/test_pick.py
-	uv run --python 3.9 tests/discover-api/test_replay.py
-	uv run --python 3.9 tests/discover-api/test_hook.py
+	$(call run_tests,3.9)

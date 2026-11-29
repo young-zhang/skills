@@ -361,6 +361,7 @@ The settings are in `ruff.toml` and `mypy.ini`.
 `skills/discover-api/assets/capture-hook.js`.
 
 The targets cover only the directories in `PY_PATHS` in the `Makefile`. When you
-add a script directory to a skill of your own, add it to `PY_PATHS`, and add
-each new test file to the `test` target. Do not add a skill that is a copy from
-another project: its files stay as they are.
+add a script directory to a skill of your own, add it to `PY_PATHS`. Do not add
+a skill that is a copy from another project: its files stay as they are. The
+test targets find each file `tests/<skill-name>/test_*.py`, so a new test file
+with such a name needs no change in the `Makefile`.
