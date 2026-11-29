@@ -146,7 +146,9 @@ the browser tools and for the scripts.
    an input: a page can change the value of the input for each kind of result,
    and the requests of one input then have several marks for it. Pick two
    requests that have the same mark for each other name and another mark for the
-   input: `q~1 type~3` and `q~2 type~3`.
+   input: `q~1 type~3` and `q~2 type~3`. A name with another value in each
+   request, for example a time stamp, has a mark of its own on each line and
+   does not count.
 4. **Ask** as rule 7 says.
 5. **Export the two requests.** The result is `.discover-api/request.json`.
    - Page hook: `browser_evaluate` with the function

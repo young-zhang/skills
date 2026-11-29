@@ -80,10 +80,12 @@ requests belong together. A mark stands for a value, not for an input: a page
 can change the value of the input for each kind of result, so the requests of
 one input can have several marks for it. Pick two requests that have the same
 mark for each other name and another mark for the input, for example
-`q~1 type~3` and `q~2 type~3`. The earlier one in the file is input A. Ask the
-user when the marks and the order do not show which request belongs to which
-input. The replay gives the same result when A and B change places; only the
-record needs the right names. When the input is a part of the path, the two
-requests have two addresses and are two candidates; give `har.py` one ID from
-each. When an address has only one request, the second one came from the cache,
-or the second action used another request. Ask the user what they did.
+`q~1 type~3` and `q~2 type~3`. A name with another value in each request, for
+example a time stamp, has a mark of its own on each line and does not count. The
+earlier one in the file is input A. Ask the user when the marks and the order do
+not show which request belongs to which input. The replay gives the same result
+when A and B change places; only the record needs the right names. When the
+input is a part of the path, the two requests have two addresses and are two
+candidates; give `har.py` one ID from each. When an address has only one
+request, the second one came from the cache, or the second action used another
+request. Ask the user what they did.

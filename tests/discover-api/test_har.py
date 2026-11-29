@@ -134,6 +134,16 @@ class HarTest(unittest.TestCase):
         self.assertEqual((rows[6]["body"], rows[7]["body"]), (["items[].a", "items[].b"], ["items[].b", "items[].a"]))
         self.assertEqual((rows[6]["bodyMarks"], rows[7]["bodyMarks"]), ([1, 1], [1, 1]))
 
+    def test_a_name_that_a_request_has_many_times_gets_its_marks_fast(self) -> None:
+        # 10,000 fields with one name. Each of them has the one mark of the name.
+        text = "&".join(f"k={number}" for number in range(10000))
+        entry = sample_har.entry(
+            "POST", "https://portal.example/api/x?" + text, {}, post={"mimeType": "text/plain", "text": text}
+        )
+        row = har.rows({"log": {"entries": [entry, entry]}})["rows"][1]
+        self.assertEqual((len(row["queryMarks"]), set(row["queryMarks"])), (10000, {1}))
+        self.assertEqual(set(row["bodyMarks"]), {1})
+
     def test_marks_stay_with_their_names_at_the_limit_of_names(self) -> None:
         body = {f"f{number}": number for number in range(har.MAX_NAMES + 5)}
         entry = sample_har.entry(

@@ -90,13 +90,21 @@ def body_fields(text: str | None) -> list[tuple[str, str]]:
 
     >>> body_fields('{"year": 2024, "filter": {"status": "final"}}')
     [('year', '2024'), ('filter.status', '"final"')]
+    >>> body_fields('{"a": 1, "b": 1.0, "c": 1e0, "d": 1.5}')
+    [('a', '1'), ('b', '1'), ('c', '1'), ('d', '1.5')]
     >>> body_fields("year=2024&page=2"), body_fields("some text with a name in it")
     ([('year', '"2024"'), ('page', '"2"')], [])
     """
     if not text:
         return []
+
+    def number(literal: str) -> int | float:
+        # 1.0 and 1e0 are the number 1, as a browser reads them.
+        value = float(literal)
+        return int(value) if value.is_integer() else value
+
     try:
-        return leaves(json.loads(text))
+        return leaves(json.loads(text, parse_float=number))
     except ValueError:
         fields = parse_qsl(text, keep_blank_values=True)
         is_form = "=" in text and all(FORM_NAME.fullmatch(name) for name, _ in fields)
@@ -126,11 +134,12 @@ def marker() -> Callable[[str, list[tuple[str, str]]], list[int]]:
         values: dict[str, list[str]] = {}
         for name, value in fields:
             values.setdefault(name, []).append(value)
-        marks = []
-        for name, _ in fields:
+        # One mark for each name, also for a name that occurs many times.
+        marks = {}
+        for name, every in values.items():
             seen = known.setdefault((scope, name), {})
-            marks.append(seen.setdefault(tuple(values[name]), len(seen) + 1))
-        return marks
+            marks[name] = seen.setdefault(tuple(every), len(seen) + 1)
+        return [marks[name] for name, _ in fields]
 
     return mark
 

@@ -209,6 +209,21 @@ class PickTest(unittest.TestCase):
             ],
         )
 
+    def test_only_the_first_address_with_marks_says_what_a_mark_is(self) -> None:
+        rows = [
+            row(number, f"https://a.example/api/{name}", query=["year"], queryMarks=[1 + number % 2])
+            for number, name in enumerate(["results", "results", "notes", "notes"])
+        ]
+        lines = [line for line in pick.render({"source": "hook", "rows": rows}) if "values that differ" in line]
+        self.assertEqual(
+            lines,
+            [
+                "   values that differ: query year (2). "
+                "A number after ~ stands for one value: the same number is the same value.",
+                "   values that differ: query year (2).",
+            ],
+        )
+
     def test_a_name_with_one_value_gets_no_mark(self) -> None:
         url = "https://a.example/api/results"
         rows = [row(number, url, query=["key"], queryMarks=[1], body=["page"], bodyMarks=[1]) for number in range(2)]

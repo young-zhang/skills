@@ -250,6 +250,7 @@ def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
         action = "listed last" if show_all else "left out; add --all to list them"
         lines.append(f"static files and analytics, {action}: {hosts}")
     shown = groups if show_all else groups[:MAX_GROUPS]
+    explained = False
     for number, group in enumerate(shown, 1):
         listed = [row for row in group if show_all or is_listed(row)]
         hidden = [row for row in group if not show_all and not is_listed(row)]
@@ -276,10 +277,10 @@ def render(document: dict[str, Any], show_all: bool = False) -> list[str]:
                 for scope in SCOPES
                 if any(kind == scope for kind, _ in differ)
             ]
-            lines.append(
-                f"   values that differ: {'; '.join(counts)}. "
-                "A number after ~ stands for one value: the same number is the same value."
-            )
+            # Only the first of these lines says what a mark is.
+            meaning = "" if explained else " A number after ~ stands for one value: the same number is the same value."
+            explained = True
+            lines.append(f"   values that differ: {'; '.join(counts)}.{meaning}")
         for row in listed:
             label = row.get("label") or "-"
             status = row["status"] if isinstance(row.get("status"), int) else "none"

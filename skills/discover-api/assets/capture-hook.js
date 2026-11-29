@@ -399,14 +399,18 @@
 
       return (scope, fields) => {
          const values = new Map();
-         fields.forEach(([name, value]) => values.set(name, (values.get(name) || []).concat([value])));
+         fields.forEach(([name, value]) => (values.get(name) || values.set(name, []).get(name)).push(value));
+         // One mark for each name, also for a name that occurs many times.
+         const marks = new Map();
 
-         return fields.map(([name]) => {
+         values.forEach((all, name) => {
             const key = JSON.stringify([scope, name]);
             const seen = known.get(key) || known.set(key, new Map()).get(key);
-            const value = JSON.stringify(values.get(name));
-            return seen.get(value) || seen.set(value, seen.size + 1).get(value);
+            const value = JSON.stringify(all);
+            marks.set(name, seen.get(value) || seen.set(value, seen.size + 1).get(value));
          });
+
+         return fields.map(([name]) => marks.get(name));
       };
    };
 
