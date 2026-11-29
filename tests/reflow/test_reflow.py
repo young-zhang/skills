@@ -424,6 +424,13 @@ class TableTests(unittest.TestCase):
         )
         self.assertEqual(reflow(result), result)
 
+    def test_list_item_below_a_paragraph_is_not_a_delimiter_row(self) -> None:
+        # "- | -" is a list item, so the lines are a paragraph and a list.
+        text = "a | b\n- | -\n"
+        self.assertEqual(reflow(text), text)
+        self.assertEqual(reflow("| a | b |\n- | -\n"), "| a | b |\n- | -\n")
+        self.assertEqual(reflow("a | b\n-|-\n"), "| a   | b   |\n|-----|-----|\n")
+
     def test_escaped_pipe_stays_inside_its_cell(self) -> None:
         self.assertIn(r"| a\|b | value |", reflow("| A | B |\n| --- | --- |\n| a\\|b | value |"))
 

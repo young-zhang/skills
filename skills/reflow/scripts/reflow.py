@@ -285,8 +285,14 @@ def is_delimiter(cells: list[str]) -> bool:
 
 def is_table_start(lines: list[str], i: int) -> bool:
     """True if ``lines[i]`` is a table header row: the next line is a
-    delimiter row with the same number of cells."""
+    delimiter row with the same number of cells.
+
+    A next line such as "- | -" starts a list item, and a list item ends
+    the paragraph above it, so it is not a delimiter row.
+    """
     if i + 1 >= len(lines) or "|" not in lines[i] or "|" not in lines[i + 1]:
+        return False
+    if LIST_RE.match(lines[i + 1]):
         return False
     delimiter = split_row(lines[i + 1])
     return is_delimiter(delimiter) and len(split_row(lines[i])) == len(delimiter)
