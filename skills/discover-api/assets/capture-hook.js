@@ -16,7 +16,9 @@
 //      input A (then "B"). The hook records nothing before the first label,
 //      so it does not keep the request of a login form.
 //   () => window.__apiHook.rows()
-//      Stop the capture and return one row with names only for each request.
+//      Stop the capture and return one row for each request. A row has names
+//      and, in place of each value, a number: the same number for the same
+//      value. It has no value.
 //      Save the result with `filename` .discover-api/rows.json for pick.py.
 //   () => window.__apiHook.export("<capture>", <id of A>, <id of B>)
 //      Return the request file for replay.py: the two requests with their
@@ -343,30 +345,69 @@
 
    // The functions below give the same names for a request as
    // scripts/har.py gives for a request of a HAR file.
-   const leafNames = (node, prefix, depth) => {
+
+   // The JSON text of a value, with the keys of each object in one order, so
+   // that the same value always gives the same text. The text keeps the
+   // type: the number 1, the text "1", and true give three texts.
+   const textOf = (node) => {
+      const sorted = (key, value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([first], [second]) => (first < second ? -1 : 1))) : value);
+      return JSON.stringify(node, sorted);
+   };
+
+   // The fields of a JSON document, three levels deep: for each one its
+   // dotted name and the text of its value. A list gives the names of its
+   // first item only. The value of each of those names is the text of the
+   // whole list, so that two lists are equal only when each item is.
+   const leaves = (node, prefix, depth, list) => {
       if (depth < 3 && node && typeof node === "object" && !Array.isArray(node) && Object.keys(node).length) {
-         return Object.entries(node).flatMap(([key, value]) => leafNames(value, prefix ? prefix + "." + key : key, depth + 1));
+         return Object.entries(node).flatMap(([key, value]) => leaves(value, prefix ? prefix + "." + key : key, depth + 1, list));
       }
 
       if (depth < 3 && Array.isArray(node) && node.length) {
-         return leafNames(node[0], prefix + "[]", depth + 1);
+         return leaves(node[0], prefix + "[]", depth + 1, list === undefined ? textOf(node) : list);
       }
 
-      return prefix ? [prefix] : [];
+      return prefix ? [[prefix, list === undefined ? textOf(node) : list]] : [];
    };
 
-   const bodyNames = (text) => {
+   // The fields of a request body, each one as a name and the text of its
+   // value: the fields of a JSON body, or of a form body. Empty for any
+   // other text.
+   const bodyFields = (text) => {
       if (!text) {
          return [];
       }
 
       try {
-         return leafNames(JSON.parse(text), "", 0).slice(0, maxNames);
+         return leaves(JSON.parse(text), "", 0);
       } catch (error) {
-         const names = Array.from(new URLSearchParams(text).keys());
-         const isForm = text.includes("=") && names.every((name) => /^[\w.\[\]-]{1,64}$/.test(name));
-         return isForm ? names.slice(0, maxNames) : [];
+         const fields = Array.from(new URLSearchParams(text).entries());
+         const isForm = text.includes("=") && fields.every((field) => /^[\w.\[\]-]{1,64}$/.test(field[0]));
+         // A form value is text: "1" in a form is not the number 1 of a JSON body.
+         return isForm ? fields.map(([name, value]) => [name, textOf(value)]) : [];
       }
+   };
+
+   // A function that gives each field of a request a mark: a number that
+   // stands for its value, so that a row needs no value. In one scope (the
+   // method and the address of the request, for the query string or for the
+   // body), two fields with the same name get the same mark only when they
+   // have the same value. A name can occur more than one time in a request;
+   // all its values, in their order, are then one value.
+   const marker = () => {
+      const known = new Map();
+
+      return (scope, fields) => {
+         const values = new Map();
+         fields.forEach(([name, value]) => values.set(name, (values.get(name) || []).concat([value])));
+
+         return fields.map(([name]) => {
+            const key = JSON.stringify([scope, name]);
+            const seen = known.get(key) || known.set(key, new Map()).get(key);
+            const value = JSON.stringify(values.get(name));
+            return seen.get(value) || seen.set(value, seen.size + 1).get(value);
+         });
+      };
    };
 
    // The operation name of a GraphQL request, and whether the request is a
@@ -483,18 +524,24 @@
       return /^[\w.+-]+\/[\w.+-]+$/.test(head) ? head : "";
    };
 
-   const row = (record, id) => {
+   const row = (record, id, mark) => {
       const url = new URL(record.url, document.baseURI);
       const [operation, mutation] = operationOf(record.body, url.search);
+      const address = url.origin + url.pathname;
+      const query = Array.from(url.searchParams.entries());
+      const body = bodyFields(record.body);
 
       return {
          id: id,
          label: record.label,
          method: record.method,
-         url: url.origin + url.pathname,
-         query: Array.from(url.searchParams.keys()),
+         url: address,
+         query: query.map((field) => field[0]),
+         queryMarks: mark("query " + record.method + " " + address, query),
          headers: record.headers.map((pair) => pair[0]),
-         body: bodyNames(record.body),
+         // A mark counts each value of a name, also below the limit of names.
+         body: body.slice(0, maxNames).map((field) => field[0]),
+         bodyMarks: mark("body " + record.method + " " + address, body).slice(0, maxNames),
          bodyState: record.bodyState,
          operation: operation,
          mutation: mutation,
@@ -542,7 +589,8 @@
          await new Promise((resolve) => setTimeout(resolve, settleMs));
          // Stop the capture, so that the IDs of the rows stay valid.
          paused = true;
-         return { source: "hook", capture: capture, rows: records.map(row) };
+         const mark = marker();
+         return { source: "hook", capture: capture, rows: records.map((record, id) => row(record, id, mark)) };
       },
       export: (captureId, first, second) => {
          if (captureId !== capture) {

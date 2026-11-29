@@ -317,5 +317,26 @@ const messageOf = (call) => {
    await slow;
    const afterClear = await window.__apiHook.rows();
 
-   console.log(JSON.stringify({ installed, storedRecords, storedLogin, inFrame, rows, typedAfter, exported, errors, afterNewCapture, edge, marked, latin, staleRecord, afterClear }));
+   // A row has a mark in place of each value. The second request differs
+   // from the first one in the type of two values and in two lists, and in
+   // nothing of the query string. The third request is the first one again.
+   window.__apiHook.clear();
+   window.__apiHook.label("A");
+   const one = { n: 1, flag: true, tags: ["a", "b"], items: [{ id: 1 }, { id: 2 }] };
+   const other = { n: "1", flag: 1, tags: ["a", "c"], items: [{ id: 1 }, { id: 3 }] };
+
+   for (const body of [one, other, one]) {
+      await fetch("/api/search?k=1&k=2&n=1", { method: "POST", body: JSON.stringify(body) });
+   }
+
+   // A form value is text: "1" is the text of the second request, and "true"
+   // is a third value of flag.
+   await fetch("/api/search?k=1&k=2&n=1", { method: "POST", body: new URLSearchParams({ n: "1", flag: "true" }) });
+   // The same object with its keys in another order is the same value.
+   await fetch("/api/search?k=1&k=2&n=1", { method: "POST", body: '{"items": [{"a": 1, "b": 2}]}' });
+   await fetch("/api/search?k=1&k=2&n=1", { method: "POST", body: '{"items": [{"b": 2, "a": 1}]}' });
+
+   const valueRows = (await window.__apiHook.rows()).rows;
+
+   console.log(JSON.stringify({ installed, storedRecords, storedLogin, inFrame, rows, typedAfter, exported, errors, afterNewCapture, edge, marked, latin, staleRecord, afterClear, valueRows }));
 })();

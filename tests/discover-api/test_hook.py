@@ -153,6 +153,28 @@ class HookTest(unittest.TestCase):
         self.assertEqual((upload["body"], upload["bodyState"]), ([], "changed"))
         self.assertEqual((typed["operation"], typed["mutation"], typed["response"]), ("Results", False, "present"))
 
+    def test_rows_have_a_mark_in_place_of_each_value(self) -> None:
+        # The requests for input A and input B have another year and the same key.
+        first, second = self.result["rows"]["rows"][:2]
+        self.assertEqual((first["queryMarks"], second["queryMarks"]), ([1, 1], [2, 1]))
+        # The text "1" and the bool true are not the number 1, and a list with
+        # the same first item and another second item is another list.
+        rows = self.result["valueRows"]
+        self.assertEqual(rows[0]["body"], ["n", "flag", "tags[]", "items[].id"])
+        self.assertEqual([row["bodyMarks"] for row in rows[:3]], [[1, 1, 1, 1], [2, 2, 2, 2], [1, 1, 1, 1]])
+        # A name that a request has two times has one value: both of its values.
+        self.assertEqual((rows[0]["query"], [row["queryMarks"] for row in rows]), (["k", "k", "n"], [[1, 1, 1]] * 6))
+        # A form value is text: "1" is the text of the second request, and "true" is a third value of flag.
+        self.assertEqual((rows[3]["body"], rows[3]["bodyMarks"]), (["n", "flag"], [2, 3]))
+        # The same object with its keys in another order is the same value.
+        self.assertEqual((rows[4]["body"], rows[5]["body"]), (["items[].a", "items[].b"], ["items[].b", "items[].a"]))
+        self.assertEqual((rows[4]["bodyMarks"], rows[5]["bodyMarks"]), ([1, 1], [1, 1]))
+        # Each row has one whole number for each name, and nothing else.
+        for row in [*self.result["rows"]["rows"], *self.result["edge"]["rows"], *rows]:
+            for names, marks in ((row["query"], row["queryMarks"]), (row["body"], row["bodyMarks"])):
+                self.assertEqual(len(marks), len(names))
+                self.assertTrue(all(type(mark) is int and mark > 0 for mark in marks), marks)
+
     def test_requests_that_need_care(self) -> None:
         rows = self.result["edge"]["rows"]
         self.assertNotIn(TOKEN, json.dumps(rows))

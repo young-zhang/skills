@@ -37,8 +37,10 @@ Files with upstream material:
     (`present`, `empty`, `cut`, `unreadable`, or `missing`).
   - The records and the label stay when the tab loads another page of the same
     site. The hook keeps them in `sessionStorage` during the load.
-  - `rows` gives names only, and no rank. The ranking is in `scripts/pick.py`,
-    which reads the rows of the hook and the rows of a HAR file.
+  - `rows` gives names and no value, and no rank. In place of each value of a
+    query parameter or of a body field, a row has a number: the same number for
+    the same value. The ranking is in `scripts/pick.py`, which reads the rows of
+    the hook and the rows of a HAR file.
   - `export` gives one or two requests with their values and with the answers
     that the page got. `scripts/replay.py` compares its own answers with them.
   - The address of a request is made absolute when the request starts.
