@@ -62,7 +62,6 @@ install uv or Python. Do not reflow by hand instead.
 | `--check`             | Write nothing. Exit with 1 if a file would change.        |
 | `--lines A-B[,C-D]`   | Rewrite only the blocks on these lines. One file only.    |
 | `--changed`           | Rewrite only the blocks that differ from Git `HEAD`.      |
-| `-`                   | Read standard input and write standard output.            |
 
 ## What stays unchanged
 

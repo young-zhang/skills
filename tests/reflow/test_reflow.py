@@ -31,7 +31,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import types
 import unittest
 from pathlib import Path
 
@@ -387,31 +386,25 @@ class CliCase(unittest.TestCase):
     def read(self) -> str:
         return self.path.read_bytes().decode("utf-8")
 
-    def run_cli(self, *argv: str, stdin: bytes = b"") -> tuple[int, bytes, str]:
-        """Run the command line. Return the exit code, stdout, and stderr."""
-        out, err = io.BytesIO(), io.StringIO()
-        saved = sys.stdin, sys.stdout
-        sys.stdin = types.SimpleNamespace(buffer=io.BytesIO(stdin))
-        sys.stdout = types.SimpleNamespace(buffer=out)
-        try:
-            with contextlib.redirect_stderr(err):
-                code = script.main(list(argv))
-        finally:
-            sys.stdin, sys.stdout = saved
-        return code, out.getvalue(), err.getvalue()
+    def run_cli(self, *argv: str) -> tuple[int, str]:
+        """Run the command line. Return the exit code and stderr."""
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = script.main(list(argv))
+        return code, err.getvalue()
 
 
 class CliTests(CliCase):
     def test_file_is_reflowed_in_place(self) -> None:
         self.write(LONG + "\n")
-        code, _, err = self.run_cli(str(self.path))
+        code, err = self.run_cli(str(self.path))
         self.assertEqual(code, 0)
         self.assertEqual(self.read(), WRAPPED + "\n")
         self.assertIn("reflowed:", err)
 
     def test_check_reports_a_change_and_writes_nothing(self) -> None:
         self.write(LONG + "\n")
-        code, _, err = self.run_cli("--check", str(self.path))
+        code, err = self.run_cli("--check", str(self.path))
         self.assertEqual(code, 1)
         self.assertEqual(self.read(), LONG + "\n")
         self.assertIn("would reflow:", err)
@@ -419,11 +412,6 @@ class CliTests(CliCase):
     def test_check_passes_on_a_formatted_file(self) -> None:
         self.write(WRAPPED + "\n")
         self.assertEqual(self.run_cli("--check", str(self.path))[0], 0)
-
-    def test_dash_reads_stdin_and_writes_stdout(self) -> None:
-        code, out, _ = self.run_cli("-", stdin=(LONG + "\n").encode("utf-8"))
-        self.assertEqual(code, 0)
-        self.assertEqual(out, (WRAPPED + "\n").encode("utf-8"))
 
     def test_width_option(self) -> None:
         self.write("alpha beta gamma\n")
@@ -441,12 +429,12 @@ class CliTests(CliCase):
         self.addCleanup(os.chmod, self.path, stat.S_IREAD | stat.S_IWRITE)
         if os.access(self.path, os.W_OK):
             self.skipTest("this user can write a read-only file")
-        code, _, err = self.run_cli(str(self.path))
+        code, err = self.run_cli(str(self.path))
         self.assertEqual(code, 2)
         self.assertIn("reflow:", err)
 
     def test_missing_file_gives_exit_code_2(self) -> None:
-        code, _, err = self.run_cli(str(self.root / "absent.md"))
+        code, err = self.run_cli(str(self.root / "absent.md"))
         self.assertEqual(code, 2)
         self.assertIn("absent.md", err)
 
@@ -499,7 +487,7 @@ class ChangedTests(CliCase):
     def test_changed_reflows_only_the_blocks_that_differ_from_head(self) -> None:
         self.commit(LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n")
         self.write(LONG + "\n\n" + LONG + " word\n\n|a|b|\n|-|-|\n|1|2|\n")
-        code, _, _ = self.run_cli("--changed", str(self.path))
+        code, _ = self.run_cli("--changed", str(self.path))
         self.assertEqual(code, 0)
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n\n|a|b|\n|-|-|\n|1|2|\n")
@@ -536,7 +524,7 @@ class ChangedTests(CliCase):
                 self.skipTest("the temporary directory is inside a Git work tree")
             target = Path(outside) / "doc.md"
             target.write_bytes((LONG + "\n").encode("utf-8"))
-            code, _, err = self.run_cli("--changed", str(target))
+            code, err = self.run_cli("--changed", str(target))
             self.assertEqual(code, 2)
             self.assertIn("Git", err)
             self.assertEqual(target.read_bytes().decode("utf-8"), LONG + "\n")

@@ -7,7 +7,6 @@
 Usage:
     reflow.py [--width N] [--table-max-width N] [--check]
               [--lines A-B[,C-D] | --changed] FILE...
-    reflow.py [options] -          (read stdin, write stdout)
 
 What is rewritten:
 - Paragraphs, list items (with a hanging indent), and block quotes are wrapped
@@ -667,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
         "files",
         nargs="+",
         metavar="FILE",
-        help="file to reflow in place; '-' reads stdin and writes stdout",
+        help="file to reflow in place",
     )
     parser.add_argument("--width", type=int, default=WIDTH, metavar="N", help="column width (default: 80)")
     parser.add_argument(
@@ -698,18 +697,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--width must be 1 or more")
     if args.lines and len(args.files) != 1:
         parser.error("--lines takes exactly one file")
-    if "-" in args.files and (len(args.files) != 1 or args.changed):
-        parser.error("'-' cannot be used with other files or with --changed")
 
     failed = False
     would_change = False
     for name in args.files:
         try:
-            if name == "-":
-                data = sys.stdin.buffer.read()
-            else:
-                with open(name, "rb") as source:
-                    data = source.read()
+            with open(name, "rb") as source:
+                data = source.read()
             text = data.decode("utf-8")
             selection = changed_ranges(name) if args.changed else args.lines
         except (OSError, UnicodeDecodeError, GitError) as error:
@@ -718,10 +712,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         new = reflow(text, args.width, args.table_max_width, selection)
-        if name == "-":
-            if not args.check:
-                sys.stdout.buffer.write(new.encode("utf-8"))
-        elif new == text:
+        if new == text:
             print(f"unchanged: {name}", file=sys.stderr)
         elif args.check:
             print(f"would reflow: {name}", file=sys.stderr)
