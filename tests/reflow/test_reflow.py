@@ -509,6 +509,28 @@ class TableTests(unittest.TestCase):
             with self.subTest(head=head, tail=tail):
                 self.assertEqual(reflow(head + tail + "\n"), head + reflow(tail + "\n"))
 
+    def test_rows_below_any_table_header_of_markdown_it_stay(self) -> None:
+        # Each text has a line that markdown-it reads as a table header, and
+        # the long line is a row of that table.
+        long = "word " * 18 + "\n"
+        for text in (
+            "Key: a |\n---\n" + long,
+            "- x\n\n\ta |\n\t---\n  " + long,
+            "a |\n:---\nKey: v\n" + long,
+            "intro\na |\n:---\nKey: v\n" + long,
+            "|---|---|\na |\n---\n" + long,
+            "| a\n---\n" + long,
+            "$$\na | b\n--- | ---\n$$\n" + long,
+            # Inside the list item, "| a |" is a header of one cell.
+            "- | a |\n  ---\n  " + long,
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # Both parsers read this table in the list item, and it ends at the
+        # blank line.
+        head = "- | Name | Status |\n  | --- | --- |\n\n"
+        self.assertEqual(reflow(head + "  " + long), head + reflow("  " + long))
+
     def test_indented_delimiter_row_starts_no_table(self) -> None:
         # A line indented 4 columns is code, so markdown-it reads no table,
         # and the text below is reflowed.

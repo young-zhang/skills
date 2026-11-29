@@ -354,7 +354,7 @@ def continues_table(lines: list[str], i: int, width: int) -> bool:
     return kind not in ("blank", "fence", "heading", "quote", "list", "marker", "html")
 
 
-def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
+def header_region_end(lines: list[str], i: int, base: int, width: int, item: bool) -> int:
     """Return the end of the lines that stay as they are below ``lines[i]``,
     the line directly above a table delimiter row.
 
@@ -370,10 +370,12 @@ def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
     ``base`` is the first column of the list item that holds ``lines[i]``,
     or 0. So the end is after the rows of that table.
 
-    When ``lines[i]`` starts a list item, the item of GitHub goes on past
-    blank lines, over the lines indented past its marker, and markdown-it
-    can read such a line as indented code. So the end is then after the
-    blank lines and the indented lines below the rows too. A fence or a
+    ``item`` is True when ``lines[i]`` starts a list item for GitHub, and
+    markdown-it reads the whole line, with the list marker, as the table
+    header. The item of GitHub goes on past blank lines, over the lines
+    indented past its marker, and markdown-it can read such a line as
+    indented code. So the end is then after the blank lines and the
+    indented lines below the rows too. A fence or a
     raw HTML region among those lines goes on to its closing line for
     markdown-it, which has no list item there. So the end is after that
     closing line. A line indented 4 columns past ``base`` opens no such
@@ -384,7 +386,7 @@ def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
     j = i + 2
     while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width):
         j += 1
-    if not LIST_RE.match(lines[i]):
+    if not item:
         return j
     margin = indent_columns(lines[i])
     while j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
@@ -634,6 +636,23 @@ def reflow_lines(
     def keep(i: int, j: int) -> None:
         out.extend((lines[k], k) for k in range(i, j))
 
+    def freeze_tables(block: list[str], start: int, base: int) -> None:
+        """Keep the lines below each line of ``block`` that markdown-it
+        reads as a table header, with the line below it as the delimiter
+        row. ``block[k]`` stands for ``lines[start + k]``, and the line
+        below the block is ``lines[start + len(block)]``. ``block[0]`` can
+        be the text of a list item without its marker. ``base`` is the
+        first column of the list item that holds the block, or 0. See
+        header_region_end().
+        """
+        nonlocal frozen
+        end = start + len(block)
+        check = block + lines[end : end + 1]
+        for k in range(len(block)):
+            if is_markdown_it_table_start(check, k, base):
+                item = check[k] == lines[start + k] and bool(LIST_RE.match(check[k]))
+                frozen = max(frozen, header_region_end(lines, start + k, base, width, item))
+
     def put(i: int, j: int, new: list[str] | None) -> None:
         if new is None or new == lines[i:j] or i < frozen or (selected and not selected(i, j)):
             keep(i, j)
@@ -698,13 +717,20 @@ def reflow_lines(
         # Any other line with a tab in its indent stays as it is too, except a
         # fence line: the code block that it opens must be known.
         is_code = margin >= 4 and (list_content is None or margin >= list_content + 4)
+        # The first column of the list item that holds this line, or 0.
+        item_column = list_content if list_content is not None and margin >= list_content else 0
+
+        # markdown-it reads any block as a table when its first line is a
+        # table header, such as a list item, a quote, a heading, or a
+        # "Key: value" line. A table that both parsers read is formatted
+        # below, and a line of indented code is no table header.
+        if not is_code and not (kind == "table" and is_table_start(lines, i)):
+            freeze_tables(lines[i : i + 1], i, item_column)
+
         if is_code or ("\t" in lead and not fence_marker(line)):
             keep(i, i + 1)
             i += 1
             continue
-
-        # The first column of the list item that holds this line, or 0.
-        item_column = list_content if list_content is not None and margin >= list_content else 0
 
         fence = fence_marker(line)
         if fence:
@@ -713,14 +739,6 @@ def reflow_lines(
             lazy = text_above = False
             i = j
             continue
-
-        # markdown-it reads a list item, a quote, a heading, or another of
-        # these blocks as a table when its first line is a table header.
-        # GitHub reads the block. See header_region_end().
-        if kind in ("heading", "quote", "list", "ref", "shell", "definition", "math") and is_markdown_it_table_start(
-            lines, i, item_column
-        ):
-            frozen = max(frozen, header_region_end(lines, i, item_column, width))
 
         if kind in ("heading", "rule", "ref", "shell", "definition", "meta", "marker"):
             if kind == "heading" or RULE_RE.match(line.strip(" \t")):
@@ -746,6 +764,9 @@ def reflow_lines(
                     j = raw_region_end(lines, j, item_column) if starts_raw_region(lines[j]) else j + 1
                 j = j + 1 if j < n else 0
             if j:
+                # markdown-it and GitHub read the block as paragraph text, in
+                # which a table can start.
+                freeze_tables(lines[i:j], i, item_column)
                 keep(i, j)
                 text_above = False
                 i = j
@@ -796,7 +817,7 @@ def reflow_lines(
             # stay as they are too: a rewrite can remove the delimiter row,
             # and then a second run would join the quote.
             if is_markdown_it_table_start(new + lines[j : j + 1], 0, item_column):
-                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width))
+                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width, False))
             put(i, j, new)
             lazy = text_above = True
             i = j
@@ -821,6 +842,10 @@ def reflow_lines(
             # Rows with different indents can be a table for one Markdown
             # parser and paragraph text for another, so they stay as they are.
             uniform = all(indent_of(row) == lead for row in lines[i:j])
+            # Lines that are no table are paragraph text, in which
+            # markdown-it can read a table that the script does not find.
+            if not is_table_start(lines, i):
+                freeze_tables(lines[i:tail], i, item_column)
             put(i, j, format_table(lines[i:j], table_max_width) if uniform and not lazy else None)
             text_above = False
             keep(j, tail)
@@ -858,11 +883,12 @@ def reflow_lines(
                 and line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
                 and not (j < n and UNDERLINE_RE.match(lines[j].strip()))
             )
-            # As below a paragraph, a last line with a "|" above an underline
-            # is a table header row for markdown-it.
-            if j < n and UNDERLINE_RE.match(lines[j].strip()) and is_markdown_it_table_start(lines, j - 1, len(prefix)):
-                frozen = max(frozen, header_region_end(lines, j - 1, len(prefix), width))
             parts = [content] + lines[i + 1 : j]
+            # Inside the item, markdown-it can read its text, or a line of
+            # it, as a table header, such as "a |" above the underline "---".
+            # A table that GitHub reads there too is the same for both.
+            if not is_table_start(parts + lines[j : j + 1], 0):
+                freeze_tables(parts, i, len(prefix))
             below = lines[j : j + 1]
             put(i, j, wrap_block(parts, prefix, " " * len(prefix), width, below, len(prefix)) if is_prose else None)
             if is_item:
@@ -876,11 +902,10 @@ def reflow_lines(
         j = i + 1
         while j < n and line_kind(lines, j, width) == "text":
             j += 1
+        # markdown-it can read a line of the paragraph as a table header,
+        # such as "a |" above the setext underline "---".
+        freeze_tables(lines[i:j], i, item_column)
         if j < n and UNDERLINE_RE.match(lines[j].strip()):
-            # markdown-it reads a last line with a "|" above an underline
-            # such as "---" as the header row of a one-column table.
-            if is_markdown_it_table_start(lines, j - 1, item_column):
-                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width))
             keep(i, j + 1)
             # Below an indented paragraph, the underline can be text of a
             # list item, and so can the lines after it.
