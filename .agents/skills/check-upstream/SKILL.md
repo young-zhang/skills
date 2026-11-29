@@ -120,9 +120,10 @@ For each skill, with `<dir>` as the upstream skill directory:
    skill can have no license file on either side: the `License:` line of its
    `UPSTREAM.md` then says so, and that state is not a change. A license file
    that upstream added since the recorded commit is a changed license. When
-   that line says that the upstream README states the license, compare the
-   license that the README names at `<ref>` with the recorded one. A changed
-   or removed statement is a changed license.
+   the skill has no local license file, also read the upstream README at
+   `<ref>`. Compare the license that it states, or the fact that it states
+   none, with the `License:` line. A license that was added, changed, or
+   removed there is a changed license.
 6. Compare each upstream file at the recorded commit
    (`git -C <up> show <commit>:<path>`) with the local file. Every difference
    must appear in the `## Changes` list of `UPSTREAM.md`. Report any
