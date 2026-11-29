@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -59,6 +61,8 @@ FILL_PULLED = ("aaaa " * 15).strip()
 CJK_NAME = chr(0x540D) + chr(0x79F0)  # 2 characters, 4 columns
 CJK_HELLO = "".join(map(chr, (0x4F60, 0x597D, 0x4E16, 0x754C)))  # 4 characters, 8 columns
 BOM = chr(0xFEFF)  # byte order mark
+NBSP = chr(0xA0)  # non-breaking space
+IDEOGRAPHIC_SPACE = chr(0x3000)
 
 
 def words(text: str) -> list[str]:
@@ -130,7 +134,29 @@ class WrapTests(unittest.TestCase):
 
     def test_wikilink_with_spaces_stays_on_one_line(self) -> None:
         link = "[[Some Page Name With Spaces|alias text]]"
-        result = reflow("aaaa " * 14 + "see " + link + " for details.")
+        result = reflow("aaaa " * 12 + "see " + link + " for details.")
+        self.assertIn(link, result)
+
+    def test_non_ascii_spaces_are_kept(self) -> None:
+        self.assertEqual(reflow("one" + NBSP + "two\nthree"), "one" + NBSP + "two three")
+        pair = "a" + IDEOGRAPHIC_SPACE + "b"
+        self.assertIn(pair, reflow(pair + " " + LONG))
+
+    def test_leading_non_breaking_space_is_not_repeated(self) -> None:
+        self.assertEqual(reflow(NBSP + "alpha beta"), NBSP + "alpha beta")
+        result = reflow(NBSP + LONG)
+        self.assertEqual(result.count(NBSP), 1)
+        self.assertEqual(reflow(result), result)
+
+    def test_wide_gap_is_narrowed_when_the_word_then_fits(self) -> None:
+        # 78 columns, two spaces, one character: 81 columns with the gap, 80 with one space.
+        result = reflow("aaaa " * 15 + "bb.  X")
+        self.assertEqual(result, "aaaa " * 15 + "bb. X")
+        self.assertEqual(reflow(result), result)
+
+    def test_link_destination_in_angle_brackets_stays_on_one_line(self) -> None:
+        link = "[doc](<my long file name.md>)"
+        result = reflow("aaaa " * 12 + "see " + link + " for details.")
         self.assertIn(link, result)
 
     def test_wide_characters_count_as_two_columns(self) -> None:
@@ -177,6 +203,19 @@ class BlockTests(unittest.TestCase):
 
     def test_obsidian_callout_title_is_not_merged_with_the_body(self) -> None:
         self.assert_unchanged("> [!tip]- Title here\n> Body of the callout.")
+
+    def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
+        self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")
+
+    def test_quote_lines_with_indents_up_to_three_columns_are_one_quote(self) -> None:
+        # The fence inside the quote must stay a fence: its lines are not prose.
+        self.assertEqual(reflow("> ~~~\n > a\n > b\n > ~~~"), "> ~~~\n> a\n> b\n> ~~~")
+
+    def test_quote_lines_with_different_indents_stay_separate(self) -> None:
+        self.assert_unchanged("- item\n  > quoted line\n> top level quote")
+
+    def test_tag_name_that_starts_with_pre_does_not_stop_the_reflow(self) -> None:
+        self.assertEqual(reflow("<pretty> x\n\n" + LONG), "<pretty> x\n\n" + WRAPPED)
 
     def test_hard_break_inside_a_quote_survives(self) -> None:
         self.assert_unchanged("> line one  \n> line two")
@@ -298,6 +337,12 @@ class TableTests(unittest.TestCase):
         self.assertEqual(reflow(text, table_max_width=20), compact)
         self.assertEqual(reflow(compact, table_max_width=20), compact)
 
+    def test_non_breaking_space_in_a_cell_is_kept(self) -> None:
+        self.assertEqual(
+            reflow("| a | b |\n|---|---|\n| " + NBSP + " | x |"),
+            "| a   | b   |\n|-----|-----|\n| " + NBSP + "   | x   |",
+        )
+
     def test_table_max_width_aligns_a_table_that_fits(self) -> None:
         self.assertEqual(
             reflow("|a|b|\n|-|-|\n|1|2|", table_max_width=20),
@@ -389,6 +434,16 @@ class CliTests(CliCase):
         self.write("|a|b|\n|-|-|\n|" + "x" * 30 + "|2|\n")
         self.run_cli("--table-max-width", "20", str(self.path))
         self.assertEqual(self.read(), "| a | b |\n|---|---|\n| " + "x" * 30 + " | 2 |\n")
+
+    def test_write_error_gives_exit_code_2(self) -> None:
+        self.write(LONG + "\n")
+        os.chmod(self.path, stat.S_IREAD)
+        self.addCleanup(os.chmod, self.path, stat.S_IREAD | stat.S_IWRITE)
+        if os.access(self.path, os.W_OK):
+            self.skipTest("this user can write a read-only file")
+        code, _, err = self.run_cli(str(self.path))
+        self.assertEqual(code, 2)
+        self.assertIn("reflow:", err)
 
     def test_missing_file_gives_exit_code_2(self) -> None:
         code, _, err = self.run_cli(str(self.root / "absent.md"))
@@ -491,10 +546,16 @@ FRONTMATTER = re.compile(r"\A(---|\+\+\+)\n.*?\n\1\n", re.S)
 
 
 def render(text: str) -> str:
-    """Render to HTML and remove differences that a reflow is allowed to make."""
+    """Render to HTML and remove differences that a reflow is allowed to make.
+
+    Outside code blocks, a run of spaces, tabs, and line breaks counts as one
+    space. The text of a code block is compared exactly.
+    """
     body = FRONTMATTER.sub("", text, count=1)
     html = MarkdownIt("commonmark").enable("table").enable("strikethrough").render(body)
-    return re.sub(r"\s+", " ", html).replace("> <", "><").strip()
+    parts = re.split(r"(<pre>.*?</pre>)", html, flags=re.S)
+    parts[0::2] = [re.sub(r"[ \t\n]+", " ", part).replace("> <", "><") for part in parts[0::2]]
+    return "".join(parts).strip()
 
 
 def first_difference(before: str, after: str) -> str:

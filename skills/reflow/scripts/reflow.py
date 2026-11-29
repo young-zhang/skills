@@ -77,7 +77,7 @@ RULE_RE = re.compile(r"^([-*_])( *\1){2,}$")
 # A setext heading underline. Below a paragraph, any number of = or - makes
 # that paragraph a heading.
 UNDERLINE_RE = re.compile(r"^(=+|-+)$")
-LIST_RE = re.compile(r"^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$")
+LIST_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
 # A "Key: value" metadata line, such as "Status: draft".
 META_RE = re.compile(r"^[A-Z][A-Za-z0-9 /&()._-]*:\s\S")
 # A reference link definition or a footnote definition: `[id]: url`.
@@ -91,17 +91,14 @@ ALERT_RE = re.compile(r"^\[![A-Za-z][\w-]*\][+-]?(\s.*)?$")
 DEFINITION_RE = re.compile(r"^:\s+\S")
 HTML_RE = re.compile(r"^<[A-Za-z/!?]")
 AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
-# HTML blocks that end at a closing text, not at a blank line.
-HTML_ENDS = (
-    ("<!--", "-->"),
-    ("<pre", "</pre>"),
-    ("<script", "</script>"),
-    ("<style", "</style>"),
-    ("<textarea", "</textarea>"),
-)
-# One word: characters that are not spaces, where a code span and a wikilink
-# count as one character even when they contain spaces.
-WORD_RE = re.compile(r"(?:(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|\S)+")
+# An HTML block that starts with one of these tags ends at the closing tag,
+# not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
+RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
+# One word: characters other than a space or a tab. A code span, a wikilink,
+# and a link destination in angle brackets count as one character even when
+# they contain spaces. Every other space character, such as a non-breaking
+# space, is part of a word, so the text keeps it.
+WORD_RE = re.compile(r"(?:(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|\]\(<[^<>]*>|[^ \t])+")
 
 
 def columns(text: str) -> int:
@@ -120,6 +117,14 @@ def columns(text: str) -> int:
     return total
 
 
+def indent_of(line: str) -> str:
+    """Return the indent of ``line``: its leading spaces and tabs.
+
+    Any other space character, such as a non-breaking space, is text.
+    """
+    return line[: len(line) - len(line.lstrip(" \t"))]
+
+
 def fence_marker(line: str) -> str | None:
     """Return the fence characters if ``line`` opens a fenced code block."""
     match = FENCE_RE.match(line)
@@ -133,16 +138,19 @@ def fence_marker(line: str) -> str | None:
     return marker
 
 
-def closes_fence(line: str, marker: str) -> bool:
+def closes_fence(line: str, marker: str, indent: int) -> bool:
     """True if ``line`` closes a code fence that ``marker`` opened.
 
     A closing fence repeats the opening character at least as many times and
     has no info string. A line that only starts with the opening characters,
     such as "```bash" inside a "````text" block, does not close the block.
+    ``indent`` is the indent of the opening fence. A line that is indented 4
+    or more columns deeper is content of the block, not a closing fence.
     """
     candidate = line.strip()
     run = len(candidate) - len(candidate.lstrip(marker[0]))
-    return run >= len(marker) and not candidate[run:].strip()
+    deeper = len(indent_of(line)) - indent
+    return deeper < 4 and run >= len(marker) and not candidate[run:].strip()
 
 
 def is_shell_line(line: str) -> bool:
@@ -152,13 +160,17 @@ def is_shell_line(line: str) -> bool:
 
 
 def split_row(row: str) -> list[str]:
-    """Split a table row into cell strings without the outer spaces."""
-    s = row.strip()
+    """Split a table row into cell strings without the outer spaces and tabs.
+
+    Any other space character, such as a non-breaking space, stays in the
+    cell.
+    """
+    s = row.strip(" \t")
     if s.startswith("|"):
         s = s[1:]
     if s.endswith("|") and not s.endswith("\\|"):
         s = s[:-1]
-    return [cell.strip() for cell in re.split(r"(?<!\\)\|", s)]
+    return [cell.strip(" \t") for cell in re.split(r"(?<!\\)\|", s)]
 
 
 def is_delimiter(cells: list[str]) -> bool:
@@ -181,7 +193,7 @@ def line_kind(lines: list[str], i: int, width: int) -> str:
     other kind ends the paragraph above it.
     """
     line = lines[i]
-    s = line.strip()
+    s = line.strip(" \t")
     if not s:
         return "blank"
     if fence_marker(line):
@@ -292,7 +304,7 @@ def wrap_block(parts: list[str], first: str, rest: str, width: int) -> list[str]
     chunk: list[str] = []
 
     def flush(two_spaces: bool) -> None:
-        text = " ".join(part.strip() for part in chunk if part.strip())
+        text = " ".join(part.strip(" \t") for part in chunk if part.strip(" \t"))
         wrapped = wrap(text, rest if out else first, rest, width)
         if two_spaces:
             wrapped[-1] += "  "
@@ -329,7 +341,7 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     for cells in parsed:
         cells.extend([""] * (count - len(cells)))
 
-    indent = rows[0][: len(rows[0]) - len(rows[0].lstrip())]
+    indent = indent_of(rows[0])
     marks = [(":" if cell.startswith(":") else "-", ":" if cell.endswith(":") else "-") for cell in parsed[1]]
     body = [cells for k, cells in enumerate(parsed) if k != 1]
     widths = [max(3, *(columns(cells[c]) for cells in body)) for c in range(count)]
@@ -409,7 +421,7 @@ def reflow_lines(
 
     while i < n:
         line = lines[i]
-        lead = line[: len(line) - len(line.lstrip())]
+        lead = indent_of(line)
         kind = line_kind(lines, i, width)
 
         if kind == "blank":
@@ -428,7 +440,7 @@ def reflow_lines(
         fence = fence_marker(line)
         if fence:
             j = i + 1
-            while j < n and not closes_fence(lines[j], fence):
+            while j < n and not closes_fence(lines[j], fence, len(lead)):
                 j += 1
             j = min(j + 1, n)
             keep(i, j)
@@ -453,8 +465,13 @@ def reflow_lines(
             # No closing "$$": the line is prose. It is handled below.
 
         if kind == "html":
-            low = line.strip().lower()
-            closing = next((end for start, end in HTML_ENDS if low.startswith(start)), None)
+            raw_tag = RAW_TAG_RE.match(line.strip())
+            if line.lstrip().startswith("<!--"):
+                closing = "-->"
+            elif raw_tag:
+                closing = "</" + raw_tag.group(1).lower() + ">"
+            else:
+                closing = ""
             j = i
             if closing:
                 while j < n and closing not in lines[j].lower():
@@ -468,12 +485,21 @@ def reflow_lines(
             continue
 
         if kind == "quote":
-            j = i
-            while j < n and lines[j].lstrip().startswith(">"):
+            # The lines of one quote can differ in indent by up to 3 columns.
+            # A quote line on the other side of the text column of the list
+            # item is not in the same quote: one is in the item, one is not.
+            inside = list_content is not None and len(lead) >= list_content
+            j = i + 1
+            while j < n:
+                depth = len(lines[j]) - len(lines[j].lstrip(" "))
+                if lines[j][depth : depth + 1] != ">" or abs(depth - len(lead)) > 3:
+                    break
+                if (list_content is not None and depth >= list_content) != inside:
+                    break
                 j += 1
             inner = []
             for quoted in lines[i:j]:
-                text = quoted.lstrip()[1:]
+                text = quoted.lstrip(" ")[1:]
                 inner.append(text[1:] if text.startswith(" ") else text)
             # The marker line of an alert or callout must stay alone.
             head = inner[:1] if ALERT_RE.match(inner[0].rstrip()) else []
@@ -700,8 +726,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.check:
             print(f"would reflow: {name}", file=sys.stderr)
         else:
-            with open(name, "wb") as target:
-                target.write(new.encode("utf-8"))
+            try:
+                with open(name, "wb") as target:
+                    target.write(new.encode("utf-8"))
+            except OSError as error:
+                print(f"reflow: {name}: {error}", file=sys.stderr)
+                failed = True
+                continue
             print(f"reflowed: {name}", file=sys.stderr)
         would_change = would_change or new != text
 
