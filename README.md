@@ -25,7 +25,9 @@ A portable collection of agent skills and utilities for Claude Code, Codex
 CLI, Google Antigravity, and GitHub Copilot CLI. The repository packages one
 plugin, `yz`, for all four harnesses. Each skill follows the
 [Agent Skills specification](https://agentskills.io/specification) and lives
-at `skills/<skill-name>/SKILL.md`.
+at `skills/<skill-name>/SKILL.md`. Related skills are together in a group
+folder, at `skills/<group>/<skill-name>/SKILL.md`. The group folders are
+`skills/ponytail/` and `skills/pua/`.
 
 The GitHub install commands below work after the repository is published at
 <https://github.com/young-zhang/skills>. The invocation examples are patterns:
@@ -366,7 +368,8 @@ To use one skill outside the plugin, without the `yz` prefix, link its
 directory into a harness skills directory. The examples use the Claude Code
 personal skills directory. Codex CLI reads `~/.agents/skills/`. The
 Antigravity CLI reads `~/.gemini/config/skills/`. Copilot CLI reads
-`~/.copilot/skills/` and `~/.agents/skills/`.
+`~/.copilot/skills/` and `~/.agents/skills/`. For a skill in a group folder,
+the source path has the group in it, for example `skills/pua/pua-en`.
 
 macOS and Linux:
 

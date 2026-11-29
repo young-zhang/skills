@@ -1,7 +1,7 @@
 {
   "name": "yz",
   "displayName": "Young's Skills",
-  "version": "26.331.0",
+  "version": "26.331.1",
   "description": "A portable collection of agent skills and utilities for Claude Code, Codex CLI, Google Antigravity, and GitHub Copilot CLI.",
   "author": {
     "name": "Young Zhang",
@@ -11,5 +11,5 @@
   "repository": "https://github.com/young-zhang/skills",
   "license": "MIT",
   "keywords": ["skills", "agent-skills", "claude-code", "codex", "antigravity"],
-  "skills": "./skills/"
+  "skills": ["./skills/", "./skills/ponytail/", "./skills/pua/"]
 }
