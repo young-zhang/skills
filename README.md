@@ -150,16 +150,21 @@ claude plugin update yz@young-zhang-skills
 ```
 
 ```sh
-claude "/yz:update-global"
+claude "/yz:update-global all"
 ```
 
 The first command refreshes the marketplace listing. The second command
 installs the new version. The third command starts a new session that runs
-`/yz:update-global`, which copies the new preferences file into the global
-instructions. Exit that session when the skill finishes, and start a new
-one, because Claude Code reads the global instructions only when a session
-starts. In a session that was open before the update, run `/reload-plugins`
-to load the new version of the skills. To enable automatic updates for this marketplace,
+`/yz:update-global all`, which copies the new preferences file into the
+global instructions of each of the four harnesses that is installed: Claude
+Code, Codex CLI, Antigravity, and Copilot CLI. The skill skips every harness
+whose home folder does not exist. The default home folders are `~/.claude`,
+`~/.codex`, `~/.gemini`, and `~/.copilot`. To change only Claude Code, leave
+out `all`. Exit that session when the skill finishes, and start a new one,
+because Claude Code reads the global instructions only when a session
+starts. An open Codex CLI or Copilot CLI session also needs a restart. In a
+session that was open before the update, run `/reload-plugins` to load the
+new version of the skills. To enable automatic updates for this marketplace,
 open `/plugin` in a session, go to the Marketplaces tab, and enable
 auto-update.
 
@@ -261,7 +266,7 @@ CLI user settings (`~/.copilot/settings.json`).
 | `pony-review`     | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
 | `problem-solving` | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
 | `reflow`          | Reflows Markdown prose to 80 columns and aligns Markdown tables.         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `update-global`   | Adds the yz preferences to global instructions. Runs only when invoked.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
+| `update-global`   | Adds the yz preferences to installed harnesses. Runs only when invoked.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
 | `pua`             | Pushes the agent to retry, change approach, and prove work with output.  | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-en`          | English version of `pua`.                                                | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-ja`          | Japanese version of `pua`.                                               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
@@ -273,6 +278,7 @@ CLI user settings (`~/.copilot/settings.json`).
 | `pua-pro`         | Adds local progress notes, state recovery, and flavors to `pua`.         | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-shot`        | A compact all-in-one `pua` reference to give to subagents.               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
 | `pua-yes`         | Same rules as `pua`, in an encouraging voice instead of pressure.        | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
+| `interview-me`    | Asks focused questions to clarify an unclear goal, scope, or constraint. | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills)     | MIT     |
 
 A skill copied from another project records its source and changes in
 `UPSTREAM.md` in its own directory.
@@ -421,5 +427,9 @@ third-party skills.
 ## License
 
 The [MIT License](LICENSE) covers the original work in this repository. A
-third-party skill is governed by the license in its own directory under
-`skills/`, not by the MIT License.
+third-party skill is governed by its upstream license, not by the MIT
+License. The `UPSTREAM.md` file in the directory of the skill under `skills/`
+records that license, and the directory holds the upstream license text when
+the upstream project has a license file. If the upstream project has no
+license, this repository treats the skill as if its license were MIT. That is
+an assumption of this repository, not a grant from the upstream author.

@@ -1,6 +1,6 @@
 ---
 name: update-global
-description: Installs the yz preferences file (assets/YZ_PREF.md) into the global instructions of Claude Code, Codex CLI, Antigravity, or Copilot CLI. Copies the file to a fixed path in the harness home folder and adds a marked block to the global instructions file that imports the copy, or holds the full text where the harness cannot import a file. Runs again safely to refresh the preferences. Runs only when invoked explicitly, with an optional harness name.
+description: Installs the yz preferences file (assets/YZ_PREF.md) into the global instructions of Claude Code, Codex CLI, Antigravity, or Copilot CLI. Copies the file to a fixed path in the harness home folder and adds a marked block to the global instructions file that imports the copy, or holds the full text where the harness cannot import a file. Skips a harness that is not installed. For Codex CLI, also offers to enable the feature that makes the question tool available in Default mode. Runs again safely to refresh the preferences. Runs only when invoked explicitly, with an optional harness name.
 argument-hint: "[claude|codex|antigravity|copilot|all]"
 disable-model-invocation: true
 compatibility: Claude Code, Codex CLI, Antigravity, and Copilot CLI. Writes files in the home folder of each selected harness.
@@ -44,6 +44,10 @@ that copy. Run this skill again after `YZ_PREF.md` changes.
 | Antigravity | `~/.gemini`                            | See below                        | Import        |
 | Copilot CLI | `$COPILOT_HOME`, else `~/.copilot`     | `<home>/copilot-instructions.md` | Full text     |
 
+A harness is installed when its home folder exists. Remove from the selection
+each harness that is not installed, and do not create its home folder. The
+later steps run only for the harnesses that stay selected.
+
 Codex CLI reads `<home>/AGENTS.override.md` if it exists and is not empty,
 and ignores `<home>/AGENTS.md` in that case. Use `AGENTS.override.md` if it
 is not empty. Otherwise use `AGENTS.md`. If you use `AGENTS.override.md`
@@ -61,7 +65,7 @@ too.
 
 For the harnesses with "Import" in the table, copy `assets/YZ_PREF.md` to
 `YZ_PREF.md` in the folder that holds the global instructions file. Replace
-the old copy if there is one. Create the folder if it does not exist.
+the old copy if there is one.
 
 Do not copy the file for Codex CLI or Copilot CLI. Their block holds the
 full text.
@@ -112,9 +116,34 @@ Antigravity cuts each rule file at 24,000 bytes, after it puts in the text of
 imported files. If the Antigravity global file plus `YZ_PREF.md` is larger
 than that, tell the user.
 
-## 7. Report
+## 7. Check the question tool of Codex CLI
 
-For each harness, list the files that you created or changed. Claude Code,
-Codex CLI, and Copilot CLI read their global instructions when a session
-starts, so tell the user to start a new session for them. Antigravity reads
-its rules again before each turn and needs no new session.
+Do this step only if Codex CLI is selected. The preferences tell the agent to
+ask the user with the `request_user_input` tool in Codex. Codex CLI has that
+tool in Plan mode. In Default mode, it has the tool only when the feature
+`default_mode_request_user_input` is enabled.
+
+1. Find the global state of the feature: search `<home>/config.toml` for
+   `default_mode_request_user_input`. The feature is enabled when the
+   `[features]` section has `default_mode_request_user_input = true`. Do not
+   take the state from `codex features list`. That command shows the
+   effective state, which the configuration of the current project can
+   change.
+2. If the feature is enabled, do nothing.
+3. If it is not enabled and the `codex` command is not found, do not ask,
+   and do not edit `config.toml` yourself. Tell the user which line to add,
+   and go on.
+4. If it is not enabled and the command is found, ask the user whether to
+   enable it. Say that Codex CLI marks the feature as under development. If
+   the user agrees, run
+   `codex features enable default_mode_request_user_input`. The command
+   writes the line to the `[features]` section of `<home>/config.toml`.
+
+## 8. Report
+
+For each harness, list the files that you created or changed. For each
+harness that step 2 removed from the selection, say that it is not installed,
+and give the path of the home folder that was not found. Claude Code, Codex
+CLI, and Copilot CLI read their global instructions when a session starts, so
+tell the user to start a new session for them. Antigravity reads its rules
+again before each turn and needs no new session.
