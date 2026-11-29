@@ -1,0 +1,34 @@
+# Settings for ruff, the formatter and linter of the Python scripts.
+# `make format` and `make lint` use this file.
+#
+# The settings are in ruff.toml and not in pyproject.toml on purpose. With a
+# pyproject.toml at the plugin root, `uv run` of a script that has no inline
+# metadata creates .venv and uv.lock in the plugin directory.
+
+line-length = 120
+# Check Python files only. Without this line, `ruff format` also formats the
+# Python code blocks in Markdown files, and it would change the skill files.
+include = ["*.py"]
+# The scripts of the skills must run on Python 3.9, so ruff must not suggest
+# newer syntax.
+target-version = "py39"
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "N",   # pep8-naming
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+]
+ignore = [
+    "E501",  # line too long (handled by formatter)
+]
+
+[lint.per-file-ignores]
+# A test adds the script directory to sys.path before it imports the script.
+"tests/**/*.py" = ["E402"]
