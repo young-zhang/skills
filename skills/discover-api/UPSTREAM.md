@@ -25,22 +25,31 @@ Files with upstream material:
   `plugin/assets/reverse-capture.js` (the names of a request), and
   `plugin/assets/reverse-export.js` (the export of one request). The local file
   differs as follows:
+  - The file is a page script, not a function for `browser_run_code_unsafe`. A
+    loader of 4 lines, which `scripts/workdir.py` writes into the run directory,
+    registers it as an init script with `page.addInitScript({ path })`. The
+    reply of the browser tool then repeats the loader and not the hook.
+  - The hook records only while a label is set, so it does not keep the request
+    of a login form that comes before the first label.
   - The page gets one object, `window.__apiHook`, with the functions `label`,
     `rows`, `export`, and `clear`. The records are not on `window`.
   - Each record has the label of an input, A or B, and the state of its answer
     (`present`, `empty`, `cut`, `unreadable`, or `missing`).
   - The records and the label stay when the tab loads another page of the same
     site. The hook keeps them in `sessionStorage` during the load.
-  - `rows` gives names only, and no rank. The ranking is in `scripts/pick.py`,
-    which reads the rows of the hook and the rows of a HAR file.
+  - `rows` gives names and no value, and no rank. In place of each value of a
+    query parameter or of a body field, a row has a number: the same number for
+    the same value. The ranking is in `scripts/pick.py`, which reads the rows of
+    the hook and the rows of a HAR file.
   - `export` gives one or two requests with their values and with the answers
     that the page got. `scripts/replay.py` compares its own answers with them.
   - The address of a request is made absolute when the request starts.
 - `SKILL.md` follows the method of `plugin/skills/reverse/SKILL.md`: capture the
   traffic of one action, pick the request, and replay it outside the browser.
-  The text is new. It has no site workspace, no knowledge base, and no removal
-  test, and it adds the HAR file, the two inputs, and the rule to ask before the
-  login values leave the browser.
+  The text is new. It has no site workspace and no knowledge base, and it adds
+  the HAR file, the two inputs, and the rule to ask before the login values
+  leave the browser. Its removal test is optional and has other rules than the
+  one of upstream; see "Local additions" below.
 - `references/capture.md` uses the table of requests to ignore and the list of
   places to look from `plugin/references/capture.md` and
   `plugin/references/identify-and-ablate.md`. The limits of the hook and the
@@ -50,12 +59,13 @@ Files with upstream material:
   status, and the table of symptoms. The rows for `replay.py` are new.
 - `references/pacing-and-safety.md` is adapted from
   `plugin/references/pacing-and-safety.md`. The limits are those of `replay.py`:
-  at most 3 requests for each run, and at most 3 runs.
+  at most 3 requests for each run, one more with `--set`, and at most 3 runs.
 
 Not used from upstream:
 
-- `plugin/assets/reverse-ablate.js`. This skill has no removal test: it does not
-  send a request again without one of its parameters or headers.
+- `plugin/assets/reverse-ablate.js`, the removal test of upstream, which runs in
+  the page. The removal test of this skill is `replay.py --remove`. It has no
+  code of that file.
 - The other skills, assets, and references of the plugin (`scope`, `plan`,
   `engineer`, `optimize`, the knowledge base, and the OpenAPI output).
 
@@ -64,8 +74,15 @@ Local additions, with no upstream material:
 - `scripts/shape.py`, `scripts/workdir.py`, `scripts/har.py`, `scripts/pick.py`,
   and `scripts/replay.py`.
 - `references/har.md`, and the HAR file as a second capture source.
+- The removal test `replay.py --remove`. It runs from Python, after both claims
+  are proved, for a `GET` only. It needs a number of requests that the user
+  approved. It keeps each name whose value differs between the two inputs, and
+  it checks the request without the names that are not needed against the
+  answers of the browser for both inputs.
 - The comparison of each answer from Python with the answer that the browser
-  got, in place of a replay with a changed input.
+  got. The replay with a changed input is `replay.py --set`: one more request
+  after that comparison, with no proof, because the browser has no answer for
+  the changed input.
 
 ## Other sources
 

@@ -24,7 +24,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qsl, urlsplit
 
 import workdir
@@ -60,42 +60,88 @@ def load(path: Path) -> dict[str, Any]:
     return checked(json.loads(path.read_text(encoding="utf-8-sig")))
 
 
-def leaf_names(node: object, prefix: str = "", depth: int = 0) -> list[str]:
-    """The dotted paths of the values in a JSON document, three levels deep.
-    A list shows as ``[]`` and gives the paths of its first item.
+def leaves(node: object, prefix: str = "", depth: int = 0, whole: str | None = None) -> list[tuple[str, str]]:
+    """The fields of a JSON document, three levels deep: for each one its
+    dotted path and the JSON text of its value. A list shows as ``[]`` and
+    gives the paths of its first item only. The value of each of those paths
+    is the text of the whole list, so that two lists are equal only when
+    each item is. The text keeps the type of a value, and it has the keys of
+    each object in one order, so the same value always gives the same text.
 
-    >>> leaf_names({"query": "q", "variables": {"year": 1, "tags": [{"id": 2}]}, "empty": {}})
-    ['query', 'variables.year', 'variables.tags[]', 'empty']
+    >>> leaves({"query": "q", "variables": {"year": 1, "tags": [{"id": 2}, {"id": 3}]}, "empty": {}})
+    [('query', '"q"'), ('variables.year', '1'), ('variables.tags[]', '[{"id": 2}, {"id": 3}]'), ('empty', '{}')]
+    >>> leaves({"items": [{"on": True, "id": 1}, {"id": 2}]})
+    [('items[].on', '[{"id": 1, "on": true}, {"id": 2}]'), ('items[].id', '[{"id": 1, "on": true}, {"id": 2}]')]
     """
     if depth < 3 and isinstance(node, dict) and node:
-        names: list[str] = []
+        found: list[tuple[str, str]] = []
         for key, value in node.items():
-            names += leaf_names(value, f"{prefix}.{key}" if prefix else str(key), depth + 1)
-        return names
+            found += leaves(value, f"{prefix}.{key}" if prefix else str(key), depth + 1, whole)
+        return found
     if depth < 3 and isinstance(node, list) and node:
-        return leaf_names(node[0], prefix + "[]", depth + 1)
-    return [prefix] if prefix else []
+        return leaves(node[0], prefix + "[]", depth + 1, json.dumps(node, sort_keys=True) if whole is None else whole)
+    return [(prefix, json.dumps(node, sort_keys=True) if whole is None else whole)] if prefix else []
 
 
-def body_names(text: str | None) -> list[str]:
-    """The field names of a request body: the paths of a JSON body, or the
-    names of a form body. Empty for any other text.
+def body_fields(text: str | None) -> list[tuple[str, str]]:
+    """The fields of a request body, each one as a name and the text of its
+    value: the paths of a JSON body, or the fields of a form body. Empty for
+    any other text.
 
-    >>> body_names('{"year": 2024, "filter": {"status": "final"}}')
-    ['year', 'filter.status']
-    >>> body_names("year=2024&page=2")
-    ['year', 'page']
-    >>> body_names("some text with a name in it")
-    []
+    >>> body_fields('{"year": 2024, "filter": {"status": "final"}}')
+    [('year', '2024'), ('filter.status', '"final"')]
+    >>> body_fields('{"a": 1, "b": 1.0, "c": 1e0, "d": 1.5}')
+    [('a', '1'), ('b', '1'), ('c', '1'), ('d', '1.5')]
+    >>> body_fields("year=2024&page=2"), body_fields("some text with a name in it")
+    ([('year', '"2024"'), ('page', '"2"')], [])
     """
     if not text:
         return []
+
+    def number(literal: str) -> int | float:
+        # 1.0 and 1e0 are the number 1, as a browser reads them.
+        value = float(literal)
+        return int(value) if value.is_integer() else value
+
     try:
-        return leaf_names(json.loads(text))[:MAX_NAMES]
+        return leaves(json.loads(text, parse_float=number))
     except ValueError:
-        names = [name for name, _ in parse_qsl(text, keep_blank_values=True)]
-        is_form = "=" in text and all(FORM_NAME.fullmatch(name) for name in names)
-        return names[:MAX_NAMES] if is_form else []
+        fields = parse_qsl(text, keep_blank_values=True)
+        is_form = "=" in text and all(FORM_NAME.fullmatch(name) for name, _ in fields)
+        # A form value is text: "1" in a form is not the number 1 of a JSON body.
+        return [(name, json.dumps(value)) for name, value in fields] if is_form else []
+
+
+def marker() -> Callable[[str, list[tuple[str, str]]], list[int]]:
+    """A function that gives each field of a request a mark: a number that
+    stands for its value, so that a row needs no value. In one scope (the
+    method and the address of the request, for the query string or for the
+    body), two fields with the same name get the same mark only when they
+    have the same value. A name can occur more than one time in a request;
+    all its values, in their order, are then one value.
+
+    >>> mark = marker()
+    >>> mark("query GET /x", [("q", "a"), ("type", "1")]), mark("query GET /x", [("q", "b"), ("type", "1")])
+    ([1, 1], [2, 1])
+    >>> mark("query GET /x", [("tag", "a"), ("tag", "b")]), mark("query GET /x", [("tag", "a"), ("tag", "b")])
+    ([1, 1], [1, 1])
+    >>> mark("query GET /x", [("tag", "b"), ("tag", "a")]), mark("body GET /x", [("q", "b")])
+    ([2, 2], [1])
+    """
+    known: dict[tuple[str, str], dict[tuple[str, ...], int]] = {}
+
+    def mark(scope: str, fields: list[tuple[str, str]]) -> list[int]:
+        values: dict[str, list[str]] = {}
+        for name, value in fields:
+            values.setdefault(name, []).append(value)
+        # One mark for each name, also for a name that occurs many times.
+        marks = {}
+        for name, every in values.items():
+            seen = known.setdefault((scope, name), {})
+            marks[name] = seen.setdefault(tuple(every), len(seen) + 1)
+        return [marks[name] for name, _ in fields]
+
+    return mark
 
 
 def graphql(fields: object) -> tuple[str, bool]:
@@ -307,9 +353,11 @@ def header_pairs(request: dict[str, Any]) -> list[list[str]]:
 
 
 def rows(document: dict[str, Any]) -> dict[str, Any]:
-    """One row with names only for each request in the HAR, in the format
-    that ``pick.py`` reads."""
+    """One row for each request in the HAR, in the format that ``pick.py``
+    reads. A row has names and, in place of each value of a query parameter
+    or of a body field, a mark from ``marker``. It has no value."""
     out = []
+    mark = marker()
     for index, entry in enumerate(document["log"]["entries"]):
         request = entry.get("request") or {}
         response = entry.get("response") or {}
@@ -321,15 +369,22 @@ def rows(document: dict[str, Any]) -> dict[str, Any]:
         content = response.get("content") or {}
         size = content.get("size")
         status = response.get("status")
+        method = str(request.get("method", "")).upper()
+        address = f"{split.scheme}://{split.netloc.rpartition('@')[2]}{split.path}"
+        query = parse_qsl(split.query, keep_blank_values=True)
+        fields = body_fields(body)
         out.append(
             {
                 "id": index,
                 "label": "",
-                "method": str(request.get("method", "")).upper(),
-                "url": f"{split.scheme}://{split.netloc.rpartition('@')[2]}{split.path}",
-                "query": [name for name, _ in parse_qsl(split.query, keep_blank_values=True)],
+                "method": method,
+                "url": address,
+                "query": [name for name, _ in query],
+                "queryMarks": mark(f"query {method} {address}", query),
                 "headers": names,
-                "body": body_names(body),
+                # A mark counts each value of a name, also below the limit of names.
+                "body": [name for name, _ in fields][:MAX_NAMES],
+                "bodyMarks": mark(f"body {method} {address}", fields)[:MAX_NAMES],
                 "bodyState": body_state,
                 "operation": operation,
                 "mutation": mutation,

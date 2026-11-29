@@ -34,8 +34,10 @@ ROW_KEYS = {
     "method",
     "url",
     "query",
+    "queryMarks",
     "headers",
     "body",
+    "bodyMarks",
     "bodyState",
     "operation",
     "mutation",
@@ -82,6 +84,73 @@ class HarTest(unittest.TestCase):
         self.assertEqual(row["headers"], ["accept", "authorization", "cookie", "accept-encoding", "if-none-match"])
         self.assertEqual((row["bodyState"], row["response"], row["shape"]), ("none", "present", "items[1],total"))
         self.assertEqual((row["cookies"], row["status"], row["type"]), ("sent", 200, "application/json"))
+
+    def test_rows_have_a_mark_in_place_of_each_value(self) -> None:
+        rows = har.rows(har.load(self.har))["rows"]
+        for row in rows:
+            # One whole number for each name, and nothing else.
+            for names, marks in ((row["query"], row["queryMarks"]), (row["body"], row["bodyMarks"])):
+                self.assertEqual(len(marks), len(names))
+                self.assertTrue(all(type(mark) is int and mark > 0 for mark in marks), marks)
+        # The two requests for the results have another year and the same key.
+        self.assertEqual((rows[2]["query"], rows[2]["queryMarks"]), (["year", "key"], [1, 1]))
+        self.assertEqual((rows[3]["query"], rows[3]["queryMarks"]), (["year", "key"], [2, 1]))
+        self.assertEqual((rows[8]["body"], rows[8]["bodyMarks"]), (["filter.status"], [1]))
+        # A body that the HAR does not hold as text has no names, and so no marks.
+        self.assertEqual((rows[6]["body"], rows[6]["bodyMarks"]), ([], []))
+
+    def test_marks_tell_values_apart_by_type_by_list_and_by_scope(self) -> None:
+        def post(url: str, body: object) -> dict[str, object]:
+            return sample_har.entry("POST", url, {}, post={"mimeType": "application/json", "text": json.dumps(body)})
+
+        search = "https://portal.example/api/search?k=1&k=2&n=1"
+        entries = [
+            post(search, {"n": 1, "flag": True, "tags": ["a", "b"], "items": [{"id": 1}, {"id": 2}]}),
+            # The text "1" and the bool true are not the number 1, and a list
+            # with the same first item and another second item is another list.
+            post(search, {"n": "1", "flag": 1, "tags": ["a", "c"], "items": [{"id": 1}, {"id": 3}]}),
+            post(search, {"n": 1, "flag": True, "tags": ["a", "b"], "items": [{"id": 1}, {"id": 2}]}),
+            # Another address and another method each count their values from 1.
+            post("https://portal.example/api/other?n=7", {"n": "1"}),
+            sample_har.entry("GET", search.replace("k=2", "k=3"), {}),
+            # A form value is text. "1" is the text of the second request, and
+            # "true" is a third value of flag.
+            sample_har.entry(
+                "POST", search, {}, post={"mimeType": "application/x-www-form-urlencoded", "text": "n=1&flag=true"}
+            ),
+            # The same object with its keys in another order is the same value.
+            post(search, {"items": [{"a": 1, "b": 2}]}),
+            post(search, {"items": [{"b": 2, "a": 1}]}),
+        ]
+        rows = har.rows({"log": {"entries": entries}})["rows"]
+        self.assertEqual(rows[0]["query"], ["k", "k", "n"])
+        self.assertEqual(rows[0]["body"], ["n", "flag", "tags[]", "items[].id"])
+        self.assertEqual([row["bodyMarks"] for row in rows[:5]], [[1, 1, 1, 1], [2, 2, 2, 2], [1, 1, 1, 1], [1], []])
+        # A name that a request has two times has one value: both of its values, in their order.
+        self.assertEqual([row["queryMarks"] for row in rows[:5]], [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1], [1, 1, 1]])
+        # The name "n" is a query parameter and a body field: two scopes.
+        self.assertEqual((rows[1]["queryMarks"][2], rows[1]["bodyMarks"][0]), (1, 2))
+        self.assertEqual((rows[5]["body"], rows[5]["bodyMarks"]), (["n", "flag"], [2, 3]))
+        self.assertEqual((rows[6]["body"], rows[7]["body"]), (["items[].a", "items[].b"], ["items[].b", "items[].a"]))
+        self.assertEqual((rows[6]["bodyMarks"], rows[7]["bodyMarks"]), ([1, 1], [1, 1]))
+
+    def test_a_name_that_a_request_has_many_times_gets_its_marks_fast(self) -> None:
+        # 10,000 fields with one name. Each of them has the one mark of the name.
+        text = "&".join(f"k={number}" for number in range(10000))
+        entry = sample_har.entry(
+            "POST", "https://portal.example/api/x?" + text, {}, post={"mimeType": "text/plain", "text": text}
+        )
+        row = har.rows({"log": {"entries": [entry, entry]}})["rows"][1]
+        self.assertEqual((len(row["queryMarks"]), set(row["queryMarks"])), (10000, {1}))
+        self.assertEqual(set(row["bodyMarks"]), {1})
+
+    def test_marks_stay_with_their_names_at_the_limit_of_names(self) -> None:
+        body = {f"f{number}": number for number in range(har.MAX_NAMES + 5)}
+        entry = sample_har.entry(
+            "POST", "https://portal.example/api/x", {}, post={"mimeType": "application/json", "text": json.dumps(body)}
+        )
+        row = har.rows({"log": {"entries": [entry]}})["rows"][0]
+        self.assertEqual((len(row["body"]), len(row["bodyMarks"])), (har.MAX_NAMES, har.MAX_NAMES))
 
     def test_rows_report_what_the_har_does_not_hold(self) -> None:
         rows = har.rows(har.load(self.har))["rows"]

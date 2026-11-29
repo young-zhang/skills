@@ -69,10 +69,56 @@ class ShapeTest(unittest.TestCase):
             ["(root) | object len 4", "code | str len 3", "flag | str len 1", "note | str len 7", "value | number", ""],
         )
 
-    def test_max_depth(self) -> None:
+    def test_depth_counts_field_names_and_not_list_items(self) -> None:
         deep = {"a": {"b": {"c": {"d": 1}}}}
         self.assertEqual(
-            shape.render(deep, max_depth=1), ["(root) | object len 1", "a | object len 1", "a.b | object len 1"]
+            shape.render(deep, depth=2),
+            [
+                "(root) | object len 1",
+                "a | object len 1",
+                "a.b | object len 1",
+                "not shown: 2 fields deeper than 2 levels (--depth N shows more levels)",
+            ],
+        )
+        # A hidden list counts as one field: its items are not a field of their own.
+        self.assertEqual(
+            shape.render({"a": {"b": [1, 2]}}, depth=1)[-1],
+            "not shown: 1 field deeper than 1 level (--depth N shows more levels)",
+        )
+        self.assertEqual(len(shape.render(deep)), 5)  # 3 levels and the last line
+        self.assertEqual(len(shape.render(deep, depth=4)), 5)  # each field, and no last line
+        lists = {"items": [[{"id": 1, "tags": [{"name": "x"}]}]]}
+        self.assertEqual(
+            shape.render(lists, depth=2)[1:],
+            [
+                "items | array len 1",
+                "items[] | array len 1",
+                "items[][] | object len 2",
+                "items[][].id | number",
+                "items[][].tags | array len 1",
+                "items[][].tags[] | object len 1",
+                "not shown: 1 field deeper than 2 levels (--depth N shows more levels)",
+            ],
+        )
+
+    def test_a_document_with_many_nested_levels(self) -> None:
+        deep: dict[str, object] = {}
+        for _ in range(1200):  # more levels than Python allows for a function that calls itself
+            deep = {"a": deep}
+        lines = shape.render(deep)
+        self.assertEqual(lines[1:4], ["a | object len 1", "a.a | object len 1", "a.a.a | object len 1"])
+        self.assertEqual(lines[4], "not shown: 1197 fields deeper than 3 levels (--depth N shows more levels)")
+
+    def test_the_depth_option_counts_from_the_root_part(self) -> None:
+        out = run(["--root", "results.1", "--depth", "1"], stdin=json.dumps({"results": [0, {"a": {"b": {"c": 1}}}]}))
+        self.assertEqual(
+            out.split("\n"),
+            [
+                "(root) | object len 1",
+                "a | object len 1",
+                "not shown: 2 fields deeper than 1 level (--depth N shows more levels)",
+                "",
+            ],
         )
 
     def test_the_first_line_is_the_document_itself(self) -> None:

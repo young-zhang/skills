@@ -31,15 +31,16 @@ Many sites answer a failure with HTTP 200. Check an answer in this order:
 
 ## Symptoms
 
-| Symptom                                             | Likely cause                                           | Next step                                                                               |
-|-----------------------------------------------------|--------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| No request after the user showed the data           | The data came with the page, or through a frame        | Read the page state, load the page again with the hook, or use a HAR file               |
-| Many candidates, none clearly right                 | The capture held several actions                       | Start a new capture, then one action for each input                                     |
-| HTML, a redirect, 401, or 403 in `replay.py`        | A cookie or a token header is missing or expired       | With the hook: use a HAR file. With a HAR: export with sensitive data, or capture again |
-| The same failure with a new HAR                     | The site checks something that Python does not send    | The request works only in the browser. Say so in the record.                            |
-| The answer differs only in fields that are not data | Values that change with each request or each client    | Compare the data only, with `--root`                                                    |
-| The data differs for input A                        | The data changed after the capture, or a value expired | Capture again and replay at once                                                        |
-| HTTP 429 or a challenge page                        | Too many requests, or the site flagged the session     | Stop at once and tell the user. No retry.                                               |
-| The request passes now and fails some minutes later | A token with a short life, or a signed request         | Write what expires in the record. See "Values that page code computes" in `capture.md`. |
+| Symptom                                             | Likely cause                                                 | Next step                                                                               |
+|-----------------------------------------------------|--------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| No request after the user showed the data           | The data came with the page, or through a frame              | Read the page state, load the page again with the hook, or use a HAR file               |
+| Many candidates, none clearly right                 | The capture held several actions                             | Start a new capture, then one action for each input                                     |
+| HTML, a redirect, 401, or 403 in `replay.py`        | A cookie or a token header is missing or expired             | With the hook: use a HAR file. With a HAR: export with sensitive data, or capture again |
+| The same failure with a new HAR                     | The site checks something that Python does not send          | The request works only in the browser. Say so in the record.                            |
+| The answer differs only in fields that are not data | Values that change with each request or each client          | Compare the data only, with `--root`                                                    |
+| The data differs for input A                        | The data changed after the capture, or a value expired       | Capture again and replay at once                                                        |
+| The data differs for input A, with a hook capture   | The site gives only public data to a request with no cookies | Use a HAR file                                                                          |
+| HTTP 429 or a challenge page                        | Too many requests, or the site flagged the session           | Stop at once and tell the user. No retry.                                               |
+| The request passes now and fails some minutes later | A token with a short life, or a signed request               | Write what expires in the record. See "Values that page code computes" in `capture.md`. |
 
 Each symptom ends with a fact in the record or a plain "unknown", never a guess.

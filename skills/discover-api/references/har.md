@@ -72,11 +72,20 @@ cannot be sent again from the parsed fields of a form or from a size.
 
 A HAR file has no labels for the inputs. `pick.py` lists the requests of one
 address in the order of the file. Chrome writes the requests in the order of
-time, so the first one is usually input A and the second one input B. Check this
-with the structure at the end of each line, for example the number of items, and
-ask the user when the order is not clear. The replay gives the same result when
-A and B change places; only the record needs the right names. When the input is
-a part of the path, the two requests have two addresses and are two candidates;
-give `har.py` one ID from each. When an address has only one request, the second
-one came from the cache, or the second action used another request. Ask the user
-what they did.
+time, so the first one is usually input A and the second one input B.
+
+A page can send an address several times for one input, for example one request
+for each kind of result. The marks at the end of each line then show which
+requests belong together. A mark stands for a value, not for an input: a page
+can change the value of the input for each kind of result, so the requests of
+one input can have several marks for it. Pick two requests that have the same
+mark for each other name and another mark for the input, for example
+`q~1 type~3` and `q~2 type~3`. A name with another value in each request, for
+example a time stamp, has a mark of its own on each line and does not count. The
+earlier one in the file is input A. Ask the user when the marks and the order do
+not show which request belongs to which input. The replay gives the same result
+when A and B change places; only the record needs the right names. When the
+input is a part of the path, the two requests have two addresses and are two
+candidates; give `har.py` one ID from each. When an address has only one
+request, the second one came from the cache, or the second action used another
+request. Ask the user what they did.

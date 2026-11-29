@@ -1,19 +1,28 @@
 """Create and delete the private run directory of the discover-api skill.
 
 Usage:
-    python scripts/workdir.py start
-    python scripts/workdir.py clean
+    python scripts/workdir.py start [--dir PATH]
+    python scripts/workdir.py clean [--dir PATH]
 
-``start`` creates ``.discover-api/`` in the current directory. Only the
-user can read the directory, except on Windows with a Python release that
-ignores the mode of a new directory; ``start`` then prints a note. The
-directory gets a marker file, a ``.gitignore`` that
-makes Git ignore every file in it, and a copy of the JavaScript assets of the
-skill. A browser tool that reads files only below the workspace can then load
-the assets. ``start`` first deletes a run directory that is already there,
-with the files of the earlier run. It refuses when that directory holds a
-file that the skill did not make, for example a HAR file of the user.
-``clean`` deletes the directory with each file in it.
+``start`` creates ``.discover-api/`` in the current directory, or in the
+directory ``PATH``, which it creates when it is missing. Only the user can
+read the directory, except on Windows with a Python release that ignores
+the mode of a new directory; ``start`` then prints a note. The directory
+gets a marker file, a ``.gitignore`` that makes Git ignore every file in
+it, a copy of the JavaScript assets of the skill, and
+``assets/install-hook.js``, a short loader with the absolute path of the
+copy of the hook. A browser tool that reads files only below the workspace
+can then run the loader. ``start`` first deletes a run directory that is
+already there, with the files of the earlier run. It refuses when that
+directory holds a file that the skill did not make, for example a HAR file
+of the user. ``clean`` deletes the directory with each file in it. It never
+deletes ``PATH`` itself.
+
+``start`` prints the path of each file with ``/`` as the separator on each
+system. The paths are relative to the current directory when ``PATH`` is
+relative or not given, and absolute when ``PATH`` is absolute. A browser
+tool resolves a relative path against its own workspace root, so run this
+script with that root as the current directory, and keep ``PATH`` below it.
 
 The rows file and the request file of a run are in this directory. The
 request file holds the login values of a browser session. The other scripts
@@ -35,6 +44,16 @@ MARKER = ".discover-api-run"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 # The entries of a run directory that the skill makes.
 OWN_FILES = {MARKER, ".gitignore", "assets", "rows.json", "request.json"}
+HOOK = "capture-hook.js"
+LOADER = "install-hook.js"
+# The code that a browser tool runs to put the hook into a tab. The reply of
+# the tool repeats the code that it ran, so the loader is short: Playwright
+# reads the hook file itself, from the absolute path at ``%s``.
+LOADER_CODE = """async (page) => {
+   await page.addInitScript({ path: %s });
+   return { hook: "in each page that this tab loads from now on", inThisPage: await page.evaluate(() => Boolean(window.__apiHook)) };
+}
+"""
 
 
 class RefusalError(ValueError):
@@ -90,10 +109,11 @@ def own_folder(root: Path) -> Path:
 
 
 def start(root: Path) -> Path:
-    """Create the run directory in ``root`` and copy the assets into it. A
-    run directory that is already there is deleted first, so no file or link
-    of an earlier run stays. It is not deleted when it holds a file that the
-    skill did not make, for example a HAR file of the user."""
+    """Create the run directory in ``root``, copy the assets into it, and
+    write the loader of the hook. A run directory that is already there is
+    deleted first, so no file or link of an earlier run stays. It is not
+    deleted when it holds a file that the skill did not make, for example a
+    HAR file of the user."""
     folder = own_folder(root)
     if folder.exists():
         others = [entry for entry in folder.iterdir() if entry.name not in OWN_FILES]
@@ -110,6 +130,10 @@ def start(root: Path) -> Path:
     assets.mkdir()
     for source in sorted(ASSETS.glob("*.js")):
         shutil.copyfile(source, assets / source.name)
+    # A JSON string is also a JavaScript string. The path has "/" on each
+    # system, so it has no backslash that JavaScript could read as an escape.
+    hook = json.dumps((assets / HOOK).resolve().as_posix())
+    (assets / LOADER).write_text(LOADER_CODE % hook, encoding="utf-8")
     return folder
 
 
@@ -139,23 +163,29 @@ def clean(root: Path) -> bool:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("command", choices=["start", "clean"])
+    parser.add_argument(
+        "--dir", type=Path, default=Path(), metavar="PATH", help="directory that holds the run directory"
+    )
     args = parser.parse_args(argv)
+    # The path to print: relative to the current directory when --dir is
+    # relative. An absolute --dir stays absolute; it can be on another drive.
+    shown = (args.dir / NAME).as_posix()
     try:
         if args.command == "clean":
-            print(f"deleted {NAME}/" if clean(Path.cwd()) else f"no {NAME}/ here")
+            print(f"deleted {shown}/" if clean(args.dir) else f"no {shown}/ here")
             return 0
-        folder = start(Path.cwd())
+        args.dir.mkdir(parents=True, exist_ok=True)
+        start(args.dir)
     except RefusalError as error:
         print(f"workdir: {error}", file=sys.stderr)
         return 2
     except OSError as error:
         print(f"workdir: failed with {type(error).__name__}", file=sys.stderr)
         return 2
-    print(f"run directory: {NAME}")
-    for asset in sorted((folder / "assets").glob("*.js")):
-        print(f"asset: {NAME}/assets/{asset.name}")
-    print(f"rows file: {NAME}/rows.json")
-    print(f"request file: {NAME}/request.json")
+    print(f"run directory: {shown}")
+    print(f"hook loader: {shown}/assets/{LOADER}")
+    print(f"rows file: {shown}/rows.json")
+    print(f"request file: {shown}/request.json")
     if not only_user_can_read():
         print(
             "note: this Python version on Windows gives the directory the access rights of the workspace. "
