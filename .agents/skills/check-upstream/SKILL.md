@@ -162,16 +162,17 @@ For each picked skill:
    Keep `UPSTREAM.md` and the files listed as local additions.
 2. Apply each entry in `## Changes` again. If an entry no longer fits the new
    upstream text, stop and ask the user how to proceed.
-3. If the upstream license text changed, replace the local license file with
-   it and tell the user. If upstream added a license file to a skill that had
-   none, copy it. If the license changed, or a license file was added, also
-   update the `License:` line of `UPSTREAM.md`, the `license` frontmatter
-   field, and the README row.
+3. If the upstream license text changed, replace the local license file with it
+   and tell the user. If upstream added a license file to a skill that had none,
+   copy it. If the license changed, or a license file was added, also update the
+   `License:` line of `UPSTREAM.md`, the `license` frontmatter field, and the
+   license in `README.md`. The license is in the row of the skill, or in the
+   sentence above its group table. Follow "README" in `AGENTS.md`.
 4. In `UPSTREAM.md`, set `Commit:` to the new SHA and its commit date
    (`git -C <up> log -1 --format="%H (%ad)" --date=short <ref>`). Update
    `## Changes` if an entry changed.
-5. If the skill's description changed, update its row in the "Skills" table
-   in `README.md`.
+5. If the skill's description changed, update its row in the "Skills" section of
+   `README.md`.
 6. Run the checks in "Checks before a commit" in `AGENTS.md`.
 7. Show `git status --short` and `git diff --stat`, and say what remains for
    the user: review the diff, set the version, and commit.

@@ -11,6 +11,11 @@
   - [Antigravity](#update-in-antigravity)
   - [Copilot CLI](#update-in-copilot-cli)
 - [Skills](#skills)
+  - [Planning and prompts](#planning-and-prompts)
+  - [Coding workflow and review](#coding-workflow-and-review)
+  - [Utilities and setup](#utilities-and-setup)
+  - [ponytail skills](#ponytail-skills)
+  - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
 - [Uninstall](#uninstall)
   - [Codex CLI](#uninstall-from-codex-cli)
@@ -249,36 +254,69 @@ CLI user settings (`~/.copilot/settings.json`).
 
 ## Skills
 
-| Skill             | What it does                                                             | Source                                                                                | License |
-| ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ------- |
-| `reprompt`        | Rewrites a prompt to be more ambitious. Runs only when you invoke it.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
-| `codex-consult`   | Asks the Codex CLI for a read-only second opinion on one question.       | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
-| `duel-plan`       | Claude and the Codex CLI each plan a change, debate, and merge plans.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
-| `duel-review`     | Claude and the Codex CLI each review a PR or GitLab MR, then debate.     | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
-| `ponytail`        | Makes the agent write the smallest change that fully solves the task.    | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-review` | Reviews a change for bugs, security, load, tests, speed, and extra code. | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-audit`  | Reviews a whole repository for the same problems as `ponytail-review`.   | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-debt`   | Lists every `shortcut:` comment as a ledger of deferred work.            | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-gain`   | Shows the savings that the upstream ponytail benchmark measured.         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-help`   | Shows a quick reference for the ponytail skills and levels.              | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `commit-often`    | Does a task as small commits that Codex checks. Runs only when invoked.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `find-python`     | Finds uv or Python on the system to run a Python script.                 | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `pony-review`     | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `problem-solving` | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `reflow`          | Reflows Markdown prose to 80 columns and aligns Markdown tables.         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `update-global`   | Adds the yz preferences to installed harnesses. Runs only when invoked.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `pua`             | Pushes the agent to retry, change approach, and prove work with output.  | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-en`          | English version of `pua`.                                                | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-ja`          | Japanese version of `pua`.                                               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-ding`        | Gives Ding-style workplace and delivery-process reminders.               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-mama`        | Same rules as `pua`, in the voice of a nagging Chinese mother.           | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-p7`          | Senior-engineer mode: plan, code, then a three-question self-review.     | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-p9`          | Tech-lead mode: writes task prompts for parallel agents, not code.       | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-p10`         | CTO mode: sets strategic direction and designs the agent team.           | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-pro`         | Adds local progress notes, state recovery, and flavors to `pua`.         | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-shot`        | A compact all-in-one `pua` reference to give to subagents.               | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `pua-yes`         | Same rules as `pua`, in an encouraging voice instead of pressure.        | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    | MIT     |
-| `interview-me`    | Asks focused questions to clarify an unclear goal, scope, or constraint. | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills)     | MIT     |
+The tables group the skills by purpose. Each table lists its skills in
+alphabetical order. A skill whose line ends with "Runs only when you invoke it."
+does not start on its own. You must invoke it by name.
+
+### Planning and prompts
+
+| Skill             | What it does                                                             | Source                                                                            | License |
+| ----------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------- |
+| `duel-plan`       | Claude and the Codex CLI each plan a change, debate, and merge plans.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)             | MIT     |
+| `interview-me`    | Asks focused questions to clarify an unclear goal, scope, or constraint. | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills) | MIT     |
+| `problem-solving` | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
+| `reprompt`        | Rewrites a prompt to be more ambitious. Runs only when you invoke it.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)             | MIT     |
+
+### Coding workflow and review
+
+| Skill           | What it does                                                                  | Source                                                                   | License |
+| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| `codex-consult` | Asks the Codex CLI for a read-only second opinion on one question.            | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
+| `commit-often`  | Does a task as small commits that Codex checks. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `duel-review`   | Claude and the Codex CLI each review a PR or GitLab MR, then debate.          | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
+| `pony-review`   | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+
+### Utilities and setup
+
+| Skill           | What it does                                                                  | Source                                                                   | License |
+| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| `find-python`   | Finds uv or Python on the system to run a Python script.                      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `reflow`        | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `update-global` | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+
+### ponytail skills
+
+These skills are in `skills/ponytail/`. Source: DietrichGebert,
+[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail).
+License: MIT.
+
+| Skill             | What it does                                                             |
+| ----------------- | ------------------------------------------------------------------------ |
+| `ponytail`        | Makes the agent write the smallest change that fully solves the task.    |
+| `ponytail-audit`  | Reviews a whole repository for the same problems as `ponytail-review`.   |
+| `ponytail-debt`   | Lists every `shortcut:` comment as a ledger of deferred work.            |
+| `ponytail-gain`   | Shows the savings that the upstream ponytail benchmark measured.         |
+| `ponytail-help`   | Shows a quick reference for the ponytail skills and levels.              |
+| `ponytail-review` | Reviews a change for bugs, security, load, tests, speed, and extra code. |
+
+### pua skills
+
+These skills are in `skills/pua/`. Source: TanWei Security Lab,
+[tanweai/pua](https://github.com/tanweai/pua). License: MIT.
+
+| Skill      | What it does                                                            |
+| ---------- | ----------------------------------------------------------------------- |
+| `pua`      | Pushes the agent to retry, change approach, and prove work with output. |
+| `pua-ding` | Gives Ding-style workplace and delivery-process reminders.              |
+| `pua-en`   | English version of `pua`.                                               |
+| `pua-ja`   | Japanese version of `pua`.                                              |
+| `pua-mama` | Same rules as `pua`, in the voice of a nagging Chinese mother.          |
+| `pua-p7`   | Senior-engineer mode: plan, code, then a three-question self-review.    |
+| `pua-p9`   | Tech-lead mode: writes task prompts for parallel agents, not code.      |
+| `pua-p10`  | CTO mode: sets strategic direction and designs the agent team.          |
+| `pua-pro`  | Adds local progress notes, state recovery, and flavors to `pua`.        |
+| `pua-shot` | A compact all-in-one `pua` reference to give to subagents.              |
+| `pua-yes`  | Same rules as `pua`, in an encouraging voice instead of pressure.       |
 
 A skill copied from another project records its source and changes in
 `UPSTREAM.md` in its own directory.

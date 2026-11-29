@@ -195,9 +195,8 @@ Show the plan and stop until the user confirms it:
    `<KEY>=<checkout root>` to `.env`, with forward slashes. Create `.env` if it
    does not exist. If step 2 used a temporary clone, ask whether the user has
    a checkout; if they give a path, add it the same way.
-7. Add a row for the skill to the "Skills" table in `README.md`: name, one
-   line on what it does, the author with a link to the repository, and the
-   license.
+7. Add a row for the skill to the "Skills" section of `README.md`. Follow
+   "README" in `AGENTS.md` for the table, the columns, and the order.
 8. Run the checks in "Checks before a commit" in `AGENTS.md`.
 9. Show `git status --short` and `git diff --stat`. Say what remains for the
    user: review the diff, set the version, and commit.

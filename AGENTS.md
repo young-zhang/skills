@@ -115,13 +115,32 @@ upstream project. A skill in a group folder is at
 
 ### README
 
-The "Skills" table in `README.md` lists every packaged skill. When you add,
-rename, or remove a skill in `skills/`, or change what it does, update its
-row in the same commit. A row has the skill name, one line on what it does,
-the source, and the license. For an original skill, the source is
-`Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)`.
-For an adapted skill, it is the upstream author with a link to the upstream
-repository.
+The "Skills" section of `README.md` lists every packaged skill in tables. Each
+table has a heading that tells the purpose of its skills. When you add, rename,
+or remove a skill in `skills/`, or change what it does, update its row in the
+same commit.
+
+- Put a skill directly in `skills/` in the table whose heading fits its purpose.
+  Add a table with a new heading if no heading fits.
+- Put a skill in a group folder in the table for that group. The heading is
+  `<group> skills`. A sentence above the table gives the folder, the source, and
+  the license once for all the skills in the table. Use this layout only when
+  every skill in the group has the same source and license. If they differ, give
+  the group table the same columns as the other tables.
+- In a table without that sentence, a row has the skill name, one line on what
+  it does, the source, and the license. In a group table with the sentence, a
+  row has only the skill name and one line on what it does.
+- For an original skill, the source is
+  `Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)`.
+  For an adapted skill, it is the upstream author with a link to the upstream
+  repository.
+- Keep the rows of each table in alphabetical order by skill name. Sort a number
+  in a name by its value, so `pua-p9` comes before `pua-p10`. In a group table,
+  put the skill with the same name as the group first.
+- If a skill sets `disable-model-invocation: true`, end its line with "Runs only
+  when you invoke it."
+- When you add or remove a table, update the table of contents at the top of
+  `README.md`.
 
 ### Portable skill names
 
@@ -196,14 +215,14 @@ path of your local checkout if you have one, for example
 `/import-skill the reprompt skill from G:/github/pronskiy-skills`. To add one
 by hand:
 
-1. Confirm that the upstream license allows redistribution and modification.
-   Do not add a skill whose license forbids this. You can add a skill that
-   has no license: no license file, and no license stated in the README of
-   the upstream project. This repository then treats the skill as if its
-   license were MIT. That is an assumption of this repository: the upstream
-   author did not grant a license. For a skill with no license, skip step 2.
-   Write `none stated upstream, treated as MIT` as the license in steps 5
-   and 8, and in the README row.
+1. Confirm that the upstream license allows redistribution and modification. Do
+   not add a skill whose license forbids this. You can add a skill that has no
+   license: no license file, and no license stated in the README of the upstream
+   project. This repository then treats the skill as if its license were MIT.
+   That is an assumption of this repository: the upstream author did not grant a
+   license. For a skill with no license, skip step 2. Write
+   `none stated upstream, treated as MIT` as the license in steps 5 and 8, and
+   in `README.md`.
 2. Copy the upstream license text, unchanged, into the skill directory as
    `LICENSE` (or the file name the upstream project uses). If the upstream
    project has no license file, and its README states the license but does
@@ -255,7 +274,8 @@ A version has the form `yy.ddd.n`:
 
 When to set a new version:
 
-- A commit that you make directly on `master` sets a new version.
+- A commit that you make directly on `master` sets a new version, except for
+  the kind of change that the last item in this list describes.
 - On any other branch, do not change the version while you work. The
   manifests keep the version that `master` has. Set the new version once, in
   the last commit before you open the pull request or merge request into
@@ -263,6 +283,12 @@ When to set a new version:
   version: the branch brings one new version to `master`.
 - If you add commits after the pull request or merge request is open, check
   the version again before the merge.
+- A change that touches no file under `skills/` and no plugin manifest or
+  marketplace file keeps the version that `master` has, on `master` and on
+  any other branch. Examples are changes to only `README.md`, `AGENTS.md`,
+  `.agents/skills/`, `.claude/skills/`, or `tests/`. Plugin users get nothing
+  new from such a change, and a new version would offer them an update with
+  no changes.
 
 How to work out the new version: compare the version on `master` with the
 local date of the commit. Do not compare with the version on your branch.
