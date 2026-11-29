@@ -49,6 +49,49 @@ A command can be on the `PATH` and still not work. On Windows, `python` and
 `python3` can be Microsoft Store stubs that print "Python was not found". When a
 command fails before the script starts, try the next one.
 
+The shell of an agent can have a shorter `PATH` than the terminal of the user.
+When a command is not found, look for the program and run it by its full path.
+To list what the `PATH` has, run `which -a uv python3` on macOS and Linux. On
+Windows, run `where.exe uv py python`, and `py -0p` lists the installed Python
+versions. These are the default locations:
+
+- **macOS**
+  - uv: `~/.local/bin/uv`. With Homebrew: `/opt/homebrew/bin/uv` on Apple
+    silicon, `/usr/local/bin/uv` on Intel. An installation from before uv 0.5:
+    `~/.cargo/bin/uv`.
+  - Python: `/opt/homebrew/bin/python3` or `/usr/local/bin/python3` (Homebrew or
+    the python.org installer), `~/.pyenv/shims/python3` (pyenv), and
+    `/usr/bin/python3`. The last one works only when Xcode or its Command Line
+    Tools are installed.
+- **Linux**
+  - uv: `~/.local/bin/uv` or `/usr/local/bin/uv`. With Homebrew:
+    `/home/linuxbrew/.linuxbrew/bin/uv`. An installation from before uv 0.5:
+    `~/.cargo/bin/uv`.
+  - Python: `/usr/bin/python3` (the system Python), `/usr/local/bin/python3`,
+    `~/.pyenv/shims/python3` (pyenv), or
+    `/home/linuxbrew/.linuxbrew/bin/python3` (Homebrew). Many systems have
+    `python3` and no `python`.
+- **Windows**
+  - uv: `%USERPROFILE%\.local\bin\uv.exe`. With Chocolatey:
+    `C:\ProgramData\chocolatey\bin\uv.exe`. With Scoop:
+    `%USERPROFILE%\scoop\shims\uv.exe`.
+  - Python launcher: `C:\Windows\py.exe`,
+    `%LOCALAPPDATA%\Programs\Python\Launcher\py.exe`, or
+    `%LOCALAPPDATA%\Microsoft\WindowsApps\py.exe`.
+  - Python: `%LOCALAPPDATA%\Programs\Python\Python3XX\python.exe` or
+    `C:\Program Files\Python3XX\python.exe` (the python.org installer),
+    `C:\Python3XX\python.exe` (Chocolatey), or
+    `%USERPROFILE%\scoop\shims\python.exe` (Scoop). `3XX` is the version, for
+    example `Python312`.
+  - `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe` can be a real Python, or a
+    stub that only prints a message. Run it to find out.
+  - These paths have the `cmd.exe` form. In PowerShell, write `$env:USERPROFILE`
+    for `%USERPROFILE%`, and put `&` before a path in quotes. In Git Bash, write
+    `$USERPROFILE` and forward slashes.
+
+Look for uv first. uv finds a Python by itself, and by default it downloads one
+when none is installed.
+
 The script needs Python 3.9 or later and no packages. With uv it leaves no
 `.venv` and no `uv.lock` in the project. If no command works, tell the user to
 install uv or Python. Do not reflow by hand instead.
