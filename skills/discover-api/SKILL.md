@@ -85,13 +85,29 @@ that starts the script:
 When no command works, invoke the `find-python` skill. The scripts need Python
 3.9 or later and no packages.
 
-| Script                                              | What it does                                                                     |
-|-----------------------------------------------------|----------------------------------------------------------------------------------|
-| `workdir.py start`, `workdir.py clean`              | Creates and deletes the private run directory `.discover-api/` in the workspace. |
-| `pick.py FILE [--all]`                              | Ranks the captured requests. `FILE` is the rows file of the hook, or a HAR file. |
-| `har.py HAR --a ID [--b ID]`                        | Writes the request file from a HAR file.                                         |
-| `replay.py [--read-post] [--root PATH] [--depth N]` | Sends the requests of the request file from Python and compares the answers.     |
-| `shape.py FILE [--root PATH] [--depth N]`           | Prints the structure of a saved JSON document, without values.                   |
+| Script                                                           | What it does                                                                     |
+|------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `workdir.py start [--dir PATH]`, `workdir.py clean [--dir PATH]` | Creates and deletes the private run directory `.discover-api/` in the workspace. |
+| `pick.py FILE [--all]`                                           | Ranks the captured requests. `FILE` is the rows file of the hook, or a HAR file. |
+| `har.py HAR --a ID [--b ID] [--out FILE]`                        | Writes the request file from a HAR file.                                         |
+| `replay.py [FILE] [--read-post] [--root PATH] [--depth N]`       | Sends the requests of the request file from Python and compares the answers.     |
+| `shape.py FILE [--root PATH] [--depth N]`                        | Prints the structure of a saved JSON document, without values.                   |
+
+### The location of the run directory
+
+`workdir.py start` creates the run directory `.discover-api/` in the working
+directory, and this file writes each path as `.discover-api/...`. When the
+temporary files of the workspace must be in another directory, for example
+`.temp/`, add `--dir .temp` to `start` and to `clean`. The run directory is then
+`.temp/.discover-api/`. `start` prints the path of each file. Use the printed
+paths in each later step: give them to the browser tools as `filename`, to
+`pick.py` and `replay.py` as `FILE`, and to `har.py` as `--out`.
+
+A relative path has two bases. The browser tools resolve it against the
+workspace root of Playwright MCP. The scripts resolve it against their working
+directory. So run each script with that workspace root as the working directory,
+and keep the directory of `--dir` inside it. One relative path then works for
+the browser tools and for the scripts.
 
 ## Procedure
 
