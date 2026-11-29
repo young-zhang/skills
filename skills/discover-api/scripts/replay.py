@@ -14,7 +14,9 @@ anything.
 The file has the request that the page sent for input A, and optionally the
 request for input B. The script sends at most three requests, one at a
 time, with a pause between them: A, A again, and B. It sends each request
-as it was captured and follows no redirect. It sends ``GET`` only; ``POST``
+as it was captured and follows no redirect. It asks for an answer with no
+compression, and it reads an answer that the server compressed with gzip or
+deflate in each case, as a browser does. It sends ``GET`` only; ``POST``
 only with ``--read-post``, which is for a request that only reads, for
 example a search. It never sends a GraphQL mutation.
 
@@ -77,6 +79,7 @@ error.
 from __future__ import annotations
 
 import argparse
+import gzip
 import http.client
 import json
 import math
@@ -85,6 +88,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 from typing import Any, Callable, Union
 from urllib.parse import quote, unquote_plus, urlsplit
@@ -138,6 +142,31 @@ def headers_of(request: dict[str, Any]) -> dict[str, str]:
     return headers
 
 
+def uncompressed(raw: bytes, encoding: str) -> bytes:
+    """The bytes of an answer without its content encoding. The request asks
+    for no compression, but a server can compress the answer in each case,
+    and a browser then reads it without a note to the page.
+
+    >>> uncompressed(gzip.compress(b"data"), "GZIP"), uncompressed(zlib.compress(b"data"), "deflate")
+    (b'data', b'data')
+    >>> uncompressed(b"data", ""), uncompressed(b"data", "identity")
+    (b'data', b'data')
+    """
+    for name in reversed([part.strip().lower() for part in encoding.split(",") if part.strip()]):
+        if name in ("gzip", "x-gzip"):
+            raw = gzip.decompress(raw)
+        elif name == "deflate":
+            try:
+                raw = zlib.decompress(raw)
+            except zlib.error:  # some servers send the data without the zlib header
+                raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+        elif name != "identity":
+            raise workdir.RefusalError(
+                "the answer has a content encoding that this script cannot read; it reads gzip and deflate"
+            )
+    return raw
+
+
 def send(request: dict[str, Any]) -> tuple[int, str, str]:
     """Send the request once, without following a redirect. Returns the
     status, the content type, and the body text."""
@@ -155,6 +184,8 @@ def send(request: dict[str, Any]) -> tuple[int, str, str]:
             status, raw, headers = response.status, response.read(), response.headers
     except urllib.error.HTTPError as error:
         status, raw, headers = error.code, error.read(), error.headers
+    # An answer can have the header more than one time, one for each encoding.
+    raw = uncompressed(raw, ", ".join(headers.get_all("content-encoding") or []))
     # The browser decodes an answer with the charset that the answer gives,
     # and it drops a byte order mark at the start of UTF-8 text.
     charset = headers.get_content_charset() or "utf-8"

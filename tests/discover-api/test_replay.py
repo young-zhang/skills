@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import doctest
+import gzip
 import io
 import itertools
 import json
@@ -21,6 +22,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -155,9 +157,24 @@ class Handler(BaseHTTPRequestHandler):
         else:
             data = json.dumps(results(year))
         raw = data.encode()
+        # A server that compresses the answer although the request asked for
+        # no compression.
+        coding = self.path.split("/")[2].split("?")[0] if self.path.startswith("/coded/") else ""
+        if coding == "gzip":
+            raw = gzip.compress(raw)
+        elif coding == "deflate":
+            raw = zlib.compress(raw)
+        elif coding == "raw-deflate":
+            packer = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+            raw, coding = packer.compress(raw) + packer.flush(), "deflate"
+        elif coding == "both":
+            # Two encodings, each one in a header of its own.
+            raw, coding = gzip.compress(zlib.compress(raw)), "deflate gzip"
         self.send_response(status)
         self.send_header("content-type", kind)
         self.send_header("content-length", str(len(raw)))
+        for name in coding.split():
+            self.send_header("content-encoding", name)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -761,6 +778,20 @@ class ReplayTest(unittest.TestCase):
         status, out = self.run_replay([self.request("/api/latin", seen={"name": "Andr" + chr(233)})])
         self.assertEqual(status, 0, out)
         self.assertIn("works outside the browser: proved", out)
+
+    def test_a_compressed_answer_is_read(self) -> None:
+        # The server compresses the answer, although the request asks for none.
+        for coding in ("gzip", "deflate", "raw-deflate", "both"):
+            SEEN.clear()
+            status, out = self.run_replay(self.both(f"/coded/{coding}?year={{}}"))
+            self.assertEqual(status, 0, out)
+            self.assertEqual({seen["encoding"] for seen in SEEN}, {"identity"})
+            self.assertIn("works outside the browser: proved", out)
+            self.assertIn("the input selects the data: proved", out)
+        SEEN.clear()
+        status, out = self.run_replay(self.both("/coded/br?year={}"))
+        self.assertEqual((status, len(SEEN)), (2, 1), out)
+        self.assertIn("replay: the answer has a content encoding that this script cannot read", out)
 
     def test_a_byte_order_mark_in_the_answer_is_dropped(self) -> None:
         observed = {"status": 200, "type": "text/csv", "state": "present", "body": "name,value"}
