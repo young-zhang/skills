@@ -452,6 +452,17 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
 
+    def test_quote_is_not_joined_into_a_table_header(self) -> None:
+        # Joined, the quote would be one line above the delimiter row, and
+        # markdown-it reads such a line as a table header. The line below
+        # stays too, or a second run would join the quote.
+        text = "> a | b\n> c\n--- | ---\nmore text\n"
+        self.assertEqual(reflow(text), text)
+        # Below the kept lines, "2. x" starts a list, and the fence in it
+        # stays.
+        text = "> a | b\n> c\n    --- | ---\n\n    code\n2. x\n    ```\n   a\n   b\n    ```\n"
+        self.assertEqual(reflow(text), text)
+
     def test_text_below_the_table_of_markdown_it_is_reflowed(self) -> None:
         # The table of markdown-it ends at the heading "# Next".
         long = "word " * 18

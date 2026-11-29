@@ -36,6 +36,8 @@ What is left unchanged:
   `|` and is directly above a table delimiter row, and the lines below it
   that markdown-it reads as rows of that table. markdown-it reads such a line
   as a table header, and GitHub reads the block.
+- A quote that a join would make one line directly above a table delimiter
+  row, and the lines below it, for the same reason.
 - A table whose rows do not all have the same indent.
 - A table that has a row with more cells than its header row. Such a row
   usually has a `|` that must be written as `\\|`.
@@ -324,11 +326,11 @@ def header_region_end(lines: list[str], i: int, base: int, width: int) -> int:
     the line directly above a table delimiter row.
 
     These lines stay when markdown-it reads the block that ends at
-    ``lines[i]`` as a table header, and GitHub reads a list item, a quote,
-    or a heading. markdown-it tries its table rule before its other block
-    rules, so it reads a line such as "- a | b" above "--- | ---" as a table
-    header, where GitHub reads a list item. The two parsers then read the
-    lines below in different ways too.
+    ``lines[i]`` as a table header, or would read it so after a rewrite,
+    and GitHub reads a list item, a quote, or a heading. markdown-it tries
+    its table rule before its other block rules, so it reads a line such as
+    "- a | b" above "--- | ---" as a table header, where GitHub reads a list
+    item. The two parsers then read the lines below in different ways too.
 
     The table of markdown-it goes on to a blank line or to the start of
     another block (see ``continues_table``). A list item of GitHub goes on
@@ -743,6 +745,12 @@ def reflow_lines(
             inner_width = max(width - len(lead) - 2, 1)
             body = reflow_lines(inner[len(head) :], inner_width, table_max_width, top=False)
             new = [lead + ">" if text == "" else lead + "> " + text for text in head + [text for text, _ in body]]
+            # Joined, the quote would be one line above a delimiter row, and
+            # markdown-it reads such a line as a table header. The lines below
+            # stay as they are too: a rewrite can remove the delimiter row,
+            # and then a second run would join the quote.
+            if is_table_start(new + lines[j : j + 1], 0):
+                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width))
             put(i, j, new)
             lazy = text_above = True
             i = j
