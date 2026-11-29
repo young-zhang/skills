@@ -100,7 +100,7 @@ If several match, list them and ask the user to pick.
    the repository README. Name the SPDX identifier of the license. If it does
    not allow redistribution and modification, say so and stop. Two cases have
    no license text to copy in step 6:
-   - The README names the license but does not hold its text. Write
+   - The README states the license but does not hold its text. Write
      `<SPDX> (see UPSTREAM.md)` in place of `<SPDX> (see LICENSE)` in step 4.
      In `UPSTREAM.md`, the `License:` entry is `<SPDX>. The upstream README
      states the license. The upstream repository has no license file.`

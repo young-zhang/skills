@@ -198,7 +198,7 @@ by hand:
 
 1. Confirm that the upstream license allows redistribution and modification.
    Do not add a skill whose license forbids this. You can add a skill that
-   has no license: no license file, and no license named in the README of
+   has no license: no license file, and no license stated in the README of
    the upstream project. This repository then treats the skill as if its
    license were MIT. That is an assumption of this repository: the upstream
    author did not grant a license. For a skill with no license, skip step 2.
@@ -206,10 +206,11 @@ by hand:
    and 8, and in the README row.
 2. Copy the upstream license text, unchanged, into the skill directory as
    `LICENSE` (or the file name the upstream project uses). If the upstream
-   project has no license file and its README only names the license, there
-   is no license text to copy. Do not write a license file yourself. Say in
-   the `License:` line of `UPSTREAM.md` (step 5) where the license is stated,
-   and write `(see UPSTREAM.md)` in place of `(see LICENSE)` in step 8.
+   project has no license file, and its README states the license but does
+   not hold its text, there is no license text to copy. Do not write a
+   license file yourself. Say in the `License:` line of `UPSTREAM.md`
+   (step 5) where the license is stated, and write `(see UPSTREAM.md)` in
+   place of `(see LICENSE)` in step 8.
 3. If the upstream project has a `NOTICE` file or other required notices,
    copy them unchanged into the skill directory. The Apache License 2.0, for
    example, requires that you keep the `NOTICE` text.
