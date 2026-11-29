@@ -116,7 +116,10 @@ For each skill, with `<dir>` as the upstream skill directory:
 5. Find the upstream license file: first in `<dir>`, then at the repository
    root (`LICENSE*`, `COPYING*`, `NOTICE*`). Compare it at `<ref>` with the
    copy in `skills/<skill-name>/`. A changed or removed license is always
-   reported first, because it decides whether the skill may stay here.
+   reported first, because it decides whether the skill may stay here. A
+   skill can have no license file on either side: the `License:` line of its
+   `UPSTREAM.md` then says so, and that state is not a change. A license file
+   that upstream added since the recorded commit is a changed license.
 6. Compare each upstream file at the recorded commit
    (`git -C <up> show <commit>:<path>`) with the local file. Every difference
    must appear in the `## Changes` list of `UPSTREAM.md`. Report any
@@ -156,7 +159,9 @@ For each picked skill:
 2. Apply each entry in `## Changes` again. If an entry no longer fits the new
    upstream text, stop and ask the user how to proceed.
 3. If the upstream license text changed, replace the local license file with
-   it and tell the user.
+   it and tell the user. If upstream added a license file to a skill that had
+   none, copy it, and set the new license in the `License:` line of
+   `UPSTREAM.md`, in the `license` frontmatter field, and in the README row.
 4. In `UPSTREAM.md`, set `Commit:` to the new SHA and its commit date
    (`git -C <up> log -1 --format="%H (%ad)" --date=short <ref>`). Update
    `## Changes` if an entry changed.

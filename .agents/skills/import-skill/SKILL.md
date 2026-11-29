@@ -96,8 +96,14 @@ If several match, list them and ask the user to pick.
    `skills/<skill-name>`. Do not create a group folder unless the user asks
    for one: a new group folder needs a change in two plugin manifests.
 5. Find the license: first in `<dir>`, then at the repository root
-   (`LICENSE*`, `COPYING*`). Name its SPDX identifier. If there is no license,
-   or it does not allow redistribution and modification, say so and stop.
+   (`LICENSE*`, `COPYING*`). Name its SPDX identifier. If it does not allow
+   redistribution and modification, say so and stop. If there is no license,
+   continue: this repository treats the skill as if its license were MIT
+   ("Adapted third-party skills" in `AGENTS.md`). In that case there is no
+   license file to copy in step 6, and the license value is
+   `none stated upstream, treated as MIT`: write it in place of
+   `<SPDX> (see LICENSE)` in step 4, and as the whole `License:` entry of
+   `UPSTREAM.md` in step 6.
 6. Find required notices: `NOTICE*` files in `<dir>` and at the repository
    root, and copyright or attribution lines in the skill files.
 7. Find what a portable copy needs. Report each item:
@@ -135,7 +141,8 @@ Show the plan and stop until the user confirms it:
 
 - Source: repository URL, path, `<ref>`, and full SHA with its date.
 - Skill name and target directory `<target>/`.
-- License (SPDX), the license file to copy, and the notices to copy.
+- License (SPDX, or the value from step 3 when upstream has no license), the
+  license file to copy if there is one, and the notices to copy.
 - Every file to copy, and every change from step 4.
 - The checkout key, and whether `.env.example` already has it.
 - The flagged items from step 3.

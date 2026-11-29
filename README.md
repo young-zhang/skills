@@ -421,5 +421,9 @@ third-party skills.
 ## License
 
 The [MIT License](LICENSE) covers the original work in this repository. A
-third-party skill is governed by the license in its own directory under
-`skills/`, not by the MIT License.
+third-party skill is governed by its upstream license, not by the MIT
+License. The `UPSTREAM.md` file in the directory of the skill under `skills/`
+records that license, and the directory holds the upstream license text when
+the upstream project has a license file. If the upstream project has no
+license, this repository treats the skill as if its license were MIT. That is
+an assumption of this repository, not a grant from the upstream author.

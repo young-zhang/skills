@@ -197,7 +197,12 @@ path of your local checkout if you have one, for example
 by hand:
 
 1. Confirm that the upstream license allows redistribution and modification.
-   Do not add a skill that has no license or a license that forbids this.
+   Do not add a skill whose license forbids this. You can add a skill that
+   has no license. This repository then treats the skill as if its license
+   were MIT. That is an assumption of this repository: the upstream author
+   did not grant a license. For a skill with no license, skip step 2. Write
+   `none stated upstream, treated as MIT` as the license in steps 5 and 8,
+   and in the README row.
 2. Copy the upstream license text, unchanged, into the skill directory as
    `LICENSE` (or the file name the upstream project uses).
 3. If the upstream project has a `NOTICE` file or other required notices,
