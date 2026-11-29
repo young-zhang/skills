@@ -55,12 +55,20 @@ import re
 import subprocess
 import sys
 import unicodedata
+from collections.abc import Callable
 
-if sys.version_info < (3, 9):
+# An older Python can start this file, because uv is not the only way to run
+# it. ruff calls the check outdated for its target version (UP036).
+if sys.version_info < (3, 9):  # noqa: UP036
     sys.exit("reflow.py needs Python 3.9 or later.")
 
 WIDTH = 80
 BOM = chr(0xFEFF)  # byte order mark
+
+# Line ranges that limit a reflow to some blocks. Each item is (first line,
+# last line, both), with 1-based line numbers. A block is selected when it
+# contains a line of the range, or, when ``both`` is true, both lines.
+Ranges = list[tuple[int, int, bool]]
 
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^#{1,6}(\s|$)")
@@ -221,7 +229,7 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
     if not words:
         return [first.rstrip()]
 
-    def fill(start: int, prefix: str, stop: int = len(words), forced: int = 0):
+    def fill(start: int, prefix: str, stop: int = len(words), forced: int = 0) -> tuple[int, str]:
         """Build the line that starts at word ``start``.
 
         Return the index after its last word, and the line. Words before
@@ -316,20 +324,13 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
         return rows
     parsed = [split_row(row) for row in rows]
     count = len(parsed[0])
-    if (
-        not is_delimiter(parsed[1])
-        or len(parsed[1]) != count
-        or any(len(cells) > count for cells in parsed)
-    ):
+    if not is_delimiter(parsed[1]) or len(parsed[1]) != count or any(len(cells) > count for cells in parsed):
         return rows
     for cells in parsed:
         cells.extend([""] * (count - len(cells)))
 
     indent = rows[0][: len(rows[0]) - len(rows[0].lstrip())]
-    marks = [
-        (":" if cell.startswith(":") else "-", ":" if cell.endswith(":") else "-")
-        for cell in parsed[1]
-    ]
+    marks = [(":" if cell.startswith(":") else "-", ":" if cell.endswith(":") else "-") for cell in parsed[1]]
     body = [cells for k, cells in enumerate(parsed) if k != 1]
     widths = [max(3, *(columns(cells[c]) for cells in body)) for c in range(count)]
 
@@ -362,7 +363,13 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     return compact
 
 
-def reflow_lines(lines, width, table_max_width, selected=None, top=True):
+def reflow_lines(
+    lines: list[str],
+    width: int,
+    table_max_width: int | None,
+    selected: Callable[[int, int], bool] | None = None,
+    top: bool = True,
+) -> list[tuple[str, int]]:
     """Reflow ``lines`` and return (text, source index) pairs.
 
     The source index of an unchanged line is its own index. The lines of a
@@ -410,9 +417,7 @@ def reflow_lines(lines, width, table_max_width, selected=None, top=True):
             i += 1
             continue
 
-        if "\t" in lead or (
-            len(lead) >= 4 and (list_content is None or len(lead) >= list_content + 4)
-        ):
+        if "\t" in lead or (len(lead) >= 4 and (list_content is None or len(lead) >= list_content + 4)):
             keep(i, i + 1)
             i += 1
             continue
@@ -420,10 +425,10 @@ def reflow_lines(lines, width, table_max_width, selected=None, top=True):
         if not lead and kind != "list":
             list_content = None
 
-        if kind == "fence":
-            marker = fence_marker(line)
+        fence = fence_marker(line)
+        if fence:
             j = i + 1
-            while j < n and not closes_fence(lines[j], marker):
+            while j < n and not closes_fence(lines[j], fence):
                 j += 1
             j = min(j + 1, n)
             keep(i, j)
@@ -473,11 +478,8 @@ def reflow_lines(lines, width, table_max_width, selected=None, top=True):
             # The marker line of an alert or callout must stay alone.
             head = inner[:1] if ALERT_RE.match(inner[0].rstrip()) else []
             inner_width = max(width - len(lead) - 2, 1)
-            body = reflow_lines(inner[len(head):], inner_width, table_max_width, top=False)
-            new = [
-                lead + ">" if text == "" else lead + "> " + text
-                for text in head + [text for text, _ in body]
-            ]
+            body = reflow_lines(inner[len(head) :], inner_width, table_max_width, top=False)
+            new = [lead + ">" if text == "" else lead + "> " + text for text in head + [text for text, _ in body]]
             put(i, j, new)
             i = j
             continue
@@ -497,8 +499,9 @@ def reflow_lines(lines, width, table_max_width, selected=None, top=True):
             i = tail
             continue
 
-        if kind == "list":
-            indent, bullet, gap, content = LIST_RE.match(line).groups()
+        item = LIST_RE.match(line)
+        if kind == "list" and item:
+            indent, bullet, gap, content = item.groups()
             prefix = indent + bullet + gap
             list_content = len(prefix) if len(gap) <= 4 else len(indent + bullet) + 1
             j = i + 1
@@ -531,7 +534,12 @@ def reflow_lines(lines, width, table_max_width, selected=None, top=True):
     return out
 
 
-def reflow(text, width=WIDTH, table_max_width=None, selection=None):
+def reflow(
+    text: str,
+    width: int = WIDTH,
+    table_max_width: int | None = None,
+    selection: Ranges | None = None,
+) -> str:
     """Return ``text`` with prose wrapped to ``width`` and tables aligned.
 
     ``text`` is the complete content of a file. ``selection`` limits the
@@ -547,20 +555,18 @@ def reflow(text, width=WIDTH, table_max_width=None, selection=None):
     ends = parts[1::2] + [""]  # nothing follows the last line
     default_end = ends[0] or "\n"
 
-    selected = None
-    if selection is not None:
-        def selected(i: int, j: int) -> bool:
-            low, high = i + 1, j
-            return any(
-                (low <= first and last <= high) if both else (first <= high and low <= last)
-                for first, last, both in selection
-            )
+    def selected(i: int, j: int) -> bool:
+        """True if the selection covers the source lines ``lines[i:j]``."""
+        low, high = i + 1, j
+        return any(
+            (low <= first and last <= high) if both else (first <= high and low <= last)
+            for first, last, both in selection or []
+        )
 
-    out = reflow_lines(lines, width, table_max_width, selected)
+    out = reflow_lines(lines, width, table_max_width, None if selection is None else selected)
     final = len(out) - 1
     return mark + "".join(
-        line + (ends[source] or ("" if k == final else default_end))
-        for k, (line, source) in enumerate(out)
+        line + (ends[source] or ("" if k == final else default_end)) for k, (line, source) in enumerate(out)
     )
 
 
@@ -568,7 +574,7 @@ class GitError(Exception):
     """Git could not tell which lines changed."""
 
 
-def changed_ranges(path: str):
+def changed_ranges(path: str) -> Ranges | None:
     """Return the line ranges of ``path`` that differ from Git ``HEAD``.
 
     The result has the form that ``reflow`` takes as ``selection``. None
@@ -576,7 +582,7 @@ def changed_ranges(path: str):
     """
     folder, name = os.path.split(os.path.abspath(path))
 
-    def git(*args: str):
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
         try:
             return subprocess.run(
                 ["git", "-C", folder, *args],
@@ -598,7 +604,7 @@ def changed_ranges(path: str):
     diff = git("diff", "--no-color", "--no-ext-diff", "-U0", "HEAD", "--", name)
     if diff.returncode != 0:
         raise GitError(f"Git diff failed: {diff.stderr.strip()}")
-    ranges = []
+    ranges: Ranges = []
     for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff.stdout, re.M):
         start = int(match.group(1))
         count = 1 if match.group(2) is None else int(match.group(2))
@@ -611,9 +617,9 @@ def changed_ranges(path: str):
     return ranges
 
 
-def parse_lines(spec: str):
+def parse_lines(spec: str) -> Ranges:
     """Parse "10-20,35" into the form that ``reflow`` takes as ``selection``."""
-    ranges = []
+    ranges: Ranges = []
     for part in spec.split(","):
         match = re.fullmatch(r"\s*(\d+)(?:\s*-\s*(\d+))?\s*", part)
         if not match:
@@ -637,9 +643,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FILE",
         help="file to reflow in place; '-' reads stdin and writes stdout",
     )
-    parser.add_argument(
-        "--width", type=int, default=WIDTH, metavar="N", help="column width (default: 80)"
-    )
+    parser.add_argument("--width", type=int, default=WIDTH, metavar="N", help="column width (default: 80)")
     parser.add_argument(
         "--table-max-width",
         type=int,

@@ -11,6 +11,8 @@ instructions apply to every agent and person that changes the repository.
 | ---------------------------------- | ------------------------------------------------------------- |
 | `skills/<skill-name>/SKILL.md`     | One packaged skill.                                           |
 | `tests/<skill-name>/`              | Tests for the scripts of one skill. Not needed at run time.   |
+| `Makefile`                         | Targets `help`, `format`, `lint`, and `test` for the scripts. |
+| `ruff.toml`, `mypy.ini`            | Settings for ruff and mypy, which check the Python scripts.   |
 | `.claude-plugin/plugin.json`       | Claude Code and Copilot CLI plugin manifest.                  |
 | `.claude-plugin/marketplace.json`  | Claude Code and Copilot CLI marketplace `young-zhang-skills`. |
 | `.codex-plugin/plugin.json`        | Codex CLI plugin manifest.                                    |
@@ -265,3 +267,22 @@ warning that `AGENTS.md` is never loaded, because Antigravity plugins load
 rules only from `rules/`. Both warnings are expected. `AGENTS.md` and
 `CLAUDE.md` are for people and agents that work in this repository, not for
 plugin users.
+
+If you changed a Python script of a skill, or a test, also run these targets.
+They need GNU Make and uv:
+
+```sh
+make format
+make lint
+make test
+```
+
+`make format` formats the Python files with ruff. `make lint` runs the ruff
+linter and the mypy type checker, and it must report no error. `make test` runs
+the tests in `tests/`, and every test must pass. `make help` lists the targets.
+The settings are in `ruff.toml` and `mypy.ini`.
+
+The targets cover only the directories in `PY_PATHS` in the `Makefile`. When you
+add a script directory to a skill of your own, add it to `PY_PATHS`, and add
+each new test file to the `test` target. Do not add a skill that is a copy from
+another project: its files stay as they are.
