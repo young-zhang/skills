@@ -136,23 +136,39 @@ Do not read them into the chat, and keep the directory out of Git.
 
 ## Checked behavior
 
-On 2026-11-29, with `@playwright/mcp` 0.0.86 in extension mode and Chrome, on
-the search page of clinicaltrials.gov, a public site with no login:
-`browser_run_code_unsafe` ran the loader with `filename` from
-`.discover-api/assets/` in an empty tab, and the reply repeated only the 4 lines
-of the loader; the hook was in the page after the next `browser_navigate`; it
-recorded nothing before the first label, and the `fetch` requests of the page
-after it, and the page still got its answers; the hook kept the request of input
-A and its label over two page loads of the same site; `browser_evaluate` with
-`filename` saved the rows and the request file as plain JSON, and the reply held
-only the path; and `pick.py` and `replay.py` gave the expected result, with both
-claims proved after 3 requests. An init script that is registered by its path,
-as the loader does it, also ran on a page with a Content-Security-Policy that
-blocks inline scripts (github.com).
+On 2026-11-29, with `@playwright/mcp` 0.0.86 in extension mode and Chrome, each
+of these runs gave the expected result:
 
-Not checked in a browser: a site with a login, a page with frames, an answer in
-a charset other than UTF-8, a HAR file that Chrome exported, a browser other
-than Chrome, and a Playwright MCP server that does not run in extension mode.
-The HAR scripts are tested only with a made-up file in the layout that Chrome
-writes. `tests/discover-api/test_hook.py` in the repository of the skill checks
-the other cases of the hook in Node.js.
+- **The search page of clinicaltrials.gov**, a public site with no login. The
+  page loads its data with a `GET` from `fetch`. `browser_run_code_unsafe` ran
+  the loader with `filename` in an empty tab, and the reply repeated only the 4
+  lines of the loader. The hook was in the page after the next
+  `browser_navigate`. It recorded nothing before the first label, and the page
+  still got its answers. It kept the request of input A and its label over two
+  page loads of the same site. `browser_evaluate` with `filename` saved the rows
+  and the request file as plain JSON, and the reply held only the path.
+  `pick.py` counted two cancelled requests on one line, and `replay.py` proved
+  both claims after 3 requests. A second run used a run directory from
+  `workdir.py start --dir`. In that run, `--set` for two query parameters gave
+  status 200 and a list of the new length, and the removal test sent 13 more
+  requests, found 4 query parameters needed and 4 not needed, and confirmed that
+  for both inputs.
+- **hn.algolia.com**, a public site with no login. The page loads its data with
+  a `POST` to another host, with a JSON body, and the answer comes with gzip
+  compression. `replay.py --read-post` proved both claims, and `--set` changed a
+  text field and a number field of the body.
+- **A local test site with made-up data** that sets an `HttpOnly` cookie. The
+  page loads one request with `fetch` and one with `XMLHttpRequest`, and the
+  hook recorded both. The replay of the request that needs the cookie failed
+  with status 401, as "Limits of the page hook" says. The replay of the request
+  that needs no cookie proved both claims.
+- **github.com**, for the loader only. An init script that is registered by its
+  path, as the loader does it, ran on a page with a Content-Security-Policy that
+  blocks inline scripts.
+
+Not checked in a browser: a site with the login of a real account, a page with
+frames, an answer in a charset other than UTF-8, a HAR file that Chrome
+exported, a browser other than Chrome, and a Playwright MCP server that does not
+run in extension mode. The HAR scripts are tested only with a made-up file in
+the layout that Chrome writes. `tests/discover-api/test_hook.py` in the
+repository of the skill checks the other cases of the hook in Node.js.
