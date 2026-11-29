@@ -181,7 +181,10 @@ the browser tools and for the scripts.
    and use that directory for each later command. If that is not possible, use a
    HAR file. Do not give the loader or the hook as `code` to work around this.
 3. `browser_navigate` to the page. If a login page shows, ask the user to log in
-   in that tab, then check the page again.
+   in that tab, then check the page again. If a login page shows later, after a
+   label is set, call `() => window.__apiHook.clear()` before the user logs in,
+   and start the capture again after that: with a label, the hook would record
+   the request of the login form.
 4. Mark input A: `browser_evaluate` with `() => window.__apiHook.label("A")`.
    The hook records from now on. If the call fails because the page has no
    `window.__apiHook`, the tab loaded the page before step 2: do step 3 again.

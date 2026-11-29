@@ -80,7 +80,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import http.client
 import json
 import math
 import re
@@ -107,13 +106,18 @@ JsonPath = tuple[Union[str, int], ...]
 # What ``fields`` returns for an answer that does not have the --root path.
 NO_ROOT: dict[JsonPath, str] = {("(the --root path is not in this answer)",): ""}
 # Field names that select the operation of a GraphQL request: its name, and
-# the ID of a persisted query. --set never changes a field with such a name.
-GRAPHQL_FIXED = ("operationName", "extensions")
+# the ID of a persisted query in the forms that common clients use. --set
+# never changes a field with such a name.
+GRAPHQL_FIXED = ("operationName", "extensions", "doc_id", "documentId", "queryId")
 # A name of a query parameter or of a header that can prevent a change, for
 # example a "dry run" switch. The removal test never removes one.
 GUARD_NAME = re.compile(r"dry.?run|read.?only|simulat|preview|validate.?only|no.?op|test.?mode|confirm", re.IGNORECASE)
 # Text in the challenge page of a bot protection service.
 CHALLENGE = re.compile(r"cf-chl|_abck|px-captcha|datadome", re.IGNORECASE)
+# The start of the reason when a request of --set or --remove got no answer
+# that the script can read. Such a request stops the run, but the site did
+# not block it.
+NO_ANSWER = "no answer"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -184,8 +188,15 @@ def send(request: dict[str, Any]) -> tuple[int, str, str]:
             status, raw, headers = response.status, response.read(), response.headers
     except urllib.error.HTTPError as error:
         status, raw, headers = error.code, error.read(), error.headers
-    # An answer can have the header more than one time, one for each encoding.
-    raw = uncompressed(raw, ", ".join(headers.get_all("content-encoding") or []))
+    try:
+        # An answer can have the header more than one time, one for each encoding.
+        raw = uncompressed(raw, ", ".join(headers.get_all("content-encoding") or []))
+    except Exception:
+        # A failure status, for example 429, must not get lost when its body
+        # cannot be read. The status says enough.
+        if 200 <= status < 300:
+            raise
+        raw = b""
     # The browser decodes an answer with the charset that the answer gives,
     # and it drops a byte order mark at the start of UTF-8 text.
     charset = headers.get_content_charset() or "utf-8"
@@ -230,6 +241,8 @@ def selects_operation(parts: list[str], old: object) -> bool:
 
     >>> selects_operation(["extensions", "persistedQuery", "sha256Hash"], "abc"), selects_operation(["query"], "{ a }")
     (True, True)
+    >>> selects_operation(["doc_id"], "123")
+    True
     >>> selects_operation(["query"], "asthma"), selects_operation(["variables", "year"], 2024)
     (False, False)
     """
@@ -543,7 +556,7 @@ def removal(
             )
             return lines, False
     if stop:
-        blocked = not stop.startswith("no answer")
+        blocked = not stop.startswith(NO_ANSWER)
         lines.append(
             f"the removal test stopped: {stop}. The lists are not complete and not confirmed."
             + (" Send nothing more to this site now." if blocked else "")
@@ -804,12 +817,14 @@ def run(
         """Send one changed request, after both claims are proved. Returns
         three texts, each one empty when it does not apply: why the request
         failed, why its answer is not ``seen``, the answer of the browser,
-        and why no more request must follow. The message of an error can
-        quote a value, so only its type is in the text."""
+        and why no more request must follow. Each error stops here, so that
+        the two proved claims are still printed: no connection, or an answer
+        that the script cannot read. The message of an error can quote a
+        value, so only its type is in the text."""
         try:
             failed = ask(request, title)
-        except (OSError, http.client.HTTPException) as error:
-            reason = f"no answer ({type(error).__name__})"
+        except Exception as error:  # noqa: BLE001 - print only the type
+            reason = f"{NO_ANSWER} ({type(error).__name__})"
             return reason, "", reason
         if failed and failed.startswith("status 429"):
             return failed, "", "status 429"
@@ -827,10 +842,10 @@ def run(
     blocked, stop = False, ""
     if other:
         failed, _, stop = tried(other[0], f"--set {', '.join(other[1])}", seen_a["body"])
-        blocked = bool(stop) and not stop.startswith("no answer")
+        blocked = bool(stop) and not stop.startswith(NO_ANSWER)
         if failed:
             notes.append(f"the request with --set failed: {failed}")
-        if not failed.startswith("no answer"):
+        if not failed.startswith(NO_ANSWER):
             notes.extend(other_input(answers[-1], answers[0], root))
     size = removal_size(first, second) if first["method"] == "GET" else 0
     if remove and stop:
@@ -838,7 +853,7 @@ def run(
     elif remove:
         tested, blocked = removal(first, second, (seen_a["body"], seen_b["body"]), tried)
         notes.extend(tested)
-    elif size:
+    elif size and not stop:
         notes.append(
             f"a removal test can find the query parameters and headers that are needed: it sends up to {size} more "
             f"requests. After the user approved that number, export again and add --remove {size}."

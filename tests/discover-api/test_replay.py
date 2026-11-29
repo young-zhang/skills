@@ -160,6 +160,8 @@ class Handler(BaseHTTPRequestHandler):
         # A server that compresses the answer although the request asked for
         # no compression.
         coding = self.path.split("/")[2].split("?")[0] if self.path.startswith("/coded/") else ""
+        if "year=br" in self.path or "year=busy-br" in self.path:
+            coding = "br"  # an encoding that the script cannot read, for one input only
         if coding == "gzip":
             raw = gzip.compress(raw)
         elif coding == "deflate":
@@ -450,19 +452,26 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("the request with --set was not sent", out)
 
     def test_set_that_gets_status_429_fails_and_keeps_the_claims(self) -> None:
-        status, out = self.run_replay(self.both(), "--set", "year=busy")
-        self.assertEqual(status, 1, out)
-        self.assertIn("works outside the browser: proved", out)
-        self.assertIn("the input selects the data: proved", out)
-        self.assertIn("the request with --set failed: status 429, too many requests. Stop", out)
+        # The second value gives status 429 with a body that the script cannot read.
+        for value in ("busy", "busy-br"):
+            status, out = self.run_replay(self.both(), "--set", "year=" + value)
+            self.assertEqual(status, 1, out)
+            self.assertIn("works outside the browser: proved", out)
+            self.assertIn("the input selects the data: proved", out)
+            self.assertIn("the request with --set failed: status 429, too many requests. Stop", out)
 
     def test_set_that_gets_no_answer_keeps_the_claims(self) -> None:
-        status, out = self.run_replay(self.both(), "--set", "year=drop")
-        self.assertEqual(status, 0, out)
-        self.assertIn("requests sent: 4", out)
-        self.assertIn("works outside the browser: proved", out)
-        self.assertIn("the input selects the data: proved", out)
-        self.assertIn("the request with --set failed: no answer (", out)
+        # No answer at all, and an answer in an encoding that the script cannot read.
+        for value in ("drop", "br"):
+            SEEN.clear()
+            status, out = self.run_replay(self.both(), "--set", "year=" + value)
+            self.assertEqual(status, 0, out)
+            self.assertIn("requests sent: 4", out)
+            self.assertIn("works outside the browser: proved", out)
+            self.assertIn("the input selects the data: proved", out)
+            self.assertIn("the request with --set failed: no answer (", out)
+            # A run that stopped does not propose more requests.
+            self.assertNotIn("a removal test can find", out)
 
     def test_set_that_gets_a_failure_status_shows_its_field_names(self) -> None:
         status, out = self.run_replay(self.both(), "--set", "year=bad")
@@ -502,6 +511,12 @@ class ReplayTest(unittest.TestCase):
             ("/graphql", post, "variables.none=1", "the field is not a text, a number, or a bool"),
             ("/graphql", post, "variables.year=" + TOKEN, "the value must be a number"),
             ("/graphql", post, "variables.year=true", "the value must be a number"),
+            (
+                "/api/search",
+                {"method": "POST", "body": '{"doc_id": "123", "variables": {"year": 2024}}'},
+                "doc_id=456",
+                "--set doc_id: the field selects a GraphQL operation",
+            ),
             ("/api/search", search, "all=1", "--set all: the value must be a bool"),
             ("/api/search", search, "year=NaN", "--set year: the value must be a number"),
             ("/api/search", search, "year=-Infinity", "--set year: the value must be a number"),

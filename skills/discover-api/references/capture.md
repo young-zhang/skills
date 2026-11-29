@@ -18,6 +18,10 @@ does not see:
   (`browser_navigate` to the same address) after you set the label.
 - **A page that was loaded before the loader ran.** The hook is not in that
   page, and `window.__apiHook` does not exist there. Load the page again.
+- **Another file system.** The loader holds the absolute path of the hook file
+  on the computer where `workdir.py` ran. A Playwright MCP server in a container
+  or on another computer does not find that path, and the loader fails. Use a
+  HAR file.
 - **Frames.** A page inside an `iframe` has its own `fetch`. The hook is only in
   the top page. Use a HAR file.
 - **Other channels**: WebSocket messages, server-sent events, `sendBeacon`, form
