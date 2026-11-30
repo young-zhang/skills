@@ -330,20 +330,28 @@ def inside_spans(lines: list[str]) -> set[int]:
     # The lines of one paragraph in a quote stay together: a code span can
     # cross them, and its last line alone can show a backtick that closes
     # no code span. A paragraph in a quote starts at a line whose text, with
-    # no ">", ends a paragraph, or below a heading or a fence line.
+    # no ">", ends a paragraph, or below a heading or a fence line. A lazy
+    # line, text with no ">" below such a paragraph, can go on with it, and
+    # so can a line with a ">" below the lazy line. The script does not tell
+    # each line that ends the quote there, and a region that is too large
+    # can read a code span across two paragraphs, which hides a span that
+    # the smaller regions find. So the regions of both readings count.
     texts = [re.sub(r"^(?:[ \t]*> ?)+", "", line) if line.lstrip(" \t").startswith(">") else None for line in lines]
-    bounds: list[int] = []
-    for k, line in enumerate(lines):
-        quoted, quoted_above = texts[k], texts[k - 1] if k else None
-        goes_on = (
-            quoted is not None
-            and quoted_above is not None
-            and not ends_paragraph(quoted)
-            and not (fence_marker(quoted_above) or HEADING_RE.match(quoted_above.strip(" \t")))
-        )
-        if ends_paragraph(line) and not goes_on:
-            bounds.append(k)
-    for start, end in zip([0] + bounds, bounds + [len(lines)]):
+    regions: set[tuple[int, int]] = set()
+    for through_lazy_lines in (False, True):
+        bounds: list[int] = []
+        quoted_above: str | None = None  # the text of the quote line above
+        for k, line in enumerate(lines):
+            quoted = texts[k]
+            opens = quoted_above is not None and not (
+                fence_marker(quoted_above) or HEADING_RE.match(quoted_above.strip(" \t"))
+            )
+            if ends_paragraph(line) and not (opens and quoted is not None and not ends_paragraph(quoted)):
+                bounds.append(k)
+            lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends_paragraph(line)
+            quoted_above = quoted_above if through_lazy_lines and opens and lazy else quoted
+        regions.update(zip([0] + bounds, bounds + [len(lines)]))
+    for start, end in regions:
         if end - start < 2:
             continue
         # markdown-it reads the text of a quote without the ">" markers. A

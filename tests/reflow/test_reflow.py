@@ -350,6 +350,17 @@ class WrapTests(unittest.TestCase):
         # alt text.
         text = "> ![a `]`\nb  c](x.png)"
         self.assertEqual(reflow(text, width=10), text)
+        # A line with a ">" below the lazy line goes on with the paragraph of
+        # the quote, and with the alt text.
+        text = "> ![a\nb\n> c  d](x.png)"
+        self.assertEqual(reflow(text, width=10), text)
+        # Read as one region, the lines have a code span from the first
+        # backtick to the backtick in the title, and the title below the
+        # quote lines that end the quote paragraph is not found.
+        title = '> [x](url "a`b\nc\nd")'
+        for text in ("> `\n---\n" + title, ">     `\nb\n" + title, "> `\nb\n> > next\n" + title):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=20), text)
         # Each list item is a paragraph of its own, so the "<" and the ">"
         # make no tag.
         text = "- <a\n- ordinary words that wrap\n- b>"
