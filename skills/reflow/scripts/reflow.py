@@ -266,7 +266,22 @@ def inside_spans(lines: list[str]) -> set[int]:
     crosses a line that ends a paragraph (see ``ends_paragraph``).
     """
     inside: set[int] = set()
-    bounds = [k for k, line in enumerate(lines) if ends_paragraph(line)]
+    # The lines of one paragraph in a quote stay together: a code span can
+    # cross them, and its last line alone can show a backtick that closes
+    # no code span. A paragraph in a quote starts at a line whose text, with
+    # no ">", ends a paragraph, or below a heading or a fence line.
+    texts = [re.sub(r"^(?:[ \t]*> ?)+", "", line) if line.lstrip(" \t").startswith(">") else None for line in lines]
+    bounds: list[int] = []
+    for k, line in enumerate(lines):
+        quoted, quoted_above = texts[k], texts[k - 1] if k else None
+        goes_on = (
+            quoted is not None
+            and quoted_above is not None
+            and not ends_paragraph(quoted)
+            and not (fence_marker(quoted_above) or HEADING_RE.match(quoted_above.strip(" \t")))
+        )
+        if ends_paragraph(line) and not goes_on:
+            bounds.append(k)
     for start, end in zip([0] + bounds, bounds + [len(lines)]):
         if end - start < 2:
             continue

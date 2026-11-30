@@ -324,6 +324,16 @@ class WrapTests(unittest.TestCase):
         # make no tag.
         text = "- <a\n- ordinary words that wrap\n- b>"
         self.assertEqual(reflow(text, width=20), "- <a\n- ordinary words\n  that wrap\n- b>")
+        # The quote holds the code span "foo bar", so its last backtick
+        # opens no code span with the lazy line below, and that line wraps
+        # on the first run. A title that starts in a quote can go on in the
+        # lazy lines below it. A blank quote line and a heading end the
+        # paragraph, so the backtick above opens no code span with the title.
+        for text in ('> [x](url "a\nb\nc")', '> `\n>\n> [x](url "a`b\nc\nd")', '> # `\n> [x](url "a`b\nc\nd")'):
+            self.assertEqual(reflow(text), text)
+        text = reflow("> Use `foo\n> bar` here.\nlazy `code` " + LONG)
+        words = " ".join(["word"] * 13) + "\n" + " ".join(["word"] * 16) + "\nword"
+        self.assertEqual(text, "> Use `foo bar` here.\nlazy `code` " + words)
 
     def test_wide_characters_count_as_two_columns(self) -> None:
         cell = CJK_HELLO[:2]  # 4 columns
