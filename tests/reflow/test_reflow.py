@@ -1253,6 +1253,37 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
 
+    def test_one_column_table_of_github_stays(self) -> None:
+        # GitHub reads a header row with no "|" above a delimiter row of one
+        # cell with a colon or a "|" as a table, and the lines below it as
+        # rows. markdown-it reads a paragraph.
+        for text, width in (
+            ("foo\n:-\nbar baz\n", 80),
+            ("foo\n-|\nbar\n", 80),
+            ("intro\nfoo\n :-:\nbar\n", 80),
+            ("- a\n  foo\n  :-\n  bar\n", 80),
+            ("> foo\n> :-\n> bar\n", 80),
+            ("x\n    [ ]: /v\n:-\na\n", 80),
+            # A wrap would make "foo" a header row.
+            ("foo :- bar\n", 4),
+            # The text of the inner list item starts at column 4, so ":-"
+            # is a delimiter row, and "a" and "b" are rows.
+            ("- - foo\n      :-\n      [x]:\n      a\n      b\n", 80),
+            ("-\tfoo\n      :-\n      [x]:\n      a\n      b\n", 80),
+            # markdown-it reads "- a |" as a header row in the first item,
+            # and "a" and "b" as rows.
+            ("- - a |\n    ---\n  a\n  b\n", 80),
+            # The header row is above the quote text that the script reads.
+            ("> [!NOTE]\n> :-\n> bar baz\n", 80),
+            ("- > foo\n  > :-\n  > bar baz\n", 80),
+            ("> intro\nfoo\n> :-\n> bar baz\n", 80),
+            # GitHub reads a form feed or a vertical tab as a space there.
+            ("foo\n:-\f\nbar baz\n", 80),
+            ("foo\n:-\v\nbar baz\n", 80),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width), text)
+
     def test_rows_below_a_one_column_table_of_markdown_it_stay(self) -> None:
         # GitHub reads a heading and a paragraph. markdown-it reads a table,
         # and the long line is a row of it.

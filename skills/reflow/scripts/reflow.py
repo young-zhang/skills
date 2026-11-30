@@ -604,6 +604,35 @@ def is_markdown_it_table_start(lines: list[str], i: int, base: int) -> bool:
     return len(row.strip(" \t")) > 1 and is_delimiter(delimiter) and len(split_row(header)) == len(delimiter)
 
 
+def is_github_delimiter(row: str, base: int) -> bool:
+    """True if GitHub reads ``row`` as the delimiter row of a table of one
+    column, below a header row with no "|".
+
+    Such a delimiter row is one cell with a colon or a "|", such as ":-" or
+    "-|", and is no list item. GitHub also takes a form feed or a vertical
+    tab around the cell as a space. A row indented 4 columns past ``base``
+    is not a delimiter row. ``base`` is the first column of the list item
+    that holds the row, or 0.
+    """
+    if indent_columns(row) >= base + 4 or LIST_RE.match(row):
+        return False
+    cells = [cell.strip(" \t\v\f") for cell in split_row(row)]
+    return len(cells) == 1 and is_delimiter(cells) and (":" in row or "|" in row)
+
+
+def is_github_table_start(lines: list[str], i: int, base: int) -> bool:
+    """True if GitHub reads ``lines[i]``, paragraph text with no "|", as
+    the header row of a table of one column (see ``is_github_delimiter``).
+
+    markdown-it reads no table there: it needs a "|" in the header row.
+    ``base`` is the first column of the list item that holds ``lines[i]``,
+    or 0.
+    """
+    if i + 1 >= len(lines) or "|" in lines[i] or not lines[i].strip(" \t"):
+        return False
+    return is_github_delimiter(lines[i + 1], base)
+
+
 def has_markdown_it_table(lines: list[str], i: int, j: int, base: int) -> bool:
     """True if markdown-it reads a table in ``lines[i:j]``, lines that start
     as paragraph text. Then the last of these lines are table rows for it.
@@ -1130,8 +1159,11 @@ def wrap_block(
         return None
     # Such a pair is a one-column table, such as "a |" above ":---", which
     # is_table_start() does not find. GitHub reads it as a table too when
-    # the delimiter row has a colon.
-    if any(is_markdown_it_table_start(parts, k, container) for k in range(len(parts) - 1)):
+    # the delimiter row has a colon, and it reads "a" above ":---" as one.
+    if any(
+        is_markdown_it_table_start(parts, k, container) or is_github_table_start(parts, k, container)
+        for k in range(len(parts) - 1)
+    ):
         return None
     out: list[str] = []
     chunk: list[str] = []
@@ -1158,7 +1190,10 @@ def wrap_block(
         return None
 
     check = out + below
-    if any(is_markdown_it_table_start(check, k, container) for k in range(len(out))):
+    if any(
+        is_markdown_it_table_start(check, k, container) or is_github_table_start(check, k, container)
+        for k in range(len(out))
+    ):
         return None
     if any(line_kind(check, k, width) != "text" for k in range(1, len(out))):
         return None
@@ -1263,20 +1298,21 @@ def reflow_lines(
         out.extend((lines[k], k) for k in range(i, j))
 
     def freeze_tables(block: list[str], start: int, base: int) -> None:
-        """Keep the lines below each line of ``block`` that markdown-it
-        reads as a table header, with the line below it as the delimiter
-        row. ``block[k]`` stands for ``lines[start + k]``, and the line
-        below the block is ``lines[start + len(block)]``. ``block[0]`` can
-        be the text of a list item without its marker. ``base`` is the
+        """Keep the lines below each line of ``block`` that markdown-it or
+        GitHub reads as a table header, with the line below it as the
+        delimiter row. ``block[k]`` stands for ``lines[start + k]``, and the
+        line below the block is ``lines[start + len(block)]``. ``block[0]``
+        can be the text of a list item without its marker. ``base`` is the
         first column of the list item that holds the block, or 0. See
-        header_region_end().
+        header_region_end(). The table rows of GitHub end where the rows of
+        markdown-it end.
         """
         nonlocal frozen
         end = start + len(block)
         check = block + lines[end : end + 1]
         reach = table_reach.get(base, 0)
         for k in range(len(block)):
-            if is_markdown_it_table_start(check, k, base):
+            if is_markdown_it_table_start(check, k, base) or is_github_table_start(check, k, base):
                 item = check[k] == lines[start + k] and bool(LIST_RE.match(check[k]))
                 # Which lines are rows does not depend on the header. So for
                 # a header that is no list item, with its delimiter row in
@@ -1622,8 +1658,15 @@ def reflow_lines(
             # The reflow above does not see the marker line of an alert. In
             # the quote, markdown-it reads a marker line such as
             # "[!NOTE] a |" above "---" as a table header, and the lines
-            # below it as rows. The table ends with the quote.
-            if head and is_markdown_it_table_start(inner, 0, 0):
+            # below it as rows, and GitHub reads "[!NOTE]" above ":-" so.
+            # The table ends with the quote.
+            if head and (is_markdown_it_table_start(inner, 0, 0) or is_github_table_start(inner, 0, 0)):
+                new = lines[i:j]
+            # The header row of a table of GitHub can be above the first
+            # line of the quote, which is then its delimiter row: on the line
+            # of a list marker, as in "- > foo" above "  > :-", or on a lazy
+            # line of the quote. The reflow above does not see it.
+            if is_github_delimiter(inner[0], 0):
                 new = lines[i:j]
             # markdown-it and GitHub put a tab at the next multiple of 4
             # columns of the line. The script reads the text of the quote
@@ -1771,8 +1814,13 @@ def reflow_lines(
             # it, as a table header, such as "a |" above the underline "---".
             # A table that GitHub reads there too is the same for both. A
             # line left of the item can start a table outside the item.
+            # markdown-it tries its table rule before its list rule, so in
+            # "- - a |" above "    ---" it reads a table in the first item
+            # of the line. GitHub reads one in the last item, as "- - foo"
+            # above "      :-". So both items count.
             if not is_table_start(parts + lines[j : j + 1], 0):
-                freeze_tables(parts, i, len(prefix))
+                for base in sorted({len(prefix.expandtabs(4)), column}):
+                    freeze_tables(parts, i, base)
                 if any(indent_columns(lines[k]) < column for k in range(i + 1, j)):
                     freeze_tables(parts, i, 0)
             below = lines[j : j + 1]
