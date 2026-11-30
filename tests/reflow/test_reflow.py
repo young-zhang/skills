@@ -394,6 +394,24 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text[:12]):
                 self.assert_unchanged(text)
 
+    def test_line_of_dashes_four_columns_past_a_paragraph_is_text(self) -> None:
+        # A line of "-" or "=" with 4 or more columns of indent past the
+        # block of the paragraph is text of that paragraph, not a setext
+        # underline. So "2)" below it starts no list, and the indented line
+        # below the blank line is code.
+        for text in (
+            "a\n    ---\n2) b\n\n    c " + LONG,
+            "a\n    ===\n2) b\n\n    c " + LONG,
+            "a\n\t---\n2) b\n\n    c " + LONG,
+            "- a\n\n  b\n      ---\n  2) b\n\n      c " + LONG,
+            "> a\n>     ---\n> 2) b\n>\n>     c " + LONG,
+            # A line with a "|" that starts no table is paragraph text too.
+            "|a|\n    ===\n2) b\n\n    c " + LONG,
+            "|a|\n    --\n2) b\n\n    c " + LONG,
+        ):
+            with self.subTest(text=text[:16]):
+                self.assert_unchanged(text)
+
     def test_github_alert_marker_stays_on_its_own_line(self) -> None:
         lines = reflow("> [!NOTE]\n> " + LONG).split("\n")
         row = "> " + " ".join(["word"] * 15)

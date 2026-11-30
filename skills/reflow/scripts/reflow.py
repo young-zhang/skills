@@ -207,6 +207,16 @@ def indent_columns(line: str) -> int:
     return len(indent_of(line).expandtabs(4))
 
 
+def is_underline(line: str, block: int) -> bool:
+    """True if ``line`` can be a setext underline below a paragraph whose
+    block starts at column ``block``: a line of "=" or "-" with less than 4
+    columns of indent past the block. A line with more indent is text of the
+    paragraph. When the block is unknown, ``block`` is -1, and any line of
+    "=" or "-" counts.
+    """
+    return bool(UNDERLINE_RE.match(line.strip())) and not (block >= 0 and indent_columns(line) >= block + 4)
+
+
 def keeps_line_ends(parts: list[str], indent: int) -> bool:
     """True if joining the lines ``parts`` with one space would change text.
 
@@ -1353,7 +1363,7 @@ def reflow_lines(
             # last line makes the text a heading.
             text_above = (
                 (text_above or not lazy)
-                and not UNDERLINE_RE.match(lines[tail - 1].strip())
+                and not is_underline(lines[tail - 1], holder)
                 and not any(is_markdown_it_table_start(lines, k, item_column) for k in range(i, tail))
             )
             text_in = holder
@@ -1451,7 +1461,9 @@ def reflow_lines(
         # markdown-it can read a line of the paragraph as a table header,
         # such as "a |" above the setext underline "---".
         freeze_tables(lines[i:j], i, item_column)
-        if j < n and UNDERLINE_RE.match(lines[j].strip()):
+        # A line of "=" or "-" with 4 or more columns of indent past the block
+        # is text of the paragraph, which indented_text_end() keeps.
+        if j < n and is_underline(lines[j], holder):
             # The underline makes the paragraph a heading when it is in the
             # block that holds the paragraph. Left of the list item that
             # holds the paragraph, a rule such as "---" and an empty list
