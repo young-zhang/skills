@@ -283,39 +283,48 @@ def link_titles(lines: list[str]) -> list[str]:
     return [title.group(1) for title in LINK_TITLE_RE.finditer(text)]
 
 
-def image_alts(lines: list[str]) -> list[str]:
-    """Return the alt text of each image in ``lines``.
+def image_alt_spans(text: str) -> list[tuple[int, int]]:
+    """Return the start and the end in ``text`` of the alt text of each image.
 
-    Each space and each line end in an alt text is text of it. The indent
-    of a line is not. In an alt text, markdown-it reads a code span, an HTML
-    tag, an autolink, and a link as one token, so a bracket in one does not
-    end the alt text. IMAGE_ALT_RE does not read them. So when the alt text
-    that it reads has a backtick, a "<", or a link (see ALT_TOKEN_RE), or
-    when it reads no alt text after a "![", the rest of the text counts as
-    the alt text of that image.
+    In an alt text, markdown-it reads a code span, an HTML tag, an autolink,
+    and a link as one token, so a bracket in one does not end the alt text.
+    IMAGE_ALT_RE does not read them. So when the alt text that it reads has
+    a backtick, a "<", or a link (see ALT_TOKEN_RE), or when it reads no alt
+    text after a "![", the alt text of that image goes from the "![" to the
+    end of ``text``.
     """
-    text = "\n".join(line.lstrip(" \t") for line in lines)
-    alts: list[str] = []
+    spans: list[tuple[int, int]] = []
     start = text.find("![")
     while start >= 0:
         alt = IMAGE_ALT_RE.match(text, start)
         if alt is None or ALT_TOKEN_RE.search(alt.group(1)):
-            return alts + [text[start:]]
-        alts.append(alt.group(1))
+            return spans + [(start, len(text))]
+        spans.append(alt.span(1))
         start = text.find("![", alt.end())
-    return alts
+    return spans
+
+
+def image_alts(lines: list[str]) -> list[str]:
+    """Return the alt text of each image in ``lines`` (see image_alt_spans()).
+
+    Each space and each line end in an alt text is text of it. The indent
+    of a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [text[start:end] for start, end in image_alt_spans(text)]
 
 
 def inside_spans(lines: list[str]) -> set[int]:
     """Return the indexes of the lines below the first line of a code span,
-    an HTML tag, or a link title that crosses a line end.
+    an HTML tag, a link title, or the alt text of an image that crosses a
+    line end.
 
     The script can read the lines of one paragraph as more than one block,
     for example above and below a "Key: value" line that it keeps. A block
-    that starts on such a line can be in the code span, the tag, or the
-    title, where joining its lines can change text, and its lines do not
-    show that. So the caller keeps such a block as it is. None of the three
-    crosses a line that ends a paragraph (see ``ends_paragraph``).
+    that starts on such a line can be in the code span, the tag, the title,
+    or the alt text, where joining its lines can change text, and its lines
+    do not show that. So the caller keeps such a block as it is. None of the
+    four crosses a line that ends a paragraph (see ``ends_paragraph``).
     """
     inside: set[int] = set()
     # The lines of one paragraph in a quote stay together: a code span can
@@ -346,8 +355,10 @@ def inside_spans(lines: list[str]) -> set[int]:
             starts = [0]  # the offset in ``text`` of each line
             for line in part[:-1]:
                 starts.append(starts[-1] + len(line) + 1)
-            for match in INLINE_RE.finditer(text):
-                first, last = match.span(3) if match.group(3) is not None else match.span()
+            spans = [
+                match.span(3) if match.group(3) is not None else match.span() for match in INLINE_RE.finditer(text)
+            ]
+            for first, last in spans + image_alt_spans(text):
                 above = bisect.bisect_right(starts, first) - 1
                 below = bisect.bisect_right(starts, last - 1) - 1
                 inside.update(range(start + above + 1, start + below + 1))
