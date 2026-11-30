@@ -443,6 +443,17 @@ class BlockTests(unittest.TestCase):
             "> [a\nb]:\n/u\nfoo\n\n[a b]",
             '> [a]: /u "t\n> alpha\n> beta\nfoo"\nbar\n\n[a]',
             '> [a]: /u "t\n> \xa0\nfoo"\nbar\n\n[a]',
+            # A line of "===" goes on in a title.
+            '> [a]: /u\n"t\n===\nfoo"\nbar\n\n[a]',
+            # A label of only a space starts no definition, but the line
+            # stays, so the destination above stays valid.
+            "> [a]:\n/u\n[ ]: /v",
+            "> [ ]: u\n[ ]: u\n    a | b\n-|-\n    a",
+            # markdown-it reads the definition at the end of the quote as no
+            # paragraph, so "[b]:" and "2. x" are paragraph text below the
+            # quote, and the lines below the blank line are code. GitHub reads
+            # them as lazy text of the quote.
+            "> [a]: /u\n[b]:\n2. x\n\n    a\n    b",
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
@@ -642,6 +653,20 @@ class BlockTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
+        # The title of a definition in a list item can be on the lines below
+        # the item. It is no paragraph text, so it is not joined to the line
+        # below it.
+        for text in (
+            '- [a]: /u\n  "title"\n  [a]',
+            '- [a]: /u\n  "title\n  more"\n  [a]',
+            '- [a]:\n  /u\n  "title"\n  [a]',
+            '> - [a]: /u\n>   "title"\n>   [a]',
+            # The title is not closed, so the line is no definition but
+            # paragraph text, and "2." below it is text too.
+            '- [a]:/u "t\n  2. x\n\n      a\n      b',
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
 
     def test_rule_left_of_the_text_of_a_list_item_ends_the_item(self) -> None:
         # Left of the text of the list item that holds the paragraph, "---"
@@ -729,6 +754,11 @@ class BlockTests(unittest.TestCase):
             # The line with a tab is paragraph text of the item, so the long
             # line continues it, and "\t---" is a setext underline.
             "2) b\n\n\ta |\n" + long + "\n\t---\nplain\n",
+            # A table cannot start in a lazy line when its delimiter row is
+            # left of the item. So "2." is text, and the lines below the blank
+            # line are code in the item.
+            "- x\nfoo | b\n-|-\n  2. x\n\n      a\n      b\n",
+            "- x\n[ ]: a | b\n-|-\n  2. x\n\n      a\n      b\n",
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
@@ -749,10 +779,12 @@ class BlockTests(unittest.TestCase):
         # markdown-it reads each "a |" line as a table header, with the line
         # below it as the delimiter row, and the rows below each header stay
         # as they are. The script finds the end of those rows once.
-        text = "a |\n:---\n" * 2000
-        start = time.perf_counter()
-        self.assertEqual(reflow(text), text)
-        self.assertLess(time.perf_counter() - start, 5)
+        # The same holds for the headers in the title of a definition.
+        for text in ("a |\n:---\n" * 2000, '[r]: /u\n"t\n' + "a |\n:---\n" * 2000 + 'end"'):
+            with self.subTest(text=text[:12]):
+                start = time.perf_counter()
+                self.assertEqual(reflow(text), text)
+                self.assertLess(time.perf_counter() - start, 5)
 
     def test_many_indented_table_headers_below_text_take_linear_time(self) -> None:
         # Below paragraph text, each "    |a|" line is a table header for
@@ -797,6 +829,26 @@ class BlockTests(unittest.TestCase):
             "[a]:\nhttp://x\n[b]:\n\thttp://y\n",
             '[a]: /u\n"a\nKey: value\nb\nc"\n\n[a]',
             '[a]:\n/u "a\nb\nc"\n\n[a]',
+            # A "|" in a title starts no table there.
+            '[r]: /u\n"a|b\nc"\n\n[r]',
+            '> [r]: /u\n> "a|b\n> c"\n\n[r]',
+            # markdown-it reads a table in the title, which ends the
+            # definition. The rows below the title are rows of that table,
+            # also left of the list item that holds the definition.
+            '[a]: /u\n"t\nb |\n:---\nrow"\nrow two ' + LONG,
+            '- # h\n  [r]: /u\n"a |\n  :---\nb"\nc\nd',
+            # A line of "--", a line with only a non-breaking space, and a
+            # line of "$$" do not end a definition.
+            '[r]: /u\n"a|b\n--\nc\nd"\n\n[r]',
+            '[r]: /u\n"a|b\n\xa0\nc"\n\n[r]',
+            "[a]:\n$$\n[a]",
+            # The destination can follow the colon with no space.
+            "[a]:/u\na",
+            "[a\\]: b]:/u\na",
+            '- [a\\]: b]: /u\n"t"\na',
+            # markdown-it reads no definition with a label of only a
+            # non-breaking space, but GitHub does. Both render the same text.
+            "[\xa0]: /u\na",
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
@@ -812,6 +864,9 @@ class BlockTests(unittest.TestCase):
             "[a]:\nnot a destination\n2. x\n\n    alpha\n    beta",
             "[a]:\n2. x\n\n    alpha\n    beta",
             '[a]: /u(\n"title"\n2. x\n\n    alpha\n    beta',
+            # An escaped bracket can be in a label, and can be all of it.
+            "[\\]]: /u\n2. x\n    ```\n   a\n   b\n    ```",
+            "[a\\]: b]: /u\n2. x\n    ```\n   a\n   b\n    ```",
             # A title with a "|" on the line of the label is valid, so "2."
             # starts a list, and the fence is in its item.
             '[a]: /u "a|b"\n2. x\n    ```\n   a\n   b\n    ```',
@@ -823,10 +878,114 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
 
+    def test_label_with_only_spaces_or_a_bracket_starts_no_definition(self) -> None:
+        # Such a line is paragraph text. So "2." starts no list, and the
+        # lines with 4 columns of indent are code. In the list item, "a" is
+        # a lazy continuation line, so the quote in the item ends at the
+        # quote below the list. Below the text "x" of an item, the line is a
+        # lazy line of that text, so "2)" starts no list.
+        for label in ("[ ]", "[a[b]"):
+            with self.subTest(label=label):
+                code = "\n2. x\n\n    alpha\n    beta"
+                for title in ('"title"', '"x|"'):
+                    self.assertEqual(reflow(label + ": /u\n" + title + code), label + ": /u " + title + code)
+                quotes = "\n  > inner\n> outer"
+                self.assertEqual(reflow("- " + label + ": /u\na" + quotes), "- " + label + ": /u a" + quotes)
+                code = "\n  2) b\n\n      x\n      y"
+                self.assertEqual(reflow("- x\n" + label + ": /u" + code), "- x " + label + ": /u" + code)
+
+    def test_definition_that_markdown_it_reads_in_another_way_stays(self) -> None:
+        # markdown-it reads no definition with a label of only a non-breaking
+        # space or with a "javascript:" link, and a table header in the title
+        # ends the definition, also left of the list item. GitHub reads a
+        # definition in these cases, but not with a label of more than 999
+        # characters. The lines stay as they are, and so do the lines below
+        # them up to a blank line. So "2." below them is text, the lines with
+        # 4 columns of indent stay code, and "===" stays below the label.
+        code = "\n2. x\n\n    a\n    b"
+        for text in (
+            '[\xa0]: /u\n"title"',
+            '[\xa0]: /u\n"|"',
+            "[\xa0]: /u\na\n    --",
+            '- [a]: /u\n"t\na |\n    --\nb"',
+            '- - [a]: /u\n"t\na |\n      --\nb"',
+            '- x\n\n  [a]: /u\n"t\na |\n    --\nb"',
+            "[a]:javascript:alert(1)",
+            "[a]: JavaScript:alert(1)",
+            "[a]: <javascript:x>",
+            "[a]: &#106;avascript:x",
+            "[a]: &#xA0;javascript:x",
+            "[a]: file:///a",
+            "[a]: vbscript:x",
+            "[a]: data:text/html,a",
+            # markdown-it decodes the escapes and the entities in one pass,
+            # and only an entity with a ";" and a valid number.
+            "[a]:data:image/png\\&semi;x",
+            "[a]: data:image/png&#59x",
+            "[a]: data:image/png&#0000000059;x",
+            "[a]: data:image/png&#1;;x",
+            "[" + "a" * 1000 + "]:/u",
+            "[" + "a" * 1000 + "]: /u",
+        ):
+            for below in (code, "\nfoo\nbar", "\n===" + code):
+                with self.subTest(text=text[:40], below=below[:5]):
+                    self.assert_unchanged(text + below)
+        self.assert_unchanged('- [\xa0]: /u\n  "|"\n  2. x\n\n      a\n      b')
+        # Both parsers read these definitions, so the text below them is
+        # joined.
+        for text in ("[a]: data:image/png;base64,x", "[a]: data:image/png&#x3B;x", "[a]: /javascript:x"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text + "\nfoo\nbar"), text + "\nfoo bar")
+        # When one parser ends the list item at a line left of it, the lines
+        # below stay as they are.
+        self.assert_unchanged('- [a]: /u\n"t\na |\n    --\nb"\n\n    a\n    b')
+        self.assert_unchanged("[\xa0]: /u\na\n    ```\n   a\n   b\n    ```")
+        # markdown-it reads the "pre" element as HTML in the paragraph, so
+        # the line ends in it stay.
+        self.assert_unchanged("[\xa0]: <pre>\na\n[ ]: </pre>")
+        # The line below text that looks like a definition, or below a
+        # definition with no space after the colon, is paragraph text.
+        for text in (
+            "a\n[ ]: /u\n    --\n2. x\n\n    a\n    b",
+            "a\n[a]:\nt\n    --\n2. x\n\n    a\n    b",
+            "- [a]:/u\n\t=\n  2. x\n\n      a\n      b",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
+    def test_line_that_github_reads_as_text_below_a_definition_stays(self) -> None:
+        # GitHub reads a definition as text of a paragraph that goes on in
+        # the line below it. So there "2." and "---" are text, and so is
+        # indented code. The lines with 4 columns of indent below the blank
+        # line are code. markdown-it reads a list item, a rule, or code, and
+        # then a paragraph in the list item. The lines stay as they are.
+        for text in (
+            "[a]: /u\n2. x\n\n    a\n    b",
+            "[a]:/u\n2. x\n\n    a\n    b",
+            "[a]: /u\n---\n2. x\n\n    a\n    b",
+            "[a]: /u\n    code\n2. x\n\n    a\n    b",
+            "[a]: /u\n[b]: /v\n2. x\n\n    a\n    b",
+            "- [a]: /u\n  2. x\n\n      a\n      b",
+            # GitHub ends a list item that holds only definitions at the line
+            # below two blank lines, so there the lines are code. markdown-it
+            # reads a paragraph in the item.
+            '- [a]: /u\n"t"\n\n\n    a\n    b',
+            "- [a]: /u\n  [b]: /v\n\n\n    a\n    b",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # Both parsers read paragraph text below the definition.
+        self.assertEqual(reflow("[a]: /u\nfoo\nbar"), "[a]: /u\nfoo bar")
+
     def test_reference_definition_below_a_paragraph_is_text(self) -> None:
         # Directly below a paragraph, the line is text of that paragraph. So
         # "2)" starts no list, and the indented line is code.
         self.assert_unchanged("some text\n[ref]: https://example.com\n2) second\n\n    " + LONG + "\n")
+        # In a list item, the line below such a definition is a lazy line of
+        # the paragraph, also when it looks like a title.
+        for title in ('"x"', '"x|"'):
+            with self.subTest(title=title):
+                self.assert_unchanged("- a\n  [r]: /u\n" + title + "\n\n  a\n  2. x\n\n      a\n      b")
 
     def test_line_with_only_a_list_marker_is_not_joined(self) -> None:
         for text in ("- ```\n*\na b", "+\nword", "1.\nword", "text\n*\nmore"):
@@ -1131,6 +1290,14 @@ class TableTests(unittest.TestCase):
         # rows stay, so the delimiter row is not joined to the line below it,
         # and a second run changes nothing.
         for text in ("> y\nx\n    a | b\n-|-\n    a", "y\n    a | b\n-|-\n    a"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
+    def test_table_header_with_a_tab_in_its_indent_keeps_its_rows(self) -> None:
+        # The script keeps the line with a tab as it is. markdown-it reads it
+        # as a table header in the list item, so the delimiter row is not
+        # joined to the line below it, and a second run changes nothing.
+        for text in ("- a\n\t-|-\n  -|-\nb", "[\\]]:\n    -\n- a\n\t-|-\n  -|-\nb"):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
 
