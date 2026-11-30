@@ -105,8 +105,20 @@ LIST_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
 MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
 # A "Key: value" metadata line, such as "Status: draft".
 META_RE = re.compile(r"^[A-Z][A-Za-z0-9 /&()._-]*:\s\S")
-# A reference link definition or a footnote definition: `[id]: url`.
-REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s")
+# A reference link definition or a footnote definition: `[id]: url`. The
+# destination of a reference definition can be on the next line.
+REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:(?:\s|$)")
+# For each first character of a link title, the text of the title up to
+# its last character. A title in parentheses cannot hold "(" or ")" unless
+# it is escaped.
+TITLE_BODY_RE = {
+    '"': re.compile(r"""(?:\\.|[^"\\])*"""),
+    "'": re.compile(r"""(?:\\.|[^'\\])*"""),
+    "(": re.compile(r"""(?:\\.|[^()\\])*"""),
+}
+# The kinds of lines that start no block in the title of a reference
+# definition for markdown-it.
+TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
 # A Markdown hard line break: two trailing spaces or a trailing backslash.
 HARD_BREAK_RE = re.compile(r"(  |\\)$")
 DELIMITER_CELL_RE = re.compile(r":?-+:?")
@@ -146,6 +158,8 @@ TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
 LINK_DESTINATION = r"""(?:\\.|[^ \t\n()\\])"""
 for _ in range(32):
     LINK_DESTINATION = r"""(?:\\.|[^ \t\n()\\]|\(""" + LINK_DESTINATION + r"""*\))"""
+# The destination of a reference definition, and the spaces in front of it.
+REF_DESTINATION_RE = re.compile(r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)""" + LINK_DESTINATION + r"""+)""")
 # The title of an inline link or image, in group 1. A title can cross a
 # line end. A title that is not closed goes to the end of the text.
 LINK_TITLE_RE = re.compile(
@@ -537,6 +551,73 @@ def lazy_region_end(lines: list[str], i: int, column: int) -> int:
                 end = max(end, raw_region_end(lines, j, 0))
         j = end
     return j
+
+
+def ref_def_end(lines: list[str], i: int, width: int) -> int | None:
+    """Return the end of the lines of the reference definition at line ``i``,
+    or None when the lines there are no definition but paragraph text.
+
+    The destination of a definition can be on the line below the label, and
+    its title can start on the line of the destination or on the line below
+    it. Only the lines of a valid definition count: the lines below them are
+    blocks of their own.
+
+    A line with a "|" can be a table row for markdown-it, which ends the
+    definition there. When the definition has such a line below line ``i``,
+    only line ``i`` counts.
+    """
+    k, line = i, lines[i]
+    # The label holds no "]", so the first "]:" ends it.
+    start = line.index("]:") + 2
+    if not line[start:].strip():
+        k += 1
+        if k >= len(lines) or line_kind(lines, k, width) != "text":
+            return None
+        line, start = lines[k], 0
+    destination = REF_DESTINATION_RE.match(line, start)
+    if not destination:
+        return None
+    rest = line[destination.end() :]
+    if not rest.strip(" \t"):
+        # A title below the destination is optional: when it is not valid,
+        # the definition ends at the destination.
+        below = k + 1 < len(lines) and line_kind(lines, k + 1, width) in TITLE_KINDS
+        indent = len(lines[k + 1]) - len(lines[k + 1].lstrip(" \t")) if below else 0
+        title_end = ref_title_end(lines, k + 1, indent, width) if below else None
+        end = k + 1 if title_end is None else title_end
+    else:
+        # A title on the line of the destination must be valid, and spaces
+        # must come before it.
+        title_end = ref_title_end(lines, k, len(line) - len(rest.lstrip(" \t")), width)
+        if rest[:1] not in " \t" or title_end is None:
+            return None
+        end = title_end
+    return i + 1 if any("|" in text for text in lines[i + 1 : end]) else end
+
+
+def ref_title_end(lines: list[str], k: int, start: int, width: int) -> int | None:
+    """Return the end of the title of a reference definition that starts at
+    column ``start`` of line ``k``, or None when no valid title starts there.
+
+    A title can cross line ends, but not a blank line or a line that starts
+    another block. Only spaces can follow it on its last line.
+    """
+    head = lines[k][start : start + 1]
+    if head not in TITLE_BODY_RE:
+        return None
+    close = ")" if head == "(" else head
+    body = lines[k][start + 1 :]
+    while True:
+        found = TITLE_BODY_RE[head].match(body)
+        end = found.end() if found else 0
+        if body[end : end + 1] == close:
+            return k + 1 if not body[end + 1 :].strip(" \t") else None
+        if body[end : end + 1] == "(":
+            return None
+        k += 1
+        if k >= len(lines) or not lines[k].strip() or line_kind(lines, k, width) not in TITLE_KINDS:
+            return None
+        body = lines[k]
 
 
 def line_kind(lines: list[str], i: int, width: int) -> str:
@@ -953,12 +1034,18 @@ def reflow_lines(
             # as it is.
             if kind not in ("ref", "marker"):
                 text_above = kind in ("shell", "definition", "meta")
+            # A line that looks like a reference definition, but starts no
+            # valid one, is paragraph text.
+            end = ref_def_end(lines, i, width) if kind == "ref" else i + 1
+            if end is None:
+                text_above = True
             # As an indented paragraph below, such a line of text can be in a
             # list item.
             if text_above and lead:
                 lazy = True
-            keep(i, i + 1)
-            i += 1
+            j = i + 1 if end is None else end
+            keep(i, j)
+            i = j
             continue
 
         if kind == "math":

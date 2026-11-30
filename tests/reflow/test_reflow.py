@@ -514,6 +514,38 @@ class BlockTests(unittest.TestCase):
         # list, and the fence is in its item.
         self.assert_unchanged("[r]: /u\n2. x\n    ```\n   a\n   b\n    ```")
 
+    def test_reference_definition_on_more_than_one_line_stays(self) -> None:
+        # The destination of a definition can be on the next line, and its
+        # title on the line below the destination. A title can cross a line
+        # end. The text below the definition is a paragraph.
+        for text in (
+            "[a]:\nhttp://x\n[b]:\n\thttp://y\n",
+            '[a]: /u\n"a\nKey: value\nb\nc"\n\n[a]',
+            '[a]:\n/u "a\nb\nc"\n\n[a]',
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        for definition in ('[a]: http://x\n"title"\n', '[a]:\nhttp://x\n"a\ntitle"\n', "[a]:\n  http://x\n"):
+            with self.subTest(definition=definition):
+                self.assertEqual(reflow(definition + LONG), definition + WRAPPED)
+        # A title with text after it, a line that is no destination, and a
+        # label with no destination are paragraph text, so "2." starts no
+        # list, and the lines with 4 columns of indent are code. A table can
+        # start on a line below a definition.
+        for text in (
+            '[a]: /u\n"title" text\n2. x\n\n    alpha\n    beta',
+            "[a]:\nnot a destination\n2. x\n\n    alpha\n    beta",
+            "[a]:\n2. x\n\n    alpha\n    beta",
+            '[a]: /u(\n"title"\n2. x\n\n    alpha\n    beta',
+            # A title with a "|" on the line of the label is valid, so "2."
+            # starts a list, and the fence is in its item.
+            '[a]: /u "a|b"\n2. x\n    ```\n   a\n   b\n    ```',
+            "[a]:\na |\n:---\nrow",
+            '[r]: /u\n"title"\na |\n---\nrow one\nrow two',
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
     def test_reference_definition_below_a_paragraph_is_text(self) -> None:
         # Directly below a paragraph, the line is text of that paragraph. So
         # "2)" starts no list, and the indented line is code.
