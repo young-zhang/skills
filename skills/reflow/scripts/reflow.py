@@ -395,6 +395,50 @@ def header_region_end(lines: list[str], i: int, base: int, width: int, item: boo
     return j
 
 
+def lazy_region_end(lines: list[str], i: int, column: int) -> int:
+    """Return the end of the lines that stay as they are from ``lines[i]``.
+
+    ``lines[i]`` is a line of paragraph text left of ``column``, the text
+    column of a list item. Directly below an open paragraph of the item, a
+    Markdown parser reads the line as a lazy continuation line of that
+    paragraph, and the item goes on. Below any other block, the line starts
+    a paragraph below the list. The script cannot always tell which block
+    ends the item. The two readings put the lines below in different blocks:
+    a line indented past ``lines[i]`` can be in the item, or it can be text
+    or indented code below the list.
+
+    So the end is at the first line that is not indented past ``lines[i]``
+    and is directly below a blank line. Below a line that is not blank, a
+    line can be a lazy continuation line again. A fence or a raw HTML region
+    among the lines goes on to its closing line in both readings.
+
+    For a line ``k`` in these lines that is not left of ``lines[i]``, the
+    end is the same or before. So the caller need not call the function for
+    ``k``.
+    """
+    n = len(lines)
+    margin = indent_columns(lines[i])
+    j = i
+    while j < n:
+        line = lines[j]
+        indent = indent_columns(line)
+        if not line.strip(" \t"):
+            j += 1
+            continue
+        if j > i and not lines[j - 1].strip(" \t") and indent <= margin:
+            break
+        end = j + 1
+        if starts_raw_region(line):
+            # A fence opens in the item at less than 4 columns past
+            # ``column``, and below the list at less than 4 columns.
+            if indent < column + 4:
+                end = max(end, raw_region_end(lines, j, column))
+            if indent < 4:
+                end = max(end, raw_region_end(lines, j, 0))
+        j = end
+    return j
+
+
 def line_kind(lines: list[str], i: int, width: int) -> str:
     """Return the kind of block that starts at ``lines[i]``.
 
@@ -684,6 +728,10 @@ def reflow_lines(
     # list item cannot start with a number other than 1, or with no text:
     # a Markdown parser reads such a line as text of the paragraph.
     text_above = False
+    # The end of the lines that stay as they are below the last lazy
+    # continuation line that lazy_region_end() was called for, and the indent
+    # of that line.
+    lazy_end = lazy_margin = 0
 
     while i < n:
         line = lines[i]
@@ -709,6 +757,14 @@ def reflow_lines(
             or (kind == "table" and not is_table_start(lines, i))
         )
         margin = indent_columns(line)
+        # Left of the text of the list item, paragraph text can continue the
+        # paragraph of the item or start a paragraph below the list. See
+        # lazy_region_end(). A line in the lines that it keeps for a lazy line
+        # above, and not left of that line, needs no new call.
+        new_lazy = i >= lazy_end or margin < lazy_margin
+        if new_lazy and lazy and items and margin < items[-1] and (continues or kind in ("text", "math")):
+            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1]), margin
+            frozen = max(frozen, lazy_end)
         if not continues:
             while items and margin < items[-1]:
                 items.pop()
@@ -751,6 +807,10 @@ def reflow_lines(
             # as it is.
             if kind not in ("ref", "marker"):
                 text_above = kind in ("shell", "definition", "meta")
+            # As an indented paragraph below, such a line of text can be in a
+            # list item.
+            if text_above and lead:
+                lazy = True
             keep(i, i + 1)
             i += 1
             continue
@@ -771,6 +831,8 @@ def reflow_lines(
                 freeze_tables(lines[i:j], i, item_column)
                 keep(i, j)
                 text_above = False
+                if lead:
+                    lazy = True  # an indented paragraph can be in a list item
                 i = j
                 continue
             # No closing "$$": the line is prose. It is handled below.

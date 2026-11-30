@@ -32,6 +32,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -341,6 +342,65 @@ class BlockTests(unittest.TestCase):
 
     def test_tab_indented_fence_line_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\n\t```\na\nb\n```")
+
+    def test_text_below_lazy_lines_stays_in_the_list_item(self) -> None:
+        # ": a", "--", and "$$" are text of the paragraph of the item, and so
+        # is the line below them. So the item goes on: the fence and the
+        # quote are in it.
+        long = "word " * 18
+        for text in (
+            "- x\n: a\nb\n    ```\n  - nested word \n",
+            "1. a | b\n--\nSetext\n    ```\n   continued " + long + "\n",
+            # The first quote is in the item, and the second is not.
+            "- task\n$$\n  > a\n > b\n",
+            # A lazy line cannot be underlined, so "---" is a rule, which
+            # ends the item, and the indented line is code.
+            "- x\n: a\nb\n---\n    code \n",
+            # The indented "$$ a $$" and ": d" lines start a paragraph in the
+            # item, and "foo" continues the paragraph of the quote.
+            "- x\n\n  $$ a $$\n: a\nb\n    ```\n  - nested word \n",
+            "- x\n\n  : d\nKey: v\n    ```\n  - nested word \n",
+            "- x\n  > a\nfoo\n    ```\n  - nested word \n",
+            # "b" continues the paragraph "a" in the item, so the fence is in
+            # the item too.
+            "- x\n$$ a $$\n\n  a\nb\n    ```\n  x \n  ```\n",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # markdown-it ends the item above "Key: a |" and reads a table there.
+        # The rows of that table are left of the item.
+        rows = "Key: a |\n  :---\nKey: v\nsee " + long + "\n"
+        self.assertTrue(reflow("- x\nend\n" + rows).endswith("\n" + rows))
+
+    def test_many_lazy_lines_take_linear_time(self) -> None:
+        # Each line is a lazy continuation line, and the lines below it stay
+        # as they are. The script finds the end of those lines once.
+        text = "- x\n" + ": a\n" * 4000
+        start = time.perf_counter()
+        self.assertEqual(reflow(text), text)
+        self.assertLess(time.perf_counter() - start, 5)
+
+    def test_line_below_an_item_without_open_paragraph_ends_the_item(self) -> None:
+        # The heading, the setext underline, the blank line, and the
+        # underline with a tab end the paragraph of the item. The line below
+        # them ends the item, and the quote lines are text of a paragraph.
+        for head in (
+            "- # h\n$$\n",
+            "- > # h\n$$\n",
+            "- # h\nx\n$$\n",
+            "- x\n  --\nb\n",
+            "- x\n: a\nb\n  --\nc\n",
+            "- x\n$$\n\n$$\n",
+            "- x\n$$\n# h\n$$\n",
+            "- x\n\t---\nKey: v\n",
+        ):
+            with self.subTest(head=head):
+                self.assert_unchanged(head + "    > a\n    > b\n")
+        # In these items, the line above "| a |" is paragraph text, so "| a |"
+        # and "|---|" continue that paragraph.
+        for head in ("- <b>x</b>\n", "- [r]: not a link\n", "- # h\n  --\n", "- > x\n  --\n", "- # h\n  $$\n$$\n"):
+            with self.subTest(head=head):
+                self.assert_unchanged(head + "| a |\n|---|\n")
 
     def test_list_below_a_reference_definition_is_a_list(self) -> None:
         # A reference definition is not paragraph text, so "2." starts a
