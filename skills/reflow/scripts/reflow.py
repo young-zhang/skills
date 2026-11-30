@@ -123,15 +123,17 @@ AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
 # not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
 RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
 # One word: characters other than a space or a tab. A code span, a wikilink,
-# a link destination in angle brackets, an inline link or image from its
-# destination to the end of a title with no backtick and no "<", and an
-# HTML tag count as one character even when they contain spaces. Every
-# other space character, such as a non-breaking space, is part of a word,
-# so the text keeps it. A backtick can open a code span and a "<" an HTML
-# tag, so a link title with one is not one character; ``link_titles``
-# finds a change in such a title.
+# the start of an image up to the end of its alt text with no bracket,
+# backtick, or "<", a link destination in angle brackets, an inline link or
+# image from its destination to the end of a title with no backtick and no
+# "<", and an HTML tag count as one character even when they contain
+# spaces. Every other space character, such as a non-breaking space, is part
+# of a word, so the text keeps it. A backtick can open a code span and a "<"
+# an HTML tag, so a link title or an alt text with one is not one
+# character; ``link_titles`` and ``image_alts`` find a change in such a
+# text.
 WORD_RE = re.compile(
-    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]"""
+    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[(?:\\.|[^\[\]`<\\])*(?=\])"""
     r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
     r"""|\]\(<[^<>]*>|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
 )
@@ -152,6 +154,10 @@ LINK_TITLE_RE = re.compile(
     + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
     re.S,
 )
+# The alt text of an image, in group 1: the text in the brackets of
+# "![alt](src)" or "![alt][ref]". markdown-it puts each space and each line
+# end of it in the alt attribute of the image.
+IMAGE_ALT_RE = re.compile(r"""!\[((?:\\.|[^\[\]\\])*)\]""", re.S)
 # A code span, an HTML tag, or a link title in group 3. Of two that
 # overlap, markdown-it reads the one that starts first.
 INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
@@ -222,6 +228,16 @@ def link_titles(lines: list[str]) -> list[str]:
     """
     text = "\n".join(line.lstrip(" \t") for line in lines)
     return [title.group(1) for title in LINK_TITLE_RE.finditer(text)]
+
+
+def image_alts(lines: list[str]) -> list[str]:
+    """Return the alt text of each image in ``lines``.
+
+    Each space and each line end in an alt text is text of it. The indent
+    of a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [alt.group(1) for alt in IMAGE_ALT_RE.finditer(text)]
 
 
 def inside_spans(lines: list[str]) -> set[int]:
@@ -721,6 +737,8 @@ def wrap_block(
     if any(ends_with_backslash(out[k]) for k in range(len(out)) if k not in chunk_ends):
         return None
     if link_titles([out[0][len(first) :]] + out[1:]) != link_titles(parts):
+        return None
+    if image_alts([out[0][len(first) :]] + out[1:]) != image_alts(parts):
         return None
     return out
 

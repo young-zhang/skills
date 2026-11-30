@@ -290,6 +290,24 @@ class WrapTests(unittest.TestCase):
         text = "\\[x](url \"<a title='a\") b  c'>text</a>"
         self.assertEqual(reflow(text, width=25), "\\[x](url\n\"<a title='a\") b  c'>text</a>")
 
+    def test_image_alt_text_stays_as_it_is(self) -> None:
+        # markdown-it puts each space and each line end of an alt text in the
+        # alt attribute of the image, so an image moves down as one word.
+        images = (
+            "![Coverage Status](badge.svg)",
+            "[![Build  Status](b.svg)](url)",
+            '![a  b](x "c  d")',
+            "![a \\] b][ref]",
+        )
+        for image in images:
+            text = "a" * 66 + " " + image + " end"
+            self.assertEqual(reflow(text), "a" * 66 + "\n" + image + " end")
+        # Other lines stay as they are when a line end would be in an alt
+        # text with a code span, or when the alt text has a line end.
+        for text in ("a" * 66 + " ![a `b` c](x.png) end", "see ![a\nb](x.png) and " + ("aaaa " * 15).rstrip()):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
     def test_lines_between_kept_lines_in_a_span_stay(self) -> None:
         # The script keeps each "Key: value" line, so "b" and "c" are a block
         # of their own. They are in a link title, an attribute value, or a
