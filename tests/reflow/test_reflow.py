@@ -298,15 +298,35 @@ class WrapTests(unittest.TestCase):
             "[![Build  Status](b.svg)](url)",
             '![a  b](x "c  d")',
             "![a \\] b][ref]",
+            # Brackets in balanced pairs are text of the alt text.
+            "![a [b] c](x.png)",
+            "![a [b [c] d] e](x.png)",
         )
         for image in images:
             text = "a" * 66 + " " + image + " end"
             self.assertEqual(reflow(text), "a" * 66 + "\n" + image + " end")
         # Other lines stay as they are when a line end would be in an alt
         # text with a code span, or when the alt text has a line end.
-        for text in ("a" * 66 + " ![a `b` c](x.png) end", "see ![a\nb](x.png) and " + ("aaaa " * 15).rstrip()):
+        for text in (
+            "a" * 66 + " ![a `b` c](x.png) end",
+            "see ![a\nb](x.png) and " + ("aaaa " * 15).rstrip(),
+            "![a [b]\nc](x.png)",
+        ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
+        # markdown-it reads a code span, an HTML tag, or a link in an alt
+        # text as one token, so a "]" in one does not end the alt text.
+        # GitHub ends the alt text at the "]" that balances the "[" of the
+        # image also when the brackets are 33 deep.
+        for text, width in (
+            ("x ![a `]` b c](x.png)", 10),
+            ('x ![a <i x="]"> b c](x.png)', 15),
+            ("![\\ [b](x]) c](x.png)", 10),
+            ('x ![a [b](y "]") c](x.png)', 10),
+            ("![a " + "[" * 33 + "b" + "]" * 33 + "    c](x.png)", 80),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
 
     def test_lines_between_kept_lines_in_a_span_stay(self) -> None:
         # The script keeps each "Key: value" line, so "b" and "c" are a block

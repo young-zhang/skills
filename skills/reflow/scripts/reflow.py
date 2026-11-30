@@ -140,18 +140,27 @@ AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
 # An HTML block that starts with one of these tags ends at the closing tag,
 # not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
 RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
+# One character of the alt text of an image. markdown-it reads the alt text
+# to the "]" that balances the "[" of the image, so a character is a
+# backslash escape, a character other than a bracket, or a pair of brackets
+# around alt text, up to 32 deep. ALT_WORD_CHARACTER also is no backtick and
+# no "<" (see WORD_RE).
+ALT_CHARACTER = r"""(?:\\.|[^\[\]\\])"""
+ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\])"""
+for _ in range(32):
+    ALT_CHARACTER = r"""(?:\\.|[^\[\]\\]|\[""" + ALT_CHARACTER + r"""*\])"""
+    ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\]|\[""" + ALT_WORD_CHARACTER + r"""*\])"""
 # One word: characters other than a space or a tab. A code span, a wikilink,
-# the start of an image up to the end of its alt text with no bracket,
-# backtick, or "<", a link destination in angle brackets, an inline link or
-# image from its destination to the end of a title with no backtick and no
-# "<", and an HTML tag count as one character even when they contain
-# spaces. Every other space character, such as a non-breaking space, is part
-# of a word, so the text keeps it. A backtick can open a code span and a "<"
-# an HTML tag, so a link title or an alt text with one is not one
-# character; ``link_titles`` and ``image_alts`` find a change in such a
-# text.
+# the start of an image up to the end of its alt text with no backtick or
+# "<", a link destination in angle brackets, an inline link or image from
+# its destination to the end of a title with no backtick and no "<", and an
+# HTML tag count as one character even when they contain spaces. Every other
+# space character, such as a non-breaking space, is part of a word, so the
+# text keeps it. A backtick can open a code span and a "<" an HTML tag, so a
+# link title or an alt text with one is not one character; ``link_titles``
+# and ``image_alts`` find a change in such a text.
 WORD_RE = re.compile(
-    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[(?:\\.|[^\[\]`<\\])*(?=\])"""
+    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
     r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
     r"""|\]\(<[^<>]*>|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
 )
@@ -184,9 +193,14 @@ LINK_TITLE_RE = re.compile(
     re.S,
 )
 # The alt text of an image, in group 1: the text in the brackets of
-# "![alt](src)" or "![alt][ref]". markdown-it puts each space and each line
-# end of it in the alt attribute of the image.
-IMAGE_ALT_RE = re.compile(r"""!\[((?:\\.|[^\[\]\\])*)\]""", re.S)
+# "![alt](src)" or "![alt][ref]", with brackets in balanced pairs (see
+# ALT_CHARACTER). markdown-it puts each space and each line end of it in
+# the alt attribute of the image.
+IMAGE_ALT_RE = re.compile(r"""!\[(""" + ALT_CHARACTER + r"""*)\]""", re.S)
+# A character that starts a token in an alt text that markdown-it reads and
+# IMAGE_ALT_RE does not: a code span, an HTML tag or an autolink, or the
+# destination of a link (see image_alts()).
+ALT_TOKEN_RE = re.compile(r"[`<]|\]\(")
 # A code span, an HTML tag, or a link title in group 3. Of two that
 # overlap, markdown-it reads the one that starts first.
 INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
@@ -273,10 +287,23 @@ def image_alts(lines: list[str]) -> list[str]:
     """Return the alt text of each image in ``lines``.
 
     Each space and each line end in an alt text is text of it. The indent
-    of a line is not.
+    of a line is not. In an alt text, markdown-it reads a code span, an HTML
+    tag, an autolink, and a link as one token, so a bracket in one does not
+    end the alt text. IMAGE_ALT_RE does not read them. So when the alt text
+    that it reads has a backtick, a "<", or a link (see ALT_TOKEN_RE), or
+    when it reads no alt text after a "![", the rest of the text counts as
+    the alt text of that image.
     """
     text = "\n".join(line.lstrip(" \t") for line in lines)
-    return [alt.group(1) for alt in IMAGE_ALT_RE.finditer(text)]
+    alts: list[str] = []
+    start = text.find("![")
+    while start >= 0:
+        alt = IMAGE_ALT_RE.match(text, start)
+        if alt is None or ALT_TOKEN_RE.search(alt.group(1)):
+            return alts + [text[start:]]
+        alts.append(alt.group(1))
+        start = text.find("![", alt.end())
+    return alts
 
 
 def inside_spans(lines: list[str]) -> set[int]:
