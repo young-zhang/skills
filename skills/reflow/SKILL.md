@@ -85,14 +85,20 @@ the user to install uv or Python. Do not reflow by hand instead.
   table, and GitHub does not.
 - A paragraph with a backtick that has no pair, or with a code span that has a
   space at a line end inside it.
+- A paragraph where a link title or the alt text of an image crosses a line end.
+  The title or the alt text keeps its line end.
+- Some lines of text left of the text of the list item above them (lazy
+  continuation lines), and some lines below them. Markdown parsers can read such
+  lines as part of the list item or as text below the list.
 - Line endings, a byte order mark, and a missing final newline.
 
 Some lines stay longer than the width. That is correct, so do not fix them by
 hand:
 
 - A table is never wrapped. It is as wide as its widest row.
-- A word is never split. A URL, a code span, a `[[wikilink]]`, and an HTML tag
-  each count as one word.
+- A word is never split. A URL, a code span, a `[[wikilink]]`, an HTML tag, a
+  link destination with its title, and an image with its alt text each count as
+  one word.
 
 ## After the run
 

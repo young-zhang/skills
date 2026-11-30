@@ -786,8 +786,9 @@ def wrap_block(
     its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
     when a second run would wrap the lines in another way (see ``wrap``),
     when the wrapped lines would not be read as one block of prose again,
-    or when they change the text of a link title (see ``link_titles``); the
-    caller then keeps the source lines. ``below`` holds the
+    or when they change the text of a link title or the alt text of an
+    image (see ``link_titles`` and ``image_alts``); the caller then keeps
+    the source lines. ``below`` holds the
     source line under the block, if there is one: a wrapped last line must
     not become the header row of a table whose delimiter row is that line.
     ``container`` is the first column of the list item that holds the
