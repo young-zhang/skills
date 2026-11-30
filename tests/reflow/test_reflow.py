@@ -207,6 +207,23 @@ class WrapTests(unittest.TestCase):
     def test_code_span_over_two_lines_is_joined(self) -> None:
         self.assertEqual(reflow("`a\nb` and c"), "`a b` and c")
 
+    def test_first_line_does_not_become_another_block(self) -> None:
+        # A line must not end with the backslash, so "x\" moves down. The
+        # first word alone on the first line would be a thematic break.
+        for head in ("***", "---", "_ _ _"):
+            with self.subTest(head=head):
+                text = head + " x\\ " + "b" * 74 + " *"
+                self.assertEqual(reflow(text), text)
+        # With its list marker, "* **" is a thematic break too. At the start
+        # of the document, "+++" opens frontmatter.
+        for text in ("* ** " + "b" * 76, "+++ " + "b" * 80 + "\n\n+++\n"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # A line of "=" or "--" with no paragraph above it is text.
+        for head in ("=", "===", "--"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + " " + "b" * 80), head + "\n" + "b" * 80)
+
     def test_wide_gap_is_narrowed_when_the_word_then_fits(self) -> None:
         # 78 columns, two spaces, one character: 81 columns with the gap, 80 with one space.
         result = reflow("aaaa " * 15 + "bb.  X")

@@ -595,6 +595,11 @@ def wrap_block(
         return None
     if any(line_kind(check, k, width) != "text" for k in range(1, len(out))):
         return None
+    # The text of the first line keeps its first word, but it can end there.
+    # Then the line, or its text in a list item, can be a thematic break,
+    # such as "***" or "* **", which ends the paragraph or fills the item.
+    if any(RULE_RE.match(text.strip(" \t")) for text in (out[0], out[0][len(first) :])):
+        return None
     # Only the last line of a chunk can end with a backslash. There it is
     # the hard break of the source, or the end of the block.
     if any(ends_with_backslash(out[k]) for k in range(len(out)) if k not in chunk_ends):
@@ -698,7 +703,10 @@ def reflow_lines(
                 frozen = max(frozen, header_region_end(lines, start + k, base, width, item))
 
     def put(i: int, j: int, new: list[str] | None) -> None:
-        if new is None or new == lines[i:j] or i < frozen or (selected and not selected(i, j)):
+        # A new first line "---" or "+++" at the start of the document would
+        # open frontmatter.
+        opens = top and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
+        if new is None or new == lines[i:j] or i < frozen or (selected and not selected(i, j)) or opens:
             keep(i, j)
         else:
             out.extend((text, i) for text in new[:-1])
