@@ -71,6 +71,7 @@ Exit codes: 0 for success, 1 when --check finds a file that would change, and
 from __future__ import annotations
 
 import argparse
+import bisect
 import os
 import re
 import subprocess
@@ -151,6 +152,9 @@ LINK_TITLE_RE = re.compile(
     + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
     re.S,
 )
+# A code span, an HTML tag, or a link title in group 3. Of two that
+# overlap, markdown-it reads the one that starts first.
+INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
 
 
 def columns(text: str) -> int:
@@ -218,6 +222,57 @@ def link_titles(lines: list[str]) -> list[str]:
     """
     text = "\n".join(line.lstrip(" \t") for line in lines)
     return [title.group(1) for title in LINK_TITLE_RE.finditer(text)]
+
+
+def inside_spans(lines: list[str]) -> set[int]:
+    """Return the indexes of the lines below the first line of a code span,
+    an HTML tag, or a link title that crosses a line end.
+
+    The script can read the lines of one paragraph as more than one block,
+    for example above and below a "Key: value" line that it keeps. A block
+    that starts on such a line can be in the code span, the tag, or the
+    title, where joining its lines can change text, and its lines do not
+    show that. So the caller keeps such a block as it is. None of the three
+    crosses a line that ends a paragraph (see ``ends_paragraph``).
+    """
+    inside: set[int] = set()
+    bounds = [k for k, line in enumerate(lines) if ends_paragraph(line)]
+    for start, end in zip([0] + bounds, bounds + [len(lines)]):
+        if end - start < 2:
+            continue
+        text = "\n".join(lines[start:end])
+        starts = [0]  # the offset in ``text`` of each line
+        for line in lines[start : end - 1]:
+            starts.append(starts[-1] + len(line) + 1)
+        for match in INLINE_RE.finditer(text):
+            first, last = match.span(3) if match.group(3) is not None else match.span()
+            above = bisect.bisect_right(starts, first) - 1
+            below = bisect.bisect_right(starts, last - 1) - 1
+            inside.update(range(start + above + 1, start + below + 1))
+    return inside
+
+
+def ends_paragraph(line: str) -> bool:
+    """True if ``line`` ends the paragraph above it in any container, or is
+    a fence line.
+
+    A paragraph ends at a blank line, and at a line with less than 4 columns
+    of indent that is a fence, a heading, a quote, or a list item with text
+    and, if it is ordered, with the number 1. Any other line can be text of
+    the paragraph in some container. A fence line with more indent can be
+    such text too, but it is True here: else the closing line of one fence
+    and the opening line of the next, such as the fences of two list items,
+    look like one code span, and the lines between them stay as they are.
+    """
+    s = line.strip(" \t")
+    if not s or fence_marker(line):
+        return True
+    if indent_columns(line) >= 4:
+        return False
+    item = LIST_RE.match(line)
+    if item and item.group(4).strip(" \t"):
+        return item.group(2) in ("-", "*", "+") or int(item.group(2)[:-1]) == 1
+    return bool(HEADING_RE.match(s) or s.startswith(">"))
 
 
 def fence_marker(line: str) -> str | None:
@@ -744,6 +799,7 @@ def reflow_lines(
     # reads each such block, so that the state below stays correct. See
     # header_region_end().
     frozen = 0
+    spanned = inside_spans(lines)
 
     def keep(i: int, j: int) -> None:
         out.extend((lines[k], k) for k in range(i, j))
@@ -769,7 +825,8 @@ def reflow_lines(
         # A new first line "---" or "+++" at the start of the document would
         # open frontmatter.
         opens = top and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
-        if new is None or new == lines[i:j] or i < frozen or (selected and not selected(i, j)) or opens:
+        stays = i < frozen or i in spanned or opens
+        if new is None or new == lines[i:j] or stays or (selected and not selected(i, j)):
             keep(i, j)
         else:
             out.extend((text, i) for text in new[:-1])

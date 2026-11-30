@@ -290,6 +290,23 @@ class WrapTests(unittest.TestCase):
         text = "\\[x](url \"<a title='a\") b  c'>text</a>"
         self.assertEqual(reflow(text, width=25), "\\[x](url\n\"<a title='a\") b  c'>text</a>")
 
+    def test_lines_between_kept_lines_in_a_span_stay(self) -> None:
+        # The script keeps each "Key: value" line, so "b" and "c" are a block
+        # of their own. They are in a link title, an attribute value, or a
+        # code span, where the line end, and the space before it, are text.
+        for text in (
+            '[x](url "a\nKey: value\nb\nc\nKey: value\nd")',
+            'see <a title="a\nKey: value\nb\nc\nKey: value\nd">x</a>',
+            "see `a\nKey: value\nb \nc\nKey: value\nd`",
+            # The backtick in the attribute value opens no code span.
+            'see <a title="`">x</a> and `a\nKey: value\nb \nc\nKey: value\nd`',
+        ):
+            self.assertEqual(reflow(text, width=20), text)
+        # Each list item is a paragraph of its own, so the "<" and the ">"
+        # make no tag.
+        text = "- <a\n- ordinary words that wrap\n- b>"
+        self.assertEqual(reflow(text, width=20), "- <a\n- ordinary words\n  that wrap\n- b>")
+
     def test_wide_characters_count_as_two_columns(self) -> None:
         cell = CJK_HELLO[:2]  # 4 columns
         text = " ".join([cell] * 30)
