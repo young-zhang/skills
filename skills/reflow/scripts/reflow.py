@@ -377,7 +377,9 @@ def raw_region_end(lines: list[str], i: int, base: int) -> int:
 
     ``lines[i]`` is a line for which ``starts_raw_region`` is true. ``base``
     is the first column of the list item that holds the line, or 0. A region
-    with no closing line goes to the end of ``lines``.
+    with no closing line goes to the end of ``lines``, or to a line left of
+    ``base`` that is not blank: that line ends the list item, and the region
+    with it.
     """
     line = lines[i]
     fence = fence_marker(line)
@@ -388,6 +390,8 @@ def raw_region_end(lines: list[str], i: int, base: int) -> int:
     j = i
     while j < len(lines) and closing not in lines[j].lower():
         j += 1
+        if j < len(lines) and base and lines[j].strip(" \t") and indent_columns(lines[j]) < base:
+            return j
     return min(j + 1, len(lines))
 
 
@@ -1125,7 +1129,8 @@ def reflow_lines(
         # The line is indented code when it has 4 columns of indent past the
         # list item that is still open, or past the margin when no item is open.
         # Any other line with a tab in its indent stays as it is too, except a
-        # fence line: the code block that it opens must be known.
+        # fence line or an HTML line: the code block or the HTML block that
+        # it opens must be known.
         is_code = margin >= 4 and (list_content is None or margin >= list_content + 4)
         # The first column of the list item that holds this line, or 0.
         item_column = list_content if list_content is not None and margin >= list_content else 0
@@ -1148,7 +1153,7 @@ def reflow_lines(
         if not is_code and not (kind == "table" and is_table_start(lines, i)):
             freeze_tables(lines[i : i + 1], i, item_column)
 
-        if is_code or ("\t" in lead and not fence_marker(line)):
+        if is_code or ("\t" in lead and not fence_marker(line) and kind != "html"):
             # A line with a tab that is no code can be paragraph text of a
             # list item.
             if not is_code:
@@ -1220,13 +1225,23 @@ def reflow_lines(
                 j = i + 1
             else:
                 # A fence or a raw HTML region inside the block is kept whole.
-                # A region left of the list item is outside that item.
+                # A region left of the list item is outside that item. Below a
+                # region or a blank line, no paragraph is open, so a line left
+                # of the item ends the item: the block has no closing line.
                 j = i + 1
-                while j < n and not lines[j].strip().endswith("$$"):
-                    if starts_raw_region(lines[j]):
+                in_paragraph = True
+                while j < n:
+                    text = lines[j].strip(" \t")
+                    if text and not in_paragraph and indent_columns(lines[j]) < item_column:
+                        j = n
+                    elif text.endswith("$$"):
+                        break
+                    elif starts_raw_region(lines[j]):
                         base = item_column if indent_columns(lines[j]) >= item_column else 0
                         j = raw_region_end(lines, j, base)
+                        in_paragraph = False
                     else:
+                        in_paragraph = bool(text)
                         j += 1
                 j = j + 1 if j < n else 0
             if j:
@@ -1253,9 +1268,10 @@ def reflow_lines(
                 # script, style, or textarea element inside it is kept whole
                 # first: when the first line is a paragraph that only starts
                 # with a tag, a Markdown parser opens such a region there, and
-                # a blank line does not end that region.
+                # a blank line does not end that region. A line left of the
+                # list item that holds the block ends the item and the block.
                 j = i + 1
-                while j < n and lines[j].strip():
+                while j < n and lines[j].strip() and indent_columns(lines[j]) >= item_column:
                     j = raw_region_end(lines, j, item_column) if starts_raw_region(lines[j]) else j + 1
             keep(i, j)
             text_above = False

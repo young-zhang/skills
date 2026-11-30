@@ -448,6 +448,18 @@ class BlockTests(unittest.TestCase):
         # The fence is left of the inner item that holds "$$", so it is in the
         # outer item, and its code goes on to the end.
         self.assert_unchanged("- - a\n    $$\n  ```\n  $$\n  > a\n  > b")
+        # Below the region or the blank line, "<div>" ends the list item, so
+        # "$$" closes no block in the item. It is text of the HTML block that
+        # "<div>" starts, and so are the quote lines.
+        for text in (
+            "- x\n  $$\n  <pre>\n<div>\n$$\n> a\n> b\n</div>",
+            "- x\n  $$\n  <pre>\n  </pre>\n<div>\n$$\n> a\n> b\n</div>",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # With no closing line in the item, "$$" and "a" are a paragraph.
+        tail = "\n\n<div>\n$$\n> a\n> b\n</div>"
+        self.assertEqual(reflow("- x\n\n  $$\n  a" + tail), "- x\n\n  $$ a" + tail)
 
     def test_dash_below_a_math_block_is_a_setext_underline(self) -> None:
         # markdown-it reads "$$a$$" as paragraph text, so "-" makes it a
@@ -767,6 +779,18 @@ class BlockTests(unittest.TestCase):
             '<div align="center">\n  <img src="x.png">\n  <b>bold</b>\n</div>',
             "<pre>\n" + long_line + "\n\n" + long_line + "\n</pre>",
             "<!--\n" + long_line + "\n\n" + long_line + "\n-->",
+            # A tab in the indent: the block is in the list item, and the
+            # last line is a paragraph below the list.
+            "- x\n\t<div>\n  a\nb",
+            "- x\n\t<pre>\n  " + long_line + "\n\n  " + long_line + "\n  </pre>",
+            # A line left of the list item ends the item and the block in it.
+            # Below it, the code and the fence are outside the list, and the
+            # quote is text of a new HTML block.
+            "- x\n  <div>\nb\n\n    a\n    b",
+            "- x\n\t<div>\nb\n\n    a\n    b",
+            "- x\n  <div>\n```\na\n\nb\nc",
+            "- x\n  <pre>\n</pre>\n> a\n> b",
+            "- x\n\n  <div>\nb\n\n    a\n    b",
         ):
             with self.subTest(text=text[:8]):
                 self.assert_unchanged(text)
