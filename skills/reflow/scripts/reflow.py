@@ -154,10 +154,11 @@ WORD_RE = re.compile(
 CODE_SPAN_RE = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
 # The destination of an inline link or image: in angle brackets, or with
-# parentheses in balanced pairs up to 32 deep, as markdown-it reads it.
-LINK_DESTINATION = r"""(?:\\.|[^ \t\n()\\])"""
+# parentheses in balanced pairs up to 32 deep, as markdown-it reads it. A
+# backslash at the end of the text is a character of the destination.
+LINK_DESTINATION = r"""(?:\\(?:.|$)|[^ \t\n()\\])"""
 for _ in range(32):
-    LINK_DESTINATION = r"""(?:\\.|[^ \t\n()\\]|\(""" + LINK_DESTINATION + r"""*\))"""
+    LINK_DESTINATION = r"""(?:\\(?:.|$)|[^ \t\n()\\]|\(""" + LINK_DESTINATION + r"""*\))"""
 # The destination of a reference definition, and the spaces in front of it.
 REF_DESTINATION_RE = re.compile(r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)""" + LINK_DESTINATION + r"""+)""")
 # The title of an inline link or image, in group 1. A title can cross a

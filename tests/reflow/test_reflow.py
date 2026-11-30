@@ -550,6 +550,8 @@ class BlockTests(unittest.TestCase):
             # A title with a "|" on the line of the label is valid, so "2."
             # starts a list, and the fence is in its item.
             '[a]: /u "a|b"\n2. x\n    ```\n   a\n   b\n    ```',
+            # A destination can end with a backslash.
+            "[a]: /u\\\n2. x\n    ```\n   a\n   b\n    ```",
             "[a]:\na |\n:---\nrow",
             '[r]: /u\n"title"\na |\n---\nrow one\nrow two',
         ):
