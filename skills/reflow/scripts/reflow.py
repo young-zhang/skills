@@ -105,6 +105,9 @@ UNDERLINE_RE = re.compile(r"^(=+|-+)$")
 LIST_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
 # A line with a list marker and no text: an empty list item.
 MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
+# A tab in the start of a line, before its text: among the spaces, tabs,
+# quote markers, and list markers there.
+START_TAB_RE = re.compile(r"(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*?\t")
 # A "Key: value" metadata line, such as "Status: draft".
 META_RE = re.compile(r"^[A-Z][A-Za-z0-9 /&()._-]*:\s\S")
 # A reference link definition or a footnote definition: `[id]: url`, with
@@ -1438,12 +1441,19 @@ def reflow_lines(
         if is_code or ("\t" in lead and not fence_marker(line) and kind != "html"):
             # A line with a tab that is no code can be paragraph text of a
             # list item. Below paragraph text, "2." starts no list.
+            j = i + 1
             if not is_code:
                 lazy = True
                 if is_text:
                     text_above, text_in = True, holder
-            keep(i, i + 1)
-            i += 1
+                # The quote lines below a quote line with a tab in its indent
+                # stay too: they can be in the same quote, for example in a
+                # fence that the line opens.
+                if kind == "quote":
+                    while j < n and lines[j].lstrip(" \t").startswith(">"):
+                        j += 1
+            keep(i, j)
+            i = j
             continue
 
         fence = fence_marker(line)
@@ -1614,6 +1624,14 @@ def reflow_lines(
             # "[!NOTE] a |" above "---" as a table header, and the lines
             # below it as rows. The table ends with the quote.
             if head and is_markdown_it_table_start(inner, 0, 0):
+                new = lines[i:j]
+            # markdown-it and GitHub put a tab at the next multiple of 4
+            # columns of the line. The script reads the text of the quote
+            # from column 0, where a tab can stand for another number of
+            # columns. In "> - \tabc", "abc" is indented code in the list
+            # item, and the script reads it as text. So a quote with a tab in
+            # the start of a line stays as it is.
+            if any(START_TAB_RE.match(text) for text in inner):
                 new = lines[i:j]
             # A reference definition in the last paragraph of the quote can
             # go on below the quote, on lazy continuation lines: its label,

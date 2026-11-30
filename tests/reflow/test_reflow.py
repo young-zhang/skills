@@ -513,6 +513,23 @@ class BlockTests(unittest.TestCase):
         # The fence inside the quote must stay a fence: its lines are not prose.
         self.assertEqual(reflow("> ~~~\n > a\n > b\n > ~~~"), "> ~~~\n> a\n> b\n> ~~~")
 
+    def test_quote_with_a_tab_in_the_start_of_a_line_is_unchanged(self) -> None:
+        # A tab goes to the next multiple of 4 columns of the line. In
+        # "> - \tabc" that is column 8, so "abc" is indented code in the
+        # list item. Read from column 0 of the quote text, the tab goes to
+        # column 4, and "abc" would be prose.
+        for text, width in (
+            ("> - \tabc def ghi jkl", 10),
+            ("> - \tabc def\n>   ghi jkl", 10),
+            ("> > - \tabc def ghi jkl", 12),
+            ("> - \t[X] [x]: /u", 12),
+            # The line with the tab before ">" opens a fence in the quote,
+            # and the line below is in the fence.
+            ("- x\n\t> ~~~\n   > abc def ghi jkl", 10),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+
     def test_definition_in_a_quote_goes_on_below_the_quote(self) -> None:
         # The destination and the title of a definition in a quote can be on
         # lazy continuation lines below the quote. They stay as they are, so
