@@ -731,6 +731,14 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(reflow(text), text)
         self.assertLess(time.perf_counter() - start, 5)
 
+    def test_many_indented_table_headers_below_text_take_linear_time(self) -> None:
+        # Below paragraph text, each "    |a|" line is a table header for
+        # markdown-it. The script finds the end of the rows below them once.
+        text = "> q\nx\n" + "    |a|\n:--\n" * 2000
+        start = time.perf_counter()
+        self.assertEqual(reflow(text), text)
+        self.assertLess(time.perf_counter() - start, 5)
+
     def test_line_below_an_item_without_open_paragraph_ends_the_item(self) -> None:
         # The heading, the setext underline, the blank line, and the
         # underline with a tab end the paragraph of the item. The line below
@@ -1093,6 +1101,15 @@ class TableTests(unittest.TestCase):
         # "===" is text of the paragraph in the list item, and so is the table.
         text = "- item\n\n  more\n===\n|a|b|\n|-|-|"
         self.assertEqual(reflow(text), text)
+
+    def test_indented_table_header_below_paragraph_text_keeps_its_rows(self) -> None:
+        # Below paragraph text, "    a | b" is text of the paragraph, which
+        # markdown-it can read as a table header with "-|-" below it. The
+        # rows stay, so the delimiter row is not joined to the line below it,
+        # and a second run changes nothing.
+        for text in ("> y\nx\n    a | b\n-|-\n    a", "y\n    a | b\n-|-\n    a"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
 
     def test_line_at_the_margin_is_not_a_row_of_a_table_in_a_list_item(self) -> None:
         self.assertEqual(

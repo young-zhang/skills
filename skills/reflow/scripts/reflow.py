@@ -1004,6 +1004,9 @@ def reflow_lines(
     # reads each such block, so that the state below stays correct. See
     # header_region_end().
     frozen = 0
+    # For each base column, the end of the table rows below the last table
+    # header that freeze_tables() found and that is no list item.
+    table_reach: dict[int, int] = {}
     spanned = inside_spans(lines)
 
     def keep(i: int, j: int) -> None:
@@ -1021,18 +1024,20 @@ def reflow_lines(
         nonlocal frozen
         end = start + len(block)
         check = block + lines[end : end + 1]
-        reach = 0  # the end of the rows below the last header that is no list item
+        reach = table_reach.get(base, 0)
         for k in range(len(block)):
             if is_markdown_it_table_start(check, k, base):
                 item = check[k] == lines[start + k] and bool(LIST_RE.match(check[k]))
                 # Which lines are rows does not depend on the header. So for
                 # a header that is no list item, with its delimiter row in
-                # those rows, the end is the same.
+                # those rows, the end is the same or before. This holds
+                # across calls too, for the same base.
                 if not item and start + k + 2 <= reach:
                     continue
                 region = header_region_end(lines, start + k, base, width, item)
                 reach = reach if item else region
                 frozen = max(frozen, region)
+        table_reach[base] = reach
 
     def put(i: int, j: int, new: list[str] | None) -> None:
         # A new first line "---" or "+++" at the start of the document would
@@ -1159,8 +1164,11 @@ def reflow_lines(
         # markdown-it reads any block as a table when its first line is a
         # table header, such as a list item, a quote, a heading, or a
         # "Key: value" line. A table that both parsers read is formatted
-        # below, and a line of indented code is no table header.
-        if not is_code and not (kind == "table" and is_table_start(lines, i)):
+        # below, and a line of indented code is no table header. Directly
+        # below paragraph text, a line with 4 columns of indent is no code
+        # but text of the paragraph. The script keeps it as it is, so the
+        # rows of a table that it starts must stay too.
+        if text_above if is_code else not (kind == "table" and is_table_start(lines, i)):
             freeze_tables(lines[i : i + 1], i, item_column)
 
         # True if the line is paragraph text. A line of "=" or of "--" with
