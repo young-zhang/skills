@@ -503,6 +503,15 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(reflow(text), text)
         self.assertLess(time.perf_counter() - start, 5)
 
+    def test_many_table_headers_take_linear_time(self) -> None:
+        # markdown-it reads each "a |" line as a table header, with the line
+        # below it as the delimiter row, and the rows below each header stay
+        # as they are. The script finds the end of those rows once.
+        text = "a |\n:---\n" * 2000
+        start = time.perf_counter()
+        self.assertEqual(reflow(text), text)
+        self.assertLess(time.perf_counter() - start, 5)
+
     def test_line_below_an_item_without_open_paragraph_ends_the_item(self) -> None:
         # The heading, the setext underline, the blank line, and the
         # underline with a tab end the paragraph of the item. The line below

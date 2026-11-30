@@ -936,10 +936,18 @@ def reflow_lines(
         nonlocal frozen
         end = start + len(block)
         check = block + lines[end : end + 1]
+        reach = 0  # the end of the rows below the last header that is no list item
         for k in range(len(block)):
             if is_markdown_it_table_start(check, k, base):
                 item = check[k] == lines[start + k] and bool(LIST_RE.match(check[k]))
-                frozen = max(frozen, header_region_end(lines, start + k, base, width, item))
+                # Which lines are rows does not depend on the header. So for
+                # a header that is no list item, with its delimiter row in
+                # those rows, the end is the same.
+                if not item and start + k + 2 <= reach:
+                    continue
+                region = header_region_end(lines, start + k, base, width, item)
+                reach = reach if item else region
+                frozen = max(frozen, region)
 
     def put(i: int, j: int, new: list[str] | None) -> None:
         # A new first line "---" or "+++" at the start of the document would
