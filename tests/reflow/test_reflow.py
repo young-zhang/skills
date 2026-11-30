@@ -242,6 +242,34 @@ class WrapTests(unittest.TestCase):
         result = reflow("aaaa " * 12 + "see " + link + " for details.")
         self.assertIn(link, result)
 
+    def test_link_title_stays_as_it_is(self) -> None:
+        # Each space and each line end in a link title is text of the title.
+        # A link with a simple title moves down as one word.
+        for link in ('[x](url "a  b")', "[x](url 'a  b')", "[x](url (a  b))", '![x](<a b> "c  d")'):
+            text = "a" * 66 + " " + link + " end"
+            self.assertEqual(reflow(text), "a" * 66 + "\n" + link + " end")
+        # Other lines stay as they are when a line end would be in a title.
+        for text in (
+            "a" * 66 + ' [x](url "a \\"  b") end',
+            "a" * 66 + ' [x](url "the `a`  b") end',
+            'see [x](url "a\nb") and ' + ("aaaa " * 15).rstrip(),
+            '[x](url "a\nb\\\nc")',
+            '[x](a(b(c(d(e)))) "a\nb")',
+            # The script keeps the "Key: value" line in the title.
+            '[x](url "a\nb\nKey: value\nc")',
+        ):
+            self.assertEqual(reflow(text), text)
+        for text in ('[x]( url "a  b")', '[x](a>b "a  b")', '[x](a(b(c)) "a  b")'):
+            self.assertEqual(reflow(text, width=12), text)
+        # A line end between the destination and the title is not text.
+        self.assertEqual(reflow('[x](<a\\>b> "a  b")', width=12), '[x](<a\\>b>\n"a  b")')
+        # The backticks after the destinations open code spans, and the "<"
+        # opens an HTML tag.
+        self.assertEqual(reflow("[x](url)`a  b`", width=13), "[x](url)`a  b`")
+        self.assertEqual(reflow('\\[x](url` "a") b  c`', width=17), '\\[x](url` "a") b  c`')
+        text = "\\[x](url \"<a title='a\") b  c'>text</a>"
+        self.assertEqual(reflow(text, width=25), "\\[x](url\n\"<a title='a\") b  c'>text</a>")
+
     def test_wide_characters_count_as_two_columns(self) -> None:
         cell = CJK_HELLO[:2]  # 4 columns
         text = " ".join([cell] * 30)

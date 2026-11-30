@@ -122,16 +122,35 @@ AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
 # not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
 RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
 # One word: characters other than a space or a tab. A code span, a wikilink,
-# a link destination in angle brackets, and an HTML tag count as one
-# character even when they contain spaces. Every other space character, such
-# as a non-breaking space, is part of a word, so the text keeps it.
+# a link destination in angle brackets, an inline link or image from its
+# destination to the end of a title with no backtick and no "<", and an
+# HTML tag count as one character even when they contain spaces. Every
+# other space character, such as a non-breaking space, is part of a word,
+# so the text keeps it. A backtick can open a code span and a "<" an HTML
+# tag, so a link title with one is not one character; ``link_titles``
+# finds a change in such a title.
 WORD_RE = re.compile(
-    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|\]\(<[^<>]*>|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
+    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]"""
+    r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
+    r"""|\]\(<[^<>]*>|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
 )
 # A code span, and an HTML tag with its quoted attribute values. Both can
 # cross a line end. A backtick after a backslash does not open a code span.
 CODE_SPAN_RE = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
+# The destination of an inline link or image: in angle brackets, or with
+# parentheses in balanced pairs up to 32 deep, as markdown-it reads it.
+LINK_DESTINATION = r"""(?:\\.|[^ \t\n()\\])"""
+for _ in range(32):
+    LINK_DESTINATION = r"""(?:\\.|[^ \t\n()\\]|\(""" + LINK_DESTINATION + r"""*\))"""
+# The title of an inline link or image, in group 1. A title can cross a
+# line end. A title that is not closed goes to the end of the text.
+LINK_TITLE_RE = re.compile(
+    r"""\]\([ \t\n]*(?:<(?:\\.|[^<>\\\n])*>|"""
+    + LINK_DESTINATION
+    + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
+    re.S,
+)
 
 
 def columns(text: str) -> int:
@@ -189,6 +208,16 @@ def keeps_line_ends(parts: list[str], indent: int) -> bool:
         return True
     rest = TAG_RE.sub("", CODE_SPAN_RE.sub("", text))
     return bool(re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest))
+
+
+def link_titles(lines: list[str]) -> list[str]:
+    """Return the text of each link title in ``lines``.
+
+    Each space and each line end in a title is text of the title. The
+    indent of a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [title.group(1) for title in LINK_TITLE_RE.finditer(text)]
 
 
 def fence_marker(line: str) -> str | None:
@@ -559,8 +588,9 @@ def wrap_block(
     Return None when joining the lines would change text (see
     ``keeps_line_ends``), when two source lines are a table header row and
     its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
-    or when the wrapped lines would not be read as one block of prose
-    again; the caller then keeps the source lines. ``below`` holds the
+    when the wrapped lines would not be read as one block of prose again,
+    or when they change the text of a link title (see ``link_titles``); the
+    caller then keeps the source lines. ``below`` holds the
     source line under the block, if there is one: a wrapped last line must
     not become the header row of a table whose delimiter row is that line.
     ``container`` is the first column of the list item that holds the
@@ -606,6 +636,8 @@ def wrap_block(
     # Only the last line of a chunk can end with a backslash. There it is
     # the hard break of the source, or the end of the block.
     if any(ends_with_backslash(out[k]) for k in range(len(out)) if k not in chunk_ends):
+        return None
+    if link_titles([out[0][len(first) :]] + out[1:]) != link_titles(parts):
         return None
     return out
 
