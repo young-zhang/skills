@@ -286,15 +286,20 @@ def inside_spans(lines: list[str]) -> set[int]:
     for start, end in zip([0] + bounds, bounds + [len(lines)]):
         if end - start < 2:
             continue
-        text = "\n".join(lines[start:end])
-        starts = [0]  # the offset in ``text`` of each line
-        for line in lines[start : end - 1]:
-            starts.append(starts[-1] + len(line) + 1)
-        for match in INLINE_RE.finditer(text):
-            first, last = match.span(3) if match.group(3) is not None else match.span()
-            above = bisect.bisect_right(starts, first) - 1
-            below = bisect.bisect_right(starts, last - 1) - 1
-            inside.update(range(start + above + 1, start + below + 1))
+        # markdown-it reads the text of a quote without the ">" markers. A
+        # line with a ">" can also be text of a paragraph, so the spans of
+        # both readings count.
+        bare = [line if quoted is None else quoted for line, quoted in zip(lines[start:end], texts[start:end])]
+        for part in (lines[start:end], bare) if bare != lines[start:end] else (bare,):
+            text = "\n".join(part)
+            starts = [0]  # the offset in ``text`` of each line
+            for line in part[:-1]:
+                starts.append(starts[-1] + len(line) + 1)
+            for match in INLINE_RE.finditer(text):
+                first, last = match.span(3) if match.group(3) is not None else match.span()
+                above = bisect.bisect_right(starts, first) - 1
+                below = bisect.bisect_right(starts, last - 1) - 1
+                inside.update(range(start + above + 1, start + below + 1))
     return inside
 
 

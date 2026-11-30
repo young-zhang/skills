@@ -331,6 +331,12 @@ class WrapTests(unittest.TestCase):
         # paragraph, so the backtick above opens no code span with the title.
         for text in ('> [x](url "a\nb\nc")', '> `\n>\n> [x](url "a`b\nc\nd")', '> # `\n> [x](url "a`b\nc\nd")'):
             self.assertEqual(reflow(text), text)
+        # After the wrap, a ">" is between the destination and the title.
+        # markdown-it reads the text of the quote without it, so the title
+        # still goes on in the lazy lines, and a second run keeps them.
+        text = '> [x](url\n> "a\nb\nc")'
+        self.assertEqual(reflow('> [x](url "a\nb\nc")', width=10), text)
+        self.assertEqual(reflow(text, width=10), text)
         text = reflow("> Use `foo\n> bar` here.\nlazy `code` " + LONG)
         words = " ".join(["word"] * 13) + "\n" + " ".join(["word"] * 16) + "\nword"
         self.assertEqual(text, "> Use `foo bar` here.\nlazy `code` " + words)
