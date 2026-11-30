@@ -184,6 +184,50 @@ class WrapTests(unittest.TestCase):
         text = 'see <a href="some\nfile.md">link</a> ' + LONG
         self.assertEqual(reflow(text), text)
 
+    def test_html_code_element_keeps_its_spaces(self) -> None:
+        # markdown-it keeps each space and each line end in the text of a
+        # "code" or a "pre" element in HTML, and GitHub shows them. So such
+        # an element stays on one line, and a line end in it stays.
+        for element in (
+            "<code>a b  c</code>",
+            "<CODE>a b</CODE>",
+            '<code class="x">a b</code>',
+            "<pre>a b</pre>",
+        ):
+            with self.subTest(element=element):
+                result = reflow("word " * 13 + element + " " + LONG)
+                self.assertIn(element, result)
+                self.assertTrue(all(len(line) <= 80 for line in result.split("\n")))
+        for text in (
+            "see <code>a\nb</code> " + LONG,
+            "- see <code>a\n  b</code> " + LONG,
+            "see <pre>a\nb</pre> " + LONG,
+            "see <code><em>a</em>\nb</code> " + LONG,
+        ):
+            with self.subTest(text=text[:12]):
+                self.assertEqual(reflow(text), text)
+        # A "</code>" in a code span, in an attribute value, or in a link
+        # title ends no element, and an escaped "\</code>" is text. The text
+        # of an element that holds another HTML tag stays as it is too.
+        for text, width in (
+            ("x <code>`b</code> c  d` tail", 19),
+            ('x <code><a title="</code> a  b">z</a></code> tail', 25),
+            ('x <code>[x](u "</code>\nKey: value\nb\nc\nKey: value\nd")</code>', 80),
+            ('x <code>a b\\</code> c d</code> [x](u "<code>e f</code>")', 23),
+            ('x <code><em>c d</em></code> [x](u "<code>e f</code>")', 16),
+            # The backtick in the link destination opens no code span.
+            ('x [x](u "<code>a b</code>") [x](u`v) <code>a \\`b c</code>', 23),
+            ('x [x](u "<code>a b</code>") [x](u`v) <pre>a \\`b c</pre>', 23),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+
+    def test_many_html_code_start_tags_take_linear_time(self) -> None:
+        text = "x <code>" * 5000
+        start = time.perf_counter()
+        self.assertEqual(reflow(text), reflow(reflow(text)))
+        self.assertLess(time.perf_counter() - start, 5)
+
     def test_code_span_with_a_space_at_a_line_end_keeps_the_paragraph(self) -> None:
         # The spaces next to the line end are text of the code span.
         for text in ("`a \n b`", "`a \nb` " + LONG, "- `a\n     b` " + LONG):
@@ -331,8 +375,8 @@ class WrapTests(unittest.TestCase):
     def test_lines_between_kept_lines_in_a_span_stay(self) -> None:
         # The script keeps each "Key: value" line, so "b" and "c" are a block
         # of their own. They are in a link title, an attribute value, a code
-        # span, or an alt text, where the line end, and the space before it,
-        # are text.
+        # span, an alt text, or a "code" element in HTML, where the line end,
+        # and the space before it, are text.
         for text in (
             '[x](url "a\nKey: value\nb\nc\nKey: value\nd")',
             'see <a title="a\nKey: value\nb\nc\nKey: value\nd">x</a>',
@@ -343,6 +387,7 @@ class WrapTests(unittest.TestCase):
             "see ![a [x]\nKey: value\nb\nc\nKey: value\nd][r]",
             # The "]" in the code span does not end the alt text.
             "see ![a `]`\nKey: value\nb\nc\nKey: value\nd](x.png)",
+            "see <code>a\nKey: value\nb\nc\nKey: value\nd</code>",
         ):
             self.assertEqual(reflow(text, width=20), text)
         # The script wraps "b  c" as a block of its own below the quote.

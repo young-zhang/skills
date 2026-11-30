@@ -150,19 +150,36 @@ ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\])"""
 for _ in range(32):
     ALT_CHARACTER = r"""(?:\\.|[^\[\]\\]|\[""" + ALT_CHARACTER + r"""*\])"""
     ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\]|\[""" + ALT_WORD_CHARACTER + r"""*\])"""
+# A "code" or a "pre" element in HTML, from its start tag to its end tag,
+# with no backtick, no "<", and no "](" in its text. A backslash escapes
+# the character after it, so "\</code>" is text. markdown-it keeps each
+# space and each line end of its text, and GitHub shows them. A code span,
+# an HTML tag, or a link can hold a "</code>" that ends no element, and
+# each of them starts with one of these, so in other text the end tag can
+# be in the wrong place, and the regex does not read the element (see
+# raw_code_spans()).
+RAW_CODE_RE = re.compile(
+    "|".join(
+        rf"""<(?i:{name})(?=[\s>])(?:"[^"]*"|'[^']*'|[^<>"'])*>(?:\\[^\n]|[^<`\]\\]|\](?!\())*</(?i:{name})\s*>"""
+        for name in ("code", "pre")
+    )
+)
+# The start of the start tag of a "code" or a "pre" element in HTML.
+RAW_CODE_START_RE = re.compile(r"<(?i:code|pre)(?=[\s>])")
 # One word: characters other than a space or a tab. A code span, a wikilink,
 # the start of an image up to the end of its alt text with no backtick or
 # "<", a link destination in angle brackets, an inline link or image from
-# its destination to the end of a title with no backtick and no "<", and an
-# HTML tag count as one character even when they contain spaces. Every other
-# space character, such as a non-breaking space, is part of a word, so the
-# text keeps it. A backtick can open a code span and a "<" an HTML tag, so a
-# link title or an alt text with one is not one character; ``link_titles``
-# and ``image_alts`` find a change in such a text.
+# its destination to the end of a title with no backtick and no "<", a
+# "code" or a "pre" element in HTML, and an HTML tag count as one character
+# even when they contain spaces. Every other space character, such as a
+# non-breaking space, is part of a word, so the text keeps it. A backtick
+# can open a code span and a "<" an HTML tag, so a link title or an alt text
+# with one is not one character; ``link_titles`` and ``image_alts`` find a
+# change in such a text.
 WORD_RE = re.compile(
     r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
     r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
-    r"""|\]\(<[^<>]*>|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
+    r"""|\]\(<[^<>]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
 )
 # A code span, and an HTML tag with its quoted attribute values. Both can
 # cross a line end. A backtick after a backslash does not open a code span.
@@ -314,17 +331,51 @@ def image_alts(lines: list[str]) -> list[str]:
     return [text[start:end] for start, end in image_alt_spans(text)]
 
 
+def raw_code_spans(text: str) -> list[tuple[int, int]]:
+    """Return the start and the end in ``text`` of each "code" or "pre"
+    element in HTML, from its start tag to its end tag.
+
+    RAW_CODE_RE does not read every element, for example one that holds
+    another HTML tag. When it reads no element at a start tag, the element
+    goes from its start tag to the end of ``text``. A start tag in a code
+    span is text, but the script can read a code span where markdown-it
+    reads none, for example from a backtick in a link destination. So a
+    start tag in a code span counts too.
+    """
+    spans: list[tuple[int, int]] = []
+    tag = RAW_CODE_START_RE.search(text)
+    while tag is not None:
+        element = RAW_CODE_RE.match(text, tag.start())
+        if element is None:
+            return spans + [(tag.start(), len(text))]
+        spans.append(element.span())
+        tag = RAW_CODE_START_RE.search(text, element.end())
+    return spans
+
+
+def raw_code_texts(lines: list[str]) -> list[str]:
+    """Return the text of each "code" or "pre" element in HTML in ``lines``,
+    with its tags (see raw_code_spans()).
+
+    Each space and each line end in an element is text of it. The indent of
+    a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [text[start:end] for start, end in raw_code_spans(text)]
+
+
 def inside_spans(lines: list[str]) -> set[int]:
     """Return the indexes of the lines below the first line of a code span,
-    an HTML tag, a link title, or the alt text of an image that crosses a
-    line end.
+    an HTML tag, a link title, a "code" or a "pre" element in HTML, or the
+    alt text of an image that crosses a line end.
 
     The script can read the lines of one paragraph as more than one block,
     for example above and below a "Key: value" line that it keeps. A block
     that starts on such a line can be in the code span, the tag, the title,
-    or the alt text, where joining its lines can change text, and its lines
-    do not show that. So the caller keeps such a block as it is. None of the
-    four crosses a line that ends a paragraph (see ``ends_paragraph``).
+    the element, or the alt text, where joining its lines can change text,
+    and its lines do not show that. So the caller keeps such a block as it
+    is. None of the five crosses a line that ends a paragraph (see
+    ``ends_paragraph``).
     """
     inside: set[int] = set()
     # The lines of one paragraph in a quote stay together: a code span can
@@ -366,7 +417,7 @@ def inside_spans(lines: list[str]) -> set[int]:
             spans = [
                 match.span(3) if match.group(3) is not None else match.span() for match in INLINE_RE.finditer(text)
             ]
-            for first, last in spans + image_alt_spans(text):
+            for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
                 above = bisect.bisect_right(starts, first) - 1
                 below = bisect.bisect_right(starts, last - 1) - 1
                 inside.update(range(start + above + 1, start + below + 1))
@@ -1063,9 +1114,10 @@ def wrap_block(
     its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
     when a second run would wrap the lines in another way (see ``wrap``),
     when the wrapped lines would not be read as one block of prose again,
-    or when they change the text of a link title or the alt text of an
-    image (see ``link_titles`` and ``image_alts``); the caller then keeps
-    the source lines. ``below`` holds the
+    or when they change the text of a link title, the alt text of an image,
+    or the text of a "code" or a "pre" element in HTML (see ``link_titles``,
+    ``image_alts``, and ``raw_code_texts``); the caller then keeps the
+    source lines. ``below`` holds the
     source line under the block, if there is one: a wrapped last line must
     not become the header row of a table whose delimiter row is that line.
     ``container`` is the first column of the list item that holds the
@@ -1119,6 +1171,8 @@ def wrap_block(
     if link_titles([out[0][len(first) :]] + out[1:]) != link_titles(parts):
         return None
     if image_alts([out[0][len(first) :]] + out[1:]) != image_alts(parts):
+        return None
+    if raw_code_texts([out[0][len(first) :]] + out[1:]) != raw_code_texts(parts):
         return None
     return out
 
