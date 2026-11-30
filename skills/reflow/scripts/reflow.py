@@ -504,6 +504,7 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
         """
         line = prefix + words[start][1]
         used = columns(line)
+        sizes = [len(line)]  # the length of the line after each word
         end = start + 1
         while end < stop:
             gap, word = words[end]
@@ -517,13 +518,15 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
                     break
             line += " " * gap + word
             used += gap + need
+            sizes.append(len(line))
             end += 1
         # A line must not end with a backslash: before a line end it makes
         # a hard break, and the backslash is not shown. So the word with
-        # the backslash goes to the next line.
-        if start + 1 < end < len(words) and ends_with_backslash(words[end - 1][1]):
-            return fill(start, prefix, stop=end - 1)
-        return end, line
+        # the backslash goes to the next line, and so does each word before
+        # it that ends with a backslash too.
+        while start + 1 < end < len(words) and ends_with_backslash(words[end - 1][1]):
+            end -= 1
+        return end, line[: sizes[end - start - 1]]
 
     def unsafe(line: str) -> bool:
         return line_kind([line], 0, width) != "text"

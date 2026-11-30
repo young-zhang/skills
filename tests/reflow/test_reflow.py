@@ -165,6 +165,13 @@ class WrapTests(unittest.TestCase):
         # A backslash before a line end is a hard break, and it is not shown.
         self.assertEqual(reflow("word " * 15 + "abc\\ def"), " ".join(["word"] * 15) + "\nabc\\ def")
 
+    def test_many_words_with_a_backslash_on_one_line(self) -> None:
+        # Each word that ends with a backslash moves down to the next line,
+        # one word at a time. Only the first word stays, and it ends with a
+        # backslash too, so the paragraph stays as it is.
+        text = "x\\ " * 1100 + "end"
+        self.assertEqual(reflow(text, width=3000), text)
+
     def test_html_tag_with_attributes_stays_on_one_line(self) -> None:
         tag = '<a href="some file name.md">'
         self.assertIn(tag, reflow("word " * 12 + tag + "link</a>"))
