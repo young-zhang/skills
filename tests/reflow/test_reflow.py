@@ -237,6 +237,26 @@ class WrapTests(unittest.TestCase):
         self.assertEqual(result, "aaaa " * 15 + "bb. X")
         self.assertEqual(reflow(result), result)
 
+    def test_wide_gap_at_a_moved_word_gives_a_stable_result(self) -> None:
+        # With the gap, "-" does not fit on the first line, and a line must
+        # not start with "- c". So "b" moves down, and the gap is gone. With
+        # one space, "b -" fits on the first line, as in a second run.
+        result = reflow("a" * 75 + "   b - c")
+        self.assertEqual(result, "a" * 75 + " b -\nc")
+        self.assertEqual(reflow(result), result)
+        # Here each new run moves other words: no line can start with "1."
+        # or end with a backslash.
+        result = reflow(("ccc 1. ccc    x\\   bb    " * 5).rstrip(), width=40)
+        self.assertEqual(reflow(result, width=40), result)
+
+    def test_text_that_wraps_in_another_way_on_each_run_stays(self) -> None:
+        # "#" and "+" must not start a line. The first run gives "a a" /
+        # "ccc #  bb" / "bb   a +". A second run sees one space after "ccc"
+        # and after "bb", and gives "a a ccc #" / "bb bb" / "a +". A third
+        # run gives "a a ccc #" / "bb bb a +". So the lines stay as they are.
+        text = "a a   ccc #  bb bb   a +"
+        self.assertEqual(reflow(text, width=10), text)
+
     def test_link_destination_in_angle_brackets_stays_on_one_line(self) -> None:
         link = "[doc](<my long file name.md>)"
         result = reflow("aaaa " * 12 + "see " + link + " for details.")

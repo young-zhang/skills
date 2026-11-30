@@ -509,7 +509,7 @@ def line_kind(lines: list[str], i: int, width: int) -> str:
     return "text"
 
 
-def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
+def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
     """Wrap ``text`` to ``width`` columns.
 
     ``first`` is the prefix of the first line and ``rest`` the prefix of
@@ -579,6 +579,29 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
     return [line for _, _, line in rows]
 
 
+def wrap(text: str, first: str, rest: str, width: int) -> list[str] | None:
+    """Wrap ``text`` to ``width`` columns with ``wrap_once``, so that a
+    second run gives the same lines.
+
+    A line keeps the source gap of more than one space between two words.
+    At a line break, a second run sees one space in place of that gap, and
+    can break the lines in another way, for example when a word moved down
+    to the next line above. So the text that a second run sees is wrapped
+    again. If that gives other lines, the same check is done on them. If
+    they change again, return None: the caller keeps the source lines.
+    """
+    result = wrap_once(text, first, rest, width)
+    for _ in range(2):
+        again = " ".join(line[len(rest if k else first) :].strip(" \t") for k, line in enumerate(result))
+        if again == text:
+            return result
+        retry = wrap_once(again, first, rest, width)
+        if retry == result:
+            return result
+        text, result = again, retry
+    return None
+
+
 def wrap_block(
     parts: list[str], first: str, rest: str, width: int, below: list[str], container: int
 ) -> list[str] | None:
@@ -588,6 +611,7 @@ def wrap_block(
     Return None when joining the lines would change text (see
     ``keeps_line_ends``), when two source lines are a table header row and
     its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
+    when a second run would wrap the lines in another way (see ``wrap``),
     when the wrapped lines would not be read as one block of prose again,
     or when they change the text of a link title (see ``link_titles``); the
     caller then keeps the source lines. ``below`` holds the
@@ -607,21 +631,25 @@ def wrap_block(
     chunk: list[str] = []
     chunk_ends: set[int] = set()  # indexes in ``out`` of the last line of each chunk
 
-    def flush(two_spaces: bool) -> None:
+    def flush(two_spaces: bool) -> bool:
+        """Wrap the lines in ``chunk``. Return False if ``wrap`` cannot."""
         text = " ".join(part.strip(" \t") for part in chunk if part.strip(" \t"))
         wrapped = wrap(text, rest if out else first, rest, width)
+        if wrapped is None:
+            return False
         if two_spaces:
             wrapped[-1] += "  "
         out.extend(wrapped)
         chunk_ends.add(len(out) - 1)
         chunk.clear()
+        return True
 
     for raw in parts:
         chunk.append(raw)
-        if HARD_BREAK_RE.search(raw):
-            flush(raw.endswith("  "))
-    if chunk:
-        flush(False)
+        if HARD_BREAK_RE.search(raw) and not flush(raw.endswith("  ")):
+            return None
+    if chunk and not flush(False):
+        return None
 
     check = out + below
     if any(is_markdown_it_table_start(check, k, container) for k in range(len(out))):
