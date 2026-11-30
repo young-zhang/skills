@@ -438,9 +438,26 @@ class BlockTests(unittest.TestCase):
         # Only the number 1 can start a list directly below a paragraph. So
         # "2024." is text, no list is open, and the indented line is code.
         self.assert_unchanged("The year was\n2024. Then it ended.\n\n    " + LONG + "\n")
+        # "2) `x" is text of the paragraph "a", which starts at column 0. So
+        # markdown-it keeps the 2 spaces in front of "y" in the code span, and
+        # the lines are not joined.
+        self.assert_unchanged("a\n2) `x\n  y`")
 
     def test_fence_inside_a_math_block_keeps_its_code(self) -> None:
         self.assert_unchanged("$$\n```\n$$\n\n" + LONG)
+        # The fence is left of the inner item that holds "$$", so it is in the
+        # outer item, and its code goes on to the end.
+        self.assert_unchanged("- - a\n    $$\n  ```\n  $$\n  > a\n  > b")
+
+    def test_dash_below_a_math_block_is_a_setext_underline(self) -> None:
+        # markdown-it reads "$$a$$" as paragraph text, so "-" makes it a
+        # heading, not a list item. The indented line below is code.
+        self.assert_unchanged("$$a$$\n-\n    code\nend")
+
+    def test_line_below_a_math_block_with_a_list_in_it_is_not_joined(self) -> None:
+        # markdown-it reads "1. - a" in the math block as a list, so "x" is
+        # lazy text in its inner item, and "---" is a rule in its outer item.
+        self.assert_unchanged("$$\n1. - a\n      b\n$$\n  x\n    ---\n  ```")
 
     def test_quote_in_an_outer_list_item_and_a_quote_at_the_margin_stay_separate(self) -> None:
         self.assert_unchanged("- item\n  - nested\n  > in the item\n> at the margin")
@@ -459,6 +476,144 @@ class BlockTests(unittest.TestCase):
         # columns of indent are outside the item: they are indented code.
         self.assert_unchanged("-    ```\n    a\n    b")
         self.assert_unchanged("- a\n        - deep item\n\n      " + LONG)
+
+    def test_line_indented_past_a_paragraph_is_text_of_it(self) -> None:
+        # Indented 4 columns below paragraph text, "```" opens no fence, "-"
+        # starts no list item, and "<pre>" starts no HTML block. The code span
+        # goes on to the last line, and "c" and "d" keep the spaces in front
+        # of them. The paragraph and the lines below it stay as they are.
+        for text in (
+            "a `b\n    ```\n   c\n   d\n    ```\ne` f\n",
+            "text\n    - not a list\n",
+            "a\n    <pre>b\n    c</pre>",
+            "a\n    <pre>\nb\n    </pre>",
+            "a |\n--\n$$x$$\n2) text\n    # title",
+            "| a\n===\n    code\n2) text\n    # title",
+            "- >a\n\n  |a|\n      --\na\n    -",
+            "$$\n> a\n$$\n-\n  a\nb\n    --",
+            "    ---\n```\n---\na\n    # h",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
+    def test_list_item_below_a_paragraph_of_another_block_starts_a_list(self) -> None:
+        # "2)" ends the list item or the quote that holds the paragraph above,
+        # so it starts a list, and "- c" is a list item in it. "b" can be lazy
+        # text of the quote, or a paragraph below it. So "2) b" can be a list
+        # item or text of "b", and "- c" is not joined to it.
+        for text in ("1. a\n\n   para\n2) b\n    - c\n", "> a\n2) b\n    - c\n", "> a\nb\n2) b\n    - c\n"):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
+    def test_list_item_below_text_that_is_no_table_or_underline_is_text(self) -> None:
+        # "| a |" with no delimiter row, and "--" with no paragraph above it,
+        # are paragraph text. "2) second" is text of that paragraph, so the
+        # line below the blank line is indented code and keeps its space.
+        for text in ("| a |\n2) second\n\n    code \n", "--\n2) second\n\n    code \n"):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # "b |" is indented 4 columns below paragraph text, so it starts no
+        # table for markdown-it. "2) x" is text, and the lines below the
+        # blank line are code.
+        self.assert_unchanged("a\n    b |\n:---\n2) x\n\n    a\n    b")
+        # Below an underline, the text above it is a heading. So "2) second"
+        # starts a list, and "- deep" is a list item in it.
+        text = "| a |\nSetext\n===\n2) second\n    - deep "
+        words = " ".join(["word"] * 14) + "\n      " + " ".join(["word"] * 15) + "\n      word"
+        self.assertEqual(reflow(text + LONG), text + words)
+        # markdown-it and GitHub read "b |" above ":---" as a table, which
+        # ends the paragraph "a". So "2) second" starts a list here too.
+        text = "a\nb |\n:---\n2) second\n    - c "
+        self.assertEqual(reflow(text + LONG), text + words)
+        # markdown-it reads "$$" as a row of the table "a |" in the math
+        # block. So "2) second" starts a list here too.
+        text = "$$\na |\n:---\n$$\n2) second\n    - c "
+        self.assertEqual(reflow(text + LONG), text + words)
+
+    def test_lines_below_a_list_item_with_no_text(self) -> None:
+        # A list item can start with at most one blank line, so the blank
+        # line ends the empty item "1.", and the line below it is indented
+        # code.
+        self.assert_unchanged("1.  \n\n      six " + LONG)
+        # "> a" is a quote in the empty item "*", and ">" is a quote below
+        # the list.
+        self.assertEqual(reflow("*\n  > a \n>"), "*\n  > a\n>")
+        # "a" is a paragraph in the empty item "-", and "- c" is a list item
+        # in that item, so its text wraps at its own text column.
+        rest = "\n      word word word word word word word word word word word word word word word\n      word"
+        self.assertEqual(
+            reflow("-\n  a\n    - c " + LONG),
+            "-\n  a\n    - c word word word word word word word word word word word word word word" + rest,
+        )
+        # Below the list item "- a", "-" is an empty list item, not text of the
+        # paragraph "a". So the line below it is a paragraph in that item.
+        text = "- a\n-\n  " + " ".join(["word"] * 15) + "\n  " + " ".join(["word"] * 15)
+        self.assertEqual(reflow("- a\n-\n  " + LONG), text)
+        # "b" is lazy text of the paragraph in the list item "- a", so "- c"
+        # can be a list item in "- a", or indented code below the list. The
+        # lines below "b" stay as they are.
+        for text in ("- a\n\n  ===\nb\n    - c " + LONG, "- a\n\n  |x|\nb\n    - c " + LONG):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
+    def test_lines_below_a_list_item_whose_text_is_no_paragraph(self) -> None:
+        # A heading, indented code, or a reference definition has no lazy
+        # continuation lines. So the line below it ends each item that it is
+        # left of, and the lines below the blank line are indented code in
+        # the outer item, or below the list.
+        for text in (
+            "- # h\na\n\n    b\n    c",
+            "- - # h\n  a\n\n      a\n      b",
+            "- -     a\n  a\n\n      a\n      b",
+            "- - [x]: /u\n  a\n\n      b\n      c",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
+    def test_rule_left_of_the_text_of_a_list_item_ends_the_item(self) -> None:
+        # Left of the text of the list item that holds the paragraph, "---"
+        # is a rule, not a setext underline. It ends the item, so the lines
+        # below it are indented code in the outer item, or below the list.
+        for text in (
+            "- -\n    a\n  ---\n      a\n      b",
+            "- a\n\n  b\n---\n    c\n    d",
+            "1. # h\n      a\n---\n    - c " + LONG,
+            "- -     a\n    a\n---\n    " + LONG,
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # "-" left of the text of the inner item is an empty list item in the
+        # outer list. The line below it is indented code in that item. In the
+        # second text, "    -" is a setext underline of "a", so "b" is a
+        # paragraph of its own, and "-" ends the inner item there too.
+        for text in ("- - # h\n      b\n-\n      " + LONG, "- - a\n    -\n    b\n-\n      c\nd"):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+
+    def test_list_item_that_starts_with_another_list_item(self) -> None:
+        # "- - a" starts two list items, with their text at columns 2 and 4.
+        # Below the blank line, the line with 6 columns of indent is a
+        # paragraph in the inner item, not indented code in the outer item.
+        text = "- - a\n\n      " + " ".join(["word"] * 15) + "\n      " + " ".join(["word"] * 15)
+        self.assertEqual(reflow("- - a\n\n      " + LONG), text)
+        # The fence with 6 columns of indent opens a code block in the inner
+        # item, and the line below the blank line is code in it.
+        self.assert_unchanged("- - a\n      ```\n\n    " + LONG)
+        # The fence is the text of the inner item, so the lines below it are
+        # code. A space and a tab after the inner marker go to column 8, more
+        # than 4 columns past it: "a" is indented code in the inner item, and
+        # so are the lines below the blank line.
+        for text in ("- - ```\n\n      a\n      b\n    ```", "- - \ta\n\n        a\n        b"):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # The inner item of "- -" has no text, and "a" is left of its text
+        # column. So "a" is a paragraph in the outer item, the fence opens a
+        # code block in that item, and "- c" is code in it.
+        self.assert_unchanged("- -\n  a\n    ```\n  - c " + LONG + "\n  ```")
+        # The tab after the outer marker goes to column 4, so the text columns
+        # are 4 and 6. The fence with 4 columns of indent ends the inner item
+        # and opens a code block in the outer item.
+        self.assert_unchanged("-\t- ```\n    ```\n    a\n    b")
 
     def test_tab_indented_fence_in_a_list_item_keeps_its_code(self) -> None:
         self.assert_unchanged("- item\n\t```\n  a\n  b\n\t```")
@@ -487,6 +642,9 @@ class BlockTests(unittest.TestCase):
             # "b" continues the paragraph "a" in the item, so the fence is in
             # the item too.
             "- x\n$$ a $$\n\n  a\nb\n    ```\n  x \n  ```\n",
+            # The line with a tab is paragraph text of the item, so the long
+            # line continues it, and "\t---" is a setext underline.
+            "2) b\n\n\ta |\n" + long + "\n\t---\nplain\n",
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)

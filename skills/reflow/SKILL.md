@@ -90,6 +90,10 @@ the user to install uv or Python. Do not reflow by hand instead.
 - Some lines of text left of the text of the list item above them (lazy
   continuation lines), and some lines below them. Markdown parsers can read such
   lines as part of the list item or as text below the list.
+- A paragraph above a line that is indented 4 or more columns past it and starts
+  another block, such as `    - item` or `    <pre>`, and the lines below that
+  line up to the next blank line. Markdown parsers read such a line as text of
+  the paragraph.
 - Line endings, a byte order mark, and a missing final newline.
 
 Some lines stay longer than the width. That is correct, so do not fix them by
