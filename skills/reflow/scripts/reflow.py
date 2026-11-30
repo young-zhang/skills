@@ -1163,11 +1163,24 @@ def reflow_lines(
         if not is_code and not (kind == "table" and is_table_start(lines, i)):
             freeze_tables(lines[i : i + 1], i, item_column)
 
+        # True if the line is paragraph text. A line of "=" or of "--" with
+        # no paragraph text above it is no setext underline but paragraph
+        # text. A single "-" is an empty list item there.
+        is_text = kind in ("text", "shell", "definition", "meta") or (
+            kind == "rule"
+            and not continues
+            and not text_above
+            and line.strip(" \t") != "-"
+            and not RULE_RE.match(line.strip(" \t"))
+        )
+
         if is_code or ("\t" in lead and not fence_marker(line) and kind != "html"):
             # A line with a tab that is no code can be paragraph text of a
-            # list item.
+            # list item. Below paragraph text, "2." starts no list.
             if not is_code:
                 lazy = True
+                if is_text:
+                    text_above, text_in = True, holder
             keep(i, i + 1)
             i += 1
             continue
@@ -1199,16 +1212,6 @@ def reflow_lines(
                     lazy = False
             if kind == "heading" or RULE_RE.match(line.strip(" \t")):
                 lazy = False
-            # A line of "=" or of "--" with no paragraph text above it is no
-            # setext underline but paragraph text. A single "-" is an empty
-            # list item there.
-            is_text = kind in ("shell", "definition", "meta") or (
-                kind == "rule"
-                and not continues
-                and not text_above
-                and line.strip(" \t") != "-"
-                and not RULE_RE.match(line.strip(" \t"))
-            )
             # A reference definition and an empty list item cannot start
             # below paragraph text: there they are text of that paragraph.
             # In any other place they are not text. So they leave the state

@@ -671,6 +671,17 @@ class BlockTests(unittest.TestCase):
     def test_tab_indented_fence_line_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\n\t```\na\nb\n```")
 
+    def test_tab_indented_text_in_a_list_item_starts_a_paragraph(self) -> None:
+        # The line with a tab stays as it is, and it starts a paragraph in
+        # the item. So "2." below it starts no list, and the lines with 4
+        # columns of indent past the item are code.
+        for head in ("- # h\n\tb", "- # h\n\tKey: v", "- # h\n\t=", "- # h\n\t--", "- a\n\n\tb", "- [a]: /u\n\t="):
+            with self.subTest(head=head):
+                self.assert_unchanged(head + "\n  2. x\n\n      a\n      b")
+        # A line with a tab that is no paragraph text of its own keeps the
+        # paragraph above it open.
+        self.assert_unchanged("- x\n\t|a|\n  2. x\n\n      a\n      b")
+
     def test_text_below_lazy_lines_stays_in_the_list_item(self) -> None:
         # ": a", "--", and "$$" are text of the paragraph of the item, and so
         # is the line below them. So the item goes on: the fence and the
