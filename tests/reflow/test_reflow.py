@@ -84,6 +84,46 @@ class WrapTests(unittest.TestCase):
         expected = "- " + " ".join(["word"] * 15) + "\n  " + " ".join(["word"] * 5)
         self.assertEqual(reflow(text), expected)
 
+    def test_task_list_box_keeps_its_first_word(self) -> None:
+        # GitHub shows "[ ]", "[x]", or "[X]" at the start of the text of a
+        # list item as a checkbox only when a space or a tab follows it on
+        # the line, so the first word after the box stays on its line.
+        word = "a" * 75
+        for box, indent in (("- [ ] ", 2), ("- [x] ", 2), ("1. [X] ", 3), ("- [ ]\t", 2), ("- a\n  - [ ] ", 4)):
+            with self.subTest(box=box):
+                self.assertEqual(reflow(box + word + " b"), box + word + "\n" + " " * indent + "b")
+        # With no text after the box on its line, the lines below stay
+        # below it: "- [ ] a" would show a checkbox, and the two spaces at
+        # the end of "- [ ]  " are a hard break.
+        for text in ("- [ ]\n  a", "- [ ]  \n  a b"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # GitHub (cmark-gfm) marks a task as done when "[x]" is anywhere on
+        # its first line, and a join of "[" and "]" would make a box.
+        for text, width in (
+            ("- [ ] <code>a  b</code> [x] task", 20),
+            ("- [ ] <code>a  " + "b" * 61 + "</code> [x] task", 80),
+            ("- [ ] a\n  [x] b", 80),
+            ("- [\n  ] text", 80),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # GitHub reads the text after the box as the start of a paragraph,
+        # where it can be a reference definition.
+        for text, width in (
+            ("- [ ] [r]: /u abc", 6),
+            ("- [ ] [r]: /u\n  abc", 80),
+            ("- [ ] [r\n  s]: /u abc", 8),
+            # GitHub reads the text after the box as a table header, where
+            # markdown-it reads the box as a cell too.
+            ("- [x] | a | b |\n  | - | - |", 6),
+            ("- [ ] # a\n  :-", 4),
+            # A wrap would put ":-" below the first line.
+            ("- [x] | a | :-", 11),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+
     def test_prose_lists_and_quotes_wrap_and_are_stable(self) -> None:
         for prefix in ("", "- ", "1. ", "> ", "  "):
             with self.subTest(prefix=prefix):

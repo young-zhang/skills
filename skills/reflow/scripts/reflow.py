@@ -108,6 +108,12 @@ MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
 # A tab in the start of a line, before its text: among the spaces, tabs,
 # quote markers, and list markers there.
 START_TAB_RE = re.compile(r"(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*?\t")
+# The box of a task list item at the start of the text of a list item, with
+# the spaces and tabs after it up to its text, or to the line end.
+TASK_RE = re.compile(r"\[[ xX]\](?:[ \t]+(?=[^ \t])|[ \t]*$)")
+# A box that marks a task as done. cmark-gfm (GitHub) marks a task as done
+# when one is anywhere on the first line of the item from the box on.
+DONE_RE = re.compile(r"\[[xX]\]")
 # A "Key: value" metadata line, such as "Status: draft".
 META_RE = re.compile(r"^[A-Z][A-Za-z0-9 /&()._-]*:\s\S")
 # A reference link definition or a footnote definition: `[id]: url`, with
@@ -1824,7 +1830,38 @@ def reflow_lines(
                 if any(indent_columns(lines[k]) < column for k in range(i + 1, j)):
                     freeze_tables(parts, i, 0)
             below = lines[j : j + 1]
-            put(i, j, wrap_block(parts, prefix, " " * len(prefix), width, below, column) if is_prose else None)
+            # GitHub shows the box of a task list item as a checkbox only
+            # when a space or a tab follows it on the line. So the box keeps
+            # the first word after it on its line. When no text follows the
+            # box on its line, the lines of the item stay as they are. They
+            # stay too when the text after the box starts like a reference
+            # definition: GitHub reads that text as the start of a paragraph,
+            # where a wrap can make a definition or end one, as when the
+            # line "- [ ] [r]: /u abc" becomes "- [ ] [r]:", "  /u", "  abc".
+            task = TASK_RE.match(content) if is_item else None
+            first, words = (prefix + task.group(0), [content[task.end() :]] + parts[1:]) if task else (prefix, parts)
+            is_prose = is_prose and not (task and (task.end() == len(content) or REF_DEF_RE.match("\n".join(words))))
+            item_lines = wrap_block(words, first, " " * len(prefix), width, below, column) if is_prose else None
+            # The first line of the item must not get a box, as when "[" and
+            # "]" on two lines join, and a task stays done or not done (see
+            # DONE_RE). GitHub reads the text after the box, without the box,
+            # as the header row of a table above a delimiter row. markdown-it
+            # reads the box too, and the two can count other cells, as in
+            # "- [x] | a | b |" above "  | - | - |". So a task keeps its lines
+            # when the line below its first line is a delimiter row, in the
+            # source or in the wrapped lines.
+            if item_lines is not None:
+                first_text = item_lines[0][len(prefix) :]
+                second_lines = (parts[1:] + below)[:1] + (item_lines[1:] + below)[:1]
+                if bool(TASK_RE.match(first_text)) != bool(task) or (
+                    task
+                    and (
+                        bool(DONE_RE.search(first_text)) != bool(DONE_RE.search(content))
+                        or any(is_delimiter(split_row(line)) for line in second_lines)
+                    )
+                ):
+                    item_lines = None
+            put(i, j, item_lines)
             if is_item:
                 lazy = bool(has_text)
                 # When the text of the item starts a paragraph, "2)" in the
