@@ -528,6 +528,22 @@ class BlockTests(unittest.TestCase):
         # table for markdown-it. "2) x" is text, and the lines below the
         # blank line are code.
         self.assert_unchanged("a\n    b |\n:---\n2) x\n\n    a\n    b")
+        # In a list item, "2) c" below the text of the item, or below a
+        # paragraph in the item, is text of that paragraph. So the lines
+        # below the blank line are code in the item.
+        for text in (
+            "- a\n  2) c\n\n      x\n      y",
+            "1. a\n   2) c\n\n       x\n       y",
+            "- a\n\n  b\n  2) c\n\n      x\n      y",
+            "- a\n  2) b\n  |\n  2) c\n\n      x\n      y",
+            "- Key: value\n  2) c\n\n      x\n      y",
+            # A quote or an HTML block in the item is no paragraph: below
+            # it, "2) b" starts a list, and the code is below that list.
+            "- >\na\n  $$x$$\n2) b\n\n    x\n    y",
+            "- <div>\n  2) b\n  $$\na",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
         # Below an underline, the text above it is a heading. So "2) second"
         # starts a list, and "- deep" is a list item in it.
         text = "| a |\nSetext\n===\n2) second\n    - deep "
@@ -550,6 +566,10 @@ class BlockTests(unittest.TestCase):
         # "> a" is a quote in the empty item "*", and ">" is a quote below
         # the list.
         self.assertEqual(reflow("*\n  > a \n>"), "*\n  > a\n>")
+        # The paragraph "b" is in another list item, so "*" starts a list.
+        # Below the empty item, "===" is a paragraph, "-" makes it a
+        # heading, and the last line is code.
+        self.assert_unchanged("- a\n\n  b\n*\n===\n-\n    " + LONG)
         # "a" is a paragraph in the empty item "-", and "- c" is a list item
         # in that item, so its text wraps at its own text column.
         rest = "\n      word word word word word word word word word word word word word word word\n      word"

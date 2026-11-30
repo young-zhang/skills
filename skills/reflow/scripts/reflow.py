@@ -1182,7 +1182,7 @@ def reflow_lines(
                 in_paragraph = (text_above and text_in <= block) or (lazy and bool(items) and margin >= items[-1])
                 if not in_paragraph:
                     open_items(line)
-                    lazy = False
+                    lazy = text_above = False
                 elif line.strip(" \t") == "-":
                     # There "-" is a setext underline, or it ends the
                     # paragraph. No line can continue the paragraph below it.
@@ -1348,10 +1348,11 @@ def reflow_lines(
             # Lines that are no table for either parser are paragraph text.
             # Below them, a line such as "2) second" is text too, not a list
             # item. Lazy text of a list item or a quote does not count: below
-            # it, such a line starts a list. An underline as the last line
-            # makes the text a heading.
+            # it, such a line starts a list. Text that goes on below paragraph
+            # text in a known block (text_above) counts. An underline as the
+            # last line makes the text a heading.
             text_above = (
-                not lazy
+                (text_above or not lazy)
                 and not UNDERLINE_RE.match(lines[tail - 1].strip())
                 and not any(is_markdown_it_table_start(lines, k, item_column) for k in range(i, tail))
             )
@@ -1374,8 +1375,8 @@ def reflow_lines(
             # list item. Below text that can be lazy text of a quote (text_in
             # is -1), the line is text too.
             number = bullet[:-1]
-            blocked = text_above and list_content is None and ((number and int(number) != 1) or not content)
-            is_item = not (blocked and text_in <= 0)
+            block = list_content if list_content is not None else 0
+            is_item = not (text_above and text_in <= block and ((number and int(number) != 1) or not content))
             # A fence can open in the last list item that starts on the line,
             # as "```" in "- - ```". The text of that item starts with a space
             # or a tab when it starts with indented code.
@@ -1431,7 +1432,11 @@ def reflow_lines(
             put(i, j, wrap_block(parts, prefix, " " * len(prefix), width, below, column) if is_prose else None)
             if is_item:
                 lazy = bool(has_text)
-                text_above = False
+                # When the text of the item starts a paragraph, "2)" in the
+                # item below it is text of that paragraph. A quote or an HTML
+                # block is no paragraph.
+                text_above = bool(has_text) and line_kind([text], 0, width) in ("text", "meta", "shell", "definition")
+                text_in = column
             i = j
             continue
 
