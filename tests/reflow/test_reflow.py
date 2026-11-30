@@ -427,6 +427,29 @@ class BlockTests(unittest.TestCase):
         # The fence inside the quote must stay a fence: its lines are not prose.
         self.assertEqual(reflow("> ~~~\n > a\n > b\n > ~~~"), "> ~~~\n> a\n> b\n> ~~~")
 
+    def test_definition_in_a_quote_goes_on_below_the_quote(self) -> None:
+        # The destination and the title of a definition in a quote can be on
+        # lazy continuation lines below the quote. They stay as they are, so
+        # the definition stays valid.
+        for text in (
+            "> [a]:\n/u\nfoo",
+            '> [a]: /u\n"t\nfoo"\nbar',
+            "> - [a]:\n/u\nfoo",
+            "> > [a]:\n/u\nfoo",
+            "> x\n\n> [a]:\n/u\nfoo",
+            # The label can end below the quote, and the title can start in
+            # the quote. A line with only a non-breaking space is no blank
+            # line: it is text of the title.
+            "> [a\nb]:\n/u\nfoo\n\n[a b]",
+            '> [a]: /u "t\n> alpha\n> beta\nfoo"\nbar\n\n[a]',
+            '> [a]: /u "t\n> \xa0\nfoo"\nbar\n\n[a]',
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # Below a quote with no "]:" in its last paragraph, the lazy lines
+        # are reflowed.
+        self.assertEqual(reflow("> See [docs].\nThis line\ngoes on."), "> See [docs].\nThis line goes on.")
+
     def test_quote_lines_with_different_indents_stay_separate(self) -> None:
         self.assert_unchanged("- item\n  > quoted line\n> top level quote")
 

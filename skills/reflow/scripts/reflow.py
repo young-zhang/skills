@@ -1333,6 +1333,17 @@ def reflow_lines(
             # below it as rows. The table ends with the quote.
             if head and is_markdown_it_table_start(inner, 0, 0):
                 new = lines[i:j]
+            # A reference definition in the last paragraph of the quote can
+            # go on below the quote, on lazy continuation lines: its label,
+            # its destination, and its title. Those lines stay as they are,
+            # and so does the quote, where the title can start.
+            blank = max((k for k, text in enumerate(inner) if not text.strip(" \t")), default=-1)
+            k = j
+            while k < n and lines[k].strip(" \t") and line_kind(lines, k, width) in TITLE_KINDS:
+                k += 1
+            if k > j and any("]:" in text for text in inner[blank + 1 :] + lines[j:k]):
+                new = lines[i:j]
+                frozen = max(frozen, k)
             put(i, j, new)
             # A line can continue the last paragraph of the quote. But a list
             # item below the quote starts a list, also with a number other
