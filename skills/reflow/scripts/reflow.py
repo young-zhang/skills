@@ -1160,8 +1160,10 @@ def lazy_region_end(lines: list[str], i: int, column: int) -> int:
 
     So the end is at the first line that is not indented past ``lines[i]``
     and is directly below a blank line. Below a line that is not blank, a
-    line can be a lazy continuation line again. A fence or a raw HTML region
-    among the lines goes on to its closing line in both readings.
+    line can be a lazy continuation line again. An ATX heading with less
+    than 4 columns of indent that is not indented past ``lines[i]`` is an
+    end too: it ends a paragraph in both readings. A fence or a raw HTML
+    region among the lines goes on to its closing line in both readings.
 
     ``lines[i]`` can also be the line with the least indent of a reference
     definition that markdown-it and GitHub read in different ways (see
@@ -1184,7 +1186,8 @@ def lazy_region_end(lines: list[str], i: int, column: int) -> int:
         if not line.strip(" \t"):
             j += 1
             continue
-        if j > i and not lines[j - 1].strip(" \t") and indent <= margin:
+        heading = indent < 4 and is_heading_line(line.lstrip(" \t"), True)
+        if j > i and indent <= margin and (heading or not lines[j - 1].strip(" \t")):
             break
         end = j + 1
         if starts_raw_region(line):
@@ -1980,9 +1983,17 @@ def reflow_lines(
         # Left of the text of the list item, paragraph text can continue the
         # paragraph of the item or start a paragraph below the list. See
         # lazy_region_end(). A line in the lines that it keeps for a lazy line
-        # above, and not left of that line, needs no new call.
+        # above, and not left of that line, needs no new call. Indented code
+        # cannot start below a paragraph, so GitHub reads a line with 4
+        # columns of indent past the block left of the item as paragraph text
+        # there too, of any kind. markdown-it can read such a line as a block
+        # that ends the item, and the script reads it as indented code. A code
+        # span can then start on the line, as on a line of four spaces and
+        # "```", and go on in the lines below it, where GitHub keeps the indent
+        # in the span. The script does not see such a span.
         new_lazy = i >= lazy_end or margin < lazy_margin
-        if new_lazy and lazy and items and margin < items[-1] and (continues or kind in ("text", "math")):
+        indented = "`" in line and margin >= next((column for column in reversed(items) if column <= margin), 0) + 4
+        if new_lazy and lazy and items and margin < items[-1] and (continues or indented or kind in ("text", "math")):
             lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1]), margin
             frozen = max(frozen, lazy_end)
         if not continues:

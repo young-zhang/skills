@@ -313,9 +313,32 @@ class WrapTests(unittest.TestCase):
         self.assertEqual(reflow("  `a\n  b`"), "  `a\n  b`")
         # A line left of the text of the list item is a lazy continuation
         # line, and GitHub keeps its indent in the code span.
-        for text in ("1. `x\n  y`", "- `x\n y` " + LONG, "- a\n  - `x\n   y` " + LONG):
+        # A line with 4 columns of indent below the paragraph is no indented
+        # code but a lazy continuation line too, also when it looks like a
+        # fence, as the lines of "```" around "a" and "b".
+        for text in (
+            "1. `x\n  y`",
+            "- `x\n y` " + LONG,
+            "- a\n  - `x\n   y` " + LONG,
+            "   - x\n    ```\n   a\n   b\n    ```",
+            "[a]: /u\n001. x\n    ```\n   a\n   b\n    ```",
+        ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
+        # An ATX heading at column 0 ends the paragraph for both parsers, so
+        # the text below it wraps. With no backtick in the line of four spaces
+        # and "# a", no code span can start there either.
+        for above, below, wrapped in (
+            ("   - x\n    ```\n# End\n", "alpha beta gamma delta epsilon", "alpha beta gamma\ndelta epsilon"),
+            ("   - x\n    # a\n---\n", "alpha beta gamma delta epsilon", "alpha beta gamma\ndelta epsilon"),
+            (
+                "- a\n     - x\n      # a\n    # End\n",
+                "  alpha beta gamma delta epsilon",
+                "  alpha beta gamma\n  delta epsilon",
+            ),
+        ):
+            with self.subTest(text=above):
+                self.assertEqual(reflow(above + below, width=20), above + wrapped)
         # The outer list item holds a lazy line with its indent, and takes
         # that indent. So no indent is left for the code span.
         self.assertEqual(
