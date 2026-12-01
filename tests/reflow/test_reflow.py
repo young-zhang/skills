@@ -670,6 +670,42 @@ class BlockTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
+        # A quote line below the lazy lines continues the paragraph, so the
+        # title goes on past it. At width 4, a wrap of the last line would
+        # end a line with "c'", and the quote would hold a valid definition.
+        # The same holds for a quote that starts on the line of a list
+        # marker, with a quote line below the marker line or below a lazy
+        # line.
+        # markdown-it reads "> ===" as a line of the title that is still
+        # open.
+        for text in (
+            "> [a]: /u 't\n\"t\n> b\nc' more words",
+            "- > [a]: /u 't\n  \"t\n  > b\n  c' more words",
+            "- > [a]: /u 't\n  > x\n  \"t\n  > b\n  c' more words",
+            "> [a]: /u 't\n\"t\n> ===\nc' more words",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=4), text)
+        # A quote line that starts a heading ends the paragraph, so the
+        # definition ends above it, and the text below it wraps. So does a
+        # quote line left of the list item, which starts another quote. A
+        # heading in a list item holds no definition.
+        for text, wrapped in (
+            (
+                "> [a]: /u\nlazy text\n> # Heading\nnormal words here should wrap well",
+                "> [a]: /u\nlazy text\n> # Heading\nnormal words\nhere should\nwrap well",
+            ),
+            (
+                "- > [a]: /u\n> normal words here should wrap well",
+                "- > [a]: /u\n> normal\n> words here\n> should\n> wrap well",
+            ),
+            (
+                "- > # [a]: /u\n  > normal words here should wrap well",
+                "- > # [a]: /u\n  > normal\n  > words\n  > here\n  > should\n  > wrap\n  > well",
+            ),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=12), wrapped)
         # Below a quote with no "]:" in its last paragraph, the lazy lines
         # are reflowed.
         self.assertEqual(reflow("> See [docs].\nThis line\ngoes on."), "> See [docs].\nThis line goes on.")
@@ -1245,6 +1281,15 @@ class BlockTests(unittest.TestCase):
         # Each line is a lazy continuation line, and the lines below it stay
         # as they are. The script finds the end of those lines once.
         text = "- x\n" + ": a\n" * 4000
+        start = time.perf_counter()
+        self.assertEqual(reflow(text), text)
+        self.assertLess(time.perf_counter() - start, 5)
+
+    def test_many_quotes_with_lazy_lines_take_linear_time(self) -> None:
+        # Each quote line below a lazy line continues the paragraph of the
+        # quote above. The script reads the lines below the first quote for
+        # a reference definition once.
+        text = "> alpha\nbeta\n" * 2000
         start = time.perf_counter()
         self.assertEqual(reflow(text), text)
         self.assertLess(time.perf_counter() - start, 5)

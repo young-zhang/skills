@@ -1836,6 +1836,8 @@ def reflow_lines(
     # continuation line that lazy_region_end() was called for, and the indent
     # of that line.
     lazy_end = lazy_margin = 0
+    # The end of the lines that keep_quoted_definition() last read.
+    quote_end = 0
     # The first column of the block that holds the paragraph text above: 0
     # for no list item, or the text column of a list item. -1 when that text
     # can be lazy text of a quote, and the script cannot tell the block.
@@ -1868,6 +1870,45 @@ def reflow_lines(
         if k >= text_end:
             text_end = max(text_end, indented_text_end(lines, k, base))
             frozen = max(frozen, text_end)
+
+    def keep_quoted_definition(j: int, texts: list[str], base: int, same_quote: bool = False) -> bool:
+        """Keep the lines from ``lines[j]`` on that a reference definition
+        in a quote above them can go on over, and return True if they stay.
+        ``texts`` is the text of the last paragraph of that quote, with no
+        ">" markers. ``base`` is the first column of the list item that
+        holds the quote, or 0. ``same_quote`` is True when ``lines[j]`` can
+        be a line of that quote, as below a list item whose text starts the
+        quote.
+
+        The definition can go on below the quote, on lazy continuation
+        lines: its label, its destination, and its title. A quote line below
+        them continues the same paragraph when its text can be a line of the
+        definition, so the definition can go on past it. That holds for
+        "> ===" too: markdown-it reads it as a line of a title that is still
+        open. A quote line left of ``base`` starts another quote. Such a
+        quote line can start a quote that ends at or above ``quote_end``.
+        Its lines and the lines below it give no new end and no new "]:", so
+        they are not read again.
+        """
+        nonlocal frozen, quote_end
+        if j <= quote_end:
+            return False
+        k = j
+        while k < n:
+            quoted = lines[k].lstrip(" ")[1:].removeprefix(" ")
+            if not continues_definition(lines, k, width) and not (
+                (j < k or same_quote)
+                and lines[k].lstrip(" ").startswith(">")
+                and indent_columns(lines[k]) >= base
+                and continues_definition([quoted], 0, width)
+            ):
+                break
+            k += 1
+        quote_end = k
+        if k > j and any("]:" in text for text in texts + lines[j:k]):
+            frozen = max(frozen, k)
+            return True
+        return False
 
     while i < n:
         line = lines[i]
@@ -2209,16 +2250,11 @@ def reflow_lines(
             if any(START_TAB_RE.match(text) for text in inner):
                 new = lines[i:j]
             # A reference definition in the last paragraph of the quote can
-            # go on below the quote, on lazy continuation lines: its label,
-            # its destination, and its title. Those lines stay as they are,
-            # and so does the quote, where the title can start.
+            # go on below it. Then the quote stays as it is too, where the
+            # title can start.
             blank = max((k for k, text in enumerate(inner) if not text.strip(" \t")), default=-1)
-            k = j
-            while continues_definition(lines, k, width):
-                k += 1
-            if k > j and any("]:" in text for text in inner[blank + 1 :] + lines[j:k]):
+            if keep_quoted_definition(j, inner[blank + 1 :], item_column):
                 new = lines[i:j]
-                frozen = max(frozen, k)
             put(i, j, new)
             # A line can continue the last paragraph of the quote. But a list
             # item below the quote starts a list, also with a number other
@@ -2391,6 +2427,13 @@ def reflow_lines(
                 freeze_tables(parts, i, base)
             if any(indent_columns(lines[k]) < column for k in range(i + 1, j)):
                 freeze_tables(parts, i, 0)
+            # A quote can start in the item, and its lines can go on below
+            # the line. A reference definition in its paragraph can go on
+            # below the line too, also past a quote line below.
+            if is_item and text[:1] == ">":
+                quoted = re.sub(r"^(?:[ \t]*> ?)+", "", text)
+                if line_kind([quoted], 0, width) in TITLE_KINDS:
+                    keep_quoted_definition(i + 1, [quoted], column, True)
             below = lines[j : j + 1]
             # GitHub shows the box of a task list item as a checkbox only
             # when a space or a tab follows it on the line. So the box keeps
