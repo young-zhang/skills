@@ -645,6 +645,30 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=6), expected)
 
+    def test_fence_line_with_a_non_breaking_space_opens_or_closes_no_fence(self) -> None:
+        # Only spaces and tabs can be in front of a closing fence and after
+        # it. So the fence goes on to the end, and its code stays.
+        for line in ("\u00a0~~~", "~~~\u00a0"):
+            with self.subTest(line=line):
+                self.assert_unchanged("~~~\n" + line + "\n" + LONG)
+        # A fence with a non-breaking space in front of it opens no block.
+        # It is paragraph text, and the fences below open and close as in
+        # the parsers. The lines in a code block stay, and the paragraph
+        # text below a closed block wraps.
+        for text in (
+            "\u00a0~~~\n\u00a0~~~\n~~~\na b c d\n~~~",
+            "\u00a0~~~\n```\n\u00a0~~~\n```\n\u00a0```\n```\na b c d",
+            "- ~~~\n  \u00a0~~~\n  a b c d",
+            "- > ~~~\n  > \u00a0~~~\n  > a b c d",
+            "- > \u00a0~~~\n  > ~~~\n  > a b c d",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=4), text)
+        self.assertEqual(reflow("\u00a0~~~\n\u00a0~~~\n\na b c d", width=4), "\u00a0~~~\n\u00a0~~~\n\na b\nc d")
+        self.assertEqual(
+            reflow("~~~\n\u00a0~~~\n~~~\n\u00a0~~~\na b c d", width=4), "~~~\n\u00a0~~~\n~~~\n\u00a0~~~\na b\nc d"
+        )
+
     def test_quote_lines_with_indents_up_to_three_columns_are_one_quote(self) -> None:
         # The fence inside the quote must stay a fence: its lines are not prose.
         self.assertEqual(reflow("> ~~~\n > a\n > b\n > ~~~"), "> ~~~\n> a\n> b\n> ~~~")

@@ -94,7 +94,10 @@ BOM = chr(0xFEFF)  # byte order mark
 # contains a line of the range, or, when ``both`` is true, both lines.
 Ranges = list[tuple[int, int, bool]]
 
-FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+# Only spaces and tabs can be in front of a fence, as in markdown-it and
+# GitHub. With a non-breaking space in front of it, the line is paragraph
+# text.
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^#{1,6}(\s|$)")
 # A thematic break: three or more of one of - * _, with optional spaces
 # or tabs.
@@ -519,7 +522,7 @@ def inside_spans(lines: list[str]) -> set[int]:
         for k, line in enumerate(lines):
             quoted = texts[k]
             opens = quoted_above is not None and not (
-                is_fence_line(quoted_above, strict) or is_heading_line(quoted_above.strip(" \t"), strict)
+                fence_marker(quoted_above) or is_heading_line(quoted_above.strip(" \t"), strict)
             )
             if ends_paragraph(line, strict) and not (
                 opens and quoted is not None and not ends_paragraph(quoted, strict)
@@ -560,13 +563,13 @@ def ends_paragraph(line: str, strict: bool) -> bool:
     and the opening line of the next, such as the fences of two list items,
     look like one code span, and the lines between them stay as they are.
 
-    Without ``strict``, a line is a fence, a heading, or a list item as the
-    script reads blocks. With ``strict``, it is one only as markdown-it and
-    GitHub read it (see ``is_fence_line`` and ``is_heading_line``), and the
-    number of a list item has ASCII digits only.
+    Without ``strict``, a line is a heading or a list item as the script
+    reads blocks. With ``strict``, it is one only as markdown-it and GitHub
+    read it (see ``is_heading_line``), and the number of a list item has
+    ASCII digits only.
     """
     s = line.strip(" \t")
-    if not s or is_fence_line(line, strict):
+    if not s or fence_marker(line):
         return True
     if indent_columns(line) >= 4:
         return False
@@ -574,16 +577,6 @@ def ends_paragraph(line: str, strict: bool) -> bool:
     if item and item.group(4).strip(" \t") and (not strict or item.group(2).isascii()):
         return item.group(2) in ("-", "*", "+") or int(item.group(2)[:-1]) == 1
     return is_heading_line(s, strict) or s.startswith(">")
-
-
-def is_fence_line(line: str, strict: bool) -> bool:
-    """True if ``line`` opens a fenced code block (see ``fence_marker``).
-
-    FENCE_RE takes any space characters in front of the fence, such as a
-    non-breaking space. With ``strict``, only spaces and tabs count, as in
-    markdown-it and GitHub.
-    """
-    return bool(fence_marker(line)) and (not strict or line.lstrip(" \t").startswith(("```", "~~~")))
 
 
 def is_heading_line(text: str, strict: bool) -> bool:
@@ -867,12 +860,14 @@ def closes_fence(line: str, marker: str, base: int) -> bool:
     such as "```bash" inside a "````text" block, does not close the block.
     ``base`` is the first column of the list item that holds the block, or
     0. A line that is indented 4 or more columns past ``base`` is content
-    of the block, not a closing fence.
+    of the block, not a closing fence. Only spaces and tabs can be in front
+    of the fence and after it: with a non-breaking space, the line is
+    content.
     """
-    candidate = line.strip()
+    candidate = line.strip(" \t")
     run = len(candidate) - len(candidate.lstrip(marker[0]))
     deeper = indent_columns(line) - base
-    return deeper < 4 and run >= len(marker) and not candidate[run:].strip()
+    return deeper < 4 and run >= len(marker) and not candidate[run:].strip(" \t")
 
 
 def is_shell_line(line: str) -> bool:
@@ -1067,15 +1062,14 @@ def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
     start of a heading, a fence, a quote, a list, a thematic break, or an
     HTML block. Every other line is a row, with or without a ``|``.
 
-    line_kind() reads some text lines as a heading, a list item, or a
-    fence, which keeps their lines in a paragraph. Without ``strict``, such
-    a line ends the rows, as the script reads blocks. With ``strict``, it is
-    a row, as in markdown-it and GitHub: a heading needs a space or a tab
-    after its "#" characters, the number of a list item needs ASCII digits,
-    and a fence needs only spaces and tabs in front of it. So a line that
-    starts with "#" and a non-breaking space is a row, and so is a line that
-    starts with a number with a fullwidth digit. Each line that ends the
-    rows with ``strict`` also ends them without it.
+    line_kind() reads some text lines as a heading or a list item, which
+    keeps their lines in a paragraph. Without ``strict``, such a line ends
+    the rows, as the script reads blocks. With ``strict``, it is a row, as
+    in markdown-it and GitHub: a heading needs a space or a tab after its
+    "#" characters, and the number of a list item needs ASCII digits. So a
+    line that starts with "#" and a non-breaking space is a row, and so is
+    a line that starts with a number with a fullwidth digit. Each line that
+    ends the rows with ``strict`` also ends them without it.
     """
     kind = line_kind(lines, i, width)
     if kind == "rule":
@@ -1087,9 +1081,7 @@ def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
         return not re.match(r"#{1,6}(?:[ \t]|$)", text)
     if kind in ("list", "marker"):
         return not re.match(r"(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)", text)
-    if kind == "fence":
-        return not text.startswith(("```", "~~~"))
-    return kind not in ("blank", "quote", "html")
+    return kind not in ("blank", "fence", "quote", "html")
 
 
 def header_region_end(lines: list[str], i: int, base: int, width: int, item: bool) -> int:
