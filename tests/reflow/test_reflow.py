@@ -1651,6 +1651,21 @@ class BlockTests(unittest.TestCase):
                 self.assertNotEqual(item, marker + LONG)
                 self.assertEqual(reflow("[a]: /u\n" + marker + LONG), "[a]: /u\n" + item)
 
+    def test_definition_with_a_label_over_two_lines_stays(self) -> None:
+        # Joined, the lines would be "[a b]: /u foo", which is no definition.
+        for text in (
+            "[a\nb]: /u\nfoo\n\n[a b]",
+            "> x\n>\n[a\nb]: /u\nfoo\n\n[a b]",
+            "[x]: /y\n[a\nb]: /u\nfoo\n\n[a b] [x]",
+            "- [a\n  b]: /u\n  foo\n\n  [a b]",
+            "> [a\n> b]: /u\n> foo\n\n[a b]",
+            "[a\\\nb]: /u\nfoo\n\n[a\\ b]",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # A link text over two lines is no label, and the lines join.
+        self.assertEqual(reflow("[a\nb] c"), "[a b] c")
+
     def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
         # Wrapped, a line of one word below "[x]:" is a destination, and a
         # line that ends with a quote ends a title. The definition would

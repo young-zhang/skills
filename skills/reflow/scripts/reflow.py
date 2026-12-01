@@ -124,8 +124,9 @@ META_RE = re.compile(r"^[A-Z][A-Za-z0-9 /&()._-]*:\s\S")
 # with no space, or be on the next line. A label holds a character that is
 # no space or tab, and a "[" or "]" in it must be escaped. markdown-it also
 # rejects a label with only other spaces, such as a non-breaking space, but
-# GitHub does not. See ref_def_end().
-REF_DEF_RE = re.compile(r"^(\s*\[(?![ \t]*\])(?:\\.|[^\[\]\\])*\]:)")
+# GitHub does not. See ref_def_end(). In a text of more than one line, the
+# label can go over a line end, also after a backslash.
+REF_DEF_RE = re.compile(r"^(\s*\[(?![ \t]*\])(?:\\.|[^\[\]\\])*\]:)", re.S)
 # For each first character of a link title, the text of the title up to
 # its last character. A title in parentheses cannot hold "(" or ")" unless
 # it is escaped.
@@ -1600,6 +1601,13 @@ def wrap_block(
     are open (see ``keeps_line_ends``).
     """
     if keeps_line_ends(parts, container, outer):
+        return None
+    # The label of a reference definition can go over more than one line,
+    # as "[a" above "b]: /u", and the script reads such a definition as
+    # paragraph text. Joined with "foo" below it, the lines would be
+    # "[a b]: /u foo", which is no definition.
+    label = REF_DEF_RE.match("\n".join(parts))
+    if label and "\n" in label.group(0):
         return None
     # Such a pair is a one-column table, such as "a |" above ":---", which
     # is_table_start() does not find. GitHub reads it as a table too when
