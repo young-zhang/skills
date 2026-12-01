@@ -500,6 +500,18 @@ class WrapTests(unittest.TestCase):
         words = " ".join(["word"] * 13) + "\n" + " ".join(["word"] * 16) + "\nword"
         self.assertEqual(text, "> Use `foo bar` here.\nlazy `code` " + words)
 
+    def test_span_across_a_line_that_only_the_script_reads_as_a_block(self) -> None:
+        # markdown-it and GitHub read "#" and a non-breaking space, a number
+        # with a fullwidth digit, and a fence after a non-breaking space as
+        # text. So an alt text or a link title goes on across such a line,
+        # and the lines below it stay as they are.
+        for middle in ("#\u00a0x", "\uff11. x", "\u00a0```\nc\n\u00a0```"):
+            for span in ("![a\n" + middle + "\nd e f](x.png)", '[l](u\n"a\n' + middle + '\nd e f")'):
+                for prefix, indent in (("", ""), ("> ", "> "), ("- ", "  ")):
+                    text = prefix + span.replace("\n", "\n" + indent)
+                    with self.subTest(text=text):
+                        self.assertEqual(reflow(text, width=3), text)
+
     def test_wide_characters_count_as_two_columns(self) -> None:
         cell = CJK_HELLO[:2]  # 4 columns
         text = " ".join([cell] * 30)

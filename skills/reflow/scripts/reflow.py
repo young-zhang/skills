@@ -408,19 +408,25 @@ def inside_spans(lines: list[str]) -> set[int]:
     # each line that ends the quote there, and a region that is too large
     # can read a code span across two paragraphs, which hides a span that
     # the smaller regions find. So the regions of both readings count.
+    # The regions of the blocks of the script and of markdown-it and GitHub
+    # count too (see the ``strict`` argument of ``ends_paragraph``): a span
+    # can cross a line that only the script reads as a fence, a heading, or
+    # a list item.
     texts = [re.sub(r"^(?:[ \t]*> ?)+", "", line) if line.lstrip(" \t").startswith(">") else None for line in lines]
     regions: set[tuple[int, int]] = set()
-    for through_lazy_lines in (False, True):
+    for through_lazy_lines, strict in ((False, False), (True, False), (False, True), (True, True)):
         bounds: list[int] = []
         quoted_above: str | None = None  # the text of the quote line above
         for k, line in enumerate(lines):
             quoted = texts[k]
             opens = quoted_above is not None and not (
-                fence_marker(quoted_above) or HEADING_RE.match(quoted_above.strip(" \t"))
+                is_fence_line(quoted_above, strict) or is_heading_line(quoted_above.strip(" \t"), strict)
             )
-            if ends_paragraph(line) and not (opens and quoted is not None and not ends_paragraph(quoted)):
+            if ends_paragraph(line, strict) and not (
+                opens and quoted is not None and not ends_paragraph(quoted, strict)
+            ):
                 bounds.append(k)
-            lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends_paragraph(line)
+            lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends_paragraph(line, strict)
             quoted_above = quoted_above if through_lazy_lines and opens and lazy else quoted
         regions.update(zip([0] + bounds, bounds + [len(lines)]))
     for start, end in regions:
@@ -445,7 +451,7 @@ def inside_spans(lines: list[str]) -> set[int]:
     return inside
 
 
-def ends_paragraph(line: str) -> bool:
+def ends_paragraph(line: str, strict: bool) -> bool:
     """True if ``line`` ends the paragraph above it in any container, or is
     a fence line.
 
@@ -456,16 +462,41 @@ def ends_paragraph(line: str) -> bool:
     such text too, but it is True here: else the closing line of one fence
     and the opening line of the next, such as the fences of two list items,
     look like one code span, and the lines between them stay as they are.
+
+    Without ``strict``, a line is a fence, a heading, or a list item as the
+    script reads blocks. With ``strict``, it is one only as markdown-it and
+    GitHub read it (see ``is_fence_line`` and ``is_heading_line``), and the
+    number of a list item has ASCII digits only.
     """
     s = line.strip(" \t")
-    if not s or fence_marker(line):
+    if not s or is_fence_line(line, strict):
         return True
     if indent_columns(line) >= 4:
         return False
     item = LIST_RE.match(line)
-    if item and item.group(4).strip(" \t"):
+    if item and item.group(4).strip(" \t") and (not strict or item.group(2).isascii()):
         return item.group(2) in ("-", "*", "+") or int(item.group(2)[:-1]) == 1
-    return bool(HEADING_RE.match(s) or s.startswith(">"))
+    return is_heading_line(s, strict) or s.startswith(">")
+
+
+def is_fence_line(line: str, strict: bool) -> bool:
+    """True if ``line`` opens a fenced code block (see ``fence_marker``).
+
+    FENCE_RE takes any space characters in front of the fence, such as a
+    non-breaking space. With ``strict``, only spaces and tabs count, as in
+    markdown-it and GitHub.
+    """
+    return bool(fence_marker(line)) and (not strict or line.lstrip(" \t").startswith(("```", "~~~")))
+
+
+def is_heading_line(text: str, strict: bool) -> bool:
+    """True if ``text``, a line with no indent, is an ATX heading.
+
+    HEADING_RE takes any space character after the "#" characters, such as
+    a non-breaking space. With ``strict``, only a space or a tab counts, as
+    in markdown-it and GitHub.
+    """
+    return bool(HEADING_RE.match(text)) and (not strict or bool(re.match(r"#{1,6}(?:[ \t]|$)", text)))
 
 
 def fence_marker(line: str) -> str | None:
