@@ -371,24 +371,29 @@ def is_underline(line: str, block: int) -> bool:
     return bool(UNDERLINE_RE.match(line.strip())) and not (block >= 0 and indent_columns(line) >= block + 4)
 
 
-def keeps_line_ends(parts: list[str], indent: int) -> bool:
+def keeps_line_ends(parts: list[str], indent: int, outer: Container[int] = ()) -> bool:
     """True if joining the lines ``parts`` with one space would change text.
 
     That is so in three cases:
 
     - A code span crosses a line end that has a space or a tab next to it.
-      Those spaces are text of the code span. Indent of up to ``indent``
-      columns on the next line is not text: ``indent`` is the first column
-      of the list item that holds the lines, or 0.
+      Those spaces are text of the code span. Indent of ``indent`` columns
+      on the next line is not text: ``indent`` is the first column of the
+      list item that holds the lines, or 0. A line with less indent is a
+      lazy continuation line, and GitHub keeps its indent in the code span.
+      An indent of 0 is no text either, and neither is an indent of the
+      first column of a list item in ``outer`` left of ``indent``: that
+      item holds the line and takes the indent.
     - A quoted attribute value of an HTML tag crosses a line end.
     - The lines open a code span or an HTML tag and do not close it, or they
       close one that they do not open. The rest of it is in another block,
       for example below a "Key: value" line.
     """
     text = "\n".join(parts)
+    taken = {0, indent} | {column for column in range(indent) if column in outer}
     for span in CODE_SPAN_RE.finditer(text):
         for before, after in re.findall(r"([ \t]*)\n([ \t]*)", span.group(0)):
-            if before or len(after.expandtabs(4)) > indent:
+            if before or len(after.expandtabs(4)) not in taken:
                 return True
     if any(
         "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
@@ -1561,7 +1566,7 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str] | None:
 
 
 def wrap_block(
-    parts: list[str], first: str, rest: str, width: int, below: list[str], container: int
+    parts: list[str], first: str, rest: str, width: int, below: list[str], container: int, outer: Container[int] = ()
 ) -> list[str] | None:
     """Wrap the source lines of one paragraph or one list item.
 
@@ -1580,9 +1585,10 @@ def wrap_block(
     source line under the block, if there is one: a wrapped last line must
     not become the header row of a table whose delimiter row is that line.
     ``container`` is the first column of the list item that holds the
-    block, or 0.
+    block, or 0. ``outer`` holds the first columns of the list items that
+    are open (see ``keeps_line_ends``).
     """
-    if keeps_line_ends(parts, container):
+    if keeps_line_ends(parts, container, outer):
         return None
     # Such a pair is a one-column table, such as "a |" above ":---", which
     # is_table_start() does not find. GitHub reads it as a table too when
@@ -2488,7 +2494,7 @@ def reflow_lines(
             task = TASK_RE.match(content) if is_item else None
             first, words = (prefix + task.group(0), [content[task.end() :]] + parts[1:]) if task else (prefix, parts)
             is_prose = is_prose and not (task and (task.end() == len(content) or REF_DEF_RE.match("\n".join(words))))
-            item_lines = wrap_block(words, first, " " * len(prefix), width, below, column) if is_prose else None
+            item_lines = wrap_block(words, first, " " * len(prefix), width, below, column, items) if is_prose else None
             # The first line of the item must not get a box, as when "[" and
             # "]" on two lines join, and a task stays done or not done (see
             # DONE_RE). GitHub reads the text after the box, without the box,
@@ -2562,7 +2568,7 @@ def reflow_lines(
             text_above, text_in = not heading and holder >= 0, holder
             i = end
             continue
-        paragraph = wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column)
+        paragraph = wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column, items)
         # On the two lines below a reference definition, the paragraph can
         # hold the destination or the start of the title of the definition.
         # A new wrap can then make the definition valid or not valid: a line

@@ -311,6 +311,17 @@ class WrapTests(unittest.TestCase):
         # The indent of the second line is not the indent of a list item, so
         # a parser can read it as text of the code span.
         self.assertEqual(reflow("  `a\n  b`"), "  `a\n  b`")
+        # A line left of the text of the list item is a lazy continuation
+        # line, and GitHub keeps its indent in the code span.
+        for text in ("1. `x\n  y`", "- `x\n y` " + LONG, "- a\n  - `x\n   y` " + LONG):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # The outer list item holds a lazy line with its indent, and takes
+        # that indent. So no indent is left for the code span.
+        self.assertEqual(
+            reflow("- a\n  - `x\n  y` word word word word", width=14),
+            "- a\n  - `x y` word\n    word word\n    word",
+        )
 
     def test_escaped_backtick_does_not_open_a_code_span(self) -> None:
         text = "\\` x `a \n b`"
