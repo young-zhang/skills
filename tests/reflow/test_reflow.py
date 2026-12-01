@@ -512,6 +512,31 @@ class WrapTests(unittest.TestCase):
                     with self.subTest(text=text):
                         self.assertEqual(reflow(text, width=3), text)
 
+    def test_span_in_a_quote_that_opens_in_a_list_item(self) -> None:
+        # The quote opens after the list marker, and its paragraph goes on in
+        # the quote lines below. The script reads the quote lines as a block
+        # of their own, and it keeps the "Key: b" line. The lines below it
+        # are in the alt text or the title.
+        for prefix, indent in (("- ", "  "), ("1. ", "   ")):
+            for span in ('[l](u\n"a\nKey: b\nd e f")', "![a\nKey: b\nd e f](x.png)", '[l](u\n"a\n#\u00a0x\nd e f")'):
+                text = prefix + "> " + span.replace("\n", "\n" + indent + "> ")
+                with self.subTest(text=text):
+                    self.assertEqual(reflow(text, width=8), text)
+        # The title starts on the first line of the quote block, so the
+        # script keeps the block, and the title keeps its spaces.
+        self.assertEqual(reflow('- > [x](url\n  > "a b c d")', width=6), '- > [x](url\n  > "a b c d")')
+        # A quote line left of the ">" of the item is outside the item, and
+        # "2." cannot start a list below a paragraph. Then the line with the
+        # title starts a quote of its own, and the backtick above opens no
+        # code span with the backtick in the title.
+        for text in (
+            '- > `\n> [x](url "a`b\nc\nd")',
+            '- > `\n  > word\n> [x](url "a`b\nc\nd")',
+            'prior\n2. > `\n   > [x](url "a`b\nc\nd")',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
     def test_wide_characters_count_as_two_columns(self) -> None:
         cell = CJK_HELLO[:2]  # 4 columns
         text = " ".join([cell] * 30)

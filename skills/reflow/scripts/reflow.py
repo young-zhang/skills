@@ -146,6 +146,8 @@ ALERT_RE = re.compile(r"^\[![A-Za-z][\w-]*\][+-]?(\s.*)?$")
 DEFINITION_RE = re.compile(r"^:\s+\S")
 HTML_RE = re.compile(r"^<[A-Za-z/!?]")
 AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
+# The list markers in front of a quote marker, as "- " in "- > a".
+ITEM_QUOTE_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?=>)")
 # An HTML block that starts with one of these tags ends at the closing tag,
 # not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
 RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
@@ -239,8 +241,8 @@ IMAGE_ALT_RE = re.compile(r"""!\[(""" + ALT_CHARACTER + r"""*)\]""", re.S)
 # IMAGE_ALT_RE does not: a code span, an HTML tag or an autolink, or the
 # destination of a link (see image_alts()).
 ALT_TOKEN_RE = re.compile(r"[`<]|\]\(")
-# A code span, an HTML tag, or a link title in group 3. Of two that
-# overlap, markdown-it reads the one that starts first.
+# A code span, an HTML tag, or the destination and the title of a link.
+# Of two that overlap, markdown-it reads the one that starts first.
 INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
 
 
@@ -387,8 +389,8 @@ def raw_code_texts(lines: list[str]) -> list[str]:
 
 def inside_spans(lines: list[str]) -> set[int]:
     """Return the indexes of the lines below the first line of a code span,
-    an HTML tag, a link title, a "code" or a "pre" element in HTML, or the
-    alt text of an image that crosses a line end.
+    an HTML tag, a link title (from its destination on), a "code" or a "pre"
+    element in HTML, or the alt text of an image that crosses a line end.
 
     The script can read the lines of one paragraph as more than one block,
     for example above and below a "Key: value" line that it keeps. A block
@@ -413,8 +415,22 @@ def inside_spans(lines: list[str]) -> set[int]:
     # can cross a line that only the script reads as a fence, a heading, or
     # a list item.
     texts = [re.sub(r"^(?:[ \t]*> ?)+", "", line) if line.lstrip(" \t").startswith(">") else None for line in lines]
+    # A quote can also open after list markers, as "> a" in "- > a". The
+    # line below can go on with the paragraph of that quote. The script does
+    # not tell whether the line is in the list item, or whether the marker
+    # starts a list item at all, so the regions of both readings count.
+    openers = list(texts)
+    for k, line in enumerate(lines):
+        item = ITEM_QUOTE_RE.match(line)
+        if openers[k] is None and item:
+            openers[k] = re.sub(r"^(?:[ \t]*> ?)+", "", line[item.end() :])
     regions: set[tuple[int, int]] = set()
-    for through_lazy_lines, strict in ((False, False), (True, False), (False, True), (True, True)):
+    readings = [
+        (above, through, strict)
+        for above in ([texts] if openers == texts else [texts, openers])
+        for through, strict in ((False, False), (True, False), (False, True), (True, True))
+    ]
+    for above_texts, through_lazy_lines, strict in readings:
         bounds: list[int] = []
         quoted_above: str | None = None  # the text of the quote line above
         for k, line in enumerate(lines):
@@ -427,7 +443,7 @@ def inside_spans(lines: list[str]) -> set[int]:
             ):
                 bounds.append(k)
             lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends_paragraph(line, strict)
-            quoted_above = quoted_above if through_lazy_lines and opens and lazy else quoted
+            quoted_above = quoted_above if through_lazy_lines and opens and lazy else above_texts[k]
         regions.update(zip([0] + bounds, bounds + [len(lines)]))
     for start, end in regions:
         if end - start < 2:
@@ -441,9 +457,7 @@ def inside_spans(lines: list[str]) -> set[int]:
             starts = [0]  # the offset in ``text`` of each line
             for line in part[:-1]:
                 starts.append(starts[-1] + len(line) + 1)
-            spans = [
-                match.span(3) if match.group(3) is not None else match.span() for match in INLINE_RE.finditer(text)
-            ]
+            spans = [match.span() for match in INLINE_RE.finditer(text)]
             for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
                 above = bisect.bisect_right(starts, first) - 1
                 below = bisect.bisect_right(starts, last - 1) - 1
