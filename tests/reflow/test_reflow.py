@@ -1324,6 +1324,47 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
 
+    def test_table_rows_go_on_past_text_that_looks_like_a_block(self) -> None:
+        # markdown-it and GitHub read "#" and a non-breaking space, a number
+        # with a fullwidth digit, and a fence after a non-breaking space as
+        # text. So such a line is a row, and the rows go on below it.
+        for text in (
+            "foo\n:-\n#\u00a0x\none\ntwo\n",
+            "foo\n:-\n\uff11. x\none\ntwo\n",
+            "foo\n:-\n\u00a0~~~\none\ntwo\n",
+            "a |\n---\n#\u00a0x\none\ntwo\n",
+            "| a   | b   |\n|-----|-----|\n\uff11. x\none\ntwo\n",
+            # The script does not format a table with rows of different
+            # indents, or a table that starts on the line of a list marker.
+            "|a|\n |---|\n#\u00a0x\none\ntwo\n",
+            "-\n  |a|\n   |---|\n  #\u00a0x\n  one\n  two\n",
+            "1. |a|\n   |---|\n   #\u00a0x\n   one\n   two\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # The script aligns the table and keeps the rows below it.
+        self.assertEqual(reflow("|a|\n|---|\n#\u00a0x\none\ntwo\n"), "| a   |\n|-----|\n#\u00a0x\none\ntwo\n")
+        # In a paragraph, the script reads such lines as blocks and keeps
+        # them. Read as text, they could join with the lines around them,
+        # where the script reads other text in the wrong way.
+        for text, width in (
+            ("[r]:\n\uff11. x\n", 4),
+            ('[r]:u "\n\uff11.\t\n<e"\n[r]', 80),
+            ("\u00a0~~~\n~~~\nx\n\uff11.\n", 80),
+            ("<pre\u00a0>\n~~~\n</pre>\nx\n\uff11.\n", 80),
+            ("`\n#\u00a0x\n=\n`\n2. x\n` `", 3),
+            # A "|" line that is no table is paragraph text too, also above
+            # a delimiter row indented 4 columns past the list item.
+            ("-\n  |\n  #\u00a0\n\t- ~~~\n  [r]:\n  a b", 4),
+            ("-\n  |a|\n      |---|\n  #\u00a0\n\t- ~~~\n  [r]:\n  a b", 4),
+            # Below a table, the script reads the lines as blocks as it
+            # does in a paragraph, and keeps the rows of each reading.
+            ("| a   |\n|-----|\n\u00a0~~~\n    - x\n[r]:\na b\n", 2),
+            ("- |a|\n--- | ---\n  \u00a0~~~\n    - x\n[r]:\na b\n", 2),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+
     def test_rows_below_a_one_column_table_of_markdown_it_stay(self) -> None:
         # GitHub reads a heading and a paragraph. markdown-it reads a table,
         # and the long line is a row of it.

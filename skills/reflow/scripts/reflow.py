@@ -687,17 +687,36 @@ def item_columns(line: str) -> tuple[list[int], str]:
     return found, rest
 
 
-def continues_table(lines: list[str], i: int, width: int) -> bool:
+def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
     """True if ``lines[i]``, directly below a table, is a row of that table.
 
     In GitHub Flavored Markdown a table goes on to a blank line, or to the
     start of a heading, a fence, a quote, a list, a thematic break, or an
     HTML block. Every other line is a row, with or without a ``|``.
+
+    line_kind() reads some text lines as a heading, a list item, or a
+    fence, which keeps their lines in a paragraph. Without ``strict``, such
+    a line ends the rows, as the script reads blocks. With ``strict``, it is
+    a row, as in markdown-it and GitHub: a heading needs a space or a tab
+    after its "#" characters, the number of a list item needs ASCII digits,
+    and a fence needs only spaces and tabs in front of it. So a line that
+    starts with "#" and a non-breaking space is a row, and so is a line that
+    starts with a number with a fullwidth digit. Each line that ends the
+    rows with ``strict`` also ends them without it.
     """
     kind = line_kind(lines, i, width)
     if kind == "rule":
         return not RULE_RE.match(lines[i].strip(" \t"))
-    return kind not in ("blank", "fence", "heading", "quote", "list", "marker", "html")
+    if not strict:
+        return kind not in ("blank", "fence", "heading", "quote", "list", "marker", "html")
+    text = lines[i].lstrip(" \t")
+    if kind == "heading":
+        return not re.match(r"#{1,6}(?:[ \t]|$)", text)
+    if kind in ("list", "marker"):
+        return not re.match(r"(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)", text)
+    if kind == "fence":
+        return not text.startswith(("```", "~~~"))
+    return kind not in ("blank", "quote", "html")
 
 
 def header_region_end(lines: list[str], i: int, base: int, width: int, item: bool) -> int:
@@ -726,19 +745,27 @@ def header_region_end(lines: list[str], i: int, base: int, width: int, item: boo
     markdown-it, which has no list item there. So the end is after that
     closing line. A line indented 4 columns past ``base`` opens no such
     region: it is indented code.
+
+    Without the ``strict`` reading of ``continues_table``, the rows end at
+    each line that the script reads as another block. With it, they end
+    only where markdown-it and GitHub start another block. The end is the
+    later of the two ends, so the lines that stay include the lines of each
+    reading.
     """
     n = len(lines)
-    # The delimiter row can be "---", which continues_table() reads as a rule.
-    j = i + 2
-    while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width):
-        j += 1
-    if not item:
-        return j
     margin = indent_columns(lines[i])
-    while j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
-        opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
-        j = raw_region_end(lines, j, base) if opens else j + 1
-    return j
+    end = i + 2
+    for strict in (False, True):
+        # The delimiter row can be "---", which continues_table() reads as
+        # a rule.
+        j = i + 2
+        while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width, strict):
+            j += 1
+        while item and j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
+            opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
+            j = raw_region_end(lines, j, base) if opens else j + 1
+        end = max(end, j)
+    return end
 
 
 def lazy_region_end(lines: list[str], i: int, column: int) -> int:
@@ -1707,7 +1734,8 @@ def reflow_lines(
             # them, up to a blank line or another block, are rows of the
             # table too in GitHub Flavored Markdown, so they stay as they are.
             # A line left of the list item that holds the table is outside it.
-            j = i + 2 if is_table_start(lines, i) else i + 1
+            table = is_table_start(lines, i)
+            j = i + 2 if table else i + 1
             while (
                 j < n
                 and "|" in lines[j]
@@ -1716,16 +1744,22 @@ def reflow_lines(
             ):
                 j += 1
             tail = j
-            while tail < n and indent_columns(lines[tail]) >= item_column and continues_table(lines, tail, width):
+            while (
+                tail < n and indent_columns(lines[tail]) >= item_column and continues_table(lines, tail, width, False)
+            ):
                 tail += 1
             # Rows with different indents can be a table for one Markdown
             # parser and paragraph text for another, so they stay as they are.
             uniform = all(indent_of(row) == lead for row in lines[i:j])
             # Lines that are no table are paragraph text, in which
             # markdown-it can read a table that the script does not find.
-            if not is_table_start(lines, i):
+            if not table:
                 freeze_tables(lines[i:tail], i, item_column)
             put(i, j, format_table(lines[i:j], table_max_width) if uniform and not lazy else None)
+            # The rows of a table can go on below the tail, past a line that
+            # only the script reads as another block (see header_region_end()).
+            if table:
+                frozen = max(frozen, header_region_end(lines, i, item_column, width, False))
             # Lines that are no table for either parser are paragraph text.
             # Below them, a line such as "2) second" is text too, not a list
             # item. Lazy text of a list item or a quote does not count: below
@@ -1818,17 +1852,18 @@ def reflow_lines(
             parts = [content] + lines[i + 1 : j]
             # Inside the item, markdown-it can read its text, or a line of
             # it, as a table header, such as "a |" above the underline "---".
-            # A table that GitHub reads there too is the same for both. A
-            # line left of the item can start a table outside the item.
-            # markdown-it tries its table rule before its list rule, so in
-            # "- - a |" above "    ---" it reads a table in the first item
-            # of the line. GitHub reads one in the last item, as "- - foo"
-            # above "      :-". So both items count.
-            if not is_table_start(parts + lines[j : j + 1], 0):
-                for base in sorted({len(prefix.expandtabs(4)), column}):
-                    freeze_tables(parts, i, base)
-                if any(indent_columns(lines[k]) < column for k in range(i + 1, j)):
-                    freeze_tables(parts, i, 0)
+            # The rows of a table that both parsers read there stay too: the
+            # script reads them from the delimiter row on, which starts no
+            # table for it, so it can end them too early. A line left of the
+            # item can start a table outside the item. markdown-it tries its
+            # table rule before its list rule, so in "- - a |" above "    ---"
+            # it reads a table in the first item of the line. GitHub reads one
+            # in the last item, as "- - foo" above "      :-". So both items
+            # count.
+            for base in sorted({len(prefix.expandtabs(4)), column}):
+                freeze_tables(parts, i, base)
+            if any(indent_columns(lines[k]) < column for k in range(i + 1, j)):
+                freeze_tables(parts, i, 0)
             below = lines[j : j + 1]
             # GitHub shows the box of a task list item as a checkbox only
             # when a space or a tab follows it on the line. So the box keeps
