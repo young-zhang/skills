@@ -1838,6 +1838,12 @@ def reflow_lines(
     lazy_end = lazy_margin = 0
     # The end of the lines that keep_quoted_definition() last read.
     quote_end = 0
+    # The index of the line below a reference definition that markdown-it
+    # and GitHub read in different ways (see definition_end()), where the
+    # definition of markdown-it ends, or -1. For GitHub, the paragraph of the
+    # definition can go on in that line. For markdown-it, the definition is
+    # a block of its own, and no paragraph is open there.
+    split = -1
     # The first column of the block that holds the paragraph text above: 0
     # for no list item, or the text column of a list item. -1 when that text
     # can be lazy text of a quote, and the script cannot tell the block.
@@ -2102,6 +2108,7 @@ def reflow_lines(
                 # lazy_region_end() gives, where both readings agree again.
                 # The line with the least indent gives the last end.
                 text_above, text_in = True, max(holder, 0)
+                split = end if ref_def_end(lines, i, width, item_column) == end else -1
                 left = min(range(i, end), key=lambda k: indent_columns(lines[k]))
                 frozen = max(frozen, lazy_region_end(lines, left, item_column))
             # As an indented paragraph below, such a line of text can be in a
@@ -2189,7 +2196,9 @@ def reflow_lines(
                 # the parsers read text, as for "#" and a non-breaking space.
                 # The text of a quote can start below text that the parsers
                 # read in the same paragraph, such as the head of an alert.
-                open_both = text_above and text_in == item_column
+                # Directly below a definition that the parsers read in
+                # different ways, only GitHub can have paragraph text above.
+                open_both = text_above and text_in == item_column and i != split
                 closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
                 j, open_end = html_block_end(
                     lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item

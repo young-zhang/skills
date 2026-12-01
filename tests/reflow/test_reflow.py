@@ -897,6 +897,25 @@ class BlockTests(unittest.TestCase):
         head = "- <scr\u0131pt>\n  </script>\n\n"
         self.assertEqual(reflow(head + "  " + LONG), head + "  " + reflow("- " + LONG)[2:])
 
+    def test_tag_below_a_definition_can_start_an_html_block(self) -> None:
+        # markdown-it reads the definition as a block of its own, so "<x>"
+        # below it starts an HTML block, which ends at the blank line. Then
+        # the second fence opens a code block for markdown-it. GitHub reads
+        # "<x>" as text of the paragraph of the definition, and the two
+        # fences as one code block. So the lines below stay as they are.
+        for text in ("[r]: /u\n<x>\n```\n\n```\n\n" + LONG, "# h\n[r]: /u 't'\n<x>\n```\n\n```\n\n" + LONG):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # With no fence, both parsers end the block at the blank line, and
+        # the text below wraps.
+        head = "[r]: /u\n<x>\n\n"
+        self.assertEqual(reflow(head + LONG), head + reflow(LONG))
+        # markdown-it reads no definition with a "javascript:" destination,
+        # so both parsers read "<x>" as paragraph text, and the text below
+        # the code block wraps.
+        head = "[r]: javascript:foo\n<x>\n```\n\n```\n\n"
+        self.assertEqual(reflow(head + LONG), head + reflow(LONG))
+
     def test_html_block_that_ends_at_an_end_text_goes_past_a_blank_line(self) -> None:
         # A processing instruction, a declaration, and a CDATA section end
         # at the line with "?>", ">", or "]]>", not at a blank line. So the
