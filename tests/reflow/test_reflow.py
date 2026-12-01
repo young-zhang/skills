@@ -699,6 +699,71 @@ class BlockTests(unittest.TestCase):
         # The line with ">" is in the HTML block, so it is not a quote.
         self.assert_unchanged("<div>\n<!-- note -->\n> " + LONG + "\n</div>")
 
+    def test_fence_in_an_html_block_can_go_past_a_blank_line(self) -> None:
+        # "<x>" alone on a line starts an HTML block, which ends at the blank
+        # line. So the fence below the blank line opens a code block, and
+        # the text below it is code. In a paragraph that starts with a tag,
+        # the first fence would close at that line instead.
+        for text in (
+            "<x>\n```\n\n```\n\n" + LONG,
+            "<div>\n~~~\n\n~~~\n\n" + LONG,
+            "- a\n\n  <x>\n  ```\n\n  ```\n\n  " + LONG,
+            "<x>\n```\n\n```\n\n```\n\n```\n\n" + LONG,
+            # Below the block, a fence with 4 spaces of indent is code, and
+            # the next fence opens a code block.
+            "<x>\n```\n\n    ```\n```\n\n" + LONG,
+            # Below the block, the fence in the list item opens a code block.
+            "<x>\n<pre>\n\n- ~~~\n  </pre>\n\n  " + LONG,
+            # markdown-it reads "<x>" as text of the list item, and the
+            # fence closes at the fifth line. GitHub reads an HTML block,
+            # and the fence on the fifth line opens a code block.
+            "- a\n<x>\n```\n\n```\n\n" + LONG,
+            # Both parsers read the lines above the first fence as text, so
+            # the second fence closes the first one, and the third fence
+            # opens a code block. "\u0131" is no "i", and "#" with a
+            # non-breaking space starts no heading.
+            "<d\u0131v>\n~~~\n\n~~~\n\n~~~\n\n" + LONG + "\n~~~",
+            "#\u00a0h\n<x>\n~~~\n\n~~~\n\n~~~\n\n" + LONG + "\n~~~",
+            # A line with a non-breaking space is no blank line, so the HTML
+            # block goes on to the next blank line, and the third fence
+            # opens a code block.
+            "<x>\n~~~\n\u00a0\n~~~\n\n~~~\n\n" + LONG + "\n~~~",
+            # Both parsers replace NUL with U+FFFD, which a value can hold.
+            # So the first line starts an HTML block.
+            "<x a=\x00>\n~~~\n\n~~~\n\n" + LONG,
+            # "<x>" continues the paragraph in the quote, so the second
+            # fence closes the first one. The script reads the quote text
+            # below the lazy line "b" or below the head of an alert apart
+            # from the lines above.
+            "> a\nb\n> <x>\n> ~~~\n>\n> ~~~\n> ~~~\n> " + LONG + "\n> ~~~",
+            "> [!NOTE]\n> <x>\n> ~~~\n>\n> ~~~\n> ~~~\n> " + LONG + "\n> ~~~",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        for head in (
+            # The fence closes inside the block, so the text wraps. Both
+            # parsers read a form feed as white space.
+            "<x>\n<pre>\n\n</pre>\n\n",
+            "<x\f>\n<pre>\n\n</pre>\n\n",
+            # Neither parser reads an HTML block: GitHub reads no
+            # non-breaking space in a tag, and markdown-it no control
+            # character in a value.
+            "<x\u00a0a=\x01>\n<pre>\n\n</pre>\n\n",
+            # These blocks are paragraphs, and the fence closes at the fourth
+            # line: a tag name has no "_", a block tag has text after it, and
+            # "<x>" continues the paragraph above it.
+            "<x_y>\n```\n\n```\n\n",
+            "<x> a\n```\n\n```\n\n",
+            "a\n<x>\n```\n\n```\n\n",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + LONG), head + reflow(LONG))
+        for unit in ("<x>\n~~~\n\n~~~\n\n```\n\n```\n\n", "<x>\n```\n\n<pre>\n```\n\n"):
+            text = unit * 2000
+            start = time.perf_counter()
+            self.assert_unchanged(text)
+            self.assertLess(time.perf_counter() - start, 5)
+
     def test_number_that_cannot_start_a_list_does_not_open_one(self) -> None:
         # Only the number 1 can start a list directly below a paragraph. So
         # "2024." is text, no list is open, and the indented line is code.

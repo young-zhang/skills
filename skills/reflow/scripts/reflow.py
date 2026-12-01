@@ -151,6 +151,37 @@ ITEM_QUOTE_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?=>)")
 # An HTML block that starts with one of these tags ends at the closing tag,
 # not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
 RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
+# The tag names that start an HTML block of type 6 in CommonMark in both
+# parsers. markdown-it also has "search", and GitHub also has "source".
+HTML_BLOCK_NAMES = (
+    "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|"
+    "dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|"
+    "menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|summary|table|tbody|td|tfoot|th|thead|title|tr|"
+    "track|ul"
+)
+
+
+def html_block_patterns(names: str, space: str, unquoted: str, end: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Return the patterns of a line that starts an HTML block that a blank
+    line ends, for one parser: a tag from ``names`` (type 6 in CommonMark),
+    and a whole open or closing tag with only ``end`` characters after it on
+    the line (type 7). A tag name has only ASCII letters, digits, and
+    hyphens, so "<a_b>" starts no block. ``space`` matches one white space
+    character in a tag, and ``unquoted`` one character of an attribute
+    value without quotes."""
+    attribute = rf"""{space}+[A-Za-z_:][A-Za-z0-9_.:-]*(?:{space}*={space}*(?:{unquoted}+|'[^']*'|"[^"]*"))?"""
+    tag = rf"<[A-Za-z][A-Za-z0-9-]*(?:{attribute})*{space}*/?>|</[A-Za-z][A-Za-z0-9-]*{space}*>"
+    # Without the ASCII flag, re.I also matches the dotless "i" to "i".
+    return re.compile(rf"</?(?a:{names})(?={space}|/?>|$)", re.I), re.compile(rf"(?:{tag}){end}*$")
+
+
+# markdown-it reads any Unicode white space as space in a tag, and it allows
+# no control character in an attribute value without quotes. GitHub reads
+# only ASCII white space, and it allows no vertical tab after the tag.
+MARKDOWN_IT_HTML = html_block_patterns(HTML_BLOCK_NAMES + "|search", r"\s", r"[^\x00-\x20\"'=<>`]", r"\s")
+GITHUB_HTML = html_block_patterns(
+    HTML_BLOCK_NAMES + "|source", r"[ \t\n\v\f\r]", r"[^ \t\n\v\f\r\x00\"'=<>`]", r"[ \t\n\f]"
+)
 # One character of the alt text of an image. markdown-it reads the alt text
 # to the "]" that balances the "[" of the image, so a character is a
 # backslash escape, a character other than a bracket, or a pair of brackets
@@ -1791,15 +1822,42 @@ def reflow_lines(
             if starts_raw_region(line):
                 j = raw_region_end(lines, i, item_column)
             else:
-                # The block ends at a blank line. A fence, a comment, or a pre,
-                # script, style, or textarea element inside it is kept whole
-                # first: when the first line is a paragraph that only starts
-                # with a tag, a Markdown parser opens such a region there, and
-                # a blank line does not end that region. A line left of the
-                # list item that holds the block ends the item and the block.
+                # A tag of type 7 cannot start a block directly below
+                # paragraph text: it continues the paragraph. text_above
+                # shows paragraph text that both parsers read in the block
+                # of this line. Directly below a blank line, no paragraph is
+                # open, and neither is it on the first line of the text. In
+                # other places, the script can read a block where the
+                # parsers read text, as for "#" and a non-breaking space. The
+                # text of a quote can start below text that the parsers read
+                # in the same paragraph, such as the head of an alert.
+                # Both parsers replace NUL with U+FFFD first.
+                s = line.lstrip(" \t").replace(chr(0), chr(0xFFFD))
+                open_both = text_above and text_in == item_column
+                closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
+                md6, md7 = MARKDOWN_IT_HTML
+                gh6, gh7 = GITHUB_HTML
+                both = (md6.match(s) or (closed_both and md7.match(s))) and (
+                    gh6.match(s) or (closed_both and gh7.match(s))
+                )
+                one = md6.match(s) or gh6.match(s) or (not open_both and (md7.match(s) or gh7.match(s)))
+                # The block ends at a blank line. A line left of the list
+                # item that holds the block ends the item and the block.
+                # When the first line starts no HTML block, it starts a
+                # paragraph. A fence, a comment, or a pre, script, style, or
+                # textarea element in it is kept whole then: a blank line
+                # does not end such a region. A line with a non-breaking
+                # space is no blank line.
                 j = i + 1
-                while j < n and lines[j].strip() and indent_columns(lines[j]) >= item_column:
-                    j = raw_region_end(lines, j, item_column) if starts_raw_region(lines[j]) else j + 1
+                while j < n and lines[j].strip(" \t") and indent_columns(lines[j]) >= item_column:
+                    j = raw_region_end(lines, j, item_column) if not both and starts_raw_region(lines[j]) else j + 1
+                # When only one parser reads an HTML block and such a region
+                # holds a blank line, the two parsers end the block at
+                # different lines. Then they can read the lines below in
+                # different ways up to the end of the text, so these lines
+                # stay as they are.
+                if one and not both and any(not lines[k].strip(" \t") for k in range(i + 1, j)):
+                    frozen = n
             keep(i, j)
             text_above = False
             i = j
