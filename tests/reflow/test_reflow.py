@@ -1453,6 +1453,29 @@ class BlockTests(unittest.TestCase):
                 self.assertEqual(reflow(text), text)
                 self.assertLess(time.perf_counter() - start, 5)
 
+    def test_many_definitions_that_keep_the_lines_below_take_linear_time(self) -> None:
+        # The parsers read each definition, or the line below it, in
+        # different ways, so the lines below it stay as they are, up to the
+        # end that lazy_region_end() gives. The script finds that end once
+        # for each column, also when the columns of the list items change.
+        for text in (
+            "".join(f"- [a{k}]: http://x\ntext alpha beta gamma\n" for k in range(2000)),
+            "".join(f'[a{k}]: http://x\n> "t alpha beta gamma\n' for k in range(2000)),
+            "".join(f"- [a{k}]: u\ntext alpha beta\n1. [b{k}]: u\ntext alpha beta\n" for k in range(1000)),
+            "[r]: /u\n<!-- -->\n" * 2000,
+        ):
+            with self.subTest(text=text[:12]):
+                start = time.perf_counter()
+                self.assertEqual(reflow(text, width=40), text)
+                self.assertLess(time.perf_counter() - start, 5)
+        # In the main loop, a lazy line in the lines that a call for another
+        # column kept makes no new call, so the paragraph at the end wraps.
+        above = "- x\n: a\n1. b\n: b\nx\n      <pre>\n\n"
+        self.assertEqual(
+            reflow(above + "alpha beta gamma delta epsilon zeta eta theta", width=20),
+            above + "alpha beta gamma\ndelta epsilon zeta\neta theta",
+        )
+
     def test_many_indented_table_headers_below_text_take_linear_time(self) -> None:
         # Below paragraph text, each "    |a|" line is a table header for
         # markdown-it. The script finds the end of the rows below them once.

@@ -1866,9 +1866,13 @@ def reflow_lines(
     # line as text of the paragraph.
     text_above = False
     # The end of the lines that stay as they are below the last lazy
-    # continuation line that lazy_region_end() was called for, and the indent
-    # of that line.
+    # continuation line that lazy_region_end() was called for in the main
+    # loop, and the indent of that line.
     lazy_end = lazy_margin = 0
+    # For each column that keep_lazy_region() called lazy_region_end() with,
+    # the end that its last call gave, and the indent of the line of that
+    # call.
+    lazy_ends: dict[int, tuple[int, int]] = {}
     # The end of the lines that keep_quoted_definition() last read.
     quote_end = 0
     # The index of the line below a reference definition that markdown-it
@@ -1897,6 +1901,24 @@ def reflow_lines(
 
     # The end of the lines that the last call of indented_text_end() kept.
     text_end = 0
+
+    def keep_lazy_region(k: int, column: int) -> None:
+        """Keep the lines that lazy_region_end() gives for ``lines[k]`` and
+        ``column``.
+
+        For a line in the lines that the last call for ``column`` kept, and
+        not left of the line of that call, the end is the same or before.
+        So the function makes no new call for it. Else the line of each list
+        item below a long region could search to the end of the region. The
+        end can depend on the column, so each column has its own last call.
+        """
+        nonlocal frozen
+        margin = indent_columns(lines[k])
+        end, last_margin = lazy_ends.get(column, (0, 0))
+        if k >= end or margin < last_margin:
+            end = lazy_region_end(lines, k, column)
+            lazy_ends[column] = (end, margin)
+            frozen = max(frozen, end)
 
     def keep_indented_text(k: int, base: int | None) -> None:
         """Keep the lines that indented_text_end() gives for ``lines[k]``.
@@ -2156,8 +2178,7 @@ def reflow_lines(
                 # The line with the least indent gives the last end.
                 text_above, text_in = True, max(holder, 0)
                 split = end if ref_def_end(lines, i, width, item_column) == end else -1
-                left = min(range(i, end), key=lambda k: indent_columns(lines[k]))
-                frozen = max(frozen, lazy_region_end(lines, left, item_column))
+                keep_lazy_region(min(range(i, end), key=lambda k: indent_columns(lines[k])), item_column)
             # As an indented paragraph below, such a line of text can be in a
             # list item.
             if text_above and lead:
@@ -2582,8 +2603,7 @@ def reflow_lines(
                 if unsure:
                     # See the ref branch above.
                     lazy = text_above = True
-                    left = min(range(i, j), key=lambda k: indent_columns(lines[k]))
-                    frozen = max(frozen, lazy_region_end(lines, left, column))
+                    keep_lazy_region(min(range(i, j), key=lambda k: indent_columns(lines[k])), column)
             i = j
             continue
 
