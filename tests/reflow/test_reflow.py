@@ -764,6 +764,56 @@ class BlockTests(unittest.TestCase):
             self.assert_unchanged(text)
             self.assertLess(time.perf_counter() - start, 5)
 
+    def test_html_block_that_ends_at_an_end_text_goes_past_a_blank_line(self) -> None:
+        # A processing instruction, a declaration, and a CDATA section end
+        # at the line with "?>", ">", or "]]>", not at a blank line. So the
+        # list item below the blank line is HTML, and it stays as it is.
+        # markdown-it reads a declaration with a lowercase letter too.
+        for start, end in (("<?php", "?>"), ("<!DOCTYPE x", ">"), ("<!x", ">"), ("<![CDATA[", "]]>")):
+            with self.subTest(start=start):
+                self.assert_unchanged(start + "\n\n- " + LONG + "\n" + end)
+        for text in (
+            # GitHub reads "<!x" as paragraph text, which ends at the blank
+            # line. So the fence below the blank line opens a code block for
+            # GitHub, and the code block goes past ">", where the declaration
+            # of markdown-it ends. The lines below stay as they are.
+            "<!x\n\n```\n>\n\n" + LONG + "\n```\n\n" + LONG,
+            # The first fence is text of the declaration for markdown-it and
+            # opens a code block for GitHub. So the second fence opens a code
+            # block for markdown-it and closes one for GitHub.
+            "<!x\n```\n>\n```\n\n" + LONG,
+            # The same holds in a "$$" block and in a paragraph that starts
+            # with a tag, which the script keeps together.
+            "$$\n<!x\n$$\n\n```\n>\n```\n" + LONG,
+            "<x> a\n<!x\n\n```\n>\n```\n" + LONG,
+            # Below a list item, a line with 4 columns of indent can be in
+            # the item. There the pre element holds the text below the blank
+            # line. This also holds when the list item line is in a block
+            # above, here a paragraph that starts with a tag.
+            "<x> a\n- b\n    <pre>\n\n  " + LONG + "\n  </pre>",
+            "$$\n- a\n    <pre>\n  $$\n\n  " + LONG + "\n  </pre>\n$$",
+            "<x> a\n- b\n\n  <x> a\n    <pre>\n\n  > a\n  > b\n  </pre>",
+            "<x> a\n- b\n\n  $$\n    <pre>\n  $$\n\n  > a\n  > b\n  </pre>\n$$",
+            # A lazy line at column 0 does not end the item either.
+            "- a\n<x> a\n     <pre>\n\n  > a\n  > b\n  </pre>",
+            # GitHub reads no pre or script element when a non-breaking
+            # space follows the name, or when the name has a letter that is
+            # not ASCII, here a dotless i. So the lines below are lazy text of
+            # the list item for GitHub, and they start no table.
+            "- a\n  <pre\u00a0>\n  </pre>\n|a|b|\n|-|-|",
+            "- a\n  <scr\u0131pt>\n  </scr\u0131pt>\n|a|b|\n|-|-|",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # Below the end, the text wraps. In a list item, the block ends with
+        # the item. A line indented 4 columns below paragraph text is text
+        # of the paragraph, and it starts no block.
+        for head in ("<?x ?>\n\n", "- a\n  <?x\n\n", "<x> a\n    <?x\n\n", "<x> a\n    <!x\n\n"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + LONG), head + reflow(LONG))
+        head = "$$\na\n    <?x\n$$\n"
+        self.assertEqual(reflow(head + "- " + LONG), head + reflow("- " + LONG))
+
     def test_number_that_cannot_start_a_list_does_not_open_one(self) -> None:
         # Only the number 1 can start a list directly below a paragraph. So
         # "2024." is text, no list is open, and the indented line is code.
