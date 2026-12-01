@@ -1319,13 +1319,14 @@ def definition_end(lines: list[str], i: int, width: int, base: int) -> tuple[int
     So for GitHub the paragraph goes on in the line below, unless that line
     starts a block that ends a paragraph. markdown-it reads the definition
     as a block of its own. Both read the line below in the same way when it
-    is a blank line, paragraph text, a heading, a fence, a quote, or another
-    definition, in the block of the definition. Any other line counts as
-    read in different ways, such as indented code, a line left of the list
-    item, a table, an empty list item, "2. x", or "---". GitHub also ends a
-    list item that holds only definitions at the line below two blank
-    lines, and markdown-it does not. So two blank lines below a definition
-    in a list item count as read in different ways too.
+    is a blank line, paragraph text, a heading, a fence, a quote, another
+    definition, or a list item with text and a bullet or the number 1 (see
+    ends_paragraph()), in the block of the definition. Any other line counts
+    as read in different ways, such as indented code, a line left of the
+    list item, a table, an empty list item, "2. x", or "---". GitHub also
+    ends a list item that holds only definitions at the line below two
+    blank lines, and markdown-it does not. So two blank lines below a
+    definition in a list item count as read in different ways too.
     """
     github = ref_def_end(lines, i, width)
     markdown_it = ref_def_end(lines, i, width, base)
@@ -1336,8 +1337,9 @@ def definition_end(lines: list[str], i: int, width: int, base: int) -> tuple[int
     if not lines[github].strip(" \t"):
         below = lines[github + 1 : github + 2]
         return github, base > 0 and bool(below) and not below[0].strip(" \t")
+    kind = line_kind(lines, github, width)
     alike = (
-        line_kind(lines, github, width)
+        kind
         in (
             "text",
             "meta",
@@ -1349,8 +1351,8 @@ def definition_end(lines: list[str], i: int, width: int, base: int) -> tuple[int
             "quote",
             "math",
         )
-        and base <= indent_columns(lines[github]) < base + 4
-    )
+        or (kind == "list" and ends_paragraph(lines[github], True))
+    ) and base <= indent_columns(lines[github]) < base + 4
     return github, not alike
 
 

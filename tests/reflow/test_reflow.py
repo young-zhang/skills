@@ -1610,6 +1610,13 @@ class BlockTests(unittest.TestCase):
                 self.assert_unchanged(text)
         # Both parsers read paragraph text below the definition.
         self.assertEqual(reflow("[a]: /u\nfoo\nbar"), "[a]: /u\nfoo bar")
+        # Below the definition, a list item with text and a bullet or the
+        # number 1 starts a list for both parsers, so the item wraps.
+        for marker in ("- ", "* ", "1. "):
+            with self.subTest(marker=marker):
+                item = reflow(marker + LONG)
+                self.assertNotEqual(item, marker + LONG)
+                self.assertEqual(reflow("[a]: /u\n" + marker + LONG), "[a]: /u\n" + item)
 
     def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
         # Wrapped, a line of one word below "[x]:" is a destination, and a
