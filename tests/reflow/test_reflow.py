@@ -794,6 +794,73 @@ class BlockTests(unittest.TestCase):
             with self.subTest(head=head):
                 self.assertEqual(reflow(head + LONG), head + reflow(LONG))
 
+    def test_html_block_can_start_in_the_text_of_a_list_item(self) -> None:
+        # "<x>" alone after a list marker starts an HTML block in the item,
+        # which ends at the blank line. So the fence below the blank line
+        # opens a code block, and the text below it is code.
+        for text in (
+            "- <x>\n  ```\n\n  ```\n\n  " + LONG,
+            "1. <x>\n   ```\n\n   ```\n\n   " + LONG,
+            "- - <x>\n    ```\n\n    ```\n\n    " + LONG,
+            # markdown-it reads an HTML block, which ends at the blank line.
+            # GitHub has no block tag "search", so it reads a paragraph, and
+            # the first fence closes at the fourth line.
+            "- <search> x\n  ```\n\n  ```\n\n  " + LONG,
+            # A pre element goes on to its end tag, so the list item in it is
+            # HTML.
+            "- <pre>\n  - " + LONG + "\n  </pre>",
+            # markdown-it reads a pre element when a non-breaking space
+            # follows the name, and GitHub reads a paragraph. So for GitHub
+            # the fence opens a code block that holds the text below.
+            "- <pre\u00a0>\n  ```\n\n  </pre>\n\n  " + LONG,
+            # The end of the item cuts the pre element. But the HTML of both
+            # parsers holds its start tag, so the element is still open
+            # below the item, and it holds the text there. The same holds
+            # for an element that starts below the first line of the item.
+            "- <pre>\n  <x>\na\n   - " + LONG + "\n\n    code",
+            "- a\n  <pre>\n  <x>\nb\n   - " + LONG + "\n\n    code",
+            # The end tag of a style element ends the HTML block of the pre
+            # element too. So the fence below it opens a code block that
+            # holds the text below "</pre>". The pre element is still open
+            # in the HTML, up to "</pre>".
+            "- <pre>\n  </style>\n  ~~~\n  </pre>\n  " + LONG,
+            "<pre>\n</style>\n~~~\n</pre>\n" + LONG,
+            # A pre element can start in an HTML block that a blank line
+            # ends. It is still open in the HTML below the block.
+            "- <div>\n  <pre>\n\n  " + LONG + "\n  </pre>",
+            "<div>\n<pre>\n\n" + LONG + "\n</pre>",
+            # The end of the item cuts the processing instruction. Below it,
+            # GitHub tries the first row as the delimiter row of the
+            # paragraph "]]>". That makes no table, so GitHub reads both
+            # rows as paragraph text, and markdown-it reads a table.
+            "- <?\n]]>\n  |-|-|\n  |-|-|",
+            # A non-breaking space in front of a fence makes it paragraph
+            # text, so the pre element below it is HTML.
+            "<x> text\n\u00a0~~~\n<pre>\n~~~\n\n" + LONG + "\n\n</pre>",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # Below the end of the element, the text wraps. This also holds below
+        # the end tag of an element that the end of the item cut or that is
+        # still open below an HTML block.
+        for head in ("- <pre>\n  </pre>\n", "- <pre>\n  a\n</pre>\n\n", "<div>\n<pre>\n\n</pre>\n\n"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + "- " + LONG), head + reflow("- " + LONG))
+        # A start tag in a fenced code block, in a quoted attribute value, or
+        # in a comment opens no element, and an end tag can have spaces.
+        for head in (
+            "<x> text\n~~~\n<pre>\n~~~\n\n",
+            '<div title="<pre>"></div>\n\n',
+            "<div>\n<!-- <pre> -->\n</div>\n\n",
+            "<div>\n<pre>\n</pre >\n\n",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + LONG), head + reflow(LONG))
+        # Neither parser reads a script element when the name has a dotless
+        # i. So the blank line ends the paragraph, and the text below wraps.
+        head = "- <scr\u0131pt>\n  </script>\n\n"
+        self.assertEqual(reflow(head + "  " + LONG), head + "  " + reflow("- " + LONG)[2:])
+
     def test_html_block_that_ends_at_an_end_text_goes_past_a_blank_line(self) -> None:
         # A processing instruction, a declaration, and a CDATA section end
         # at the line with "?>", ">", or "]]>", not at a blank line. So the
@@ -812,6 +879,9 @@ class BlockTests(unittest.TestCase):
             # opens a code block for GitHub. So the second fence opens a code
             # block for markdown-it and closes one for GitHub.
             "<!x\n```\n>\n```\n\n" + LONG,
+            # markdown-it also reads a pre element when a non-breaking space
+            # follows the name, and GitHub reads paragraph text.
+            "<pre\u00a0>\n```\n\n</pre>\n\n" + LONG,
             # The same holds in a "$$" block and in a paragraph that starts
             # with a tag, which the script keeps together.
             "$$\n<!x\n$$\n\n```\n>\n```\n" + LONG,
@@ -826,10 +896,11 @@ class BlockTests(unittest.TestCase):
             "<x> a\n- b\n\n  $$\n    <pre>\n  $$\n\n  > a\n  > b\n  </pre>\n$$",
             # A lazy line at column 0 does not end the item either.
             "- a\n<x> a\n     <pre>\n\n  > a\n  > b\n  </pre>",
-            # GitHub reads no pre or script element when a non-breaking
-            # space follows the name, or when the name has a letter that is
-            # not ASCII, here a dotless i. So the lines below are lazy text of
-            # the list item for GitHub, and they start no table.
+            # GitHub reads no pre element when a non-breaking space follows
+            # the name. Neither parser reads a script element when the name
+            # has a letter that is not ASCII, here a dotless i. So the lines
+            # below are lazy text of the list item for GitHub, and they start
+            # no table.
             "- a\n  <pre\u00a0>\n  </pre>\n|a|b|\n|-|-|",
             "- a\n  <scr\u0131pt>\n  </scr\u0131pt>\n|a|b|\n|-|-|",
         ):

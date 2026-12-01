@@ -79,7 +79,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Container
 
 # An older Python can start this file, because uv is not the only way to run
 # it. ruff calls the check outdated for its target version (UP036).
@@ -148,12 +148,30 @@ HTML_RE = re.compile(r"^<[A-Za-z/!?]")
 AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
 # The list markers in front of a quote marker, as "- " in "- > a".
 ITEM_QUOTE_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?=>)")
-# An HTML block that starts with one of these tags ends at the closing tag,
-# not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
-RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
-# GitHub reads such a tag only with ASCII letters and with ASCII white space
-# after the name. RAW_TAG_RE reads the tag as markdown-it does.
+# An HTML block that starts with one of these tags ends at the line with the
+# end tag of any of them (RAW_TAG_END_RE), not at a blank line. The tag name
+# must end there: "<pretty>" is not "<pre>". Both parsers read the name only
+# in ASCII letters, so a name with a dotless i is no such tag. markdown-it
+# reads any Unicode white space after the name, as RAW_TAG_RE does.
+RAW_TAG_RE = re.compile(r"^<(?a:(pre|script|style|textarea))(?=[\s>]|$)", re.I)
+RAW_TAG_END_RE = re.compile(r"</(?a:pre|script|style|textarea)>", re.I)
+# A comment, a start tag, or an end tag in HTML. Group 1 is the name of a
+# start tag, and group 2 the name of an end tag. A browser ends a name at a
+# space, a tab, a line end, "/", or ">". A start tag goes on over quoted
+# attribute values, which can hold "<" and ">". A comment holds no tags.
+HTML_TOKEN_RE = re.compile(
+    r"""<!--.*?(?:-->|\Z)|<([A-Za-z][^\t\n\f\r />]*)(?:"[^"]*"|'[^']*'|[^<>"'])*>?|</([A-Za-z][^\t\n\f\r />]*)[^<>]*>""",
+    re.S,
+)
+RAW_ELEMENTS = ("pre", "script", "style", "textarea")
+# GitHub reads such a tag only with ASCII white space after the name.
 GITHUB_RAW_TAG_RE = re.compile(r"<(?a:pre|script|style|textarea)(?=[ \t\v\f\r>]|$)", re.I)
+# A line where only markdown-it reads such a tag, also after list markers:
+# other white space follows the name, such as a non-breaking space. The match
+# ends at the "<". GitHub reads such a line as paragraph text.
+MARKDOWN_IT_RAW_TAG_RE = re.compile(
+    r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*(?=<(?a:pre|script|style|textarea)[^\S \t\n\v\f\r])", re.I
+)
 # The other HTML blocks that a blank line does not end, in both parsers: a
 # comment, a CDATA section, a processing instruction, and a declaration,
 # which starts with "<!" and an uppercase letter. Each one ends at the line
@@ -624,30 +642,75 @@ def fence_end(lines: list[str], i: int, marker: str, base: int) -> int:
     return j
 
 
-def raw_region_end(lines: list[str], i: int, base: int) -> int:
+def raw_region_end(lines: list[str], i: int, base: int, first: str | None = None) -> int:
     """Return the index after the region that starts at ``lines[i]``.
 
-    ``lines[i]`` is a line for which ``starts_raw_region`` is true, or a
-    line that LOWERCASE_DECLARATION_RE matches: that region ends at the line
-    with ">". ``base`` is the first column of the list item that holds the
-    line, or 0. A region with no closing line goes to the end of ``lines``,
-    or to a line left of ``base`` that is not blank: that line ends the list
-    item, and the region with it.
+    ``first`` is the text of ``lines[i]`` that starts the region, such as
+    the text of a list item after its marker, or None for the whole line.
+    That text is a line for which ``starts_raw_region`` is true, or a line
+    that LOWERCASE_DECLARATION_RE matches: that region ends at the line with
+    ">". A pre, script, style, or textarea element ends at the line with
+    the end tag of any of these elements, as in both parsers. The element
+    can then still be open in the HTML (see open_element_end()). ``base``
+    is the first column of the list item that holds the region, or 0. A
+    region with no closing line goes to the end of ``lines``, or to a line
+    left of ``base`` that is not blank: that line ends the list item, and
+    the region with it.
     """
-    line = lines[i]
+    line = lines[i] if first is None else first
     fence = fence_marker(line)
     if fence:
         return fence_end(lines, i, fence, base)
     s = line.strip(" \t")
     tag = RAW_TAG_RE.match(s)
     start = RAW_START_RE.match(s)
-    closing = "</" + tag.group(1).lower() + ">" if tag else RAW_ENDS.get(start.group(1) if start else "", ">")
-    j = i
-    while j < len(lines) and closing not in lines[j].lower():
-        j += 1
-        if j < len(lines) and base and lines[j].strip(" \t") and indent_columns(lines[j]) < base:
+    closing = RAW_ENDS.get(start.group(1) if start else "", ">")
+
+    def closes(text: str) -> bool:
+        return bool(RAW_TAG_END_RE.search(text)) if tag else closing in text
+
+    if closes(line):
+        return i + 1
+    for j in range(i + 1, len(lines)):
+        if base and lines[j].strip(" \t") and indent_columns(lines[j]) < base:
             return j
-    return min(j + 1, len(lines))
+        if closes(lines[j]):
+            return j + 1
+    return len(lines)
+
+
+def open_element_end(lines: list[str], i: int, j: int, first: str | None = None, code: Container[int] = ()) -> int:
+    """Return the end of the lines that stay as they are below the HTML in
+    ``lines[i:j]``: a region of starts_raw_region(), or the lines of an
+    HTML block. ``first`` is as in raw_region_end(). ``code`` holds the
+    indexes of the lines in ``lines[i:j]`` that hold code and no HTML, such
+    as the lines of a fenced code block.
+
+    Both parsers copy such HTML as it is. A pre, script, style, or textarea
+    element can start in it and have no end tag in it: the HTML block ended
+    at a blank line, at the end tag of another of these elements, or with
+    its list item. The element is then still open in the HTML below the
+    block, and holds the text there. So the end is after the first line
+    from ``j`` with its end tag, or at the end of ``lines``. Else it is
+    ``j``. A fence, a comment, a processing instruction, a CDATA section,
+    and a declaration open no element.
+    """
+    n = len(lines)
+    head = lines[i] if first is None else first
+    if fence_marker(head) or RAW_START_RE.match(head.strip(" \t")):
+        return j
+    markup = "\n".join([head] + [lines[k] for k in range(i + 1, j) if k not in code])
+    name = ""
+    for token in HTML_TOKEN_RE.finditer(markup):
+        start, end = token.group(1), token.group(2)
+        if start and not name and start.lower() in RAW_ELEMENTS:
+            name = start.lower()
+        elif end and end.lower() == name:
+            name = ""
+    if not name or j >= n:
+        return j
+    end_tag = re.compile("</" + name + r"(?=[\t\n\f\r />])[^<>]*>", re.I | re.A)
+    return next((k + 1 for k in range(j, n) if end_tag.search(lines[k])), n)
 
 
 def first_list_line(lines: list[str]) -> int:
@@ -661,39 +724,123 @@ def first_list_line(lines: list[str]) -> int:
     return next((k for k, line in enumerate(lines) if LIST_RE.match(line) or MARKER_RE.match(line)), len(lines))
 
 
-def markdown_it_declaration_start(lines: list[str]) -> int:
-    """Return the index of the first line where markdown-it alone reads a
-    declaration, and the two parsers can read the lines below it in
-    different ways, or ``len(lines)``.
+def markdown_it_only_block_start(lines: list[str]) -> int:
+    """Return the index of the first line where markdown-it alone reads an
+    HTML block that a blank line does not end, and the two parsers can read
+    the lines below it in different ways, or ``len(lines)``.
 
     markdown-it reads "<!" and a lowercase letter as the start of a
-    declaration, an HTML block that ends at the line with ">". GitHub reads
-    the line as paragraph text. A blank line in the declaration ends the
-    paragraph of GitHub, and a fence or a raw HTML region that opens in the
-    declaration for GitHub is text for markdown-it. In both cases the two
-    parsers can read the lines below in different ways up to the end of the
-    text.
+    declaration, an HTML block that ends at the line with ">". It also reads
+    a line that MARKDOWN_IT_RAW_TAG_RE matches as the start of a pre,
+    script, style, or textarea element, which ends at the line with its end
+    tag. GitHub reads such a line as paragraph text. A blank line in the
+    block ends the paragraph of GitHub, and a fence or a raw HTML region
+    that opens in the block for GitHub is text for markdown-it. In both
+    cases the two parsers can read the lines below in different ways up to
+    the end of the text.
 
     The function does not know the block that holds a line, so it reads
-    each such line as the start of a declaration, and the declaration ends
-    only at a line with ">". Above the first list item, a line with 4
-    columns of indent is paragraph text or indented code, and starts no
-    declaration. A declaration that holds no blank line and no region also
-    holds no line below it that starts such a declaration, so the search
-    goes on below its end.
+    each such line as the start of such a block, and the block ends only at
+    its end text. Above the first list item, a line with 4 columns of indent
+    is paragraph text or indented code, and starts no block. A block that
+    holds no blank line and no region also holds no line below it that
+    starts such a block, so the search goes on below its end.
     """
     n = len(lines)
     first_item = first_list_line(lines)
     i = 0
     while i < n:
-        if not LOWERCASE_DECLARATION_RE.match(lines[i]) or (i <= first_item and indent_columns(lines[i]) >= 4):
+        tag = MARKDOWN_IT_RAW_TAG_RE.match(lines[i])
+        starts = tag or LOWERCASE_DECLARATION_RE.match(lines[i])
+        if not starts or (i <= first_item and indent_columns(lines[i]) >= 4):
             i += 1
             continue
-        end = raw_region_end(lines, i, 0)
+        end = raw_region_end(lines, i, 0, lines[i][tag.end() :] if tag else None)
         if any(not lines[k].strip(" \t") or starts_raw_region(lines[k]) for k in range(i + 1, end)):
             return i
         i = max(end, i + 1)
     return n
+
+
+def html_block_end(
+    lines: list[str], i: int, text: str, base: int, width: int, open_both: bool, closed_both: bool, first_item: int
+) -> tuple[int, int]:
+    """Return the end of the lines that stay as they are from ``lines[i]``,
+    and the end of the lines below them that stay too, which is the first
+    end or later.
+
+    ``text`` is the text of ``lines[i]`` without its indent and list
+    markers. It starts with a tag, and starts no region of
+    starts_raw_region(). ``base`` is the first column of the list item that
+    holds the text, or 0. ``open_both`` and ``closed_both`` are as in
+    html_block_starts(). ``first_item`` is the index of the first list item
+    line (see first_list_line()).
+
+    When both parsers read an HTML block, it ends at a blank line. A line
+    left of the list item that holds the block ends the item and the block.
+    When the first line starts no HTML block, it starts a paragraph. A
+    fence, a comment, or a pre, script, style, or textarea element in it is
+    kept whole then: a blank line does not end such a region. Above
+    ``first_item``, a line with 4 columns of indent is paragraph text or
+    text of the HTML block, and opens no region. A line with a non-breaking
+    space is no blank line.
+
+    A parser can read an HTML block that starts on a line above such a
+    region. The region can then be text of that block, and a fence in it can
+    open or close on other lines. If the region holds a blank line, the
+    parsers can end the block at another line than the script. Then they can
+    read the lines below in different ways up to the end of the text, so
+    these lines stay as they are. Other blocks, such as a heading or a list
+    item, keep the fences below them as they are, but a tag of type 7 can
+    start an HTML block below them.
+
+    A pre, script, style, or textarea element can start in these lines and
+    still be open below them (see open_element_end()). The lines up to its
+    end tag stay as they are too. A fenced code block that no parser reads
+    as text of an HTML block holds no HTML. In paragraph text, a code span
+    can hold the start tag, which then opens no element, but the lines stay
+    all the same.
+    """
+    n = len(lines)
+    both, one = html_block_starts(text, open_both, closed_both)
+    # other is True when a parser can read an HTML block that starts on a
+    # line above. above_text is True when both parsers read the line above
+    # as paragraph text. Below a table header or a delimiter row, a parser
+    # can read the lines as rows of a table, which are no paragraph text
+    # (tabled).
+    other = one and not both
+    above_text, tabled, unsure = True, False, False
+    code: set[int] = set()
+    j = i + 1
+    while j < n and lines[j].strip(" \t") and indent_columns(lines[j]) >= base:
+        indented = indent_columns(lines[j]) >= 4 and j <= first_item
+        if both:
+            j += 1
+        elif indented:
+            # Paragraph text, or indented code below a block.
+            j += 1
+        elif starts_raw_region(lines[j]):
+            end = raw_region_end(lines, j, base)
+            unsure = unsure or (other and any(not lines[k].strip(" \t") for k in range(j, end)))
+            # A fenced code block holds code, with no HTML, unless a parser
+            # reads it as text of an HTML block that starts above. A
+            # non-breaking space in front of a fence makes it paragraph text
+            # for both parsers.
+            fence = lines[j].lstrip(" \t")
+            if not other and fence[:1] in "`~" and fence_marker(fence):
+                code.update(range(j, end))
+            j, above_text = end, False
+        else:
+            kind = line_kind(lines, j, width)
+            if kind == "html":
+                starts = html_block_starts(lines[j].lstrip(" \t"), above_text, False)[1]
+                other = other or starts
+            else:
+                starts = kind not in ("text", "shell", "definition", "meta")
+            tabled = tabled or kind == "table" or is_delimiter_row(lines[j], base)
+            above_text = not (starts or tabled)
+            j += 1
+    return j, n if unsure else open_element_end(lines, i, j, text, code)
 
 
 def closes_fence(line: str, marker: str, base: int) -> bool:
@@ -973,7 +1120,9 @@ def header_region_end(lines: list[str], i: int, base: int, width: int, item: boo
             j += 1
         while item and j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
             opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
-            j = raw_region_end(lines, j, base) if opens else j + 1
+            k = raw_region_end(lines, j, base) if opens else j + 1
+            end = max(end, open_element_end(lines, j, k) if opens else k)
+            j = k
         end = max(end, j)
     return end
 
@@ -1023,9 +1172,9 @@ def lazy_region_end(lines: list[str], i: int, column: int) -> int:
             # A fence opens in the item at less than 4 columns past
             # ``column``, and below the list at less than 4 columns.
             if indent < column + 4:
-                end = max(end, raw_region_end(lines, j, column))
+                end = max(end, open_element_end(lines, j, raw_region_end(lines, j, column)))
             if indent < 4:
-                end = max(end, raw_region_end(lines, j, 0))
+                end = max(end, open_element_end(lines, j, raw_region_end(lines, j, 0)))
         j = end
     return j
 
@@ -1587,10 +1736,10 @@ def reflow_lines(
     table_reach: dict[int, int] = {}
     spanned = inside_spans(lines)
     # Each block that ends below this line stays as it is (see
-    # markdown_it_declaration_start()). The line can be in any block, also
-    # in one that a scan of the loop reads, so the loop does not look for it.
+    # markdown_it_only_block_start()). The line can be in any block, also in
+    # one that a scan of the loop reads, so the loop does not look for it.
     first_item = first_list_line(lines)
-    declared = markdown_it_declaration_start(lines)
+    markdown_it_only = markdown_it_only_block_start(lines)
     # The reference definitions, valid or not, that a paragraph on one of the
     # two lines below can change: there the paragraph can hold the
     # destination or the start of the title. For each: the index of its first
@@ -1651,7 +1800,7 @@ def reflow_lines(
         # A new first line "---" or "+++" at the start of the document would
         # open frontmatter.
         opens = top and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
-        stays = i < frozen or j > declared or i in spanned or opens
+        stays = i < frozen or j > markdown_it_only or i in spanned or opens
         if new is None or new == lines[i:j] or stays or (selected and not selected(i, j)):
             keep(i, j)
         else:
@@ -1896,6 +2045,7 @@ def reflow_lines(
 
         if kind == "math":
             s = line.strip()
+            open_end = 0  # see open_element_end()
             if len(s) > 2 and s.endswith("$$"):
                 j = i + 1
             else:
@@ -1918,7 +2068,9 @@ def reflow_lines(
                     elif text.endswith("$$"):
                         break
                     elif starts_raw_region(lines[j]) and not indented:
-                        j = raw_region_end(lines, j, base)
+                        end = raw_region_end(lines, j, base)
+                        open_end = max(open_end, open_element_end(lines, j, end))
+                        j = end
                         in_paragraph = False
                     else:
                         in_paragraph = bool(text)
@@ -1928,6 +2080,7 @@ def reflow_lines(
                 # markdown-it and GitHub read the block as paragraph text, in
                 # which a table can start.
                 freeze_tables(lines[i:j], i, item_column)
+                frozen = max(frozen, open_end)
                 keep(i, j)
                 # So a "-" below the block is a setext underline, not a list
                 # item, and "2)" starts no list, unless the block ends with a
@@ -1945,6 +2098,7 @@ def reflow_lines(
                 # The HTML block does not end at a blank line. When both
                 # parsers read it, no paragraph is open below it.
                 j = raw_region_end(lines, i, item_column)
+                frozen = max(frozen, open_element_end(lines, i, j))
                 s = line.strip(" \t")
                 if RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s):
                     lazy = False
@@ -1958,55 +2112,10 @@ def reflow_lines(
                 # read in the same paragraph, such as the head of an alert.
                 open_both = text_above and text_in == item_column
                 closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
-                both, one = html_block_starts(line.lstrip(" \t"), open_both, closed_both)
-                # The block ends at a blank line. A line left of the list
-                # item that holds the block ends the item and the block.
-                # When the first line starts no HTML block, it starts a
-                # paragraph. A fence, a comment, or a pre, script, style, or
-                # textarea element in it is kept whole then: a blank line
-                # does not end such a region. Above the first list item line
-                # (see first_list_line()), a line with 4 columns of indent is
-                # paragraph text or text of the HTML block, and opens no
-                # region. A line with a non-breaking space is no blank line.
-                j = i + 1
-                # other is True when a parser can read an HTML block that
-                # starts on a line above. A region below that line can then
-                # be text of that block, and a fence in it can open or close
-                # on other lines. If such a region holds a blank line, the
-                # parsers can end the block at another line than the script.
-                # Then they can read the lines below in different ways up to
-                # the end of the text, so these lines stay as they are. Other
-                # blocks, such as a heading or a list item, keep the fences
-                # below them as they are, but a tag of type 7 can start an
-                # HTML block below them. above_text is True when both parsers
-                # read the line above as paragraph text. Below a table header
-                # or a delimiter row, a parser can read the lines as rows of a
-                # table, which are no paragraph text (tabled).
-                other = one and not both
-                above_text, tabled, unsure = True, False, False
-                while j < n and lines[j].strip(" \t") and indent_columns(lines[j]) >= item_column:
-                    indented = indent_columns(lines[j]) >= 4 and j <= first_item
-                    if both:
-                        j += 1
-                    elif indented:
-                        # Paragraph text, or indented code below a block.
-                        j += 1
-                    elif starts_raw_region(lines[j]):
-                        end = raw_region_end(lines, j, item_column)
-                        unsure = unsure or (other and any(not lines[k].strip(" \t") for k in range(j, end)))
-                        j, above_text = end, False
-                    else:
-                        kind_j = line_kind(lines, j, width)
-                        if kind_j == "html":
-                            starts = html_block_starts(lines[j].lstrip(" \t"), above_text, False)[1]
-                            other = other or starts
-                        else:
-                            starts = kind_j not in ("text", "shell", "definition", "meta")
-                        tabled = tabled or kind_j == "table" or is_delimiter_row(lines[j], item_column)
-                        above_text = not (starts or tabled)
-                        j += 1
-                if unsure:
-                    frozen = n
+                j, open_end = html_block_end(
+                    lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item
+                )
+                frozen = max(frozen, open_end)
             keep(i, j)
             text_above = False
             i = j
@@ -2151,14 +2260,28 @@ def reflow_lines(
             # as "```" in "- - ```". The text of that item starts with a space
             # or a tab when it starts with indented code.
             text = open_items(line) if is_item else ""
-            content_fence = fence_marker(text) if text[:1] not in ("", " ", "\t") else None
-            if content_fence:
-                # The fence opens a code block in the item. The block goes on
-                # past blank lines, to its closing fence or to the end of the
-                # item.
-                j = fence_end(lines, i, content_fence, items[-1])
+            if text[:1] not in ("", " ", "\t") and starts_raw_region(text):
+                # A fence or a raw HTML block in the item goes on past blank
+                # lines, to its closing line or to the end of the item. When
+                # both parsers read the block, no paragraph is open below it.
+                # Else GitHub reads the text as a paragraph.
+                j = raw_region_end(lines, i, items[-1], text)
+                frozen = max(frozen, open_element_end(lines, i, j, text))
                 keep(i, j)
-                lazy = text_above = False
+                s = text.strip(" \t")
+                lazy = not (fence_marker(text) or RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s))
+                text_above = False
+                i = j
+                continue
+            if text[:1] not in ("", " ", "\t") and html_block_starts(text, False, True)[1]:
+                # A parser reads an HTML block in the item, which can start
+                # with a tag of type 7: no paragraph is open there. The
+                # lines stay as they are, as for an HTML line in the main
+                # loop. One of the parsers can read a paragraph.
+                j, open_end = html_block_end(lines, i, text, items[-1], width, False, True, first_item)
+                frozen = max(frozen, open_end)
+                keep(i, j)
+                lazy, text_above, text_in = True, False, items[-1]
                 i = j
                 continue
             # The first column of the block that holds the text of the line.
