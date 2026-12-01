@@ -6,7 +6,11 @@
 
 Usage:
     reflow.py [--width N] [--table-max-width N] [--check]
-              [--lines A-B[,C-D] | --changed] FILE...
+              [--lines A-B[,C-D] | --changed] [--align-tables] FILE...
+
+The --align-tables option has no effect, because the script aligns tables
+without it. The script accepts it so that a command that passes it does not
+fail.
 
 What is rewritten:
 - Paragraphs, list items (with a hanging indent), and block quotes are wrapped
@@ -28,6 +32,12 @@ What is left unchanged:
 - A table directly below a list item or a block quote, with no blank line
   between them. A Markdown parser can read those lines as text of the
   paragraph above.
+- A list item, a quote, a heading, or another block whose first line has a
+  `|` and is directly above a table delimiter row, and the lines below it
+  that markdown-it reads as rows of that table. markdown-it reads such a line
+  as a table header, and GitHub reads the block.
+- A quote that a join would make one line directly above a table delimiter
+  row, and the lines below it, for the same reason.
 - A table whose rows do not all have the same indent.
 - A table that has a row with more cells than its header row. Such a row
   usually has a `|` that must be written as `\\|`.
@@ -61,12 +71,15 @@ Exit codes: 0 for success, 1 when --check finds a file that would change, and
 from __future__ import annotations
 
 import argparse
+import bisect
+import html
+import html.entities
 import os
 import re
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Container, Hashable
 
 # An older Python can start this file, because uv is not the only way to run
 # it. ruff calls the check outdated for its target version (UP036).
@@ -81,7 +94,10 @@ BOM = chr(0xFEFF)  # byte order mark
 # contains a line of the range, or, when ``both`` is true, both lines.
 Ranges = list[tuple[int, int, bool]]
 
-FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+# Only spaces and tabs can be in front of a fence, as in markdown-it and
+# GitHub. With a non-breaking space in front of it, the line is paragraph
+# text.
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^#{1,6}(\s|$)")
 # A thematic break: three or more of one of - * _, with optional spaces
 # or tabs.
@@ -92,33 +108,229 @@ UNDERLINE_RE = re.compile(r"^(=+|-+)$")
 LIST_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
 # A line with a list marker and no text: an empty list item.
 MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
+# A tab in the start of a line, before its text: among the spaces, tabs,
+# quote markers, and list markers there.
+START_TAB_RE = re.compile(r"(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*?\t")
+# The box of a task list item at the start of the text of a list item, with
+# the spaces and tabs after it up to its text, or to the line end.
+TASK_RE = re.compile(r"\[[ xX]\](?:[ \t]+(?=[^ \t])|[ \t]*$)")
+# A box that marks a task as done. cmark-gfm (GitHub) marks a task as done
+# when one is anywhere on the first line of the item from the box on.
+DONE_RE = re.compile(r"\[[xX]\]")
 # A "Key: value" metadata line, such as "Status: draft".
 META_RE = re.compile(r"^[A-Z][A-Za-z0-9 /&()._-]*:\s\S")
-# A reference link definition or a footnote definition: `[id]: url`.
-REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s")
+# A reference link definition or a footnote definition: `[id]: url`, with
+# the label up to the colon in group 1. The destination can follow the colon
+# with no space, or be on the next line. A label holds a character that is
+# no space or tab, and a "[" or "]" in it must be escaped. markdown-it also
+# rejects a label with only other spaces, such as a non-breaking space, but
+# GitHub does not. See ref_def_end(). In a text of more than one line, the
+# label can go over a line end, also after a backslash.
+REF_DEF_RE = re.compile(r"^(\s*\[(?![ \t]*\])(?:\\.|[^\[\]\\])*\]:)", re.S)
+# For each first character of a link title, the text of the title up to
+# its last character. A title in parentheses cannot hold "(" or ")" unless
+# it is escaped.
+TITLE_BODY_RE = {
+    '"': re.compile(r"""(?:\\.|[^"\\])*"""),
+    "'": re.compile(r"""(?:\\.|[^'\\])*"""),
+    "(": re.compile(r"""(?:\\.|[^()\\])*"""),
+}
+# The kinds of lines that start no block in a reference definition for
+# markdown-it. See continues_definition().
+TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
 # A Markdown hard line break: two trailing spaces or a trailing backslash.
 HARD_BREAK_RE = re.compile(r"(  |\\)$")
 DELIMITER_CELL_RE = re.compile(r":?-+:?")
+# The characters that markdown-it removes from both ends of a table header
+# row before it counts the cells. Among them is the non-breaking space.
+MARKDOWN_IT_SPACES = "\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000" + "".join(map(chr, range(0x2000, 0x200B)))
 # The first line of a GitHub alert or an Obsidian callout, without the `>`.
 ALERT_RE = re.compile(r"^\[![A-Za-z][\w-]*\][+-]?(\s.*)?$")
 # A definition line of a definition list (Pandoc, PHP Markdown Extra).
 DEFINITION_RE = re.compile(r"^:\s+\S")
 HTML_RE = re.compile(r"^<[A-Za-z/!?]")
 AUTOLINK_RE = re.compile(r"^<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]*>")
-# An HTML block that starts with one of these tags ends at the closing tag,
-# not at a blank line. The tag name must end there: "<pretty>" is not "<pre>".
-RAW_TAG_RE = re.compile(r"^<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
+# The list markers in front of a quote marker, as "- " in "- > a".
+ITEM_QUOTE_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?=>)")
+# An HTML block that starts with one of these tags ends at the line with the
+# end tag of any of them (RAW_TAG_END_RE), not at a blank line. The tag name
+# must end there: "<pretty>" is not "<pre>". Both parsers read the name only
+# in ASCII letters, so a name with a dotless i is no such tag. markdown-it
+# reads any Unicode white space after the name, as RAW_TAG_RE does.
+RAW_TAG_RE = re.compile(r"^<(?a:(pre|script|style|textarea))(?=[\s>]|$)", re.I)
+RAW_TAG_END_RE = re.compile(r"</(?a:pre|script|style|textarea)>", re.I)
+# A comment, a start tag, or an end tag in HTML. Group 1 is the name of a
+# start tag, and group 2 the name of an end tag. A browser ends a name at a
+# space, a tab, a line end, "/", or ">". A start tag goes on over quoted
+# attribute values, which can hold "<" and ">". A comment holds no tags.
+HTML_TOKEN_RE = re.compile(
+    r"""<!--.*?(?:-->|\Z)|<([A-Za-z][^\t\n\f\r />]*)(?:"[^"]*"|'[^']*'|[^<>"'])*>?|</([A-Za-z][^\t\n\f\r />]*)[^<>]*>""",
+    re.S,
+)
+RAW_ELEMENTS = ("pre", "script", "style", "textarea")
+# GitHub reads such a tag only with ASCII white space after the name.
+GITHUB_RAW_TAG_RE = re.compile(r"<(?a:pre|script|style|textarea)(?=[ \t\v\f\r>]|$)", re.I)
+# A line where only markdown-it reads such a tag, also after list markers:
+# other white space follows the name, such as a non-breaking space. The match
+# ends at the "<". GitHub reads such a line as paragraph text.
+MARKDOWN_IT_RAW_TAG_RE = re.compile(
+    r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*(?=<(?a:pre|script|style|textarea)[^\S \t\n\v\f\r])", re.I
+)
+# The other HTML blocks that a blank line does not end, in both parsers: a
+# comment, a CDATA section, a processing instruction, and a declaration,
+# which starts with "<!" and an uppercase letter. Each one ends at the line
+# that holds its end (see RAW_ENDS), which can be its first line.
+RAW_START_RE = re.compile(r"<(!--|!\[CDATA\[|\?|![A-Z])")
+RAW_ENDS = {"!--": "-->", "![CDATA[": "]]>", "?": "?>"}
+# markdown-it also reads "<!" and a lowercase letter as the start of a
+# declaration, also after list markers. GitHub reads such a line as
+# paragraph text.
+LOWERCASE_DECLARATION_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*<![a-z]")
+# The tag names that start an HTML block of type 6 in CommonMark in both
+# parsers. markdown-it also has "search", and GitHub also has "source".
+HTML_BLOCK_NAMES = (
+    "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|"
+    "dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|"
+    "menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|summary|table|tbody|td|tfoot|th|thead|title|tr|"
+    "track|ul"
+)
+
+
+def html_block_patterns(names: str, space: str, unquoted: str, end: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Return the patterns of a line that starts an HTML block that a blank
+    line ends, for one parser: a tag from ``names`` (type 6 in CommonMark),
+    and a whole open or closing tag with only ``end`` characters after it on
+    the line (type 7). A tag name has only ASCII letters, digits, and
+    hyphens, so "<a_b>" starts no block. ``space`` matches one white space
+    character in a tag, and ``unquoted`` one character of an attribute
+    value without quotes."""
+    attribute = rf"""{space}+[A-Za-z_:][A-Za-z0-9_.:-]*(?:{space}*={space}*(?:{unquoted}+|'[^']*'|"[^"]*"))?"""
+    tag = rf"<[A-Za-z][A-Za-z0-9-]*(?:{attribute})*{space}*/?>|</[A-Za-z][A-Za-z0-9-]*{space}*>"
+    # Without the ASCII flag, re.I also matches the dotless "i" to "i".
+    return re.compile(rf"</?(?a:{names})(?={space}|/?>|$)", re.I), re.compile(rf"(?:{tag}){end}*$")
+
+
+# markdown-it reads any Unicode white space as space in a tag, and it allows
+# no control character in an attribute value without quotes. GitHub reads
+# only ASCII white space, and it allows no vertical tab after the tag.
+MARKDOWN_IT_HTML = html_block_patterns(HTML_BLOCK_NAMES + "|search", r"\s", r"[^\x00-\x20\"'=<>`]", r"\s")
+GITHUB_HTML = html_block_patterns(
+    HTML_BLOCK_NAMES + "|source", r"[ \t\n\v\f\r]", r"[^ \t\n\v\f\r\x00\"'=<>`]", r"[ \t\n\f]"
+)
+
+
+def html_block_starts(text: str, open_both: bool, closed_both: bool) -> tuple[bool, bool]:
+    """Return whether both parsers, and whether at least one of them, read
+    ``text``, a line without its indent, as the start of an HTML block that
+    a blank line ends.
+
+    A tag of type 7 cannot start a block directly below paragraph text: it
+    continues the paragraph. ``open_both`` is True when both parsers read
+    paragraph text directly above the line in its block, and
+    ``closed_both`` when neither parser does. Both parsers replace NUL with
+    U+FFFD first.
+    """
+    s = text.replace(chr(0), chr(0xFFFD))
+    md6, md7 = MARKDOWN_IT_HTML
+    gh6, gh7 = GITHUB_HTML
+    both = (md6.match(s) or (closed_both and md7.match(s))) and (gh6.match(s) or (closed_both and gh7.match(s)))
+    one = md6.match(s) or gh6.match(s) or (not open_both and (md7.match(s) or gh7.match(s)))
+    return bool(both), bool(one)
+
+
+# One character of the alt text of an image. markdown-it reads the alt text
+# to the "]" that balances the "[" of the image, so a character is a
+# backslash escape, a character other than a bracket, or a pair of brackets
+# around alt text, up to 32 deep. ALT_WORD_CHARACTER also is no backtick and
+# no "<" (see WORD_RE).
+ALT_CHARACTER = r"""(?:\\.|[^\[\]\\])"""
+ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\])"""
+for _ in range(32):
+    ALT_CHARACTER = r"""(?:\\.|[^\[\]\\]|\[""" + ALT_CHARACTER + r"""*\])"""
+    ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\]|\[""" + ALT_WORD_CHARACTER + r"""*\])"""
+# A "code" or a "pre" element in HTML, from its start tag to its end tag,
+# with no backtick, no "<", and no "](" in its text. A backslash escapes
+# the character after it, so "\</code>" is text. markdown-it keeps each
+# space and each line end of its text, and GitHub shows them. A code span,
+# an HTML tag, or a link can hold a "</code>" that ends no element, and
+# each of them starts with one of these, so in other text the end tag can
+# be in the wrong place, and the regex does not read the element (see
+# raw_code_spans()).
+RAW_CODE_RE = re.compile(
+    "|".join(
+        rf"""<(?i:{name})(?=[\s>])(?:"[^"]*"|'[^']*'|[^<>"'])*>(?:\\[^\n]|[^<`\]\\]|\](?!\())*</(?i:{name})\s*>"""
+        for name in ("code", "pre")
+    )
+)
+# The start of the start tag of a "code" or a "pre" element in HTML.
+RAW_CODE_START_RE = re.compile(r"<(?i:code|pre)(?=[\s>])")
 # One word: characters other than a space or a tab. A code span, a wikilink,
-# a link destination in angle brackets, and an HTML tag count as one
-# character even when they contain spaces. Every other space character, such
-# as a non-breaking space, is part of a word, so the text keeps it.
+# the start of an image up to the end of its alt text with no backtick or
+# "<", a link destination in angle brackets, an inline link or image from
+# its destination to the end of a title with no backtick and no "<", a
+# "code" or a "pre" element in HTML, and an HTML tag count as one character
+# even when they contain spaces. Every other space character, such as a
+# non-breaking space, is part of a word, so the text keeps it. A backtick
+# can open a code span and a "<" an HTML tag, so a link title or an alt text
+# with one is not one character; ``link_titles`` and ``image_alts`` find a
+# change in such a text.
 WORD_RE = re.compile(
-    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|\]\(<[^<>]*>|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
+    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
+    r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
+    r"""|\]\(<[^<>]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
 )
 # A code span, and an HTML tag with its quoted attribute values. Both can
 # cross a line end. A backtick after a backslash does not open a code span.
 CODE_SPAN_RE = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
+# The destination of an inline link or image: in angle brackets, or with
+# parentheses in balanced pairs up to 32 deep, as markdown-it reads it. A
+# backslash at the end of the text is a character of the destination.
+LINK_DESTINATION = r"""(?:\\(?:.|$)|[^ \t\n()\\])"""
+for _ in range(32):
+    LINK_DESTINATION = r"""(?:\\(?:.|$)|[^ \t\n()\\]|\(""" + LINK_DESTINATION + r"""*\))"""
+# The destination of a reference definition, and the spaces in front of it,
+# as markdown-it reads it.
+REF_DESTINATION_RE = re.compile(r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)""" + LINK_DESTINATION + r"""+)""")
+# The same as GitHub reads it. A backslash escapes only ASCII punctuation, so
+# "a\ b" ends at the space. A "(" that no ")" closes is a character of the
+# destination, as in "a(b". For both parsers, a ")" that closes no "(" ends
+# the destination.
+GITHUB_ATOM = r"""\\(?:[!-/:-@\[-`{-~]|(?![!-/:-@\[-`{-~]))|[^ \t\n()\\]"""
+GITHUB_DESTINATION = "(?:" + GITHUB_ATOM + ")"
+for _ in range(32):
+    GITHUB_DESTINATION = "(?:" + GITHUB_ATOM + r"|\(" + GITHUB_DESTINATION + r"*\))"
+GITHUB_REF_DESTINATION_RE = re.compile(
+    r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)(?:""" + GITHUB_DESTINATION + r"""|\()+)"""
+)
+# The link schemes that markdown-it rejects, and the images as data that it
+# accepts. See markdown_it_rejects().
+BAD_SCHEME_RE = re.compile(r"(?:vbscript|javascript|file|data):")
+IMAGE_DATA_RE = re.compile(r"data:image/(?:gif|png|jpeg|webp);")
+# A backslash escape of an ASCII punctuation character, with the character
+# in group 1, or an entity that markdown-it can decode: a number of up to 8
+# digits, or a name.
+UNESCAPE_RE = re.compile(r"""\\([!-/:-@\[-`{-~])|&(?:#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,8}|[A-Za-z][A-Za-z0-9]{1,31});""")
+# The title of an inline link or image, in group 1. A title can cross a
+# line end. A title that is not closed goes to the end of the text.
+LINK_TITLE_RE = re.compile(
+    r"""\]\([ \t\n]*(?:<(?:\\.|[^<>\\\n])*>|"""
+    + LINK_DESTINATION
+    + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
+    re.S,
+)
+# The alt text of an image, in group 1: the text in the brackets of
+# "![alt](src)" or "![alt][ref]", with brackets in balanced pairs (see
+# ALT_CHARACTER). markdown-it puts each space and each line end of it in
+# the alt attribute of the image.
+IMAGE_ALT_RE = re.compile(r"""!\[(""" + ALT_CHARACTER + r"""*)\]""", re.S)
+# A character that starts a token in an alt text that markdown-it reads and
+# IMAGE_ALT_RE does not: a code span, an HTML tag or an autolink, or the
+# destination of a link (see image_alts()).
+ALT_TOKEN_RE = re.compile(r"[`<]|\]\(")
+# A code span, an HTML tag, or the destination and the title of a link.
+# Of two that overlap, markdown-it reads the one that starts first.
+INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
 
 
 def columns(text: str) -> int:
@@ -150,24 +362,39 @@ def indent_columns(line: str) -> int:
     return len(indent_of(line).expandtabs(4))
 
 
-def keeps_line_ends(parts: list[str], indent: int) -> bool:
+def is_underline(line: str, block: int) -> bool:
+    """True if ``line`` can be a setext underline below a paragraph whose
+    block starts at column ``block``: a line of "=" or "-" with less than 4
+    columns of indent past the block. A line with more indent is text of the
+    paragraph. When the block is unknown, ``block`` is -1, and any line of
+    "=" or "-" counts.
+    """
+    return bool(UNDERLINE_RE.match(line.strip())) and not (block >= 0 and indent_columns(line) >= block + 4)
+
+
+def keeps_line_ends(parts: list[str], indent: int, outer: Container[int] = ()) -> bool:
     """True if joining the lines ``parts`` with one space would change text.
 
     That is so in three cases:
 
     - A code span crosses a line end that has a space or a tab next to it.
-      Those spaces are text of the code span. Indent of up to ``indent``
-      columns on the next line is not text: ``indent`` is the first column
-      of the list item that holds the lines, or 0.
+      Those spaces are text of the code span. Indent of ``indent`` columns
+      on the next line is not text: ``indent`` is the first column of the
+      list item that holds the lines, or 0. A line with less indent is a
+      lazy continuation line, and GitHub keeps its indent in the code span.
+      An indent of 0 is no text either, and neither is an indent of the
+      first column of a list item in ``outer`` left of ``indent``: that
+      item holds the line and takes the indent.
     - A quoted attribute value of an HTML tag crosses a line end.
     - The lines open a code span or an HTML tag and do not close it, or they
       close one that they do not open. The rest of it is in another block,
       for example below a "Key: value" line.
     """
     text = "\n".join(parts)
+    taken = {0, indent} | {column for column in range(indent) if column in outer}
     for span in CODE_SPAN_RE.finditer(text):
         for before, after in re.findall(r"([ \t]*)\n([ \t]*)", span.group(0)):
-            if before or len(after.expandtabs(4)) > indent:
+            if before or len(after.expandtabs(4)) not in taken:
                 return True
     if any(
         "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
@@ -176,6 +403,196 @@ def keeps_line_ends(parts: list[str], indent: int) -> bool:
         return True
     rest = TAG_RE.sub("", CODE_SPAN_RE.sub("", text))
     return bool(re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest))
+
+
+def link_titles(lines: list[str]) -> list[str]:
+    """Return the text of each link title in ``lines``.
+
+    Each space and each line end in a title is text of the title. The
+    indent of a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [title.group(1) for title in LINK_TITLE_RE.finditer(text)]
+
+
+def image_alt_spans(text: str) -> list[tuple[int, int]]:
+    """Return the start and the end in ``text`` of the alt text of each image.
+
+    In an alt text, markdown-it reads a code span, an HTML tag, an autolink,
+    and a link as one token, so a bracket in one does not end the alt text.
+    IMAGE_ALT_RE does not read them. So when the alt text that it reads has
+    a backtick, a "<", or a link (see ALT_TOKEN_RE), or when it reads no alt
+    text after a "![", the alt text of that image goes from the "![" to the
+    end of ``text``.
+    """
+    spans: list[tuple[int, int]] = []
+    start = text.find("![")
+    while start >= 0:
+        alt = IMAGE_ALT_RE.match(text, start)
+        if alt is None or ALT_TOKEN_RE.search(alt.group(1)):
+            return spans + [(start, len(text))]
+        spans.append(alt.span(1))
+        start = text.find("![", alt.end())
+    return spans
+
+
+def image_alts(lines: list[str]) -> list[str]:
+    """Return the alt text of each image in ``lines`` (see image_alt_spans()).
+
+    Each space and each line end in an alt text is text of it. The indent
+    of a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [text[start:end] for start, end in image_alt_spans(text)]
+
+
+def raw_code_spans(text: str) -> list[tuple[int, int]]:
+    """Return the start and the end in ``text`` of each "code" or "pre"
+    element in HTML, from its start tag to its end tag.
+
+    RAW_CODE_RE does not read every element, for example one that holds
+    another HTML tag. When it reads no element at a start tag, the element
+    goes from its start tag to the end of ``text``. A start tag in a code
+    span is text, but the script can read a code span where markdown-it
+    reads none, for example from a backtick in a link destination. So a
+    start tag in a code span counts too.
+    """
+    spans: list[tuple[int, int]] = []
+    tag = RAW_CODE_START_RE.search(text)
+    while tag is not None:
+        element = RAW_CODE_RE.match(text, tag.start())
+        if element is None:
+            return spans + [(tag.start(), len(text))]
+        spans.append(element.span())
+        tag = RAW_CODE_START_RE.search(text, element.end())
+    return spans
+
+
+def raw_code_texts(lines: list[str]) -> list[str]:
+    """Return the text of each "code" or "pre" element in HTML in ``lines``,
+    with its tags (see raw_code_spans()).
+
+    Each space and each line end in an element is text of it. The indent of
+    a line is not.
+    """
+    text = "\n".join(line.lstrip(" \t") for line in lines)
+    return [text[start:end] for start, end in raw_code_spans(text)]
+
+
+def inside_spans(lines: list[str]) -> set[int]:
+    """Return the indexes of the lines below the first line of a code span,
+    an HTML tag, a link title (from its destination on), a "code" or a "pre"
+    element in HTML, or the alt text of an image that crosses a line end.
+
+    The script can read the lines of one paragraph as more than one block,
+    for example above and below a "Key: value" line that it keeps. A block
+    that starts on such a line can be in the code span, the tag, the title,
+    the element, or the alt text, where joining its lines can change text,
+    and its lines do not show that. So the caller keeps such a block as it
+    is. None of the five crosses a line that ends a paragraph (see
+    ``ends_paragraph``).
+    """
+    inside: set[int] = set()
+    # The lines of one paragraph in a quote stay together: a code span can
+    # cross them, and its last line alone can show a backtick that closes
+    # no code span. A paragraph in a quote starts at a line whose text, with
+    # no ">", ends a paragraph, or below a heading or a fence line. A lazy
+    # line, text with no ">" below such a paragraph, can go on with it, and
+    # so can a line with a ">" below the lazy line. The script does not tell
+    # each line that ends the quote there, and a region that is too large
+    # can read a code span across two paragraphs, which hides a span that
+    # the smaller regions find. So the regions of both readings count.
+    # The regions of the blocks of the script and of markdown-it and GitHub
+    # count too (see the ``strict`` argument of ``ends_paragraph``): a span
+    # can cross a line that only the script reads as a fence, a heading, or
+    # a list item.
+    texts = [re.sub(r"^(?:[ \t]*> ?)+", "", line) if line.lstrip(" \t").startswith(">") else None for line in lines]
+    # A quote can also open after list markers, as "> a" in "- > a". The
+    # line below can go on with the paragraph of that quote. The script does
+    # not tell whether the line is in the list item, or whether the marker
+    # starts a list item at all, so the regions of both readings count.
+    openers = list(texts)
+    for k, line in enumerate(lines):
+        item = ITEM_QUOTE_RE.match(line)
+        if openers[k] is None and item:
+            openers[k] = re.sub(r"^(?:[ \t]*> ?)+", "", line[item.end() :])
+    regions: set[tuple[int, int]] = set()
+    readings = [
+        (above, through, strict)
+        for above in ([texts] if openers == texts else [texts, openers])
+        for through, strict in ((False, False), (True, False), (False, True), (True, True))
+    ]
+    for above_texts, through_lazy_lines, strict in readings:
+        bounds: list[int] = []
+        quoted_above: str | None = None  # the text of the quote line above
+        for k, line in enumerate(lines):
+            quoted = texts[k]
+            opens = quoted_above is not None and not (
+                fence_marker(quoted_above) or is_heading_line(quoted_above.strip(" \t"), strict)
+            )
+            if ends_paragraph(line, strict) and not (
+                opens and quoted is not None and not ends_paragraph(quoted, strict)
+            ):
+                bounds.append(k)
+            lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends_paragraph(line, strict)
+            quoted_above = quoted_above if through_lazy_lines and opens and lazy else above_texts[k]
+        regions.update(zip([0] + bounds, bounds + [len(lines)]))
+    for start, end in regions:
+        if end - start < 2:
+            continue
+        # markdown-it reads the text of a quote without the ">" markers. A
+        # line with a ">" can also be text of a paragraph, so the spans of
+        # both readings count.
+        bare = [line if quoted is None else quoted for line, quoted in zip(lines[start:end], texts[start:end])]
+        for part in (lines[start:end], bare) if bare != lines[start:end] else (bare,):
+            text = "\n".join(part)
+            starts = [0]  # the offset in ``text`` of each line
+            for line in part[:-1]:
+                starts.append(starts[-1] + len(line) + 1)
+            spans = [match.span() for match in INLINE_RE.finditer(text)]
+            for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
+                above = bisect.bisect_right(starts, first) - 1
+                below = bisect.bisect_right(starts, last - 1) - 1
+                inside.update(range(start + above + 1, start + below + 1))
+    return inside
+
+
+def ends_paragraph(line: str, strict: bool) -> bool:
+    """True if ``line`` ends the paragraph above it in any container, or is
+    a fence line.
+
+    A paragraph ends at a blank line, and at a line with less than 4 columns
+    of indent that is a fence, a heading, a quote, or a list item with text
+    and, if it is ordered, with the number 1. Any other line can be text of
+    the paragraph in some container. A fence line with more indent can be
+    such text too, but it is True here: else the closing line of one fence
+    and the opening line of the next, such as the fences of two list items,
+    look like one code span, and the lines between them stay as they are.
+
+    Without ``strict``, a line is a heading or a list item as the script
+    reads blocks. With ``strict``, it is one only as markdown-it and GitHub
+    read it (see ``is_heading_line``), and the number of a list item has
+    ASCII digits only.
+    """
+    s = line.strip(" \t")
+    if not s or fence_marker(line):
+        return True
+    if indent_columns(line) >= 4:
+        return False
+    item = LIST_RE.match(line)
+    if item and item.group(4).strip(" \t") and (not strict or item.group(2).isascii()):
+        return item.group(2) in ("-", "*", "+") or int(item.group(2)[:-1]) == 1
+    return is_heading_line(s, strict) or s.startswith(">")
+
+
+def is_heading_line(text: str, strict: bool) -> bool:
+    """True if ``text``, a line with no indent, is an ATX heading.
+
+    HEADING_RE takes any space character after the "#" characters, such as
+    a non-breaking space. With ``strict``, only a space or a tab counts, as
+    in markdown-it and GitHub.
+    """
+    return bool(HEADING_RE.match(text)) and (not strict or bool(re.match(r"#{1,6}(?:[ \t]|$)", text)))
 
 
 def fence_marker(line: str) -> str | None:
@@ -194,11 +611,27 @@ def fence_marker(line: str) -> str | None:
 def starts_raw_region(line: str) -> bool:
     """True if ``line`` opens a region that a blank line does not end.
 
-    Such a region is a fenced code block, an HTML comment, or a pre, script,
-    style, or textarea element.
+    Such a region is a fenced code block, an HTML block of RAW_START_RE, or
+    a pre, script, style, or textarea element.
     """
     s = line.strip(" \t")
-    return bool(fence_marker(line) or s.startswith("<!--") or RAW_TAG_RE.match(s))
+    return bool(fence_marker(line) or RAW_START_RE.match(s) or RAW_TAG_RE.match(s))
+
+
+def split_quote_markers(line: str) -> tuple[int, str]:
+    """Return the number of quote markers at the start of ``line`` and the
+    text after them.
+
+    A quote marker can have up to 3 spaces in front of it, and one space
+    after it is part of the marker. So two lines with the same number and
+    text are the same to a parser. A tab can stand for another number of
+    columns in each line, so for a line with a tab, the number is 0 and the
+    text is the whole line.
+    """
+    if "\t" in line:
+        return 0, line
+    text = re.sub(r"^(?: {0,3}> ?)*", "", line)
+    return line[: len(line) - len(text)].count(">"), text
 
 
 def ends_with_backslash(text: str) -> bool:
@@ -206,41 +639,277 @@ def ends_with_backslash(text: str) -> bool:
     return (len(text) - len(text.rstrip("\\"))) % 2 == 1
 
 
-def fence_end(lines: list[str], i: int, marker: str, base: int) -> int:
+class LineFinder:
+    """Finds the next line of ``lines`` that passes a test.
+
+    A text can hold many regions with no closing line, and the script looks
+    for the end of each one: each search reads to the end of the text. So
+    the finder keeps, for each test, the last range of lines that it read
+    and the lines in it that pass the test. A search from a line in that
+    range reads no line again. Searches from lines in order then read each
+    line once for each test.
+    """
+
+    def __init__(self, lines: list[str]) -> None:
+        self.lines = lines
+        self.read: dict[Hashable, tuple[int, int, list[int]]] = {}
+
+    def next(self, key: Hashable, test: Callable[[str], object], start: int) -> int:
+        """Return the index of the first line from ``start`` that passes
+        ``test``, or ``len(lines)``. Calls with the same ``key`` must give
+        the same ``test``.
+        """
+        n = len(self.lines)
+        low, high, found = self.read.get(key, (0, 0, []))
+        if not low <= start <= high:
+            low, high, found = start, start, []
+        k = bisect.bisect_left(found, start)
+        if k < len(found):
+            return found[k]
+        m = next((m for m in range(high, n) if test(self.lines[m])), n)
+        if m < n:
+            found.append(m)
+        self.read[key] = (low, min(m + 1, n), found)
+        return m
+
+
+def fence_end(lines: list[str], i: int, marker: str, base: int, finder: LineFinder | None = None) -> int:
     """Return the index after the fenced code block that opens at ``lines[i]``.
 
     ``base`` is the first column of the list item that holds the block, or 0.
     The block ends after its closing fence. It also ends before a line that
     is not blank and is left of ``base``: that line is outside the list item.
-    A block with neither goes to the end of ``lines``.
+    A block with neither goes to the end of ``lines``. ``finder`` is a
+    LineFinder for ``lines``, or None.
     """
-    j = i + 1
-    while j < len(lines):
-        if lines[j].strip(" \t") and indent_columns(lines[j]) < base:
-            break
-        j += 1
-        if closes_fence(lines[j - 1], marker, base):
-            break
-    return j
+
+    def left(line: str) -> bool:
+        return bool(line.strip(" \t")) and indent_columns(line) < base
+
+    finder = finder or LineFinder(lines)
+    j = finder.next(("fence", marker, base), lambda line: left(line) or closes_fence(line, marker, base), i + 1)
+    return j if j == len(lines) or left(lines[j]) else j + 1
 
 
-def raw_region_end(lines: list[str], i: int, base: int) -> int:
+def raw_region_end(
+    lines: list[str], i: int, base: int, first: str | None = None, finder: LineFinder | None = None
+) -> int:
     """Return the index after the region that starts at ``lines[i]``.
 
-    ``lines[i]`` is a line for which ``starts_raw_region`` is true. ``base``
-    is the first column of the list item that holds the line, or 0. A region
-    with no closing line goes to the end of ``lines``.
+    ``first`` is the text of ``lines[i]`` that starts the region, such as
+    the text of a list item after its marker, or None for the whole line.
+    That text is a line for which ``starts_raw_region`` is true, or a line
+    that LOWERCASE_DECLARATION_RE matches: that region ends at the line with
+    ">". A pre, script, style, or textarea element ends at the line with
+    the end tag of any of these elements, as in both parsers. The element
+    can then still be open in the HTML (see open_element_end()). ``base``
+    is the first column of the list item that holds the region, or 0. A
+    region with no closing line goes to the end of ``lines``, or to a line
+    left of ``base`` that is not blank: that line ends the list item, and
+    the region with it. ``finder`` is a LineFinder for ``lines``, or None.
     """
-    line = lines[i]
+    line = lines[i] if first is None else first
     fence = fence_marker(line)
     if fence:
-        return fence_end(lines, i, fence, base)
-    tag = RAW_TAG_RE.match(line.strip(" \t"))
-    closing = "</" + tag.group(1).lower() + ">" if tag else "-->"
-    j = i
-    while j < len(lines) and closing not in lines[j].lower():
-        j += 1
-    return min(j + 1, len(lines))
+        return fence_end(lines, i, fence, base, finder)
+    s = line.strip(" \t")
+    tag = RAW_TAG_RE.match(s)
+    start = RAW_START_RE.match(s)
+    closing = RAW_ENDS.get(start.group(1) if start else "", ">")
+
+    def closes(text: str) -> bool:
+        return bool(RAW_TAG_END_RE.search(text)) if tag else closing in text
+
+    def left(text: str) -> bool:
+        return bool(base and text.strip(" \t")) and indent_columns(text) < base
+
+    if closes(line):
+        return i + 1
+    finder = finder or LineFinder(lines)
+    j = finder.next(("raw", None if tag else closing, base), lambda text: left(text) or closes(text), i + 1)
+    return j if j == len(lines) or left(lines[j]) else j + 1
+
+
+def open_element_end(
+    lines: list[str],
+    i: int,
+    j: int,
+    first: str | None = None,
+    code: Container[int] = (),
+    finder: LineFinder | None = None,
+) -> int:
+    """Return the end of the lines that stay as they are below the HTML in
+    ``lines[i:j]``: a region of starts_raw_region(), or the lines of an
+    HTML block. ``first`` is as in raw_region_end(). ``code`` holds the
+    indexes of the lines in ``lines[i:j]`` that hold code and no HTML, such
+    as the lines of a fenced code block.
+
+    Both parsers copy such HTML as it is. A pre, script, style, or textarea
+    element can start in it and have no end tag in it: the HTML block ended
+    at a blank line, at the end tag of another of these elements, or with
+    its list item. The element is then still open in the HTML below the
+    block, and holds the text there. So the end is after the first line
+    from ``j`` with its end tag, or at the end of ``lines``. Else it is
+    ``j``. A fence, a comment, a processing instruction, a CDATA section,
+    and a declaration open no element. ``finder`` is a LineFinder for
+    ``lines``, or None.
+    """
+    n = len(lines)
+    head = lines[i] if first is None else first
+    if j >= n or fence_marker(head) or RAW_START_RE.match(head.strip(" \t")):
+        return j
+    markup = "\n".join([head] + [lines[k] for k in range(i + 1, j) if k not in code])
+    name = ""
+    for token in HTML_TOKEN_RE.finditer(markup):
+        start, end = token.group(1), token.group(2)
+        if start and not name and start.lower() in RAW_ELEMENTS:
+            name = start.lower()
+        elif end and end.lower() == name:
+            name = ""
+    if not name:
+        return j
+    end_tag = re.compile("</" + name + r"(?=[\t\n\f\r />])[^<>]*>", re.I | re.A)
+    k = (finder or LineFinder(lines)).next(("element", name), end_tag.search, j)
+    return min(k + 1, n)
+
+
+def first_list_line(lines: list[str]) -> int:
+    """Return the index of the first line that can start a list item, or
+    ``len(lines)``.
+
+    The script can keep a list item line in a block that it does not read
+    line by line, and then it does not know the item. So only above this
+    line is the text column of the block that holds a line sure to be 0.
+    """
+    return next((k for k, line in enumerate(lines) if LIST_RE.match(line) or MARKER_RE.match(line)), len(lines))
+
+
+def markdown_it_only_block_start(lines: list[str]) -> int:
+    """Return the index of the first line where markdown-it alone reads an
+    HTML block that a blank line does not end, and the two parsers can read
+    the lines below it in different ways, or ``len(lines)``.
+
+    markdown-it reads "<!" and a lowercase letter as the start of a
+    declaration, an HTML block that ends at the line with ">". It also reads
+    a line that MARKDOWN_IT_RAW_TAG_RE matches as the start of a pre,
+    script, style, or textarea element, which ends at the line with its end
+    tag. GitHub reads such a line as paragraph text. A blank line in the
+    block ends the paragraph of GitHub, and a fence or a raw HTML region
+    that opens in the block for GitHub is text for markdown-it. In both
+    cases the two parsers can read the lines below in different ways up to
+    the end of the text.
+
+    The function does not know the block that holds a line, so it reads
+    each such line as the start of such a block, and the block ends only at
+    its end text. Above the first list item, a line with 4 columns of indent
+    is paragraph text or indented code, and starts no block. A block that
+    holds no blank line and no region also holds no line below it that
+    starts such a block, so the search goes on below its end.
+    """
+    n = len(lines)
+    first_item = first_list_line(lines)
+    i = 0
+    while i < n:
+        tag = MARKDOWN_IT_RAW_TAG_RE.match(lines[i])
+        starts = tag or LOWERCASE_DECLARATION_RE.match(lines[i])
+        if not starts or (i <= first_item and indent_columns(lines[i]) >= 4):
+            i += 1
+            continue
+        end = raw_region_end(lines, i, 0, lines[i][tag.end() :] if tag else None)
+        if any(not lines[k].strip(" \t") or starts_raw_region(lines[k]) for k in range(i + 1, end)):
+            return i
+        i = max(end, i + 1)
+    return n
+
+
+def html_block_end(
+    lines: list[str],
+    i: int,
+    text: str,
+    base: int,
+    width: int,
+    open_both: bool,
+    closed_both: bool,
+    first_item: int,
+    finder: LineFinder | None = None,
+) -> tuple[int, int]:
+    """Return the end of the lines that stay as they are from ``lines[i]``,
+    and the end of the lines below them that stay too, which is the first
+    end or later.
+
+    ``text`` is the text of ``lines[i]`` without its indent and list
+    markers. It starts with a tag, and starts no region of
+    starts_raw_region(). ``base`` is the first column of the list item that
+    holds the text, or 0. ``open_both`` and ``closed_both`` are as in
+    html_block_starts(). ``first_item`` is the index of the first list item
+    line (see first_list_line()). ``finder`` is a LineFinder for ``lines``,
+    or None.
+
+    When both parsers read an HTML block, it ends at a blank line. A line
+    left of the list item that holds the block ends the item and the block.
+    When the first line starts no HTML block, it starts a paragraph. A
+    fence, a comment, or a pre, script, style, or textarea element in it is
+    kept whole then: a blank line does not end such a region. Above
+    ``first_item``, a line with 4 columns of indent is paragraph text or
+    text of the HTML block, and opens no region. A line with a non-breaking
+    space is no blank line.
+
+    A parser can read an HTML block that starts on a line above such a
+    region. The region can then be text of that block, and a fence in it can
+    open or close on other lines. If the region holds a blank line, the
+    parsers can end the block at another line than the script. Then they can
+    read the lines below in different ways up to the end of the text, so
+    these lines stay as they are. Other blocks, such as a heading or a list
+    item, keep the fences below them as they are, but a tag of type 7 can
+    start an HTML block below them.
+
+    A pre, script, style, or textarea element can start in these lines and
+    still be open below them (see open_element_end()). The lines up to its
+    end tag stay as they are too. A fenced code block that no parser reads
+    as text of an HTML block holds no HTML. In paragraph text, a code span
+    can hold the start tag, which then opens no element, but the lines stay
+    all the same.
+    """
+    n = len(lines)
+    both, one = html_block_starts(text, open_both, closed_both)
+    # other is True when a parser can read an HTML block that starts on a
+    # line above. above_text is True when both parsers read the line above
+    # as paragraph text. Below a table header or a delimiter row, a parser
+    # can read the lines as rows of a table, which are no paragraph text
+    # (tabled).
+    other = one and not both
+    above_text, tabled, unsure = True, False, False
+    code: set[int] = set()
+    j = i + 1
+    while j < n and lines[j].strip(" \t") and indent_columns(lines[j]) >= base:
+        indented = indent_columns(lines[j]) >= 4 and j <= first_item
+        if both:
+            j += 1
+        elif indented:
+            # Paragraph text, or indented code below a block.
+            j += 1
+        elif starts_raw_region(lines[j]):
+            end = raw_region_end(lines, j, base, None, finder)
+            unsure = unsure or (other and any(not lines[k].strip(" \t") for k in range(j, end)))
+            # A fenced code block holds code, with no HTML, unless a parser
+            # reads it as text of an HTML block that starts above. A
+            # non-breaking space in front of a fence makes it paragraph text
+            # for both parsers.
+            fence = lines[j].lstrip(" \t")
+            if not other and fence[:1] in "`~" and fence_marker(fence):
+                code.update(range(j, end))
+            j, above_text = end, False
+        else:
+            kind = line_kind(lines, j, width)
+            if kind == "html":
+                starts = html_block_starts(lines[j].lstrip(" \t"), above_text, False)[1]
+                other = other or starts
+            else:
+                starts = kind not in ("text", "shell", "definition", "meta")
+            tabled = tabled or kind == "table" or is_delimiter_row(lines[j], base)
+            above_text = not (starts or tabled)
+            j += 1
+    return j, n if unsure else open_element_end(lines, i, j, text, code, finder)
 
 
 def closes_fence(line: str, marker: str, base: int) -> bool:
@@ -251,12 +920,14 @@ def closes_fence(line: str, marker: str, base: int) -> bool:
     such as "```bash" inside a "````text" block, does not close the block.
     ``base`` is the first column of the list item that holds the block, or
     0. A line that is indented 4 or more columns past ``base`` is content
-    of the block, not a closing fence.
+    of the block, not a closing fence. Only spaces and tabs can be in front
+    of the fence and after it: with a non-breaking space, the line is
+    content.
     """
-    candidate = line.strip()
+    candidate = line.strip(" \t")
     run = len(candidate) - len(candidate.lstrip(marker[0]))
     deeper = indent_columns(line) - base
-    return deeper < 4 and run >= len(marker) and not candidate[run:].strip()
+    return deeper < 4 and run >= len(marker) and not candidate[run:].strip(" \t")
 
 
 def is_shell_line(line: str) -> bool:
@@ -285,24 +956,529 @@ def is_delimiter(cells: list[str]) -> bool:
 
 def is_table_start(lines: list[str], i: int) -> bool:
     """True if ``lines[i]`` is a table header row: the next line is a
-    delimiter row with the same number of cells."""
+    delimiter row with the same number of cells.
+
+    A next line such as "- | -" starts a list item, and a list item ends
+    the paragraph above it, so it is not a delimiter row.
+    """
     if i + 1 >= len(lines) or "|" not in lines[i] or "|" not in lines[i + 1]:
+        return False
+    if LIST_RE.match(lines[i + 1]):
         return False
     delimiter = split_row(lines[i + 1])
     return is_delimiter(delimiter) and len(split_row(lines[i])) == len(delimiter)
 
 
-def continues_table(lines: list[str], i: int, width: int) -> bool:
+def is_markdown_it_table_start(lines: list[str], i: int, base: int) -> bool:
+    """True if markdown-it can read ``lines[i]`` as a table header row.
+
+    markdown-it reads more pairs of lines as a table than
+    ``is_table_start`` finds:
+
+    - A header row of one cell, such as "a |", above a delimiter row with
+      no "|", such as "---" or ":---". GitHub reads such a pair as a table
+      only when the delimiter row has a colon. Without one, GitHub reads a
+      heading.
+    - A header row that ends with a non-breaking space or another space
+      character in ``MARKDOWN_IT_SPACES``. markdown-it removes these
+      characters before it counts the cells.
+
+    A delimiter row indented 4 columns past ``base`` is indented code, and
+    is not a delimiter row. ``base`` is the first column of the list item
+    that holds ``lines[i]``, or 0. Below a header that is not left of
+    ``base``, a delimiter row left of ``base`` is a lazy continuation line
+    of the paragraph in the item, and no table starts. markdown-it reads a
+    table before a list item, so a header on the marker line of the item
+    can start a table with such a row.
+    """
+    if i + 1 >= len(lines) or indent_columns(lines[i + 1]) >= base + 4:
+        return False
+    if indent_columns(lines[i]) >= base > indent_columns(lines[i + 1]):
+        return False
+    if is_table_start(lines, i):
+        return True
+    header = lines[i].strip(MARKDOWN_IT_SPACES)
+    row = lines[i + 1]
+    if "|" not in header or LIST_RE.match(row):
+        return False
+    delimiter = split_row(row) if "|" in row else [row.strip(" \t")]
+    return len(row.strip(" \t")) > 1 and is_delimiter(delimiter) and len(split_row(header)) == len(delimiter)
+
+
+def is_delimiter_row(row: str, base: int) -> bool:
+    """True if GitHub can read ``row``, a line of a paragraph, as the
+    delimiter row of a table.
+
+    Such a row has a colon or a "|", such as ":-", "-|", or "--|--", and is
+    no list item. GitHub also takes a form feed or a vertical tab around a
+    cell as a space. A row indented 4 columns past ``base`` is not a
+    delimiter row. ``base`` is the first column of the list item that holds
+    the row, or 0.
+
+    GitHub tries such a row once. When the row makes no table, because the
+    line above has another number of cells, no later line of the paragraph
+    starts a table.
+    """
+    if indent_columns(row) >= base + 4 or LIST_RE.match(row):
+        return False
+    cells = [cell.strip(" \t\v\f") for cell in split_row(row)]
+    return is_delimiter(cells) and (":" in row or "|" in row)
+
+
+def github_paragraph_start(lines: list[str], i: int, base: int, stop: int) -> int:
+    """Return the index of the first line of the paragraph of GitHub that
+    goes on to ``lines[i]``, or ``stop`` when no line from ``lines[stop]``
+    to ``lines[i - 1]`` ends a paragraph. ``base`` is the first column of
+    the list item that holds the lines, or 0.
+
+    The paragraph goes up to a blank line at most. It starts below an ATX
+    heading, a thematic break, a fence, or the first line of an HTML block
+    of GitHub that can end a paragraph (types 1 to 6 in CommonMark). No
+    paragraph holds these lines unless they have 4 columns of indent past
+    ``base``. A fence must have only spaces and tabs in front of it here: a
+    non-breaking space makes it paragraph text.
+    """
+    k = i
+    while k > stop:
+        text = lines[k - 1].lstrip(" \t")
+        if not text:
+            break
+        if indent_columns(lines[k - 1]) < base + 4 and (
+            is_heading_line(text, True)
+            or RULE_RE.match(text.rstrip(" \t"))
+            or (text[0] in "`~" and fence_marker(text))
+            or GITHUB_RAW_TAG_RE.match(text)
+            or RAW_START_RE.match(text)
+            or GITHUB_HTML[0].match(text)
+        ):
+            break
+        k -= 1
+    return k
+
+
+def is_github_delimiter(row: str, base: int) -> bool:
+    """True if GitHub reads ``row`` as the delimiter row of a table of one
+    column, below a header row with no "|" (see ``is_delimiter_row``)."""
+    return is_delimiter_row(row, base) and len(split_row(row)) == 1
+
+
+def is_github_table_start(lines: list[str], i: int, base: int) -> bool:
+    """True if GitHub reads ``lines[i]``, paragraph text with no "|", as
+    the header row of a table of one column (see ``is_github_delimiter``).
+
+    markdown-it reads no table there: it needs a "|" in the header row.
+    ``base`` is the first column of the list item that holds ``lines[i]``,
+    or 0.
+    """
+    if i + 1 >= len(lines) or "|" in lines[i] or not lines[i].strip(" \t"):
+        return False
+    return is_github_delimiter(lines[i + 1], base)
+
+
+def has_markdown_it_table(lines: list[str], i: int, j: int, base: int) -> bool:
+    """True if markdown-it reads a table in ``lines[i:j]``, lines that start
+    as paragraph text. Then the last of these lines are table rows for it.
+
+    A line indented 4 columns past ``base`` starts no table: markdown-it
+    reads it as text of the paragraph above, or as indented code. ``base``
+    is the first column of the list item that holds the lines, or 0.
+    """
+    return any(indent_columns(lines[k]) < base + 4 and is_markdown_it_table_start(lines, k, base) for k in range(i, j))
+
+
+def item_columns(line: str) -> tuple[list[int], str]:
+    """Return the text column of each list item that starts on ``line``,
+    and the text of the last one.
+
+    A list item can start with another one, as in "- - a" or "1. - a",
+    where the text columns are 2 and 4, and 3 and 5. The text column of an
+    item with no text is one column past its marker, and so is the text
+    column of an item whose marker has more than 4 columns of spaces or
+    tabs after it: those columns start indented code in the item, so its
+    text starts with a space or a tab. A tab goes to the next multiple of 4
+    columns.
+    """
+    found: list[int] = []
+    offset = 0
+    rest = line
+    while not RULE_RE.match(rest.strip(" \t")):
+        empty = MARKER_RE.match(rest)
+        if empty:
+            marker_end = offset + len(indent_of(rest)) + len(empty.group(1))
+            found.append(len(line[:marker_end].expandtabs(4)) + 1)
+            return found, ""
+        item = LIST_RE.match(rest)
+        if not item:
+            break
+        indent, bullet, gap, content = item.groups()
+        marker_end = offset + len(indent + bullet)
+        start = len(line[:marker_end].expandtabs(4))
+        offset = marker_end + len(gap)
+        end = len(line[:offset].expandtabs(4))
+        if end - start > 4:
+            found.append(start + 1)
+            return found, line[marker_end + 1 :]
+        found.append(end)
+        rest = content
+    return found, rest
+
+
+def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
     """True if ``lines[i]``, directly below a table, is a row of that table.
 
     In GitHub Flavored Markdown a table goes on to a blank line, or to the
     start of a heading, a fence, a quote, a list, a thematic break, or an
     HTML block. Every other line is a row, with or without a ``|``.
+
+    line_kind() reads some text lines as a heading or a list item, which
+    keeps their lines in a paragraph. Without ``strict``, such a line ends
+    the rows, as the script reads blocks. With ``strict``, it is a row, as
+    in markdown-it and GitHub: a heading needs a space or a tab after its
+    "#" characters, and the number of a list item needs ASCII digits. So a
+    line that starts with "#" and a non-breaking space is a row, and so is
+    a line that starts with a number with a fullwidth digit. Each line that
+    ends the rows with ``strict`` also ends them without it.
     """
     kind = line_kind(lines, i, width)
     if kind == "rule":
         return not RULE_RE.match(lines[i].strip(" \t"))
-    return kind not in ("blank", "fence", "heading", "quote", "list", "marker", "html")
+    if not strict:
+        return kind not in ("blank", "fence", "heading", "quote", "list", "marker", "html")
+    text = lines[i].lstrip(" \t")
+    if kind == "heading":
+        return not re.match(r"#{1,6}(?:[ \t]|$)", text)
+    if kind in ("list", "marker"):
+        return not re.match(r"(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)", text)
+    return kind not in ("blank", "fence", "quote", "html")
+
+
+def header_region_end(
+    lines: list[str], i: int, base: int, width: int, item: bool, finder: LineFinder | None = None
+) -> int:
+    """Return the end of the lines that stay as they are below ``lines[i]``,
+    the line directly above a table delimiter row.
+
+    These lines stay when markdown-it reads ``lines[i]`` as a table
+    header, or would read it so after a rewrite, and GitHub reads another
+    block, such as a list item, a quote, or a heading. markdown-it tries
+    its table rule before its other block rules, so it reads a line such as
+    "- a | b" above "--- | ---" as a table header, where GitHub reads a list
+    item. The two parsers then read the lines below in different ways too.
+
+    The table of markdown-it goes on to a blank line, to a line left of
+    ``base``, or to the start of another block (see ``continues_table``).
+    ``base`` is the first column of the list item that holds ``lines[i]``,
+    or 0. So the end is after the rows of that table.
+
+    ``item`` is True when ``lines[i]`` starts a list item for GitHub, and
+    markdown-it reads the whole line, with the list marker, as the table
+    header. The item of GitHub goes on past blank lines, over the lines
+    indented past its marker, and markdown-it can read such a line as
+    indented code. So the end is then after the blank lines and the
+    indented lines below the rows too. A fence or a
+    raw HTML region among those lines goes on to its closing line for
+    markdown-it, which has no list item there. So the end is after that
+    closing line. A line indented 4 columns past ``base`` opens no such
+    region: it is indented code.
+
+    Without the ``strict`` reading of ``continues_table``, the rows end at
+    each line that the script reads as another block. With it, they end
+    only where markdown-it and GitHub start another block. The end is the
+    later of the two ends, so the lines that stay include the lines of each
+    reading. ``finder`` is a LineFinder for ``lines``, or None.
+    """
+    n = len(lines)
+    margin = indent_columns(lines[i])
+    end = i + 2
+    for strict in (False, True):
+        # The delimiter row can be "---", which continues_table() reads as
+        # a rule.
+        j = i + 2
+        while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width, strict):
+            j += 1
+        while item and j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
+            opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
+            k = raw_region_end(lines, j, base, None, finder) if opens else j + 1
+            end = max(end, open_element_end(lines, j, k, finder=finder) if opens else k)
+            j = k
+        end = max(end, j)
+    return end
+
+
+def lazy_region_end(lines: list[str], i: int, column: int, finder: LineFinder | None = None) -> int:
+    """Return the end of the lines that stay as they are from ``lines[i]``.
+
+    ``lines[i]`` is a line of paragraph text left of ``column``, the text
+    column of a list item. Directly below an open paragraph of the item, a
+    Markdown parser reads the line as a lazy continuation line of that
+    paragraph, and the item goes on. Below any other block, the line starts
+    a paragraph below the list. The script cannot always tell which block
+    ends the item. The two readings put the lines below in different blocks:
+    a line indented past ``lines[i]`` can be in the item, or it can be text
+    or indented code below the list.
+
+    So the end is at the first line that is not indented past ``lines[i]``
+    and is directly below a blank line. Below a line that is not blank, a
+    line can be a lazy continuation line again. An ATX heading with less
+    than 4 columns of indent that is not indented past ``lines[i]`` is an
+    end too: it ends a paragraph in both readings. A fence or a raw HTML
+    region among the lines goes on to its closing line in both readings.
+
+    ``lines[i]`` can also be the line with the least indent of a reference
+    definition that markdown-it and GitHub read in different ways (see
+    definition_end()). ``column`` is then the text column of the list item
+    that holds the definition, or 0. The two parsers can put the lines below
+    in different blocks in the same way. At the end, both read the same
+    blocks again: no paragraph is open there, and the line ends each list
+    item that is indented past it.
+
+    For a line ``k`` in these lines that is not left of ``lines[i]``, the
+    end is the same or before. So the caller need not call the function for
+    ``k``. ``finder`` is a LineFinder for ``lines``, or None.
+    """
+    n = len(lines)
+    margin = indent_columns(lines[i])
+    j = i
+    while j < n:
+        line = lines[j]
+        indent = indent_columns(line)
+        if not line.strip(" \t"):
+            j += 1
+            continue
+        heading = indent < 4 and is_heading_line(line.lstrip(" \t"), True)
+        if j > i and indent <= margin and (heading or not lines[j - 1].strip(" \t")):
+            break
+        end = j + 1
+        if starts_raw_region(line):
+            # A fence opens in the item at less than 4 columns past
+            # ``column``, and below the list at less than 4 columns.
+            if indent < column + 4:
+                end = max(
+                    end, open_element_end(lines, j, raw_region_end(lines, j, column, None, finder), finder=finder)
+                )
+            if indent < 4:
+                end = max(end, open_element_end(lines, j, raw_region_end(lines, j, 0, None, finder), finder=finder))
+        j = end
+    return j
+
+
+def markdown_it_rejects(destination: str) -> bool:
+    """True if markdown-it rejects ``destination``, the link destination of
+    a reference definition as it is in the source, with the spaces in front
+    of it and its angle brackets.
+
+    markdown-it decodes the escapes and the entities in one pass, and
+    rejects a "javascript:", "vbscript:", "file:", or "data:" link, except a
+    "data:" link to a GIF, PNG, JPEG, or WebP image. Then the definition is
+    paragraph text for it. So an escaped "&" starts no entity, and an entity
+    without its ";" stays as it is.
+    """
+
+    def decode(match: re.Match[str]) -> str:
+        entity = match.group()
+        if match.group(1):
+            return match.group(1)
+        if entity[1] != "#":
+            return html.entities.html5.get(entity[1:], entity)
+        code = int(entity[3:-1], 16) if entity[2] in "xX" else int(entity[2:-1])
+        # markdown-it does not decode the number of a control character, a
+        # surrogate, or a noncharacter, or a number past the last character.
+        invalid = (
+            code < 9
+            or code == 11
+            or 14 <= code < 32
+            or 127 <= code < 160
+            or 0xD800 <= code < 0xE000
+            or 0xFDD0 <= code < 0xFDF0
+            or code & 0xFFFE == 0xFFFE
+            or code > 0x10FFFF
+        )
+        return entity if invalid else chr(code)
+
+    url = destination.strip(" \t")
+    if url.startswith("<"):
+        url = url[1:-1]
+    url = UNESCAPE_RE.sub(decode, url).strip().lower()
+    return bool(BAD_SCHEME_RE.match(url)) and not IMAGE_DATA_RE.match(url)
+
+
+def ref_def_end(lines: list[str], i: int, width: int, md_base: int | None = None) -> int | None:
+    """Return the end of the lines of the reference definition at line ``i``,
+    or None when the lines there are no definition but paragraph text. See
+    ref_def_read().
+    """
+    return ref_def_read(lines, i, width, md_base)[0]
+
+
+def ref_def_read(lines: list[str], i: int, width: int, md_base: int | None = None) -> tuple[int | None, int, int]:
+    """Return the end of the lines of the reference definition at line ``i``,
+    or None when the lines there are no definition but paragraph text, and
+    the index of the first and of the last line of its title, valid or not.
+    When no title starts, both indexes are the same line.
+
+    The destination of a definition can be on the line below the label, and
+    its title can start on the line of the destination or on the line below
+    it. Only the lines of a valid definition count: the lines below them are
+    blocks of their own.
+
+    The two parsers read some definitions in different ways. With
+    ``md_base`` unset, the lines are read as GitHub reads them: a label of
+    more than 999 characters starts no definition. When ``md_base`` is set,
+    the lines are read as markdown-it reads them in a block whose first
+    column is ``md_base``. Then a label of only white space, such as a
+    non-breaking space, starts no definition, a table header ends the
+    definition, and some destinations are not valid (see
+    markdown_it_rejects()).
+    """
+    k, line = i, lines[i]
+    label = REF_DEF_RE.match(line)
+    if not label:
+        return None, i, i
+    # GitHub rejects a label of more than 999 characters. The check counts
+    # UTF-8 bytes, which are at least as many. When the two readings differ,
+    # the caller keeps the lines, so a label that is too long here is safe.
+    if md_base is None and len(label.group(1).strip()[1:-2].encode("utf-8")) > 999:
+        return None, i, i
+    if md_base is not None and not label.group(1).strip()[1:-2].strip(MARKDOWN_IT_SPACES + "\ufeff"):
+        return None, i, i
+    start = label.end(1)
+    if not line[start:].strip():
+        k += 1
+        if not continues_definition(lines, k, width, md_base):
+            return None, i, i
+        line, start = lines[k], 0
+    destination = (GITHUB_REF_DESTINATION_RE if md_base is None else REF_DESTINATION_RE).match(line, start)
+    if not destination or (md_base is not None and markdown_it_rejects(destination.group())):
+        return None, k, k
+    rest = line[destination.end() :]
+    if not rest.strip(" \t"):
+        # A title below the destination is optional: when it is not valid,
+        # the definition ends at the destination.
+        if not continues_definition(lines, k + 1, width, md_base):
+            return k + 1, k + 1, k + 1
+        indent = len(lines[k + 1]) - len(lines[k + 1].lstrip(" \t"))
+        title_end, last = ref_title_end(lines, k + 1, indent, width, md_base)
+        return k + 1 if title_end is None else title_end, k + 1, last
+    # A title on the line of the destination must be valid, and spaces must
+    # come before it.
+    if rest[:1] not in " \t":
+        return None, k, k
+    title_end, last = ref_title_end(lines, k, len(line) - len(rest.lstrip(" \t")), width, md_base)
+    return title_end, k, last
+
+
+def definition_end(lines: list[str], i: int, width: int, base: int) -> tuple[int | None, bool]:
+    """Return the end of the lines of the reference definition at line
+    ``i``, and True if markdown-it and GitHub read these lines in different
+    ways. ``base`` is the first column of the list item that holds the line,
+    or 0.
+
+    The end is None when both parsers read paragraph text there. When the
+    readings differ, one parser can read paragraph text or a table below a
+    shorter definition, and the end covers the lines of both readings.
+
+    The readings also differ when both parsers read the same definition,
+    but not the line below it. GitHub reads a definition as text of a
+    paragraph, and takes it out of the paragraph when the paragraph ends.
+    So for GitHub the paragraph goes on in the line below, unless that line
+    starts a block that ends a paragraph. markdown-it reads the definition
+    as a block of its own. Both read the line below in the same way when it
+    is a blank line, paragraph text, a heading, a fence, a quote, another
+    definition, or a list item with text and a bullet or the number 1 (see
+    ends_paragraph()), in the block of the definition. Any other line counts
+    as read in different ways, such as indented code, a line left of the
+    list item, a table, an empty list item, "2. x", or "---". GitHub also
+    ends a list item that holds only definitions at the line below two
+    blank lines, and markdown-it does not. So two blank lines below a
+    definition in a list item count as read in different ways too.
+    """
+    github = ref_def_end(lines, i, width)
+    markdown_it = ref_def_end(lines, i, width, base)
+    if github != markdown_it:
+        return max(end for end in (github, markdown_it, i + 1) if end is not None), True
+    if github is None or github >= len(lines):
+        return github, False
+    if not lines[github].strip(" \t"):
+        below = lines[github + 1 : github + 2]
+        return github, base > 0 and bool(below) and not below[0].strip(" \t")
+    kind = line_kind(lines, github, width)
+    alike = (
+        kind
+        in (
+            "text",
+            "meta",
+            "shell",
+            "definition",
+            "ref",
+            "heading",
+            "fence",
+            "quote",
+            "math",
+        )
+        or (kind == "list" and ends_paragraph(lines[github], True))
+    ) and base <= indent_columns(lines[github]) < base + 4
+    return github, not alike
+
+
+def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int | None) -> tuple[int | None, int]:
+    """Return the end of the title of a reference definition that starts at
+    column ``start`` of line ``k``, or None when no valid title starts there,
+    and the index of the last line of the title, valid or not.
+
+    A title can cross line ends, but not a blank line or a line that starts
+    another block. Only spaces can follow it on its last line. See
+    ref_def_end() for ``md_base``.
+    """
+    head = lines[k][start : start + 1]
+    if head not in TITLE_BODY_RE:
+        return None, k
+    close = ")" if head == "(" else head
+    body = lines[k][start + 1 :]
+    while True:
+        found = TITLE_BODY_RE[head].match(body)
+        end = found.end() if found else 0
+        if body[end : end + 1] == close:
+            return (k + 1 if not body[end + 1 :].strip(" \t") else None), k
+        if body[end : end + 1] == "(":
+            return None, k
+        if not continues_definition(lines, k + 1, width, md_base):
+            return None, k
+        k += 1
+        body = lines[k]
+
+
+def continues_definition(lines: list[str], k: int, width: int, md_base: int | None = None) -> bool:
+    """True if ``lines[k]`` can be a line of the reference definition above
+    it: it is not blank, and it starts no block that ends the definition.
+
+    A line of "=" or of "--" ends no definition, but "---" and an empty list
+    item "-" do. A line with only a non-breaking space is not blank. See
+    ref_def_end() for ``md_base``. A line with a "|" that starts no table is
+    text. So is a line indented 4 columns past the block: no block starts
+    there. For GitHub, the block starts at column 0, which counts more lines
+    as text in a list item. markdown-it ends a definition at any list item.
+    GitHub reads a definition as text of a paragraph, and below paragraph
+    text a list starts only at an item that has text and a bullet or the
+    number 1. So for GitHub, "2) x", "*", and "1." go on with the
+    definition.
+    """
+    if k >= len(lines) or not lines[k].strip(" \t"):
+        return False
+    if indent_columns(lines[k]) >= (md_base or 0) + 4:
+        return True
+    if md_base is not None and is_markdown_it_table_start(lines, k, md_base):
+        return False
+    kind = line_kind(lines, k, width)
+    if kind == "table":
+        return md_base is not None or not is_table_start(lines, k)
+    if kind == "rule":
+        return not RULE_RE.match(lines[k].strip(" \t")) and not MARKER_RE.match(lines[k])
+    if md_base is None and kind in ("list", "marker"):
+        item = LIST_RE.match(lines[k])
+        number = item.group(2)[:-1] if item else ""
+        # GitHub reads only ASCII digits as a list number.
+        return not (item and item.group(4).strip(" \t") and (not number or (number.isascii() and int(number) == 1)))
+    return kind in TITLE_KINDS
 
 
 def line_kind(lines: list[str], i: int, width: int) -> str:
@@ -346,7 +1522,29 @@ def line_kind(lines: list[str], i: int, width: int) -> str:
     return "text"
 
 
-def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
+def indented_text_end(lines: list[str], i: int, base: int | None) -> int:
+    """Return the end of the lines that stay as they are because of
+    ``lines[i]``, the line directly below paragraph text that the script
+    does not join to that text, or 0 when no lines stay.
+
+    A line indented 4 columns past ``base`` is text of the paragraph for a
+    Markdown parser, whatever it holds: indented code cannot start below
+    paragraph text, and no other block starts at that indent. So "    ```"
+    there opens no fence, and a code span can go on past it. The script
+    reads such a line as another block. So the paragraph and the lines below
+    it stay as they are, up to the next blank line. ``base`` is the first
+    column of the list item that holds the paragraph, or 0. It is None when
+    the script cannot tell that block.
+    """
+    n = len(lines)
+    if base is None or i >= n or not lines[i].strip(" \t") or indent_columns(lines[i]) < base + 4:
+        return 0
+    while i < n and lines[i].strip(" \t"):
+        i += 1
+    return i
+
+
+def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
     """Wrap ``text`` to ``width`` columns.
 
     ``first`` is the prefix of the first line and ``rest`` the prefix of
@@ -370,6 +1568,7 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
         """
         line = prefix + words[start][1]
         used = columns(line)
+        sizes = [len(line)]  # the length of the line after each word
         end = start + 1
         while end < stop:
             gap, word = words[end]
@@ -383,13 +1582,15 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
                     break
             line += " " * gap + word
             used += gap + need
+            sizes.append(len(line))
             end += 1
         # A line must not end with a backslash: before a line end it makes
         # a hard break, and the backslash is not shown. So the word with
-        # the backslash goes to the next line.
-        if start + 1 < end < len(words) and ends_with_backslash(words[end - 1][1]):
-            return fill(start, prefix, stop=end - 1)
-        return end, line
+        # the backslash goes to the next line, and so does each word before
+        # it that ends with a backslash too.
+        while start + 1 < end < len(words) and ends_with_backslash(words[end - 1][1]):
+            end -= 1
+        return end, line[: sizes[end - start - 1]]
 
     def unsafe(line: str) -> bool:
         return line_kind([line], 0, width) != "text"
@@ -413,50 +1614,138 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str]:
     return [line for _, _, line in rows]
 
 
+def wrap(text: str, first: str, rest: str, width: int) -> list[str] | None:
+    """Wrap ``text`` to ``width`` columns with ``wrap_once``, so that a
+    second run gives the same lines.
+
+    A line keeps the source gap of more than one space between two words.
+    At a line break, a second run sees one space in place of that gap, and
+    can break the lines in another way, for example when a word moved down
+    to the next line above. So the text that a second run sees is wrapped
+    again. If that gives other lines, the same check is done on them. If
+    they change again, return None: the caller keeps the source lines.
+    """
+    result = wrap_once(text, first, rest, width)
+    for _ in range(2):
+        again = " ".join(line[len(rest if k else first) :].strip(" \t") for k, line in enumerate(result))
+        if again == text:
+            return result
+        retry = wrap_once(again, first, rest, width)
+        if retry == result:
+            return result
+        text, result = again, retry
+    return None
+
+
 def wrap_block(
-    parts: list[str], first: str, rest: str, width: int, below: list[str], container: int
+    parts: list[str], first: str, rest: str, width: int, below: list[str], container: int, outer: Container[int] = ()
 ) -> list[str] | None:
     """Wrap the source lines of one paragraph or one list item.
 
     A source line that ends with a hard break ends a wrapped line too.
     Return None when joining the lines would change text (see
-    ``keeps_line_ends``), or when the wrapped lines would not be read as one block of
-    prose again; the caller then keeps the source lines. ``below`` holds
-    the source line under the block, if there is one: a wrapped last line
-    must not become the header row of a table whose delimiter row is that
-    line. ``container`` is the first column of the list item that holds
-    the block, or 0.
+    ``keeps_line_ends``), when two source lines are a table header row and
+    its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
+    when a source line or a wrapped line is a delimiter row for GitHub (see
+    ``is_delimiter_row``),
+    when a second run would wrap the lines in another way (see ``wrap``),
+    when the wrapped lines would not be read as one block of prose again,
+    or when they change the text of a link title, the alt text of an image,
+    or the text of a "code" or a "pre" element in HTML (see ``link_titles``,
+    ``image_alts``, and ``raw_code_texts``); the caller then keeps the
+    source lines. ``below`` holds the
+    source line under the block, if there is one: a wrapped last line must
+    not become the header row of a table whose delimiter row is that line.
+    ``container`` is the first column of the list item that holds the
+    block, or 0. ``outer`` holds the first columns of the list items that
+    are open (see ``keeps_line_ends``).
     """
-    if keeps_line_ends(parts, container):
+    if keeps_line_ends(parts, container, outer):
+        return None
+    # The label of a reference definition can go over more than one line,
+    # as "[a" above "b]: /u", and the script reads such a definition as
+    # paragraph text. Joined with "foo" below it, the lines would be
+    # "[a b]: /u foo", which is no definition.
+    label = REF_DEF_RE.match("\n".join(parts))
+    if label and "\n" in label.group(0):
+        return None
+    # Such a pair is a one-column table, such as "a |" above ":---", which
+    # is_table_start() does not find. GitHub reads it as a table too when
+    # the delimiter row has a colon, and it reads "a" above ":---" as one.
+    if any(
+        is_markdown_it_table_start(parts, k, container) or is_github_table_start(parts, k, container)
+        for k in range(len(parts) - 1)
+    ):
+        return None
+    # A delimiter row that makes no table stops a table below it in the
+    # paragraph of GitHub, which can go on past the block, for example past
+    # a line "$$" that the script reads as math. Joined, the row is gone.
+    if any(is_delimiter_row(part, container) for part in parts):
+        return None
+    # The paragraph can go on below the block: past a line that the script
+    # reads as another block, such as "[a]: /u" below "a\ ", or on a lazy
+    # line below a quote. A backslash at the end of the last line is then a
+    # hard line break, and the rewrite would remove the spaces after it.
+    last = parts[-1].rstrip(" \t")
+    if last != parts[-1] and ends_with_backslash(last):
         return None
     out: list[str] = []
     chunk: list[str] = []
     chunk_ends: set[int] = set()  # indexes in ``out`` of the last line of each chunk
 
-    def flush(two_spaces: bool) -> None:
+    def flush(tail: str) -> bool:
+        """Wrap the lines in ``chunk``, and put ``tail`` at the end of the
+        last line. Return False if ``wrap`` cannot."""
         text = " ".join(part.strip(" \t") for part in chunk if part.strip(" \t"))
         wrapped = wrap(text, rest if out else first, rest, width)
-        if two_spaces:
-            wrapped[-1] += "  "
+        if wrapped is None:
+            return False
+        wrapped[-1] += tail
         out.extend(wrapped)
         chunk_ends.add(len(out) - 1)
         chunk.clear()
+        return True
 
     for raw in parts:
         chunk.append(raw)
         if HARD_BREAK_RE.search(raw):
-            flush(raw.endswith("  "))
-    if chunk:
-        flush(False)
+            text = raw.rstrip(" \t")
+            tail = raw[len(text) :]
+            # Two spaces make the hard break. But markdown-it keeps a tab in
+            # front of the last spaces as text, and a backslash takes the
+            # space or tab after it as text. Then the line keeps its spaces
+            # and tabs.
+            if tail and "\t" not in tail and not ends_with_backslash(text):
+                tail = "  "
+            if not flush(tail):
+                return None
+    if chunk and not flush(""):
+        return None
 
     check = out + below
-    if is_table_start(check, 0):
+    if any(
+        is_markdown_it_table_start(check, k, container) or is_github_table_start(check, k, container)
+        for k in range(len(out))
+    ):
+        return None
+    if any(is_delimiter_row(line, container) for line in [out[0][len(first) :]] + out[1:]):
         return None
     if any(line_kind(check, k, width) != "text" for k in range(1, len(out))):
+        return None
+    # The text of the first line keeps its first word, but it can end there.
+    # Then the line, or its text in a list item, can be a thematic break,
+    # such as "***" or "* **", which ends the paragraph or fills the item.
+    if any(RULE_RE.match(text.strip(" \t")) for text in (out[0], out[0][len(first) :])):
         return None
     # Only the last line of a chunk can end with a backslash. There it is
     # the hard break of the source, or the end of the block.
     if any(ends_with_backslash(out[k]) for k in range(len(out)) if k not in chunk_ends):
+        return None
+    if link_titles([out[0][len(first) :]] + out[1:]) != link_titles(parts):
+        return None
+    if image_alts([out[0][len(first) :]] + out[1:]) != image_alts(parts):
+        return None
+    if raw_code_texts([out[0][len(first) :]] + out[1:]) != raw_code_texts(parts):
         return None
     return out
 
@@ -531,21 +1820,93 @@ def reflow_lines(
     """
     out: list[tuple[str, int]] = []
     n = len(lines)
+    # A block that starts above this index stays as it is. The loop still
+    # reads each such block, so that the state below stays correct. See
+    # header_region_end().
+    frozen = 0
+    # For each base column, the end of the table rows below the last table
+    # header that freeze_tables() found and that is no list item.
+    table_reach: dict[int, int] = {}
+    finder = LineFinder(lines)
+    spanned = inside_spans(lines)
+    # Each block that ends below this line stays as it is (see
+    # markdown_it_only_block_start()). The line can be in any block, also in
+    # one that a scan of the loop reads, so the loop does not look for it.
+    first_item = first_list_line(lines)
+    markdown_it_only = markdown_it_only_block_start(lines)
+    # The reference definitions, valid or not, that a paragraph on one of the
+    # two lines below can change: there the paragraph can hold the
+    # destination or the start of the title. For each: the index of its first
+    # line, the text of that line, which in a list item has no marker, and the
+    # first column of the list item that holds it, or 0.
+    definitions: list[tuple[int, str, int]] = []
+
+    def note_definition(source: list[str], k: int, i: int, base: int) -> None:
+        """Note the reference definition, valid or not, at ``lines[i]``.
+        ``source[k]`` is its first line, which in a list item has no marker,
+        and the lines below it are the lines below ``lines[i]``. ``base`` is
+        the first column of the list item that holds it, or 0.
+
+        Where its title goes on past its first line, a new wrap of a
+        paragraph can end the title on another line, or make it valid or not
+        valid. Then the definition takes text of the paragraph, or gives text
+        back. So the lines up to the last line of the title stay as they are.
+        """
+        nonlocal frozen
+        for md_base in (None, base):
+            _, first, last = ref_def_read(source, k, width, md_base)
+            if last > first:
+                frozen = max(frozen, i + last - k + 1)
+        definitions.append((i, source[k], base))
 
     def keep(i: int, j: int) -> None:
         out.extend((lines[k], k) for k in range(i, j))
 
+    def freeze_tables(block: list[str], start: int, base: int) -> None:
+        """Keep the lines below each line of ``block`` that markdown-it or
+        GitHub reads as a table header, with the line below it as the
+        delimiter row. ``block[k]`` stands for ``lines[start + k]``, and the
+        line below the block is ``lines[start + len(block)]``. ``block[0]``
+        can be the text of a list item without its marker. ``base`` is the
+        first column of the list item that holds the block, or 0. See
+        header_region_end(). The table rows of GitHub end where the rows of
+        markdown-it end.
+        """
+        nonlocal frozen
+        end = start + len(block)
+        check = block + lines[end : end + 1]
+        reach = table_reach.get(base, 0)
+        for k in range(len(block)):
+            if is_markdown_it_table_start(check, k, base) or is_github_table_start(check, k, base):
+                item = check[k] == lines[start + k] and bool(LIST_RE.match(check[k]))
+                # Which lines are rows does not depend on the header. So for
+                # a header that is no list item, with its delimiter row in
+                # those rows, the end is the same or before. This holds
+                # across calls too, for the same base.
+                if not item and start + k + 2 <= reach:
+                    continue
+                region = header_region_end(lines, start + k, base, width, item, finder)
+                reach = reach if item else region
+                frozen = max(frozen, region)
+        table_reach[base] = reach
+
     def put(i: int, j: int, new: list[str] | None) -> None:
-        if new is None or new == lines[i:j] or (selected and not selected(i, j)):
+        # A new first line "---" or "+++" at the start of the document would
+        # open frontmatter.
+        opens = top and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
+        stays = i < frozen or j > markdown_it_only or i in spanned or opens
+        if new is None or new == lines[i:j] or stays or (selected and not selected(i, j)):
             keep(i, j)
         else:
             out.extend((text, i) for text in new[:-1])
             out.append((new[-1], j - 1))
 
     i = 0
+    # The closing line of frontmatter starts at column 0, as Jekyll and Hugo
+    # require. An indented line such as "    ---" does not close it.
     if top and lines and lines[0].strip() in ("---", "+++"):
         marker = lines[0].strip()
-        close = next((k for k in range(1, n) if lines[k].strip() == marker), None)
+        close = next((k for k in range(1, n) if lines[k].rstrip() == marker), None)
         if close is not None:
             keep(0, close + 1)
             i = close + 1
@@ -561,9 +1922,150 @@ def reflow_lines(
     # when it looks like a table row. So a table is not formatted then.
     lazy = False
     # True while paragraph text is directly above the current line. Then a
-    # list item cannot start with a number other than 1, or with no text:
-    # a Markdown parser reads such a line as text of the paragraph.
+    # list item cannot start with a number other than 1, or with no text,
+    # in the block that holds that paragraph: a Markdown parser reads such a
+    # line as text of the paragraph.
     text_above = False
+    # The end of the lines that stay as they are below the last lazy
+    # continuation line that lazy_region_end() was called for in the main
+    # loop, and the indent of that line.
+    lazy_end = lazy_margin = 0
+    # For each column that keep_lazy_region() called lazy_region_end() with,
+    # the end that its last call gave, and the indent of the line of that
+    # call.
+    lazy_ends: dict[int, tuple[int, int]] = {}
+    # For each base that tried_delimiter() was called with, the line of its
+    # last call, the first line of the paragraph there, and its result.
+    tried: dict[int, tuple[int, int, bool]] = {}
+    # The end of the lines that keep_quoted_definition() last read.
+    quote_end = 0
+    # The index of the line below a reference definition that markdown-it
+    # and GitHub read in different ways (see definition_end()), where the
+    # definition of markdown-it ends, or -1. For GitHub, the paragraph of the
+    # definition can go on in that line. For markdown-it, the definition is
+    # a block of its own, and no paragraph is open there.
+    split = -1
+    # The first column of the block that holds the paragraph text above: 0
+    # for no list item, or the text column of a list item. -1 when that text
+    # can be lazy text of a quote, and the script cannot tell the block.
+    text_in = 0
+    # True directly below a list item with no text.
+    below_empty = False
+
+    def open_items(line: str) -> str:
+        """Add the list items that start on ``line`` to ``items``, after the
+        items that end there, and return the text of the last one."""
+        nonlocal below_empty
+        while items and items[-1] > indent_columns(line):
+            items.pop()
+        found, text = item_columns(line)
+        items.extend(found)
+        below_empty = not text.strip(" \t")
+        return text
+
+    # The end of the lines that the last call of indented_text_end() kept.
+    text_end = 0
+
+    def keep_lazy_region(k: int, column: int) -> None:
+        """Keep the lines that lazy_region_end() gives for ``lines[k]`` and
+        ``column``.
+
+        For a line in the lines that the last call for ``column`` kept, and
+        not left of the line of that call, the end is the same or before.
+        So the function makes no new call for it. Else the line of each list
+        item below a long region could search to the end of the region. The
+        end can depend on the column, so each column has its own last call.
+        """
+        nonlocal frozen
+        margin = indent_columns(lines[k])
+        end, last_margin = lazy_ends.get(column, (0, 0))
+        if k >= end or margin < last_margin:
+            end = lazy_region_end(lines, k, column, finder)
+            lazy_ends[column] = (end, margin)
+            frozen = max(frozen, end)
+
+    def tried_delimiter(k: int, base: int) -> bool:
+        """True if GitHub can have tried a delimiter row in the paragraph
+        that goes on to ``lines[k]``, a table header row of the script.
+        ``base`` is the first column of the list item that holds the lines,
+        or 0.
+
+        After a delimiter row that makes no table, GitHub starts no table in
+        the paragraph (see is_delimiter_row()). So it reads no table at
+        ``lines[k]``, where markdown-it can read one. Such a row can also be
+        ``lines[k]`` itself, below the paragraph.
+
+        When the paragraph also goes on to the header row of the last call
+        for ``base``, only the rows below that row are new. Else each header
+        row in a long paragraph could read back to the start of the
+        paragraph.
+        """
+        last, start, found = tried.get(base, (0, 0, False))
+        if last >= k:
+            last, start, found = 0, 0, False
+        first = github_paragraph_start(lines, k, base, last)
+        if first > last:
+            start, found = first, False
+        found = found or any(is_delimiter_row(lines[m], base) for m in range(max(start, last) + 1, k + 1))
+        tried[base] = (k, start, found)
+        return found
+
+    def keep_indented_text(k: int, base: int | None) -> None:
+        """Keep the lines that indented_text_end() gives for ``lines[k]``.
+
+        ``lines[text_end]`` is blank or past the last line. So a line above
+        ``text_end`` gives no later end, and the search is not done again.
+        Else each line of a long block could search to its end.
+        """
+        nonlocal frozen, text_end
+        if k >= text_end:
+            text_end = max(text_end, indented_text_end(lines, k, base))
+            frozen = max(frozen, text_end)
+
+    def keep_quoted_definition(j: int, texts: list[str], base: int, same_quote: bool = False) -> bool:
+        """Keep the lines from ``lines[j]`` on that a reference definition
+        in a quote above them can go on over, and return True if they stay.
+        ``texts`` is the text of the last paragraph of that quote, with no
+        ">" markers. ``base`` is the first column of the list item that
+        holds the quote, or 0. ``same_quote`` is True when ``lines[j]`` can
+        be a line of that quote, as below a list item whose text starts the
+        quote.
+
+        The definition can go on below the quote, on lazy continuation
+        lines: its label, its destination, and its title. A quote line below
+        them continues the same paragraph when its text can be a line of the
+        definition, so the definition can go on past it. That holds for
+        "> ===" too: markdown-it reads it as a line of a title that is still
+        open. A quote line left of ``base`` starts another quote. Such a
+        quote line can start a quote that ends at or above ``quote_end``.
+        Its lines and the lines below it give no new end and no new "]:", so
+        they are not read again.
+
+        A definition starts a paragraph, so its label starts a line of
+        ``texts``, after any quote markers and list markers. With no such
+        line, the lines below hold no definition of the quote. They do not
+        count as read either: a quote below them can hold a definition.
+        """
+        nonlocal frozen, quote_end
+        label = r"(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*\["
+        if j <= quote_end or not any(re.match(label, text) for text in texts):
+            return False
+        k = j
+        while k < n:
+            quoted = lines[k].lstrip(" ")[1:].removeprefix(" ")
+            if not continues_definition(lines, k, width) and not (
+                (j < k or same_quote)
+                and lines[k].lstrip(" ").startswith(">")
+                and indent_columns(lines[k]) >= base
+                and continues_definition([quoted], 0, width)
+            ):
+                break
+            k += 1
+        quote_end = k
+        if k > j and any("]:" in text for text in texts + lines[j:k]):
+            frozen = max(frozen, k)
+            return True
+        return False
 
     while i < n:
         line = lines[i]
@@ -572,23 +2074,54 @@ def reflow_lines(
         list_content = items[-1] if items else None
 
         if kind == "blank":
+            # A list item can start with at most one blank line, and the
+            # first line of an item with no text counts as one. So a blank
+            # line directly below such an item ends it.
+            if below_empty and items:
+                items.pop()
             keep(i, i + 1)
-            lazy = text_above = False
+            lazy = text_above = below_empty = False
             i += 1
             continue
+        below_empty = False
 
         # A block that starts left of the text of the list item ends the
         # item. A line that only continues the paragraph of the item does
         # not. Directly below an item or a quote, these lines are paragraph
         # text for a Markdown parser: a "Key: value" line, a reference
         # definition, a shell line, a definition line, and a line of "=" or
-        # of one or two "-", and a line with a "|" that starts no table.
+        # of "--", and a line with a "|" that starts no table. A table
+        # cannot start there when its delimiter row is left of the list item.
+        # A single "-" is an empty list item there. A line that only the
+        # script reads as a heading, such as "#" and a non-breaking space, is
+        # paragraph text for markdown-it and GitHub.
+        loose_heading = kind == "heading" and not is_heading_line(line.lstrip(" \t"), True)
         continues = lazy and (
             kind in ("meta", "ref", "shell", "definition")
-            or (kind == "rule" and not RULE_RE.match(line.strip(" \t")))
-            or (kind == "table" and not is_table_start(lines, i))
+            or loose_heading
+            or (kind == "rule" and not RULE_RE.match(line.strip(" \t")) and not MARKER_RE.match(line))
+            or (
+                kind == "table"
+                and (not is_table_start(lines, i) or (bool(items) and indent_columns(lines[i + 1]) < items[-1]))
+            )
         )
         margin = indent_columns(line)
+        # Left of the text of the list item, paragraph text can continue the
+        # paragraph of the item or start a paragraph below the list. See
+        # lazy_region_end(). A line in the lines that it keeps for a lazy line
+        # above, and not left of that line, needs no new call. Indented code
+        # cannot start below a paragraph, so GitHub reads a line with 4
+        # columns of indent past the block left of the item as paragraph text
+        # there too, of any kind. markdown-it can read such a line as a block
+        # that ends the item, and the script reads it as indented code. A code
+        # span can then start on the line, as on a line of four spaces and
+        # "```", and go on in the lines below it, where GitHub keeps the indent
+        # in the span. The script does not see such a span.
+        new_lazy = i >= lazy_end or margin < lazy_margin
+        indented = "`" in line and margin >= next((column for column in reversed(items) if column <= margin), 0) + 4
+        if new_lazy and lazy and items and margin < items[-1] and (continues or indented or kind in ("text", "math")):
+            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder), margin
+            frozen = max(frozen, lazy_end)
         if not continues:
             while items and margin < items[-1]:
                 items.pop()
@@ -597,66 +2130,249 @@ def reflow_lines(
         # The line is indented code when it has 4 columns of indent past the
         # list item that is still open, or past the margin when no item is open.
         # Any other line with a tab in its indent stays as it is too, except a
-        # fence line: the code block that it opens must be known.
+        # fence line or an HTML line: the code block or the HTML block that
+        # it opens must be known.
         is_code = margin >= 4 and (list_content is None or margin >= list_content + 4)
-        if is_code or ("\t" in lead and not fence_marker(line)):
-            keep(i, i + 1)
-            i += 1
-            continue
-
         # The first column of the list item that holds this line, or 0.
         item_column = list_content if list_content is not None and margin >= list_content else 0
+        # The value of text_in for paragraph text that starts or goes on at
+        # this line. Text that continues the paragraph above is in the same
+        # block. Directly below a quote, text can be lazy text of the quote.
+        if text_above:
+            holder = text_in
+        elif continues and list_content is not None:
+            holder = list_content
+        elif lazy:
+            holder = -1
+        else:
+            holder = item_column
+
+        # markdown-it reads any block as a table when its first line is a
+        # table header, such as a list item, a quote, a heading, or a
+        # "Key: value" line. A table that both parsers read is formatted
+        # below, and a line of indented code is no table header. Directly
+        # below paragraph text, a line with 4 columns of indent is no code
+        # but text of the paragraph. The script keeps it as it is, so the
+        # rows of a table that it starts must stay too. So must the rows of a
+        # table whose header has a tab in its indent: the script keeps such
+        # a line as it is.
+        if text_above if is_code else not (kind == "table" and is_table_start(lines, i) and "\t" not in lead):
+            freeze_tables(lines[i : i + 1], i, item_column)
+
+        # True if the line is paragraph text. A line of "=" or of "--" with
+        # no paragraph text above it is no setext underline but paragraph
+        # text. A single "-" is an empty list item there. The script keeps a
+        # line that only it reads as a heading as it is.
+        is_text = (
+            kind in ("text", "shell", "definition", "meta")
+            or (
+                kind == "rule"
+                and not continues
+                and not text_above
+                and line.strip(" \t") != "-"
+                and not RULE_RE.match(line.strip(" \t"))
+            )
+            or loose_heading
+        )
+
+        if is_code or ("\t" in lead and not fence_marker(line) and kind != "html"):
+            # A line with a tab that is no code can be paragraph text of a
+            # list item. Below paragraph text, "2." starts no list.
+            j = i + 1
+            if not is_code:
+                lazy = True
+                # A quote, a heading, and a list item with text and with no
+                # number other than 1 end the paragraph above them. When the
+                # text past the list and quote markers is paragraph text, a
+                # new paragraph starts in a block that the script cannot
+                # tell, so the state stays as it is.
+                ends_text = kind == "quote" or (kind == "heading" and not loose_heading)
+                item = LIST_RE.match(line)
+                if item and item.group(4).strip(" \t"):
+                    ends_text = ends_text or int(item.group(2)[:-1] or 1) == 1
+                text = re.sub(r"^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*", "", line)
+                if line_kind([text], 0, width) in ("text", "meta", "shell", "definition", "ref"):
+                    ends_text = False
+                if is_text:
+                    text_above, text_in = True, holder
+                elif ends_text:
+                    text_above = False
+                if kind == "ref" and not (text_above or continues):
+                    note_definition(lines, i, i, item_column)
+                # The quote lines below a quote line with a tab in its indent
+                # stay too: they can be in the same quote, for example in a
+                # fence that the line opens.
+                if kind == "quote":
+                    while j < n and lines[j].lstrip(" \t").startswith(">"):
+                        j += 1
+            keep(i, j)
+            i = j
+            continue
 
         fence = fence_marker(line)
         if fence:
-            j = fence_end(lines, i, fence, item_column)
+            j = fence_end(lines, i, fence, item_column, finder)
             keep(i, j)
             lazy = text_above = False
             i = j
             continue
 
         if kind in ("heading", "rule", "ref", "shell", "definition", "meta", "marker"):
-            if kind == "heading" or RULE_RE.match(line.strip(" \t")):
+            # A line with only a list marker, such as "-" or "1.", is an
+            # empty list item, except directly below paragraph text in the
+            # same block, and in a list item whose paragraph can be open. A
+            # line below the empty item that is indented to its text column
+            # is in the item. Below text that can be lazy text of a quote
+            # (text_in is -1), the line is text too.
+            if MARKER_RE.match(line):
+                block = list_content if list_content is not None else 0
+                in_paragraph = (text_above and text_in <= block) or (lazy and bool(items) and margin >= items[-1])
+                if not in_paragraph:
+                    open_items(line)
+                    lazy = text_above = False
+                elif line.strip(" \t") == "-":
+                    # There "-" is a setext underline, or it ends the
+                    # paragraph. No line can continue the paragraph below it.
+                    lazy = False
+            if (kind == "heading" and not is_text) or RULE_RE.match(line.strip(" \t")):
                 lazy = False
             # A reference definition and an empty list item cannot start
-            # below paragraph text: there they are text of that paragraph.
-            # In any other place they are not text. So they leave the state
-            # as it is.
+            # below paragraph text: there they are text of that paragraph,
+            # and so are the lines below them. In any other place they are
+            # not text. So they leave the state as it is.
             if kind not in ("ref", "marker"):
-                text_above = kind in ("shell", "definition", "meta")
-            keep(i, i + 1)
-            i += 1
+                text_above, text_in = is_text, holder
+            # A line that looks like a reference definition, but starts no
+            # valid one, is paragraph text. Below a quote or a list item
+            # whose paragraph can be open, the line can be paragraph text of
+            # that paragraph for one parser and a definition for the other:
+            # markdown-it reads a definition at the end of a quote as no
+            # paragraph, and GitHub as one. So the line counts as unsure.
+            starts_definition = kind == "ref" and not (text_above or continues)
+            if starts_definition:
+                end, unsure = definition_end(lines, i, width, item_column)
+            else:
+                end, unsure = i + 1, kind == "ref" and continues and not text_above
+            if end is None:
+                text_above, text_in = True, holder
+            elif unsure:
+                # markdown-it and GitHub read these lines, or the line below
+                # them, in different ways (see definition_end()). Below them,
+                # one parser can read paragraph text and the other a new
+                # block, so the two can also read the lines below in
+                # different ways: "===" is a setext underline below paragraph
+                # text and text below a definition. And a line left of the
+                # list item ends the item for one parser and not for the
+                # other. So the lines stay as they are up to the end that
+                # lazy_region_end() gives, where both readings agree again.
+                # The line with the least indent gives the last end.
+                text_above, text_in = True, max(holder, 0)
+                split = end if ref_def_end(lines, i, width, item_column) == end else -1
+                keep_lazy_region(min(range(i, end), key=lambda k: indent_columns(lines[k])), item_column)
+            # As an indented paragraph below, such a line of text can be in a
+            # list item.
+            if text_above and lead:
+                lazy = True
+            j = i + 1 if end is None else end
+            if starts_definition:
+                note_definition(lines, i, i, item_column)
+            # markdown-it can read a table in the lines of the definition,
+            # with rows below them. A line left of the list item can be
+            # outside the item, so such a table is looked for in the item
+            # and outside it.
+            freeze_tables(lines[i:j], i, item_column)
+            if any(indent_columns(lines[k]) < item_column for k in range(i + 1, j)):
+                freeze_tables(lines[i:j], i, 0)
+            keep(i, j)
+            i = j
             continue
 
         if kind == "math":
             s = line.strip()
+            open_end = 0  # see open_element_end()
             if len(s) > 2 and s.endswith("$$"):
                 j = i + 1
             else:
                 # A fence or a raw HTML region inside the block is kept whole.
+                # A region left of the list item is outside that item. Above
+                # the first list item line (see first_list_line()), a line
+                # with 4 columns of indent opens no region: it is paragraph
+                # text or indented code. Below a region or a blank line, no
+                # paragraph is open, so a line left of the item ends the
+                # item: the block has no closing line.
                 j = i + 1
-                while j < n and not lines[j].strip().endswith("$$"):
-                    j = raw_region_end(lines, j, item_column) if starts_raw_region(lines[j]) else j + 1
+                in_paragraph = True
+                while j < n:
+                    text = lines[j].strip(" \t")
+                    line_indent = indent_columns(lines[j])
+                    base = item_column if line_indent >= item_column else 0
+                    indented = line_indent >= 4 and j <= first_item
+                    if text and not in_paragraph and line_indent < item_column:
+                        j = n
+                    elif text.endswith("$$"):
+                        break
+                    elif starts_raw_region(lines[j]) and not indented:
+                        end = raw_region_end(lines, j, base, None, finder)
+                        open_end = max(open_end, open_element_end(lines, j, end, finder=finder))
+                        j = end
+                        in_paragraph = False
+                    else:
+                        in_paragraph = bool(text)
+                        j += 1
                 j = j + 1 if j < n else 0
             if j:
+                # markdown-it and GitHub read the block as paragraph text, in
+                # which a table can start.
+                freeze_tables(lines[i:j], i, item_column)
+                frozen = max(frozen, open_end)
                 keep(i, j)
-                text_above = False
+                # So a "-" below the block is a setext underline, not a list
+                # item, and "2)" starts no list, unless the block ends with a
+                # table.
+                text_above = not has_markdown_it_table(lines, i, j, item_column)
+                text_in = holder
+                if lead:
+                    lazy = True  # an indented paragraph can be in a list item
                 i = j
                 continue
             # No closing "$$": the line is prose. It is handled below.
 
         if kind == "html":
             if starts_raw_region(line):
-                j = raw_region_end(lines, i, item_column)
+                # The HTML block does not end at a blank line. When both
+                # parsers read it, no paragraph is open below it.
+                j = raw_region_end(lines, i, item_column, None, finder)
+                frozen = max(frozen, open_element_end(lines, i, j, finder=finder))
+                s = line.strip(" \t")
+                if RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s):
+                    lazy = False
             else:
-                # The block ends at a blank line. A fence, a comment, or a pre,
-                # script, style, or textarea element inside it is kept whole
-                # first: when the first line is a paragraph that only starts
-                # with a tag, a Markdown parser opens such a region there, and
-                # a blank line does not end that region.
-                j = i + 1
-                while j < n and lines[j].strip():
-                    j = raw_region_end(lines, j, item_column) if starts_raw_region(lines[j]) else j + 1
+                # text_above shows paragraph text that both parsers read in
+                # the block of this line. Directly below a blank line, no
+                # paragraph is open, and neither is it on the first line of
+                # the text. In other places, the script can read a block where
+                # the parsers read text, as for "#" and a non-breaking space.
+                # The text of a quote can start below text that the parsers
+                # read in the same paragraph, such as the head of an alert.
+                # Directly below a definition that the parsers read in
+                # different ways, only GitHub can have paragraph text above.
+                open_both = text_above and text_in == item_column and i != split
+                closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
+                j, open_end = html_block_end(
+                    lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item, finder
+                )
+                frozen = max(frozen, open_end)
+                # When a parser reads a paragraph that starts with a tag, a
+                # line left of the list item below the lines can be a lazy
+                # continuation line of that paragraph, as "|a|" and "|-|" in
+                # "- a", "", "  <x> text", "|a|", "|-|": they are no table.
+                # A heading, a thematic break, or a closing fence on the last
+                # line ends the paragraph, and none is open below it then.
+                last = lines[j - 1].strip(" \t")
+                ended = indent_columns(lines[j - 1]) < item_column + 4 and bool(
+                    is_heading_line(last, True) or RULE_RE.match(last) or fence_marker(last)
+                )
+                lazy = lazy or not (ended or html_block_starts(line.lstrip(" \t"), open_both, closed_both)[0])
             keep(i, j)
             text_above = False
             i = j
@@ -679,13 +2395,70 @@ def reflow_lines(
             for quoted in lines[i:j]:
                 text = quoted.lstrip(" ")[1:]
                 inner.append(text[1:] if text.startswith(" ") else text)
-            # The marker line of an alert or callout must stay alone.
-            head = inner[:1] if ALERT_RE.match(inner[0].rstrip()) else []
+            # The quote can start on the line of the list item above, as
+            # "> ~~~" in "- > ~~~". When it opens a fence or a raw HTML region
+            # there, the lines below are in that region. So the reflow reads
+            # the text of the quote on that line first. That line is not
+            # output here, so the quote stays as it is if the reflow changes
+            # more of it than the spaces of its quote markers, as in
+            # "><!-- -->" to "> <!-- -->".
+            opener: list[str] = []
+            columns, quote_above = item_columns(lines[i - 1]) if i > 0 else ([], "")
+            if columns and columns[-1] == list_content and quote_above[:1] == ">" and inside:
+                quoted = quote_above[2:] if quote_above[1:2] == " " else quote_above[1:]
+                if starts_raw_region(re.sub(r"^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*", "", quoted)):
+                    opener = [quoted]
+            # The marker line of an alert or callout must stay alone. It is
+            # the first line of the quote, so with an opener, no line here is
+            # one.
+            head = inner[:1] if not opener and ALERT_RE.match(inner[0].rstrip()) else []
             inner_width = max(width - len(lead) - 2, 1)
-            body = reflow_lines(inner[len(head) :], inner_width, table_max_width, top=False)
-            new = [lead + ">" if text == "" else lead + "> " + text for text in head + [text for text, _ in body]]
+            body = reflow_lines(opener + inner[len(head) :], inner_width, table_max_width, top=False)
+            new = [
+                lead + ">" if text == "" else lead + "> " + text
+                for text in head + [text for text, _ in body[len(opener) :]]
+            ]
+            if opener and split_quote_markers(body[0][0]) != split_quote_markers(opener[0]):
+                new = lines[i:j]
+            # Joined, the quote would be one line above a delimiter row, and
+            # markdown-it reads such a line as a table header. The lines below
+            # stay as they are too: a rewrite can remove the delimiter row,
+            # and then a second run would join the quote.
+            if is_markdown_it_table_start(new + lines[j : j + 1], 0, item_column):
+                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width, False, finder))
+            # The reflow above does not see the marker line of an alert. In
+            # the quote, markdown-it reads a marker line such as
+            # "[!NOTE] a |" above "---" as a table header, and the lines
+            # below it as rows, and GitHub reads "[!NOTE]" above ":-" so.
+            # The table ends with the quote.
+            if head and (is_markdown_it_table_start(inner, 0, 0) or is_github_table_start(inner, 0, 0)):
+                new = lines[i:j]
+            # The header row of a table of GitHub can be above the first
+            # line of the quote, which is then its delimiter row: on the line
+            # of a list marker, as in "- > foo" above "  > :-", or on a lazy
+            # line of the quote. The reflow above does not see it.
+            if is_github_delimiter(inner[0], 0):
+                new = lines[i:j]
+            # markdown-it and GitHub put a tab at the next multiple of 4
+            # columns of the line. The script reads the text of the quote
+            # from column 0, where a tab can stand for another number of
+            # columns. In "> - \tabc", "abc" is indented code in the list
+            # item, and the script reads it as text. So a quote with a tab in
+            # the start of a line stays as it is.
+            if any(START_TAB_RE.match(text) for text in inner):
+                new = lines[i:j]
+            # A reference definition in the last paragraph of the quote can
+            # go on below it. Then the quote stays as it is too, where the
+            # title can start.
+            blank = max((k for k, text in enumerate(inner) if not text.strip(" \t")), default=-1)
+            if keep_quoted_definition(j, inner[blank + 1 :], item_column):
+                new = lines[i:j]
             put(i, j, new)
-            lazy = text_above = True
+            # A line can continue the last paragraph of the quote. But a list
+            # item below the quote starts a list, also with a number other
+            # than 1 or with no text: that paragraph is not in the same block.
+            lazy = True
+            text_above = False
             i = j
             continue
 
@@ -694,7 +2467,8 @@ def reflow_lines(
             # them, up to a blank line or another block, are rows of the
             # table too in GitHub Flavored Markdown, so they stay as they are.
             # A line left of the list item that holds the table is outside it.
-            j = i + 2 if is_table_start(lines, i) else i + 1
+            table = is_table_start(lines, i)
+            j = i + 2 if table else i + 1
             while (
                 j < n
                 and "|" in lines[j]
@@ -703,13 +2477,47 @@ def reflow_lines(
             ):
                 j += 1
             tail = j
-            while tail < n and indent_columns(lines[tail]) >= item_column and continues_table(lines, tail, width):
+            while (
+                tail < n and indent_columns(lines[tail]) >= item_column and continues_table(lines, tail, width, False)
+            ):
                 tail += 1
             # Rows with different indents can be a table for one Markdown
             # parser and paragraph text for another, so they stay as they are.
+            # So do rows that GitHub reads as paragraph text after a
+            # delimiter row that it tried, and the rows of a table with a line
+            # of only "|" and white space: markdown-it reads that line as a
+            # row, and GitHub as paragraph text below the table. GitHub also
+            # takes a vertical tab and a form feed as white space there.
             uniform = all(indent_of(row) == lead for row in lines[i:j])
+            uniform = uniform and not (table and tried_delimiter(i, item_column))
+            uniform = uniform and not any(row.strip(" \t\v\f") == "|" for row in lines[i + 1 : j])
+            # Lines that are no table are paragraph text, in which
+            # markdown-it can read a table that the script does not find.
+            # The paragraph goes on over a line with 4 columns of indent
+            # below them (see indented_text_end()).
+            if not table:
+                freeze_tables(lines[i:tail], i, item_column)
+                keep_indented_text(tail, holder if holder >= 0 else None)
             put(i, j, format_table(lines[i:j], table_max_width) if uniform and not lazy else None)
-            text_above = False
+            # The rows of a table can go on below the tail, past a line that
+            # only the script reads as another block (see header_region_end()).
+            if table:
+                frozen = max(frozen, header_region_end(lines, i, item_column, width, False, finder))
+            # Lines that are no table for either parser are paragraph text.
+            # Below them, a line such as "2) second" is text too, not a list
+            # item. Lazy text of a list item or a quote does not count: below
+            # it, such a line starts a list. Text that goes on below paragraph
+            # text in a known block (text_above) counts. An underline as the
+            # last line makes the text a heading.
+            text_above = (
+                (text_above or not lazy)
+                and not is_underline(lines[tail - 1], holder)
+                and not any(is_markdown_it_table_start(lines, k, item_column) for k in range(i, tail))
+            )
+            text_in = holder
+            # As an indented paragraph, such text can be in a list item.
+            if text_above and lead:
+                lazy = True
             keep(j, tail)
             i = tail
             continue
@@ -719,58 +2527,232 @@ def reflow_lines(
             indent, bullet, gap, content = item.groups()
             prefix = indent + bullet + gap
             # Directly below a paragraph, a number other than 1 or an item
-            # with no text does not start a list: the line is text.
-            is_item = not (text_above and list_content is None and (bullet[:-1] not in ("", "1") or not content))
-            if is_item:
-                while items and items[-1] > len(indent):
-                    items.pop()
-                items.append(len(prefix) if len(gap) <= 4 else len(indent + bullet) + 1)
-            content_fence = fence_marker(content) if is_item and len(gap) <= 4 else None
-            if content_fence:
-                # The fence opens a code block in the item. The block goes on
-                # past blank lines, to its closing fence or to the end of the
-                # item.
-                j = fence_end(lines, i, content_fence, len(prefix))
+            # with no text does not start a list: the line is text. The
+            # paragraph must be in the block that holds the line. Below a
+            # paragraph in a list item that the line ends, the line starts a
+            # list item. Below text that can be lazy text of a quote (text_in
+            # is -1), the line is text too. The parsers read a number only in
+            # ASCII digits, so below paragraph text in any block, a number in
+            # other digits is text of that paragraph.
+            number = bullet[:-1]
+            block = list_content if list_content is not None else 0
+            is_item = not (
+                text_above
+                and ((text_in <= block and ((number and int(number) != 1) or not content)) or not number.isascii())
+            )
+            # A fence can open in the last list item that starts on the line,
+            # as "```" in "- - ```". The text of that item starts with a space
+            # or a tab when it starts with indented code.
+            text = open_items(line) if is_item else ""
+            if text[:1] not in ("", " ", "\t") and starts_raw_region(text):
+                # A fence or a raw HTML block in the item goes on past blank
+                # lines, to its closing line or to the end of the item. When
+                # both parsers read the block, no paragraph is open below it.
+                # Else GitHub reads the text as a paragraph.
+                j = raw_region_end(lines, i, items[-1], text, finder)
+                frozen = max(frozen, open_element_end(lines, i, j, text, finder=finder))
                 keep(i, j)
-                lazy = text_above = False
+                s = text.strip(" \t")
+                lazy = not (fence_marker(text) or RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s))
+                text_above = False
                 i = j
                 continue
-            j = i + 1
-            while j < n and line_kind(lines, j, width) == "text":
+            if text[:1] not in ("", " ", "\t") and html_block_starts(text, False, True)[1]:
+                # A parser reads an HTML block in the item, which can start
+                # with a tag of type 7: no paragraph is open there. The
+                # lines stay as they are, as for an HTML line in the main
+                # loop. One of the parsers can read a paragraph.
+                j, open_end = html_block_end(lines, i, text, items[-1], width, False, True, first_item, finder)
+                frozen = max(frozen, open_end)
+                keep(i, j)
+                lazy, text_above, text_in = True, False, items[-1]
+                i = j
+                continue
+            # The first column of the block that holds the text of the line.
+            # When the line is text below lazy text of a quote, the script
+            # cannot tell that block.
+            column = items[-1] if is_item else item_column
+            # The lines below an item continue its text only when that text
+            # starts a paragraph. They are blocks of their own, in the item or
+            # below it, when the item has no text, as the second item in
+            # "- -", and when its text is a heading, a rule, a reference
+            # definition, or indented code. Then the item ends at the first
+            # such line left of its text.
+            stripped = text.strip(" \t")
+            # The destination and the title of a definition can be on the
+            # lines below. A definition ends at a line that does not continue
+            # it, so the lines up to such a line are enough. A list item left
+            # of the text of the item starts another item, which ends the
+            # definition for both parsers. line_kind() reads the line below a
+            # line, so the lines end two lines past the stop.
+            ref_end = None
+            unsure = False
+            if is_item and REF_DEF_RE.match(text):
+                stop = i + 1
+                while continues_definition(lines, stop, width) and not (
+                    indent_columns(lines[stop]) < column
+                    and (LIST_RE.match(lines[stop]) or MARKER_RE.match(lines[stop]))
+                ):
+                    stop += 1
+                source = [text] + lines[i + 1 : stop + 2]
+                ref_end, unsure = definition_end(source, 0, width, column)
+                note_definition(source, 0, i, column)
+            has_text = (
+                text[:1] not in ("", " ", "\t")
+                and not HEADING_RE.match(stripped)
+                and not RULE_RE.match(stripped)
+                and ref_end is None
+                if is_item
+                else content
+            )
+            j = i + 1 if ref_end is None else i + ref_end
+            while has_text and j < n and line_kind(lines, j, width) == "text":
                 j += 1
+            if has_text:
+                keep_indented_text(j, column if is_item or text_in >= 0 else None)
             # The item is prose when its text does not start another block
-            # and no setext underline follows it.
+            # and no setext underline follows it. More than 4 columns of
+            # spaces and tabs after the marker start indented code. A tab
+            # goes to the next multiple of 4 columns of the line.
             is_prose = (
-                len(gap) <= 4
+                len(prefix.expandtabs(4)) - len((indent + bullet).expandtabs(4)) <= 4
                 and line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
                 and not (j < n and UNDERLINE_RE.match(lines[j].strip()))
             )
             parts = [content] + lines[i + 1 : j]
+            # Inside the item, markdown-it can read its text, or a line of
+            # it, as a table header, such as "a |" above the underline "---".
+            # The rows of a table that both parsers read there stay too: the
+            # script reads them from the delimiter row on, which starts no
+            # table for it, so it can end them too early. A line left of the
+            # item can start a table outside the item. markdown-it tries its
+            # table rule before its list rule, so in "- - a |" above "    ---"
+            # it reads a table in the first item of the line. GitHub reads one
+            # in the last item, as "- - foo" above "      :-". So both items
+            # count.
+            for base in sorted({len(prefix.expandtabs(4)), column}):
+                freeze_tables(parts, i, base)
+            if any(indent_columns(lines[k]) < column for k in range(i + 1, j)):
+                freeze_tables(parts, i, 0)
+            # A quote can start in the item, and its lines can go on below
+            # the line. A reference definition in its paragraph can go on
+            # below the line too, also past a quote line below.
+            if is_item and text[:1] == ">":
+                quoted = re.sub(r"^(?:[ \t]*> ?)+", "", text)
+                if line_kind([quoted], 0, width) in TITLE_KINDS:
+                    keep_quoted_definition(i + 1, [quoted], column, True)
             below = lines[j : j + 1]
-            put(i, j, wrap_block(parts, prefix, " " * len(prefix), width, below, len(prefix)) if is_prose else None)
+            # GitHub shows the box of a task list item as a checkbox only
+            # when a space or a tab follows it on the line. So the box keeps
+            # the first word after it on its line. When no text follows the
+            # box on its line, the lines of the item stay as they are. They
+            # stay too when the text after the box starts like a reference
+            # definition: GitHub reads that text as the start of a paragraph,
+            # where a wrap can make a definition or end one, as when the
+            # line "- [ ] [r]: /u abc" becomes "- [ ] [r]:", "  /u", "  abc".
+            task = TASK_RE.match(content) if is_item else None
+            first, words = (prefix + task.group(0), [content[task.end() :]] + parts[1:]) if task else (prefix, parts)
+            is_prose = is_prose and not (task and (task.end() == len(content) or REF_DEF_RE.match("\n".join(words))))
+            item_lines = wrap_block(words, first, " " * len(prefix), width, below, column, items) if is_prose else None
+            # The first line of the item must not get a box, as when "[" and
+            # "]" on two lines join, and a task stays done or not done (see
+            # DONE_RE). GitHub reads the text after the box, without the box,
+            # as the header row of a table above a delimiter row. markdown-it
+            # reads the box too, and the two can count other cells, as in
+            # "- [x] | a | b |" above "  | - | - |". So a task keeps its lines
+            # when the line below its first line is a delimiter row, in the
+            # source or in the wrapped lines. A line that is no list item has
+            # no box: its text wraps as paragraph text.
+            if item_lines is not None and is_item:
+                first_text = item_lines[0][len(prefix) :]
+                second_lines = (parts[1:] + below)[:1] + (item_lines[1:] + below)[:1]
+                if bool(TASK_RE.match(first_text)) != bool(task) or (
+                    task
+                    and (
+                        bool(DONE_RE.search(first_text)) != bool(DONE_RE.search(content))
+                        or any(is_delimiter(split_row(line)) for line in second_lines)
+                    )
+                ):
+                    item_lines = None
+            put(i, j, item_lines)
             if is_item:
-                lazy = True
-                text_above = False
+                lazy = bool(has_text)
+                # When the text of the item starts a paragraph, "2)" in the
+                # item below it is text of that paragraph. A quote or an HTML
+                # block is no paragraph. A line that looks like a reference
+                # definition and has text is no valid definition, so it is
+                # paragraph text.
+                text_above = bool(has_text) and line_kind([text], 0, width) in (
+                    "text",
+                    "meta",
+                    "shell",
+                    "definition",
+                    "ref",
+                )
+                text_in = column
+                if unsure:
+                    # See the ref branch above.
+                    lazy = text_above = True
+                    keep_lazy_region(min(range(i, j), key=lambda k: indent_columns(lines[k])), column)
             i = j
             continue
 
         # A paragraph. A setext underline below it makes it a heading, which
         # stays as it is together with the underline.
+        # The block that holds the paragraph is unknown below lazy text of a
+        # quote. See text_in.
         j = i + 1
         while j < n and line_kind(lines, j, width) == "text":
             j += 1
-        if j < n and UNDERLINE_RE.match(lines[j].strip()):
-            keep(i, j + 1)
-            # Below an indented paragraph, the underline can be text of a
-            # list item, and so can the lines after it.
-            lazy = lazy or bool(lead)
-            text_above = bool(lead)
-            i = j + 1
+        keep_indented_text(j, holder if holder >= 0 else None)
+        # markdown-it can read a line of the paragraph as a table header,
+        # such as "a |" above the setext underline "---".
+        freeze_tables(lines[i:j], i, item_column)
+        # A line of "=" or "-" with 4 or more columns of indent past the block
+        # is text of the paragraph, which indented_text_end() keeps.
+        if j < n and is_underline(lines[j], holder):
+            # The underline makes the paragraph a heading when it is in the
+            # block that holds the paragraph. Left of the list item that
+            # holds the paragraph, a rule such as "---" and an empty list
+            # item "-" end the item, so the loop reads them as the next
+            # block, and "===" is a lazy continuation line of the paragraph.
+            # Below lazy text of a quote, a list item can start below it in
+            # both readings.
+            heading = holder >= 0 and indent_columns(lines[j]) >= holder
+            starts_block = RULE_RE.match(lines[j].strip(" \t")) or MARKER_RE.match(lines[j])
+            end = j if holder >= 0 and not heading and starts_block else j + 1
+            keep(i, end)
+            lazy = not heading
+            text_above, text_in = not heading and holder >= 0, holder
+            i = end
             continue
-        put(i, j, wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column))
+        paragraph = wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column, items)
+        # On the two lines below a reference definition, the paragraph can
+        # hold the destination or the start of the title of the definition.
+        # A new wrap can then make the definition valid or not valid: a line
+        # of one word can be a destination, and a line that ends with a quote
+        # can end a title. Then the definition takes text of the paragraph,
+        # or gives text back. So the end of each such definition, as GitHub
+        # and as markdown-it read it, must stay the same, and so must the
+        # lines that it takes. A title that goes on past its first line keeps
+        # its lines (see note_definition()), so the line below the paragraph
+        # is enough. line_kind() reads the line below a line too.
+        definitions = [entry for entry in definitions if i <= entry[0] + 2]
+        for start, opening, base in definitions:
+            if paragraph is not None:
+                above, below = [opening] + lines[start + 1 : i], lines[j : j + 2]
+                taken = []
+                for source in (above + lines[i:j] + below, above + paragraph + below):
+                    ends = (ref_def_end(source, 0, width), ref_def_end(source, 0, width, base))
+                    taken.append([None if end is None else source[:end] for end in ends])
+                if taken[0] != taken[1]:
+                    paragraph = None
+        put(i, j, paragraph)
         if lead:
             lazy = True  # an indented paragraph can be in a list item
-        text_above = True
+        # Below a table, "2) second" starts a list.
+        text_above = not has_markdown_it_table(lines, i, j, item_column)
+        text_in = holder
         i = j
 
     return out
@@ -896,6 +2878,11 @@ def main(argv: list[str] | None = None) -> int:
         "--check",
         action="store_true",
         help="write nothing; exit with 1 if a file would change",
+    )
+    parser.add_argument(
+        "--align-tables",
+        action="store_true",
+        help="accepted and ignored: tables are aligned without it",
     )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument(

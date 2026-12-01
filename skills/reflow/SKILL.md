@@ -67,6 +67,7 @@ the user to install uv or Python. Do not reflow by hand instead.
 | `--check`             | Write nothing. Exit with 1 if a file would change.        |
 | `--lines A-B[,C-D]`   | Rewrite only the blocks on these lines. One file only.    |
 | `--changed`           | Rewrite only the blocks that differ from Git `HEAD`.      |
+| `--align-tables`      | Accepted and ignored. Tables are aligned without it.      |
 
 ## What stays unchanged
 
@@ -78,16 +79,30 @@ the user to install uv or Python. Do not reflow by hand instead.
 - A list item whose text starts with another block, such as `- > quote`.
 - A table directly below a list item or a block quote. A blank line above the
   table makes it a table that the script aligns.
+- A list item, a quote, or a heading with a `|` directly above a table delimiter
+  row, such as `- a | b` above `--- | ---`, and the lines below it that
+  markdown-it reads as rows of that table. markdown-it reads such lines as a
+  table, and GitHub does not.
 - A paragraph with a backtick that has no pair, or with a code span that has a
   space at a line end inside it.
+- A paragraph where a link title or the alt text of an image crosses a line end.
+  The title or the alt text keeps its line end.
+- Some lines of text left of the text of the list item above them (lazy
+  continuation lines), and some lines below them. Markdown parsers can read such
+  lines as part of the list item or as text below the list.
+- A paragraph above a line that is indented 4 or more columns past it and starts
+  another block, such as `    - item` or `    <pre>`, and the lines below that
+  line up to the next blank line. Markdown parsers read such a line as text of
+  the paragraph.
 - Line endings, a byte order mark, and a missing final newline.
 
 Some lines stay longer than the width. That is correct, so do not fix them by
 hand:
 
 - A table is never wrapped. It is as wide as its widest row.
-- A word is never split. A URL, a code span, a `[[wikilink]]`, and an HTML tag
-  each count as one word.
+- A word is never split. A URL, a code span, a `[[wikilink]]`, an HTML tag, a
+  link destination with its title, and an image with its alt text each count as
+  one word.
 
 ## After the run
 
