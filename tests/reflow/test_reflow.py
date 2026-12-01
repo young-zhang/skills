@@ -1966,6 +1966,26 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
 
+    def test_delimiter_row_left_of_the_list_item_starts_no_table(self) -> None:
+        # The delimiter row is a lazy continuation line of the paragraph in
+        # the list item, so no table starts, and "2)" is text of the
+        # paragraph. The lines below the blank line are code in the item.
+        for text in (
+            "- x\n  a|b\n--|--\n  2) x\n\n      a\n      b",
+            "- x\n  [ ]: a|\n-|\n  2. x\n\n      a\n      b",
+            "> - x\n>   a|b\n> --|--\n>   2) x\n>\n>       a\n>       b",
+            # markdown-it reads a table before a list item. Joined into the
+            # marker line, "a |" would make "- a | a |" a header above the
+            # delimiter row.
+            "- a |\na |\n|---|---|",
+            # The lines below the delimiter row are lazy continuation lines
+            # of the paragraph, and the list item "- x" goes on.
+            "- x\n\n  a|b\n--|--\n[r]: /u\n  2) x\n\n      a\n      b",
+            "- x\n\n  a|b\n--|--\na|b\n  2) x\n\n      a\n      b",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
     def test_table_with_a_row_of_only_a_pipe_stays(self) -> None:
         # markdown-it reads "|" as a row of the table, and GitHub as a
         # paragraph below it. Formatted, it would be a row for both.

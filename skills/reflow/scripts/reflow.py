@@ -930,9 +930,15 @@ def is_markdown_it_table_start(lines: list[str], i: int, base: int) -> bool:
 
     A delimiter row indented 4 columns past ``base`` is indented code, and
     is not a delimiter row. ``base`` is the first column of the list item
-    that holds ``lines[i]``, or 0.
+    that holds ``lines[i]``, or 0. Below a header that is not left of
+    ``base``, a delimiter row left of ``base`` is a lazy continuation line
+    of the paragraph in the item, and no table starts. markdown-it reads a
+    table before a list item, so a header on the marker line of the item
+    can start a table with such a row.
     """
     if i + 1 >= len(lines) or indent_columns(lines[i + 1]) >= base + 4:
+        return False
+    if indent_columns(lines[i]) >= base > indent_columns(lines[i + 1]):
         return False
     if is_table_start(lines, i):
         return True
