@@ -801,6 +801,35 @@ def is_delimiter_row(row: str, base: int) -> bool:
     return is_delimiter(cells) and (":" in row or "|" in row)
 
 
+def github_tried_delimiter(lines: list[str], i: int, base: int) -> bool:
+    """True if GitHub can have tried a delimiter row in the paragraph that
+    goes on to ``lines[i]``, a table header row of the script.
+
+    After a delimiter row that makes no table, GitHub starts no table in
+    the paragraph (see ``is_delimiter_row``). So it reads no table at
+    ``lines[i]``, where markdown-it can read one. Such a row can also be
+    ``lines[i]`` itself, below the paragraph. ``base`` is the first column
+    of the list item that holds the lines, or 0.
+
+    The paragraph goes up to a blank line at most. It starts below an ATX
+    heading, a thematic break, or a fence, which no paragraph holds unless
+    they have 4 columns of indent past ``base``. A fence must have only
+    spaces and tabs in front of it here: a non-breaking space makes it
+    paragraph text.
+    """
+    k = i
+    while k > 0:
+        text = lines[k - 1].lstrip(" \t")
+        if not text:
+            break
+        if indent_columns(lines[k - 1]) < base + 4 and (
+            is_heading_line(text, True) or RULE_RE.match(text.rstrip(" \t")) or (text[0] in "`~" and fence_marker(text))
+        ):
+            break
+        k -= 1
+    return any(is_delimiter_row(lines[m], base) for m in range(k + 1, i + 1))
+
+
 def is_github_delimiter(row: str, base: int) -> bool:
     """True if GitHub reads ``row`` as the delimiter row of a table of one
     column, below a header row with no "|" (see ``is_delimiter_row``)."""
@@ -2073,7 +2102,10 @@ def reflow_lines(
                 tail += 1
             # Rows with different indents can be a table for one Markdown
             # parser and paragraph text for another, so they stay as they are.
+            # So do rows that GitHub reads as paragraph text after a
+            # delimiter row that it tried.
             uniform = all(indent_of(row) == lead for row in lines[i:j])
+            uniform = uniform and not (table and github_tried_delimiter(lines, i, item_column))
             # Lines that are no table are paragraph text, in which
             # markdown-it can read a table that the script does not find.
             if not table:

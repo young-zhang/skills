@@ -1649,6 +1649,26 @@ class TableTests(unittest.TestCase):
                 self.assertEqual(reflow(text), text)
         # A wrap must not make such a row either.
         self.assertEqual(reflow("a | b | c --|--\n$$\n:-", width=9), "a | b | c --|--\n$$\n:-")
+        # markdown-it reads a table below such a row, and GitHub reads the
+        # rows as paragraph text, so they stay as they are. The row can be
+        # the header row of that table, directly below the paragraph.
+        for text in (
+            "x\n| - | - |\n| - | - |",
+            "text\n-|-\n-|-",
+            "x\n-|-\n|a|b|\n|-|-|",
+            "- x\n  | - | - |\n  | - | - |",
+            # A heading with 4 columns of indent and a fence after a
+            # non-breaking space are paragraph text.
+            "x\n-|-\n    # h\n|a|b|\n|-|-|",
+            "x\n-|-\n\u00a0~~~\n|a|b|\n|-|-|",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # A heading, a thematic break, and a fence end the paragraph. So
+        # GitHub reads the table below them, and the script aligns it.
+        for head in ("x\n|-|-|\n# h\n", "x\n|-|-|\n***\n", "```\n|-|-|\n```\n"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + "|a|b|\n|-|-|"), head + "| a   | b   |\n|-----|-----|")
 
     def test_table_rows_go_on_past_text_that_looks_like_a_block(self) -> None:
         # markdown-it and GitHub read "#" and a non-breaking space, a number
