@@ -2218,6 +2218,17 @@ def reflow_lines(
                     lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item
                 )
                 frozen = max(frozen, open_end)
+                # When a parser reads a paragraph that starts with a tag, a
+                # line left of the list item below the lines can be a lazy
+                # continuation line of that paragraph, as "|a|" and "|-|" in
+                # "- a", "", "  <x> text", "|a|", "|-|": they are no table.
+                # A heading, a thematic break, or a closing fence on the last
+                # line ends the paragraph, and none is open below it then.
+                last = lines[j - 1].strip(" \t")
+                ended = indent_columns(lines[j - 1]) < item_column + 4 and bool(
+                    is_heading_line(last, True) or RULE_RE.match(last) or fence_marker(last)
+                )
+                lazy = lazy or not (ended or html_block_starts(line.lstrip(" \t"), open_both, closed_both)[0])
             keep(i, j)
             text_above = False
             i = j

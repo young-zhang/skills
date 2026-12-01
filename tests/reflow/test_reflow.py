@@ -1727,9 +1727,20 @@ class BlockTests(unittest.TestCase):
             "- x\n  <div>\n```\na\n\nb\nc",
             "- x\n  <pre>\n</pre>\n> a\n> b",
             "- x\n\n  <div>\nb\n\n    a\n    b",
+            # "<x> text" starts a paragraph, not an HTML block. The lines
+            # left of the list item are lazy continuation lines of that
+            # paragraph, so they are no table, and the item goes on.
+            "- a\n\n  <x> text\n|a|\n|-|",
+            "- a\n\n  <x> text\n|a|\n|-|\n\n      x\n      y",
         ):
             with self.subTest(text=text[:8]):
                 self.assert_unchanged(text)
+        # A heading below "<x> text" ends that paragraph. The line left of
+        # the list item below the heading starts a paragraph, which wraps.
+        self.assertEqual(
+            reflow("- a\n\n  <x> text\n  # Heading\nalpha beta gamma delta epsilon", width=20),
+            "- a\n\n  <x> text\n  # Heading\nalpha beta gamma\ndelta epsilon",
+        )
 
     def test_paragraph_that_starts_with_an_autolink_is_wrapped(self) -> None:
         result = reflow("<https://example.com> " + LONG)
