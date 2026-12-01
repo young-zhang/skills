@@ -971,15 +971,11 @@ def is_delimiter_row(row: str, base: int) -> bool:
     return is_delimiter(cells) and (":" in row or "|" in row)
 
 
-def github_tried_delimiter(lines: list[str], i: int, base: int) -> bool:
-    """True if GitHub can have tried a delimiter row in the paragraph that
-    goes on to ``lines[i]``, a table header row of the script.
-
-    After a delimiter row that makes no table, GitHub starts no table in
-    the paragraph (see ``is_delimiter_row``). So it reads no table at
-    ``lines[i]``, where markdown-it can read one. Such a row can also be
-    ``lines[i]`` itself, below the paragraph. ``base`` is the first column
-    of the list item that holds the lines, or 0.
+def github_paragraph_start(lines: list[str], i: int, base: int, stop: int) -> int:
+    """Return the index of the first line of the paragraph of GitHub that
+    goes on to ``lines[i]``, or ``stop`` when no line from ``lines[stop]``
+    to ``lines[i - 1]`` ends a paragraph. ``base`` is the first column of
+    the list item that holds the lines, or 0.
 
     The paragraph goes up to a blank line at most. It starts below an ATX
     heading, a thematic break, or a fence, which no paragraph holds unless
@@ -988,7 +984,7 @@ def github_tried_delimiter(lines: list[str], i: int, base: int) -> bool:
     paragraph text.
     """
     k = i
-    while k > 0:
+    while k > stop:
         text = lines[k - 1].lstrip(" \t")
         if not text:
             break
@@ -997,7 +993,7 @@ def github_tried_delimiter(lines: list[str], i: int, base: int) -> bool:
         ):
             break
         k -= 1
-    return any(is_delimiter_row(lines[m], base) for m in range(k + 1, i + 1))
+    return k
 
 
 def is_github_delimiter(row: str, base: int) -> bool:
@@ -1873,6 +1869,9 @@ def reflow_lines(
     # the end that its last call gave, and the indent of the line of that
     # call.
     lazy_ends: dict[int, tuple[int, int]] = {}
+    # For each base that tried_delimiter() was called with, the line of its
+    # last call, the first line of the paragraph there, and its result.
+    tried: dict[int, tuple[int, int, bool]] = {}
     # The end of the lines that keep_quoted_definition() last read.
     quote_end = 0
     # The index of the line below a reference definition that markdown-it
@@ -1919,6 +1918,32 @@ def reflow_lines(
             end = lazy_region_end(lines, k, column)
             lazy_ends[column] = (end, margin)
             frozen = max(frozen, end)
+
+    def tried_delimiter(k: int, base: int) -> bool:
+        """True if GitHub can have tried a delimiter row in the paragraph
+        that goes on to ``lines[k]``, a table header row of the script.
+        ``base`` is the first column of the list item that holds the lines,
+        or 0.
+
+        After a delimiter row that makes no table, GitHub starts no table in
+        the paragraph (see is_delimiter_row()). So it reads no table at
+        ``lines[k]``, where markdown-it can read one. Such a row can also be
+        ``lines[k]`` itself, below the paragraph.
+
+        When the paragraph also goes on to the header row of the last call
+        for ``base``, only the rows below that row are new. Else each header
+        row in a long paragraph could read back to the start of the
+        paragraph.
+        """
+        last, start, found = tried.get(base, (0, 0, False))
+        if last >= k:
+            last, start, found = 0, 0, False
+        first = github_paragraph_start(lines, k, base, last)
+        if first > last:
+            start, found = first, False
+        found = found or any(is_delimiter_row(lines[m], base) for m in range(max(start, last) + 1, k + 1))
+        tried[base] = (k, start, found)
+        return found
 
     def keep_indented_text(k: int, base: int | None) -> None:
         """Keep the lines that indented_text_end() gives for ``lines[k]``.
@@ -2399,7 +2424,7 @@ def reflow_lines(
             # row, and GitHub as paragraph text below the table. GitHub also
             # takes a vertical tab and a form feed as white space there.
             uniform = all(indent_of(row) == lead for row in lines[i:j])
-            uniform = uniform and not (table and github_tried_delimiter(lines, i, item_column))
+            uniform = uniform and not (table and tried_delimiter(i, item_column))
             uniform = uniform and not any(row.strip(" \t\v\f") == "|" for row in lines[i + 1 : j])
             # Lines that are no table are paragraph text, in which
             # markdown-it can read a table that the script does not find.

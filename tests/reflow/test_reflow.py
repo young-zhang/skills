@@ -1438,6 +1438,22 @@ class BlockTests(unittest.TestCase):
                 self.assertEqual(reflow(text), text)
                 self.assertLess(time.perf_counter() - start, 5)
 
+    def test_many_tables_in_one_paragraph_of_github_take_linear_time(self) -> None:
+        # Above each table header, the script looks for a delimiter row
+        # that GitHub can have tried, up to the start of the paragraph (see
+        # github_paragraph_start()). No line here starts a paragraph for that
+        # function, so it reads each line above once, not again for each
+        # table header.
+        for text in ("- a\n  |a|\n  |-|\n  |b|\n" * 1500, "- a\nx | y\n--- | ---\n" * 1500):
+            with self.subTest(text=text[:12]):
+                start = time.perf_counter()
+                self.assertEqual(reflow(text), text)
+                self.assertLess(time.perf_counter() - start, 5)
+        # The blank line starts a paragraph, so the table below it has no
+        # tried delimiter row above it, and it is formatted.
+        above = "- a\n  |a|\n  |-|\n  |b|\n" * 2
+        self.assertEqual(reflow(above + "\n  |c|d|\n  |-|-|"), above + "\n  | c   | d   |\n  |-----|-----|")
+
     def test_many_definitions_take_linear_time(self) -> None:
         # A paragraph below a reference definition can change where the
         # definition ends. The script reads each definition once, also when
