@@ -889,6 +889,23 @@ class BlockTests(unittest.TestCase):
         # and opens a code block in the outer item.
         self.assert_unchanged("-\t- ```\n    ```\n    a\n    b")
 
+    def test_tab_after_a_list_marker_can_start_indented_code(self) -> None:
+        # A tab goes to the next multiple of 4 columns of the line. In
+        # "  * " and a tab, the tab goes from column 4 to column 8, so the
+        # text starts 5 columns past the marker: it is indented code, and
+        # its spaces stay.
+        for text in (
+            "- a\n  * \tb   ",
+            "- a\n  * \tb c d e f",
+            " 1. \tabc def ghi jkl",
+            "- x\n\n  - \tabc def ghi jkl",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=8), text)
+        # In "- " and a tab, the tab goes from column 2 to column 4: the text
+        # is a paragraph, and it wraps.
+        self.assertEqual(reflow("- \tabc def ghi jkl", width=8), "- \tabc\n   def\n   ghi\n   jkl")
+
     def test_tab_indented_fence_in_a_list_item_keeps_its_code(self) -> None:
         self.assert_unchanged("- item\n\t```\n  a\n  b\n\t```")
 

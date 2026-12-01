@@ -1949,9 +1949,11 @@ def reflow_lines(
             if has_text:
                 frozen = max(frozen, indented_text_end(lines, j, column if is_item or text_in >= 0 else None))
             # The item is prose when its text does not start another block
-            # and no setext underline follows it.
+            # and no setext underline follows it. More than 4 columns of
+            # spaces and tabs after the marker start indented code. A tab
+            # goes to the next multiple of 4 columns of the line.
             is_prose = (
-                len(gap) <= 4
+                len(prefix.expandtabs(4)) - len((indent + bullet).expandtabs(4)) <= 4
                 and line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
                 and not (j < n and UNDERLINE_RE.match(lines[j].strip()))
             )
