@@ -1011,6 +1011,8 @@ class BlockTests(unittest.TestCase):
             "- >a\n\n  |a|\n      --\na\n    -",
             "$$\n> a\n$$\n-\n  a\nb\n    --",
             "    ---\n```\n---\na\n    # h",
+            # A line with "|" that starts no table is paragraph text too.
+            "| a | b |\n    ```\nx t\n2. " + LONG + "\n</pre>\n    ```",
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
@@ -1246,6 +1248,17 @@ class BlockTests(unittest.TestCase):
         start = time.perf_counter()
         self.assertEqual(reflow(text), text)
         self.assertLess(time.perf_counter() - start, 5)
+
+    def test_many_indented_lines_below_paragraph_text_take_linear_time(self) -> None:
+        # Each indented line is text of the paragraph above it, and the
+        # lines below it stay as they are, up to the next blank line. The
+        # script finds that end once.
+        for unit in ("x\n    # h\n", "| a | b |\n    # h\n", "- x\n      # h\n"):
+            with self.subTest(unit=unit):
+                text = unit * 6000
+                start = time.perf_counter()
+                self.assertEqual(reflow(text), text)
+                self.assertLess(time.perf_counter() - start, 5)
 
     def test_many_table_headers_take_linear_time(self) -> None:
         # markdown-it reads each "a |" line as a table header, with the line

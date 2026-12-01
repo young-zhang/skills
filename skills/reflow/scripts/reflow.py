@@ -1854,6 +1854,21 @@ def reflow_lines(
         below_empty = not text.strip(" \t")
         return text
 
+    # The end of the lines that the last call of indented_text_end() kept.
+    text_end = 0
+
+    def keep_indented_text(k: int, base: int | None) -> None:
+        """Keep the lines that indented_text_end() gives for ``lines[k]``.
+
+        ``lines[text_end]`` is blank or past the last line. So a line above
+        ``text_end`` gives no later end, and the search is not done again.
+        Else each line of a long block could search to its end.
+        """
+        nonlocal frozen, text_end
+        if k >= text_end:
+            text_end = max(text_end, indented_text_end(lines, k, base))
+            frozen = max(frozen, text_end)
+
     while i < n:
         line = lines[i]
         lead = indent_of(line)
@@ -2240,8 +2255,11 @@ def reflow_lines(
             uniform = uniform and not (table and github_tried_delimiter(lines, i, item_column))
             # Lines that are no table are paragraph text, in which
             # markdown-it can read a table that the script does not find.
+            # The paragraph goes on over a line with 4 columns of indent
+            # below them (see indented_text_end()).
             if not table:
                 freeze_tables(lines[i:tail], i, item_column)
+                keep_indented_text(tail, holder if holder >= 0 else None)
             put(i, j, format_table(lines[i:j], table_max_width) if uniform and not lazy else None)
             # The rows of a table can go on below the tail, past a line that
             # only the script reads as another block (see header_region_end()).
@@ -2348,7 +2366,7 @@ def reflow_lines(
             while has_text and j < n and line_kind(lines, j, width) == "text":
                 j += 1
             if has_text:
-                frozen = max(frozen, indented_text_end(lines, j, column if is_item or text_in >= 0 else None))
+                keep_indented_text(j, column if is_item or text_in >= 0 else None)
             # The item is prose when its text does not start another block
             # and no setext underline follows it. More than 4 columns of
             # spaces and tabs after the marker start indented code. A tab
@@ -2436,7 +2454,7 @@ def reflow_lines(
         j = i + 1
         while j < n and line_kind(lines, j, width) == "text":
             j += 1
-        frozen = max(frozen, indented_text_end(lines, j, holder if holder >= 0 else None))
+        keep_indented_text(j, holder if holder >= 0 else None)
         # markdown-it can read a line of the paragraph as a table header,
         # such as "a |" above the setext underline "---".
         freeze_tables(lines[i:j], i, item_column)
