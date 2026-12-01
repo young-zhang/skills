@@ -79,7 +79,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Hashable
 
 # An older Python can start this file, because uv is not the only way to run
 # it. ruff calls the check outdated for its target version (UP036).
@@ -639,25 +639,61 @@ def ends_with_backslash(text: str) -> bool:
     return (len(text) - len(text.rstrip("\\"))) % 2 == 1
 
 
-def fence_end(lines: list[str], i: int, marker: str, base: int) -> int:
+class LineFinder:
+    """Finds the next line of ``lines`` that passes a test.
+
+    A text can hold many regions with no closing line, and the script looks
+    for the end of each one: each search reads to the end of the text. So
+    the finder keeps, for each test, the last range of lines that it read
+    and the lines in it that pass the test. A search from a line in that
+    range reads no line again. Searches from lines in order then read each
+    line once for each test.
+    """
+
+    def __init__(self, lines: list[str]) -> None:
+        self.lines = lines
+        self.read: dict[Hashable, tuple[int, int, list[int]]] = {}
+
+    def next(self, key: Hashable, test: Callable[[str], object], start: int) -> int:
+        """Return the index of the first line from ``start`` that passes
+        ``test``, or ``len(lines)``. Calls with the same ``key`` must give
+        the same ``test``.
+        """
+        n = len(self.lines)
+        low, high, found = self.read.get(key, (0, 0, []))
+        if not low <= start <= high:
+            low, high, found = start, start, []
+        k = bisect.bisect_left(found, start)
+        if k < len(found):
+            return found[k]
+        m = next((m for m in range(high, n) if test(self.lines[m])), n)
+        if m < n:
+            found.append(m)
+        self.read[key] = (low, min(m + 1, n), found)
+        return m
+
+
+def fence_end(lines: list[str], i: int, marker: str, base: int, finder: LineFinder | None = None) -> int:
     """Return the index after the fenced code block that opens at ``lines[i]``.
 
     ``base`` is the first column of the list item that holds the block, or 0.
     The block ends after its closing fence. It also ends before a line that
     is not blank and is left of ``base``: that line is outside the list item.
-    A block with neither goes to the end of ``lines``.
+    A block with neither goes to the end of ``lines``. ``finder`` is a
+    LineFinder for ``lines``, or None.
     """
-    j = i + 1
-    while j < len(lines):
-        if lines[j].strip(" \t") and indent_columns(lines[j]) < base:
-            break
-        j += 1
-        if closes_fence(lines[j - 1], marker, base):
-            break
-    return j
+
+    def left(line: str) -> bool:
+        return bool(line.strip(" \t")) and indent_columns(line) < base
+
+    finder = finder or LineFinder(lines)
+    j = finder.next(("fence", marker, base), lambda line: left(line) or closes_fence(line, marker, base), i + 1)
+    return j if j == len(lines) or left(lines[j]) else j + 1
 
 
-def raw_region_end(lines: list[str], i: int, base: int, first: str | None = None) -> int:
+def raw_region_end(
+    lines: list[str], i: int, base: int, first: str | None = None, finder: LineFinder | None = None
+) -> int:
     """Return the index after the region that starts at ``lines[i]``.
 
     ``first`` is the text of ``lines[i]`` that starts the region, such as
@@ -670,12 +706,12 @@ def raw_region_end(lines: list[str], i: int, base: int, first: str | None = None
     is the first column of the list item that holds the region, or 0. A
     region with no closing line goes to the end of ``lines``, or to a line
     left of ``base`` that is not blank: that line ends the list item, and
-    the region with it.
+    the region with it. ``finder`` is a LineFinder for ``lines``, or None.
     """
     line = lines[i] if first is None else first
     fence = fence_marker(line)
     if fence:
-        return fence_end(lines, i, fence, base)
+        return fence_end(lines, i, fence, base, finder)
     s = line.strip(" \t")
     tag = RAW_TAG_RE.match(s)
     start = RAW_START_RE.match(s)
@@ -684,17 +720,24 @@ def raw_region_end(lines: list[str], i: int, base: int, first: str | None = None
     def closes(text: str) -> bool:
         return bool(RAW_TAG_END_RE.search(text)) if tag else closing in text
 
+    def left(text: str) -> bool:
+        return bool(base and text.strip(" \t")) and indent_columns(text) < base
+
     if closes(line):
         return i + 1
-    for j in range(i + 1, len(lines)):
-        if base and lines[j].strip(" \t") and indent_columns(lines[j]) < base:
-            return j
-        if closes(lines[j]):
-            return j + 1
-    return len(lines)
+    finder = finder or LineFinder(lines)
+    j = finder.next(("raw", None if tag else closing, base), lambda text: left(text) or closes(text), i + 1)
+    return j if j == len(lines) or left(lines[j]) else j + 1
 
 
-def open_element_end(lines: list[str], i: int, j: int, first: str | None = None, code: Container[int] = ()) -> int:
+def open_element_end(
+    lines: list[str],
+    i: int,
+    j: int,
+    first: str | None = None,
+    code: Container[int] = (),
+    finder: LineFinder | None = None,
+) -> int:
     """Return the end of the lines that stay as they are below the HTML in
     ``lines[i:j]``: a region of starts_raw_region(), or the lines of an
     HTML block. ``first`` is as in raw_region_end(). ``code`` holds the
@@ -708,11 +751,12 @@ def open_element_end(lines: list[str], i: int, j: int, first: str | None = None,
     block, and holds the text there. So the end is after the first line
     from ``j`` with its end tag, or at the end of ``lines``. Else it is
     ``j``. A fence, a comment, a processing instruction, a CDATA section,
-    and a declaration open no element.
+    and a declaration open no element. ``finder`` is a LineFinder for
+    ``lines``, or None.
     """
     n = len(lines)
     head = lines[i] if first is None else first
-    if fence_marker(head) or RAW_START_RE.match(head.strip(" \t")):
+    if j >= n or fence_marker(head) or RAW_START_RE.match(head.strip(" \t")):
         return j
     markup = "\n".join([head] + [lines[k] for k in range(i + 1, j) if k not in code])
     name = ""
@@ -722,10 +766,11 @@ def open_element_end(lines: list[str], i: int, j: int, first: str | None = None,
             name = start.lower()
         elif end and end.lower() == name:
             name = ""
-    if not name or j >= n:
+    if not name:
         return j
     end_tag = re.compile("</" + name + r"(?=[\t\n\f\r />])[^<>]*>", re.I | re.A)
-    return next((k + 1 for k in range(j, n) if end_tag.search(lines[k])), n)
+    k = (finder or LineFinder(lines)).next(("element", name), end_tag.search, j)
+    return min(k + 1, n)
 
 
 def first_list_line(lines: list[str]) -> int:
@@ -778,7 +823,15 @@ def markdown_it_only_block_start(lines: list[str]) -> int:
 
 
 def html_block_end(
-    lines: list[str], i: int, text: str, base: int, width: int, open_both: bool, closed_both: bool, first_item: int
+    lines: list[str],
+    i: int,
+    text: str,
+    base: int,
+    width: int,
+    open_both: bool,
+    closed_both: bool,
+    first_item: int,
+    finder: LineFinder | None = None,
 ) -> tuple[int, int]:
     """Return the end of the lines that stay as they are from ``lines[i]``,
     and the end of the lines below them that stay too, which is the first
@@ -789,7 +842,8 @@ def html_block_end(
     starts_raw_region(). ``base`` is the first column of the list item that
     holds the text, or 0. ``open_both`` and ``closed_both`` are as in
     html_block_starts(). ``first_item`` is the index of the first list item
-    line (see first_list_line()).
+    line (see first_list_line()). ``finder`` is a LineFinder for ``lines``,
+    or None.
 
     When both parsers read an HTML block, it ends at a blank line. A line
     left of the list item that holds the block ends the item and the block.
@@ -835,7 +889,7 @@ def html_block_end(
             # Paragraph text, or indented code below a block.
             j += 1
         elif starts_raw_region(lines[j]):
-            end = raw_region_end(lines, j, base)
+            end = raw_region_end(lines, j, base, None, finder)
             unsure = unsure or (other and any(not lines[k].strip(" \t") for k in range(j, end)))
             # A fenced code block holds code, with no HTML, unless a parser
             # reads it as text of an HTML block that starts above. A
@@ -855,7 +909,7 @@ def html_block_end(
             tabled = tabled or kind == "table" or is_delimiter_row(lines[j], base)
             above_text = not (starts or tabled)
             j += 1
-    return j, n if unsure else open_element_end(lines, i, j, text, code)
+    return j, n if unsure else open_element_end(lines, i, j, text, code, finder)
 
 
 def closes_fence(line: str, marker: str, base: int) -> bool:
@@ -1098,7 +1152,9 @@ def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
     return kind not in ("blank", "fence", "quote", "html")
 
 
-def header_region_end(lines: list[str], i: int, base: int, width: int, item: bool) -> int:
+def header_region_end(
+    lines: list[str], i: int, base: int, width: int, item: bool, finder: LineFinder | None = None
+) -> int:
     """Return the end of the lines that stay as they are below ``lines[i]``,
     the line directly above a table delimiter row.
 
@@ -1129,7 +1185,7 @@ def header_region_end(lines: list[str], i: int, base: int, width: int, item: boo
     each line that the script reads as another block. With it, they end
     only where markdown-it and GitHub start another block. The end is the
     later of the two ends, so the lines that stay include the lines of each
-    reading.
+    reading. ``finder`` is a LineFinder for ``lines``, or None.
     """
     n = len(lines)
     margin = indent_columns(lines[i])
@@ -1142,14 +1198,14 @@ def header_region_end(lines: list[str], i: int, base: int, width: int, item: boo
             j += 1
         while item and j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
             opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
-            k = raw_region_end(lines, j, base) if opens else j + 1
-            end = max(end, open_element_end(lines, j, k) if opens else k)
+            k = raw_region_end(lines, j, base, None, finder) if opens else j + 1
+            end = max(end, open_element_end(lines, j, k, finder=finder) if opens else k)
             j = k
         end = max(end, j)
     return end
 
 
-def lazy_region_end(lines: list[str], i: int, column: int) -> int:
+def lazy_region_end(lines: list[str], i: int, column: int, finder: LineFinder | None = None) -> int:
     """Return the end of the lines that stay as they are from ``lines[i]``.
 
     ``lines[i]`` is a line of paragraph text left of ``column``, the text
@@ -1178,7 +1234,7 @@ def lazy_region_end(lines: list[str], i: int, column: int) -> int:
 
     For a line ``k`` in these lines that is not left of ``lines[i]``, the
     end is the same or before. So the caller need not call the function for
-    ``k``.
+    ``k``. ``finder`` is a LineFinder for ``lines``, or None.
     """
     n = len(lines)
     margin = indent_columns(lines[i])
@@ -1197,9 +1253,11 @@ def lazy_region_end(lines: list[str], i: int, column: int) -> int:
             # A fence opens in the item at less than 4 columns past
             # ``column``, and below the list at less than 4 columns.
             if indent < column + 4:
-                end = max(end, open_element_end(lines, j, raw_region_end(lines, j, column)))
+                end = max(
+                    end, open_element_end(lines, j, raw_region_end(lines, j, column, None, finder), finder=finder)
+                )
             if indent < 4:
-                end = max(end, open_element_end(lines, j, raw_region_end(lines, j, 0)))
+                end = max(end, open_element_end(lines, j, raw_region_end(lines, j, 0, None, finder), finder=finder))
         j = end
     return j
 
@@ -1769,6 +1827,7 @@ def reflow_lines(
     # For each base column, the end of the table rows below the last table
     # header that freeze_tables() found and that is no list item.
     table_reach: dict[int, int] = {}
+    finder = LineFinder(lines)
     spanned = inside_spans(lines)
     # Each block that ends below this line stays as it is (see
     # markdown_it_only_block_start()). The line can be in any block, also in
@@ -1826,7 +1885,7 @@ def reflow_lines(
                 # across calls too, for the same base.
                 if not item and start + k + 2 <= reach:
                     continue
-                region = header_region_end(lines, start + k, base, width, item)
+                region = header_region_end(lines, start + k, base, width, item, finder)
                 reach = reach if item else region
                 frozen = max(frozen, region)
         table_reach[base] = reach
@@ -1921,7 +1980,7 @@ def reflow_lines(
         margin = indent_columns(lines[k])
         end, last_margin = lazy_ends.get(column, (0, 0))
         if k >= end or margin < last_margin:
-            end = lazy_region_end(lines, k, column)
+            end = lazy_region_end(lines, k, column, finder)
             lazy_ends[column] = (end, margin)
             frozen = max(frozen, end)
 
@@ -2061,7 +2120,7 @@ def reflow_lines(
         new_lazy = i >= lazy_end or margin < lazy_margin
         indented = "`" in line and margin >= next((column for column in reversed(items) if column <= margin), 0) + 4
         if new_lazy and lazy and items and margin < items[-1] and (continues or indented or kind in ("text", "math")):
-            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1]), margin
+            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder), margin
             frozen = max(frozen, lazy_end)
         if not continues:
             while items and margin < items[-1]:
@@ -2152,7 +2211,7 @@ def reflow_lines(
 
         fence = fence_marker(line)
         if fence:
-            j = fence_end(lines, i, fence, item_column)
+            j = fence_end(lines, i, fence, item_column, finder)
             keep(i, j)
             lazy = text_above = False
             i = j
@@ -2253,8 +2312,8 @@ def reflow_lines(
                     elif text.endswith("$$"):
                         break
                     elif starts_raw_region(lines[j]) and not indented:
-                        end = raw_region_end(lines, j, base)
-                        open_end = max(open_end, open_element_end(lines, j, end))
+                        end = raw_region_end(lines, j, base, None, finder)
+                        open_end = max(open_end, open_element_end(lines, j, end, finder=finder))
                         j = end
                         in_paragraph = False
                     else:
@@ -2282,8 +2341,8 @@ def reflow_lines(
             if starts_raw_region(line):
                 # The HTML block does not end at a blank line. When both
                 # parsers read it, no paragraph is open below it.
-                j = raw_region_end(lines, i, item_column)
-                frozen = max(frozen, open_element_end(lines, i, j))
+                j = raw_region_end(lines, i, item_column, None, finder)
+                frozen = max(frozen, open_element_end(lines, i, j, finder=finder))
                 s = line.strip(" \t")
                 if RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s):
                     lazy = False
@@ -2300,7 +2359,7 @@ def reflow_lines(
                 open_both = text_above and text_in == item_column and i != split
                 closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
                 j, open_end = html_block_end(
-                    lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item
+                    lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item, finder
                 )
                 frozen = max(frozen, open_end)
                 # When a parser reads a paragraph that starts with a tag, a
@@ -2366,7 +2425,7 @@ def reflow_lines(
             # stay as they are too: a rewrite can remove the delimiter row,
             # and then a second run would join the quote.
             if is_markdown_it_table_start(new + lines[j : j + 1], 0, item_column):
-                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width, False))
+                frozen = max(frozen, header_region_end(lines, j - 1, item_column, width, False, finder))
             # The reflow above does not see the marker line of an alert. In
             # the quote, markdown-it reads a marker line such as
             # "[!NOTE] a |" above "---" as a table header, and the lines
@@ -2443,7 +2502,7 @@ def reflow_lines(
             # The rows of a table can go on below the tail, past a line that
             # only the script reads as another block (see header_region_end()).
             if table:
-                frozen = max(frozen, header_region_end(lines, i, item_column, width, False))
+                frozen = max(frozen, header_region_end(lines, i, item_column, width, False, finder))
             # Lines that are no table for either parser are paragraph text.
             # Below them, a line such as "2) second" is text too, not a list
             # item. Lazy text of a list item or a quote does not count: below
@@ -2490,8 +2549,8 @@ def reflow_lines(
                 # lines, to its closing line or to the end of the item. When
                 # both parsers read the block, no paragraph is open below it.
                 # Else GitHub reads the text as a paragraph.
-                j = raw_region_end(lines, i, items[-1], text)
-                frozen = max(frozen, open_element_end(lines, i, j, text))
+                j = raw_region_end(lines, i, items[-1], text, finder)
+                frozen = max(frozen, open_element_end(lines, i, j, text, finder=finder))
                 keep(i, j)
                 s = text.strip(" \t")
                 lazy = not (fence_marker(text) or RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s))
@@ -2503,7 +2562,7 @@ def reflow_lines(
                 # with a tag of type 7: no paragraph is open there. The
                 # lines stay as they are, as for an HTML line in the main
                 # loop. One of the parsers can read a paragraph.
-                j, open_end = html_block_end(lines, i, text, items[-1], width, False, True, first_item)
+                j, open_end = html_block_end(lines, i, text, items[-1], width, False, True, first_item, finder)
                 frozen = max(frozen, open_end)
                 keep(i, j)
                 lazy, text_above, text_in = True, False, items[-1]

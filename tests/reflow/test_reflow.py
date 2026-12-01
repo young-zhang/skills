@@ -1500,6 +1500,41 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(reflow(text), text)
         self.assertLess(time.perf_counter() - start, 5)
 
+    def test_many_html_regions_with_no_end_take_linear_time(self) -> None:
+        # Each pre element or comment has no end below it, or only the one
+        # end at the end of the text, so the script looks for that end from
+        # each line that opens one: in a list item, in an HTML block, in a
+        # math block, and below a table header of markdown-it in a list item.
+        # It reads each line once for each end text.
+        for text in (
+            "- <pre> alpha beta gamma\n" * 6000,
+            "- <div><pre> x\n" * 6000,
+            "- $$ a\n  <pre>\n  $$\n" * 3000,
+            "- a | b\n--|--\n  <pre>\n\n" * 1500,
+            "- a | b\n--|--\n  <!--\n\n" * 2500 + "-->\n",
+        ):
+            with self.subTest(text=text[:12]):
+                start = time.perf_counter()
+                self.assertEqual(reflow(text, width=40), text)
+                self.assertLess(time.perf_counter() - start, 5)
+
+    def test_line_finder_reads_each_line_once_for_searches_in_order(self) -> None:
+        lines = ["a", "x", "b", "x", "c"]
+        read: list[int] = []
+
+        def is_x(line: str) -> bool:
+            read.append(len(read))
+            return line == "x"
+
+        finder = script.LineFinder(lines)
+        # Each start is in the range that the searches before it read: a
+        # line found before, a search past that range, and no line found.
+        self.assertEqual([finder.next("x", is_x, start) for start in (0, 1, 2, 4, 0)], [1, 1, 3, 5, 1])
+        self.assertEqual(len(read), len(lines))
+        # Another key has its own range, so it reads the lines again.
+        self.assertEqual(finder.next("y", is_x, 2), 3)
+        self.assertEqual(len(read), len(lines) + 2)
+
     def test_line_below_an_item_without_open_paragraph_ends_the_item(self) -> None:
         # The heading, the setext underline, the blank line, and the
         # underline with a tab end the paragraph of the item. The line below
