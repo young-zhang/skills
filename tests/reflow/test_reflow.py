@@ -764,6 +764,36 @@ class BlockTests(unittest.TestCase):
             self.assert_unchanged(text)
             self.assertLess(time.perf_counter() - start, 5)
 
+    def test_block_can_start_inside_a_paragraph_that_starts_with_a_tag(self) -> None:
+        # A paragraph that starts with a tag ends at a line that starts a
+        # block. Below that block, "<x>" alone on a line starts an HTML
+        # block, which ends at the blank line. So the fence below the blank
+        # line opens a code block, and the lines below stay as they are. A
+        # block tag such as "<div>" starts an HTML block in the paragraph.
+        for text in (
+            "<b>x</b> t\n<div>\n```\n\n```\n\n" + LONG,
+            "<b>x</b>\n```\n```\n<x>\n```\n\n```\n\n" + LONG,
+            "<b>x</b> t\n# h\n<x>\n```\n\n```\n\n" + LONG,
+            "> <b>x</b>\n> <div>\n> ```\n>\n> ```\n>\n> " + LONG,
+            "1. a\n\n   <b>x</b> t\n   <div>\n   ```\n\n   ```\n\n   " + LONG,
+            # Below the rows of a table, GitHub reads "<x>" as the start of
+            # an HTML block.
+            "<b>x</b> t\na | b\n--- | ---\n<x>\n```\n\n```\n\n" + LONG,
+            "<b>x</b> t\na | b\n|---|---|\nc | d\n<x>\n```\n\n```\n\n" + LONG,
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # "<x>" continues the paragraph, so the fence closes at the fifth
+        # line, and the text below wraps. "Key: value" and ": text" are
+        # paragraph text too.
+        for head in (
+            "<b>x</b>\n<x>\n```\n\n```\n\n",
+            "<b>x</b> t\nStatus: ok\n<x>\n```\n\n```\n\n",
+            "<b>x</b> t\n: text\n<x>\n```\n\n```\n\n",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + LONG), head + reflow(LONG))
+
     def test_html_block_that_ends_at_an_end_text_goes_past_a_blank_line(self) -> None:
         # A processing instruction, a declaration, and a CDATA section end
         # at the line with "?>", ">", or "]]>", not at a blank line. So the

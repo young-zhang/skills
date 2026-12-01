@@ -195,6 +195,27 @@ MARKDOWN_IT_HTML = html_block_patterns(HTML_BLOCK_NAMES + "|search", r"\s", r"[^
 GITHUB_HTML = html_block_patterns(
     HTML_BLOCK_NAMES + "|source", r"[ \t\n\v\f\r]", r"[^ \t\n\v\f\r\x00\"'=<>`]", r"[ \t\n\f]"
 )
+
+
+def html_block_starts(text: str, open_both: bool, closed_both: bool) -> tuple[bool, bool]:
+    """Return whether both parsers, and whether at least one of them, read
+    ``text``, a line without its indent, as the start of an HTML block that
+    a blank line ends.
+
+    A tag of type 7 cannot start a block directly below paragraph text: it
+    continues the paragraph. ``open_both`` is True when both parsers read
+    paragraph text directly above the line in its block, and
+    ``closed_both`` when neither parser does. Both parsers replace NUL with
+    U+FFFD first.
+    """
+    s = text.replace(chr(0), chr(0xFFFD))
+    md6, md7 = MARKDOWN_IT_HTML
+    gh6, gh7 = GITHUB_HTML
+    both = (md6.match(s) or (closed_both and md7.match(s))) and (gh6.match(s) or (closed_both and gh7.match(s)))
+    one = md6.match(s) or gh6.match(s) or (not open_both and (md7.match(s) or gh7.match(s)))
+    return bool(both), bool(one)
+
+
 # One character of the alt text of an image. markdown-it reads the alt text
 # to the "]" that balances the "[" of the image, so a character is a
 # backslash escape, a character other than a bracket, or a pair of brackets
@@ -1899,25 +1920,16 @@ def reflow_lines(
                 if RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s):
                     lazy = False
             else:
-                # A tag of type 7 cannot start a block directly below
-                # paragraph text: it continues the paragraph. text_above
-                # shows paragraph text that both parsers read in the block
-                # of this line. Directly below a blank line, no paragraph is
-                # open, and neither is it on the first line of the text. In
-                # other places, the script can read a block where the
-                # parsers read text, as for "#" and a non-breaking space. The
-                # text of a quote can start below text that the parsers read
-                # in the same paragraph, such as the head of an alert.
-                # Both parsers replace NUL with U+FFFD first.
-                s = line.lstrip(" \t").replace(chr(0), chr(0xFFFD))
+                # text_above shows paragraph text that both parsers read in
+                # the block of this line. Directly below a blank line, no
+                # paragraph is open, and neither is it on the first line of
+                # the text. In other places, the script can read a block where
+                # the parsers read text, as for "#" and a non-breaking space.
+                # The text of a quote can start below text that the parsers
+                # read in the same paragraph, such as the head of an alert.
                 open_both = text_above and text_in == item_column
                 closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
-                md6, md7 = MARKDOWN_IT_HTML
-                gh6, gh7 = GITHUB_HTML
-                both = (md6.match(s) or (closed_both and md7.match(s))) and (
-                    gh6.match(s) or (closed_both and gh7.match(s))
-                )
-                one = md6.match(s) or gh6.match(s) or (not open_both and (md7.match(s) or gh7.match(s)))
+                both, one = html_block_starts(line.lstrip(" \t"), open_both, closed_both)
                 # The block ends at a blank line. A line left of the list
                 # item that holds the block ends the item and the block.
                 # When the first line starts no HTML block, it starts a
@@ -1928,16 +1940,43 @@ def reflow_lines(
                 # paragraph text or text of the HTML block, and opens no
                 # region. A line with a non-breaking space is no blank line.
                 j = i + 1
+                # other is True when a parser can read an HTML block that
+                # starts on a line above. A region below that line can then
+                # be text of that block, and a fence in it can open or close
+                # on other lines. If such a region holds a blank line, the
+                # parsers can end the block at another line than the script.
+                # Then they can read the lines below in different ways up to
+                # the end of the text, so these lines stay as they are. Other
+                # blocks, such as a heading or a list item, keep the fences
+                # below them as they are, but a tag of type 7 can start an
+                # HTML block below them. above_text is True when both parsers
+                # read the line above as paragraph text. Below a table header
+                # or a delimiter row, a parser can read the lines as rows of a
+                # table, which are no paragraph text (tabled).
+                other = one and not both
+                above_text, tabled, unsure = True, False, False
                 while j < n and lines[j].strip(" \t") and indent_columns(lines[j]) >= item_column:
                     indented = indent_columns(lines[j]) >= 4 and j <= first_item
-                    opens = not both and not indented and starts_raw_region(lines[j])
-                    j = raw_region_end(lines, j, item_column) if opens else j + 1
-                # When only one parser reads an HTML block and such a region
-                # holds a blank line, the two parsers end the block at
-                # different lines. Then they can read the lines below in
-                # different ways up to the end of the text, so these lines
-                # stay as they are.
-                if one and not both and any(not lines[k].strip(" \t") for k in range(i + 1, j)):
+                    if both:
+                        j += 1
+                    elif indented:
+                        # Paragraph text, or indented code below a block.
+                        j += 1
+                    elif starts_raw_region(lines[j]):
+                        end = raw_region_end(lines, j, item_column)
+                        unsure = unsure or (other and any(not lines[k].strip(" \t") for k in range(j, end)))
+                        j, above_text = end, False
+                    else:
+                        kind_j = line_kind(lines, j, width)
+                        if kind_j == "html":
+                            starts = html_block_starts(lines[j].lstrip(" \t"), above_text, False)[1]
+                            other = other or starts
+                        else:
+                            starts = kind_j not in ("text", "shell", "definition", "meta")
+                        tabled = tabled or kind_j == "table" or is_delimiter_row(lines[j], item_column)
+                        above_text = not (starts or tabled)
+                        j += 1
+                if unsure:
                     frozen = n
             keep(i, j)
             text_above = False
