@@ -1004,6 +1004,15 @@ class BlockTests(unittest.TestCase):
         # markdown-it keeps the 2 spaces in front of "y" in the code span, and
         # the lines are not joined.
         self.assert_unchanged("a\n2) `x\n  y`")
+        # The parsers read a number only in ASCII digits. So a fullwidth "1."
+        # left of the list item is lazy text of its paragraph, and the item
+        # goes on. The lines below the blank line are code in the item.
+        self.assert_unchanged("- a\n  2) b\n  |\n\uff11. x\n\n      x\n      y")
+        # At the start of the text too: the lines below the blank line are
+        # code, not text of a list item.
+        self.assert_unchanged("a\n\uff11. b\n\n    x\n    y")
+        # The text of such a line wraps as paragraph text. It has no box.
+        self.assertEqual(reflow("a\n\uff11. [ ] x y z", width=10), "a\n\uff11. [ ] x\n   y z")
 
     def test_fence_inside_a_math_block_keeps_its_code(self) -> None:
         self.assert_unchanged("$$\n```\n$$\n\n" + LONG)

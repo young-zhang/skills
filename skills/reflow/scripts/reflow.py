@@ -2338,10 +2338,15 @@ def reflow_lines(
             # paragraph must be in the block that holds the line. Below a
             # paragraph in a list item that the line ends, the line starts a
             # list item. Below text that can be lazy text of a quote (text_in
-            # is -1), the line is text too.
+            # is -1), the line is text too. The parsers read a number only in
+            # ASCII digits, so below paragraph text in any block, a number in
+            # other digits is text of that paragraph.
             number = bullet[:-1]
             block = list_content if list_content is not None else 0
-            is_item = not (text_above and text_in <= block and ((number and int(number) != 1) or not content))
+            is_item = not (
+                text_above
+                and ((text_in <= block and ((number and int(number) != 1) or not content)) or not number.isascii())
+            )
             # A fence can open in the last list item that starts on the line,
             # as "```" in "- - ```". The text of that item starts with a space
             # or a tab when it starts with indented code.
@@ -2463,8 +2468,9 @@ def reflow_lines(
             # reads the box too, and the two can count other cells, as in
             # "- [x] | a | b |" above "  | - | - |". So a task keeps its lines
             # when the line below its first line is a delimiter row, in the
-            # source or in the wrapped lines.
-            if item_lines is not None:
+            # source or in the wrapped lines. A line that is no list item has
+            # no box: its text wraps as paragraph text.
+            if item_lines is not None and is_item:
                 first_text = item_lines[0][len(prefix) :]
                 second_lines = (parts[1:] + below)[:1] + (item_lines[1:] + below)[:1]
                 if bool(TASK_RE.match(first_text)) != bool(task) or (
