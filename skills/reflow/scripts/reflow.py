@@ -619,6 +619,22 @@ def starts_raw_region(line: str) -> bool:
     return bool(fence_marker(line) or RAW_START_RE.match(s) or RAW_TAG_RE.match(s))
 
 
+def split_quote_markers(line: str) -> tuple[int, str]:
+    """Return the number of quote markers at the start of ``line`` and the
+    text after them.
+
+    A quote marker can have up to 3 spaces in front of it, and one space
+    after it is part of the marker. So two lines with the same number and
+    text are the same to a parser. A tab can stand for another number of
+    columns in each line, so for a line with a tab, the number is 0 and the
+    text is the whole line.
+    """
+    if "\t" in line:
+        return 0, line
+    text = re.sub(r"^(?: {0,3}> ?)*", "", line)
+    return line[: len(line) - len(text)].count(">"), text
+
+
 def ends_with_backslash(text: str) -> bool:
     """True if ``text`` ends with a backslash that no other backslash escapes."""
     return (len(text) - len(text.rstrip("\\"))) % 2 == 1
@@ -2226,11 +2242,31 @@ def reflow_lines(
             for quoted in lines[i:j]:
                 text = quoted.lstrip(" ")[1:]
                 inner.append(text[1:] if text.startswith(" ") else text)
-            # The marker line of an alert or callout must stay alone.
-            head = inner[:1] if ALERT_RE.match(inner[0].rstrip()) else []
+            # The quote can start on the line of the list item above, as
+            # "> ~~~" in "- > ~~~". When it opens a fence or a raw HTML region
+            # there, the lines below are in that region. So the reflow reads
+            # the text of the quote on that line first. That line is not
+            # output here, so the quote stays as it is if the reflow changes
+            # more of it than the spaces of its quote markers, as in
+            # "><!-- -->" to "> <!-- -->".
+            opener: list[str] = []
+            columns, quote_above = item_columns(lines[i - 1]) if i > 0 else ([], "")
+            if columns and columns[-1] == list_content and quote_above[:1] == ">" and inside:
+                quoted = quote_above[2:] if quote_above[1:2] == " " else quote_above[1:]
+                if starts_raw_region(re.sub(r"^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*", "", quoted)):
+                    opener = [quoted]
+            # The marker line of an alert or callout must stay alone. It is
+            # the first line of the quote, so with an opener, no line here is
+            # one.
+            head = inner[:1] if not opener and ALERT_RE.match(inner[0].rstrip()) else []
             inner_width = max(width - len(lead) - 2, 1)
-            body = reflow_lines(inner[len(head) :], inner_width, table_max_width, top=False)
-            new = [lead + ">" if text == "" else lead + "> " + text for text in head + [text for text, _ in body]]
+            body = reflow_lines(opener + inner[len(head) :], inner_width, table_max_width, top=False)
+            new = [
+                lead + ">" if text == "" else lead + "> " + text
+                for text in head + [text for text, _ in body[len(opener) :]]
+            ]
+            if opener and split_quote_markers(body[0][0]) != split_quote_markers(opener[0]):
+                new = lines[i:j]
             # Joined, the quote would be one line above a delimiter row, and
             # markdown-it reads such a line as a table header. The lines below
             # stay as they are too: a rewrite can remove the delimiter row,

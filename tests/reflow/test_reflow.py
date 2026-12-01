@@ -619,6 +619,32 @@ class BlockTests(unittest.TestCase):
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")
 
+    def test_fence_in_a_quote_on_a_list_marker_line_keeps_its_code(self) -> None:
+        # The quote starts on the line of the list marker and opens a fence
+        # there. The quote lines below are code of that fence.
+        for text in (
+            "- > ~~~\n  > a b c d",
+            "- > - ~~~\n  >   a b c d",
+            "- > > ~~~\n  > > a b c d",
+            "- > ```\n  > a\n  > b",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=6), text)
+        # Below the closing fence, or below a comment that closes, the text
+        # of the quote wraps, also in a list item or a quote in the quote.
+        # "[!NOTE]" is not the first line of the quote, so it is no alert
+        # marker line, and "-->" on it closes the comment.
+        for text, expected in (
+            ("- > ~~~\n  > x\n  > ~~~\n  > a b c d", "- > ~~~\n  > x\n  > ~~~\n  > a\n  > b\n  > c\n  > d"),
+            ("- > - ~~~\n  >   x\n  >   ~~~\n  >   a b", "- > - ~~~\n  >   x\n  >   ~~~\n  >   a\n  >   b"),
+            ("- > > <!-- -->\n  > > a b", "- > > <!-- -->\n  > > a\n  > > b"),
+            ("- > <!--\n  > [!NOTE] -->\n  > a b", "- > <!--\n  > [!NOTE] -->\n  > a\n  > b"),
+            # The reflow of the quote in the quote writes "> " for ">".
+            ("- > ><!-- -->\n  > > a b", "- > ><!-- -->\n  > > a\n  > > b"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=6), expected)
+
     def test_quote_lines_with_indents_up_to_three_columns_are_one_quote(self) -> None:
         # The fence inside the quote must stay a fence: its lines are not prose.
         self.assertEqual(reflow("> ~~~\n > a\n > b\n > ~~~"), "> ~~~\n> a\n> b\n> ~~~")
