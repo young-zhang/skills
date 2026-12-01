@@ -200,8 +200,20 @@ TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
 LINK_DESTINATION = r"""(?:\\(?:.|$)|[^ \t\n()\\])"""
 for _ in range(32):
     LINK_DESTINATION = r"""(?:\\(?:.|$)|[^ \t\n()\\]|\(""" + LINK_DESTINATION + r"""*\))"""
-# The destination of a reference definition, and the spaces in front of it.
+# The destination of a reference definition, and the spaces in front of it,
+# as markdown-it reads it.
 REF_DESTINATION_RE = re.compile(r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)""" + LINK_DESTINATION + r"""+)""")
+# The same as GitHub reads it. A backslash escapes only ASCII punctuation, so
+# "a\ b" ends at the space. A "(" that no ")" closes is a character of the
+# destination, as in "a(b". For both parsers, a ")" that closes no "(" ends
+# the destination.
+GITHUB_ATOM = r"""\\(?:[!-/:-@\[-`{-~]|(?![!-/:-@\[-`{-~]))|[^ \t\n()\\]"""
+GITHUB_DESTINATION = "(?:" + GITHUB_ATOM + ")"
+for _ in range(32):
+    GITHUB_DESTINATION = "(?:" + GITHUB_ATOM + r"|\(" + GITHUB_DESTINATION + r"*\))"
+GITHUB_REF_DESTINATION_RE = re.compile(
+    r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)(?:""" + GITHUB_DESTINATION + r"""|\()+)"""
+)
 # The link schemes that markdown-it rejects, and the images as data that it
 # accepts. See markdown_it_rejects().
 BAD_SCHEME_RE = re.compile(r"(?:vbscript|javascript|file|data):")
@@ -915,7 +927,7 @@ def ref_def_read(lines: list[str], i: int, width: int, md_base: int | None = Non
         if not continues_definition(lines, k, width, md_base):
             return None, i, i
         line, start = lines[k], 0
-    destination = REF_DESTINATION_RE.match(line, start)
+    destination = (GITHUB_REF_DESTINATION_RE if md_base is None else REF_DESTINATION_RE).match(line, start)
     if not destination or (md_base is not None and markdown_it_rejects(destination.group())):
         return None, k, k
     rest = line[destination.end() :]

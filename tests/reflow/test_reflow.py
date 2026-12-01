@@ -214,11 +214,14 @@ class WrapTests(unittest.TestCase):
             ("> a\\ \nc d", 80),
             ("> a\\\t\nc d", 80),
             ("> a\\\\\\ \nc d", 80),
-            ("- [a]:\n    >a\\ b\\ \n  c d", 80),
             ("> \\ \n> [a]: /u 'ti", 3),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
+        # In a list item, a quote line below "[a]:" holds no definition for
+        # either parser. The script puts a space after ">", and the space
+        # after the last backslash stays.
+        self.assertEqual(reflow("- [a]:\n    >a\\ b\\ \n  c d"), "- [a]:\n    > a\\ b\\ \n  c d")
         # A backslash and a space in a line above another line of the
         # paragraph are text, and the lines join.
         self.assertEqual(reflow("a\\ \nb"), "a\\ b")
@@ -1190,6 +1193,31 @@ class BlockTests(unittest.TestCase):
             reflow("[1]: /u\nSome text below the definition", width=20),
             "[1]: /u\nSome text below the\ndefinition",
         )
+
+    def test_destination_with_an_open_parenthesis_is_valid_for_github(self) -> None:
+        # GitHub takes a "(" that no ")" closes in the destination of a
+        # definition, and markdown-it does not. So for GitHub "[a]: a(b" is
+        # a definition, and the paragraph below it can hold its title.
+        # GitHub reads a backslash as an escape only before ASCII
+        # punctuation. So for GitHub, "a\" in "[a]: a\ 'ti" is the
+        # destination, and "'ti" starts a title.
+        for text in (
+            "[a]:\n(ti\n'quoted' text here",
+            "[a]: a(b\n'quoted' text here",
+            "[a]: a(b 'ti\ntle' more words",
+            "[a]: a\\ 'ti tle\nlast' more words",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=5), text)
+        # A ")" that closes no "(" ends the destination, so no definition
+        # starts, and the text wraps.
+        self.assertEqual(reflow("[a]: a)b\nsome more words", width=5), "[a]: a)b\nsome\nmore\nwords")
+        # The script reads each backslash and each "(" of a destination in
+        # one way only, so a long destination takes linear time.
+        text = "[a]: " + "(\\(" * 1000 + " 'ti\ntle' x"
+        start = time.perf_counter()
+        self.assertEqual(reflow(text), text)
+        self.assertLess(time.perf_counter() - start, 5)
 
     def test_reference_definition_below_a_paragraph_is_text(self) -> None:
         # Directly below a paragraph, the line is text of that paragraph. So
