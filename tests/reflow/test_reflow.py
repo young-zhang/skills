@@ -1955,6 +1955,13 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
 
+    def test_table_with_a_row_of_only_a_pipe_stays(self) -> None:
+        # markdown-it reads "|" as a row of the table, and GitHub as a
+        # paragraph below it. Formatted, it would be a row for both.
+        for text in ("|a|\n|-|\n|", "- x\n\n  |a|\n  |-|\n  |", "|a|\n|-|\n|\f", "|a|\n|-|\n| \v"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
     def test_rows_below_a_one_column_table_of_markdown_it_stay(self) -> None:
         # GitHub reads a heading and a paragraph. markdown-it reads a table,
         # and the long line is a row of it.

@@ -2329,9 +2329,13 @@ def reflow_lines(
             # Rows with different indents can be a table for one Markdown
             # parser and paragraph text for another, so they stay as they are.
             # So do rows that GitHub reads as paragraph text after a
-            # delimiter row that it tried.
+            # delimiter row that it tried, and the rows of a table with a line
+            # of only "|" and white space: markdown-it reads that line as a
+            # row, and GitHub as paragraph text below the table. GitHub also
+            # takes a vertical tab and a form feed as white space there.
             uniform = all(indent_of(row) == lead for row in lines[i:j])
             uniform = uniform and not (table and github_tried_delimiter(lines, i, item_column))
+            uniform = uniform and not any(row.strip(" \t\v\f") == "|" for row in lines[i + 1 : j])
             # Lines that are no table are paragraph text, in which
             # markdown-it can read a table that the script does not find.
             # The paragraph goes on over a line with 4 columns of indent
