@@ -2013,6 +2013,20 @@ class TableTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
+        # An HTML block of GitHub that can end a paragraph ends the paragraph
+        # of the delimiter row. GitHub reads a table below it, and the table
+        # is aligned. A tag of type 7 ends no paragraph.
+        for html in ("<!-- -->", "<?x?>", "<![CDATA[x]]>", "<pre>x</pre>"):
+            with self.subTest(html=html):
+                self.assertEqual(reflow("x\n:-|-\n" + html + "\n|b|\n|-|"), "x\n:-|-\n" + html + "\n| b   |\n|-----|")
+        self.assertEqual(reflow("x\n:-|-\n<span>\n|b|\n|-|"), "x\n:-|-\n<span>\n|b|\n|-|")
+        # So in a list item and in a quote. With 4 columns of indent, the
+        # comment is paragraph text, and the table stays as it is.
+        for first, lead in (("- x", "  "), ("> x", "> ")):
+            with self.subTest(lead=lead):
+                above = f"{first}\n{lead}:-|-\n{lead}<!-- -->\n"
+                self.assertEqual(reflow(f"{above}{lead}|b|\n{lead}|-|"), f"{above}{lead}| b   |\n{lead}|-----|")
+        self.assertEqual(reflow("x\n:-|-\n    <!-- -->\n|b|\n|-|"), "x\n:-|-\n    <!-- -->\n|b|\n|-|")
         # A heading, a thematic break, and a fence end the paragraph. So
         # GitHub reads the table below them, and the script aligns it.
         for head in ("x\n|-|-|\n# h\n", "x\n|-|-|\n***\n", "```\n|-|-|\n```\n"):

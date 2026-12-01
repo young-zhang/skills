@@ -978,10 +978,11 @@ def github_paragraph_start(lines: list[str], i: int, base: int, stop: int) -> in
     the list item that holds the lines, or 0.
 
     The paragraph goes up to a blank line at most. It starts below an ATX
-    heading, a thematic break, or a fence, which no paragraph holds unless
-    they have 4 columns of indent past ``base``. A fence must have only
-    spaces and tabs in front of it here: a non-breaking space makes it
-    paragraph text.
+    heading, a thematic break, a fence, or the first line of an HTML block
+    of GitHub that can end a paragraph (types 1 to 6 in CommonMark). No
+    paragraph holds these lines unless they have 4 columns of indent past
+    ``base``. A fence must have only spaces and tabs in front of it here: a
+    non-breaking space makes it paragraph text.
     """
     k = i
     while k > stop:
@@ -989,7 +990,12 @@ def github_paragraph_start(lines: list[str], i: int, base: int, stop: int) -> in
         if not text:
             break
         if indent_columns(lines[k - 1]) < base + 4 and (
-            is_heading_line(text, True) or RULE_RE.match(text.rstrip(" \t")) or (text[0] in "`~" and fence_marker(text))
+            is_heading_line(text, True)
+            or RULE_RE.match(text.rstrip(" \t"))
+            or (text[0] in "`~" and fence_marker(text))
+            or GITHUB_RAW_TAG_RE.match(text)
+            or RAW_START_RE.match(text)
+            or GITHUB_HTML[0].match(text)
         ):
             break
         k -= 1
