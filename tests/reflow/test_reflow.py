@@ -770,6 +770,16 @@ class BlockTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=4), text)
+        # No line of the quote starts with a label, so the quote holds no
+        # definition, and it wraps. "[a]: http://x.com" is lazy text of the
+        # paragraph of the quote.
+        self.assertEqual(
+            reflow("> " + LONG + "\n[a]: http://x.com"),
+            "> " + " ".join(["word"] * 15) + "\n> " + " ".join(["word"] * 15) + "\n[a]: http://x.com",
+        )
+        # The quote "> a" holds no label, but its lazy lines go on to the end.
+        # The quote below them holds a definition, which goes on in "/u".
+        self.assertEqual(reflow("> a\nb\n> ===\n> [r]:\n/u\nfoo", width=8), "> a\nb\n> ===\n> [r]:\n/u\nfoo")
         # A quote line that starts a heading ends the paragraph, so the
         # definition ends above it, and the text below it wraps. So does a
         # quote line left of the list item, which starts another quote. A

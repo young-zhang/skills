@@ -1920,9 +1920,15 @@ def reflow_lines(
         quote line can start a quote that ends at or above ``quote_end``.
         Its lines and the lines below it give no new end and no new "]:", so
         they are not read again.
+
+        A definition starts a paragraph, so its label starts a line of
+        ``texts``, after any quote markers and list markers. With no such
+        line, the lines below hold no definition of the quote. They do not
+        count as read either: a quote below them can hold a definition.
         """
         nonlocal frozen, quote_end
-        if j <= quote_end:
+        label = r"(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*\["
+        if j <= quote_end or not any(re.match(label, text) for text in texts):
             return False
         k = j
         while k < n:
