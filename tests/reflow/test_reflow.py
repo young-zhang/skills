@@ -146,6 +146,18 @@ class WrapTests(unittest.TestCase):
         text = "line one  \nline two\\\nline three\n\n[ref]: https://example.com\n[two]: https://example.org"
         self.assertEqual(reflow(text), text)
 
+    def test_hard_break_after_a_tab_or_a_backslash_keeps_its_spaces(self) -> None:
+        # markdown-it keeps a tab in front of the last spaces as text, and a
+        # backslash takes the space or tab after it. With only two spaces,
+        # "a\" above "b" has no hard break in markdown-it.
+        for line in ("a\\\t  ", "a\\   ", "a\t  ", "x a \t  "):
+            with self.subTest(line=line):
+                self.assertEqual(reflow(line + "\nb c d", width=3), line + "\nb c\nd")
+        # The line with the hard break wraps too, and keeps its spaces.
+        self.assertEqual(reflow("x a\\   \nb", width=2), "x\na\\   \nb")
+        # Other spaces at the end of a hard break become two spaces.
+        self.assertEqual(reflow("a     \nb c d", width=3), "a  \nb c\nd")
+
     def test_wrapped_line_never_starts_a_block(self) -> None:
         for marker in ("-", "+", "*", ">", "1.", "2)", "#", "<dir>", "|", "$$", ":"):
             with self.subTest(marker=marker):

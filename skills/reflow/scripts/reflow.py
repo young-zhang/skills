@@ -1263,14 +1263,14 @@ def wrap_block(
     chunk: list[str] = []
     chunk_ends: set[int] = set()  # indexes in ``out`` of the last line of each chunk
 
-    def flush(two_spaces: bool) -> bool:
-        """Wrap the lines in ``chunk``. Return False if ``wrap`` cannot."""
+    def flush(tail: str) -> bool:
+        """Wrap the lines in ``chunk``, and put ``tail`` at the end of the
+        last line. Return False if ``wrap`` cannot."""
         text = " ".join(part.strip(" \t") for part in chunk if part.strip(" \t"))
         wrapped = wrap(text, rest if out else first, rest, width)
         if wrapped is None:
             return False
-        if two_spaces:
-            wrapped[-1] += "  "
+        wrapped[-1] += tail
         out.extend(wrapped)
         chunk_ends.add(len(out) - 1)
         chunk.clear()
@@ -1278,9 +1278,18 @@ def wrap_block(
 
     for raw in parts:
         chunk.append(raw)
-        if HARD_BREAK_RE.search(raw) and not flush(raw.endswith("  ")):
-            return None
-    if chunk and not flush(False):
+        if HARD_BREAK_RE.search(raw):
+            text = raw.rstrip(" \t")
+            tail = raw[len(text) :]
+            # Two spaces make the hard break. But markdown-it keeps a tab in
+            # front of the last spaces as text, and a backslash takes the
+            # space or tab after it as text. Then the line keeps its spaces
+            # and tabs.
+            if tail and "\t" not in tail and not ends_with_backslash(text):
+                tail = "  "
+            if not flush(tail):
+                return None
+    if chunk and not flush(""):
         return None
 
     check = out + below
