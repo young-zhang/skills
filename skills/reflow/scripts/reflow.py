@@ -1879,9 +1879,13 @@ def reflow_lines(
         # definition, a shell line, a definition line, and a line of "=" or
         # of "--", and a line with a "|" that starts no table. A table
         # cannot start there when its delimiter row is left of the list item.
-        # A single "-" is an empty list item there.
+        # A single "-" is an empty list item there. A line that only the
+        # script reads as a heading, such as "#" and a non-breaking space, is
+        # paragraph text for markdown-it and GitHub.
+        loose_heading = kind == "heading" and not is_heading_line(line.lstrip(" \t"), True)
         continues = lazy and (
             kind in ("meta", "ref", "shell", "definition")
+            or loose_heading
             or (kind == "rule" and not RULE_RE.match(line.strip(" \t")) and not MARKER_RE.match(line))
             or (
                 kind == "table"
@@ -1936,13 +1940,18 @@ def reflow_lines(
 
         # True if the line is paragraph text. A line of "=" or of "--" with
         # no paragraph text above it is no setext underline but paragraph
-        # text. A single "-" is an empty list item there.
-        is_text = kind in ("text", "shell", "definition", "meta") or (
-            kind == "rule"
-            and not continues
-            and not text_above
-            and line.strip(" \t") != "-"
-            and not RULE_RE.match(line.strip(" \t"))
+        # text. A single "-" is an empty list item there. The script keeps a
+        # line that only it reads as a heading as it is.
+        is_text = (
+            kind in ("text", "shell", "definition", "meta")
+            or (
+                kind == "rule"
+                and not continues
+                and not text_above
+                and line.strip(" \t") != "-"
+                and not RULE_RE.match(line.strip(" \t"))
+            )
+            or loose_heading
         )
 
         if is_code or ("\t" in lead and not fence_marker(line) and kind != "html"):
@@ -1951,8 +1960,22 @@ def reflow_lines(
             j = i + 1
             if not is_code:
                 lazy = True
+                # A quote, a heading, and a list item with text and with no
+                # number other than 1 end the paragraph above them. When the
+                # text past the list and quote markers is paragraph text, a
+                # new paragraph starts in a block that the script cannot
+                # tell, so the state stays as it is.
+                ends_text = kind == "quote" or (kind == "heading" and not loose_heading)
+                item = LIST_RE.match(line)
+                if item and item.group(4).strip(" \t"):
+                    ends_text = ends_text or int(item.group(2)[:-1] or 1) == 1
+                text = re.sub(r"^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*", "", line)
+                if line_kind([text], 0, width) in ("text", "meta", "shell", "definition", "ref"):
+                    ends_text = False
                 if is_text:
                     text_above, text_in = True, holder
+                elif ends_text:
+                    text_above = False
                 if kind == "ref" and not (text_above or continues):
                     note_definition(lines, i, i, item_column)
                 # The quote lines below a quote line with a tab in its indent
@@ -1990,7 +2013,7 @@ def reflow_lines(
                     # There "-" is a setext underline, or it ends the
                     # paragraph. No line can continue the paragraph below it.
                     lazy = False
-            if kind == "heading" or RULE_RE.match(line.strip(" \t")):
+            if (kind == "heading" and not is_text) or RULE_RE.match(line.strip(" \t")):
                 lazy = False
             # A reference definition and an empty list item cannot start
             # below paragraph text: there they are text of that paragraph,

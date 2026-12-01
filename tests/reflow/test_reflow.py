@@ -915,6 +915,32 @@ class BlockTests(unittest.TestCase):
         head = "$$\na\n    <?x\n$$\n"
         self.assertEqual(reflow(head + "- " + LONG), head + reflow("- " + LONG))
 
+    def test_line_that_only_the_script_reads_as_a_heading_is_paragraph_text(self) -> None:
+        # Both parsers read "#" and a non-breaking space as text of the
+        # paragraph above. So "-" below it is a setext underline, and the
+        # line below that is indented code, not text of a list item.
+        self.assert_unchanged("x\n#\u00a0\n-\n    " + LONG)
+        # In a list item, the lines below are lazy text of the paragraph of
+        # the item, so they start no table. The item stays open, so "\t- ~~~"
+        # starts a list item in it. That item ends the paragraph, and "[r]:"
+        # starts a reference definition, which a wrap could make valid.
+        self.assert_unchanged("- a\n#\u00a0\na | b\n| - | - |")
+        text = "- a\n#\u00a0\n\t- ~~~\n  [r]:\n  a b"
+        self.assertEqual(reflow(text, width=4), text)
+
+    def test_list_item_with_a_tab_in_its_indent_can_end_the_paragraph_above(self) -> None:
+        # "\t- ~~~" starts a list item in the item above, and the fence in
+        # it is no paragraph text. So "[r]:" below starts a reference
+        # definition, which a wrap could make valid.
+        text = "\n\t- ~~~\n  [r]:\n  a b"
+        self.assertEqual(reflow("- a\nx" + text, width=4), "- a\n  x" + text)
+        # When the new item or quote holds text, "[r]:" is lazy text of its
+        # paragraph, and the lines can wrap.
+        for line in ("\t- x", "\t1. x", "\t> x"):
+            with self.subTest(line=line):
+                text = "- a\n" + line + "\n  [r]:\n  a b"
+                self.assertEqual(reflow(text, width=4), text[:-2] + "\n  b")
+
     def test_number_that_cannot_start_a_list_does_not_open_one(self) -> None:
         # Only the number 1 can start a list directly below a paragraph. So
         # "2024." is text, no list is open, and the indented line is code.
