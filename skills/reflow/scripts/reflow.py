@@ -1240,6 +1240,13 @@ def wrap_block(
     # a line "$$" that the script reads as math. Joined, the row is gone.
     if any(is_delimiter_row(part, container) for part in parts):
         return None
+    # The paragraph can go on below the block: past a line that the script
+    # reads as another block, such as "[a]: /u" below "a\ ", or on a lazy
+    # line below a quote. A backslash at the end of the last line is then a
+    # hard line break, and the rewrite would remove the spaces after it.
+    last = parts[-1].rstrip(" \t")
+    if last != parts[-1] and ends_with_backslash(last):
+        return None
     out: list[str] = []
     chunk: list[str] = []
     chunk_ends: set[int] = set()  # indexes in ``out`` of the last line of each chunk

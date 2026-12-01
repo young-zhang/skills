@@ -205,6 +205,24 @@ class WrapTests(unittest.TestCase):
         # A backslash before a line end is a hard break, and it is not shown.
         self.assertEqual(reflow("word " * 15 + "abc\\ def"), " ".join(["word"] * 15) + "\nabc\\ def")
 
+    def test_backslash_and_a_space_at_the_end_of_a_paragraph_stay(self) -> None:
+        # The paragraph goes on below the block: on a lazy line below a
+        # quote, or past a line that the script reads as another block.
+        # Without the spaces or tabs after it, the backslash is a hard line
+        # break there.
+        for text, width in (
+            ("> a\\ \nc d", 80),
+            ("> a\\\t\nc d", 80),
+            ("> a\\\\\\ \nc d", 80),
+            ("- [a]:\n    >a\\ b\\ \n  c d", 80),
+            ("> \\ \n> [a]: /u 'ti", 3),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # A backslash and a space in a line above another line of the
+        # paragraph are text, and the lines join.
+        self.assertEqual(reflow("a\\ \nb"), "a\\ b")
+
     def test_many_words_with_a_backslash_on_one_line(self) -> None:
         # Each word that ends with a backslash moves down to the next line,
         # one word at a time. Only the first word stays, and it ends with a
