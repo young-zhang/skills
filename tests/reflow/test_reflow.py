@@ -1324,6 +1324,22 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
 
+    def test_delimiter_row_that_makes_no_table_stays(self) -> None:
+        # GitHub reads no table in the rest of a paragraph after a delimiter
+        # row that makes no table. Its paragraph goes on past "$$" or a
+        # "Key: value" line, where the script starts another block.
+        for text in (
+            "foo | bar\n:-\n$$\n:-",
+            "a | b | c\n--|--\n$$\n:-",
+            "a | b | c\n--|--\nKey: value\n:-",
+            "- foo | bar\n  :-\n  $$\n  :-",
+            "> foo | bar\n> :-\n> $$\n> :-",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # A wrap must not make such a row either.
+        self.assertEqual(reflow("a | b | c --|--\n$$\n:-", width=9), "a | b | c --|--\n$$\n:-")
+
     def test_table_rows_go_on_past_text_that_looks_like_a_block(self) -> None:
         # markdown-it and GitHub read "#" and a non-breaking space, a number
         # with a fullwidth digit, and a fence after a non-breaking space as

@@ -610,20 +610,30 @@ def is_markdown_it_table_start(lines: list[str], i: int, base: int) -> bool:
     return len(row.strip(" \t")) > 1 and is_delimiter(delimiter) and len(split_row(header)) == len(delimiter)
 
 
-def is_github_delimiter(row: str, base: int) -> bool:
-    """True if GitHub reads ``row`` as the delimiter row of a table of one
-    column, below a header row with no "|".
+def is_delimiter_row(row: str, base: int) -> bool:
+    """True if GitHub can read ``row``, a line of a paragraph, as the
+    delimiter row of a table.
 
-    Such a delimiter row is one cell with a colon or a "|", such as ":-" or
-    "-|", and is no list item. GitHub also takes a form feed or a vertical
-    tab around the cell as a space. A row indented 4 columns past ``base``
-    is not a delimiter row. ``base`` is the first column of the list item
-    that holds the row, or 0.
+    Such a row has a colon or a "|", such as ":-", "-|", or "--|--", and is
+    no list item. GitHub also takes a form feed or a vertical tab around a
+    cell as a space. A row indented 4 columns past ``base`` is not a
+    delimiter row. ``base`` is the first column of the list item that holds
+    the row, or 0.
+
+    GitHub tries such a row once. When the row makes no table, because the
+    line above has another number of cells, no later line of the paragraph
+    starts a table.
     """
     if indent_columns(row) >= base + 4 or LIST_RE.match(row):
         return False
     cells = [cell.strip(" \t\v\f") for cell in split_row(row)]
-    return len(cells) == 1 and is_delimiter(cells) and (":" in row or "|" in row)
+    return is_delimiter(cells) and (":" in row or "|" in row)
+
+
+def is_github_delimiter(row: str, base: int) -> bool:
+    """True if GitHub reads ``row`` as the delimiter row of a table of one
+    column, below a header row with no "|" (see ``is_delimiter_row``)."""
+    return is_delimiter_row(row, base) and len(split_row(row)) == 1
 
 
 def is_github_table_start(lines: list[str], i: int, base: int) -> bool:
@@ -1177,6 +1187,8 @@ def wrap_block(
     Return None when joining the lines would change text (see
     ``keeps_line_ends``), when two source lines are a table header row and
     its delimiter row for markdown-it (see ``is_markdown_it_table_start``),
+    when a source line or a wrapped line is a delimiter row for GitHub (see
+    ``is_delimiter_row``),
     when a second run would wrap the lines in another way (see ``wrap``),
     when the wrapped lines would not be read as one block of prose again,
     or when they change the text of a link title, the alt text of an image,
@@ -1197,6 +1209,11 @@ def wrap_block(
         is_markdown_it_table_start(parts, k, container) or is_github_table_start(parts, k, container)
         for k in range(len(parts) - 1)
     ):
+        return None
+    # A delimiter row that makes no table stops a table below it in the
+    # paragraph of GitHub, which can go on past the block, for example past
+    # a line "$$" that the script reads as math. Joined, the row is gone.
+    if any(is_delimiter_row(part, container) for part in parts):
         return None
     out: list[str] = []
     chunk: list[str] = []
@@ -1227,6 +1244,8 @@ def wrap_block(
         is_markdown_it_table_start(check, k, container) or is_github_table_start(check, k, container)
         for k in range(len(out))
     ):
+        return None
+    if any(is_delimiter_row(line, container) for line in [out[0][len(first) :]] + out[1:]):
         return None
     if any(line_kind(check, k, width) != "text" for k in range(1, len(out))):
         return None
