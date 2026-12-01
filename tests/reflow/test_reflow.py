@@ -929,6 +929,21 @@ class BlockTests(unittest.TestCase):
                 self.assertEqual(reflow(text), text)
                 self.assertLess(time.perf_counter() - start, 5)
 
+    def test_many_definitions_take_linear_time(self) -> None:
+        # A paragraph below a reference definition can change where the
+        # definition ends. The script reads each definition once, also when
+        # many paragraphs are in the lines that can continue it.
+        rows = "".join(f"text {k}\nKey: v\n" for k in range(500))
+        for text in (
+            "".join(f"[d{k}]: /u\n" for k in range(2000)) + rows,
+            "[a]: /u 'x\n[b]: /u \"x\n[c]: /u (x\n" + rows,
+            "".join(f"2. [d{k}]: /u\n   text\n" for k in range(2000)),
+        ):
+            with self.subTest(text=text[:12]):
+                start = time.perf_counter()
+                self.assertEqual(reflow(text), text)
+                self.assertLess(time.perf_counter() - start, 5)
+
     def test_many_indented_table_headers_below_text_take_linear_time(self) -> None:
         # Below paragraph text, each "    |a|" line is a table header for
         # markdown-it. The script finds the end of the rows below them once.
@@ -1119,6 +1134,44 @@ class BlockTests(unittest.TestCase):
                 self.assert_unchanged(text)
         # Both parsers read paragraph text below the definition.
         self.assertEqual(reflow("[a]: /u\nfoo\nbar"), "[a]: /u\nfoo bar")
+
+    def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
+        # Wrapped, a line of one word below "[x]:" is a destination, and a
+        # line that ends with a quote ends a title. The definition would
+        # then take text of the paragraph, which no parser shows.
+        url = "https://example.com/" + "a" * 30
+        for text, width in (
+            ("[Note]:\nsee " + url, 40),
+            ("> [Note]:\n> see " + url, 40),
+            ("[a]:\nmore text here", 2),
+            ("[a]: /u 'ti\ntle' more words", 5),
+            ("[a]: /u\n'ti\ntle' more words", 5),
+            ("[a]:\n/u 'ti\ntle' more words", 5),
+            # The definition can be the text of a list item, and it can go
+            # on past lines that the script keeps as other blocks.
+            ("- [a]: /u\n  'ti\n  tle' more words", 7),
+            ("[a]: /u 'ti\nKey: v\ntle' more words", 6),
+            ("[a]: /u 'ti\n[b]: /v\ntle' more words", 5),
+            ("> [a]: /u 'ti\n> Key: v\n> tle' more words", 8),
+            # Below paragraph text, GitHub reads "2)" as text, so the title
+            # goes on there. A definition on a line with a tab stays as it
+            # is, and its title goes on below it.
+            ("[a]: /u 'ti\n2) tle' more words", 7),
+            ("-\n\t[a]: /u 'ti\n  tle' more words", 7),
+            # Both parsers read a line with a "|" that starts no table, and a
+            # line indented 4 columns, as text. So the title goes on there.
+            ("[a]: /u 'ti\na | b\ntle' more words", 7),
+            ("[a]: /u 'ti\n    # x\ntle' more words", 7),
+            # The definition ends on the same line, but takes the title "x".
+            ("-\n\t[a]:\n  /u\n  'x' y z", 9),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # A paragraph that starts with no quote can hold no title.
+        self.assertEqual(
+            reflow("[1]: /u\nSome text below the definition", width=20),
+            "[1]: /u\nSome text below the\ndefinition",
+        )
 
     def test_reference_definition_below_a_paragraph_is_text(self) -> None:
         # Directly below a paragraph, the line is text of that paragraph. So

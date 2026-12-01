@@ -872,7 +872,17 @@ def markdown_it_rejects(destination: str) -> bool:
 
 def ref_def_end(lines: list[str], i: int, width: int, md_base: int | None = None) -> int | None:
     """Return the end of the lines of the reference definition at line ``i``,
-    or None when the lines there are no definition but paragraph text.
+    or None when the lines there are no definition but paragraph text. See
+    ref_def_read().
+    """
+    return ref_def_read(lines, i, width, md_base)[0]
+
+
+def ref_def_read(lines: list[str], i: int, width: int, md_base: int | None = None) -> tuple[int | None, int, int]:
+    """Return the end of the lines of the reference definition at line ``i``,
+    or None when the lines there are no definition but paragraph text, and
+    the index of the first and of the last line of its title, valid or not.
+    When no title starts, both indexes are the same line.
 
     The destination of a definition can be on the line below the label, and
     its title can start on the line of the destination or on the line below
@@ -891,39 +901,38 @@ def ref_def_end(lines: list[str], i: int, width: int, md_base: int | None = None
     k, line = i, lines[i]
     label = REF_DEF_RE.match(line)
     if not label:
-        return None
+        return None, i, i
     # GitHub rejects a label of more than 999 characters. The check counts
     # UTF-8 bytes, which are at least as many. When the two readings differ,
     # the caller keeps the lines, so a label that is too long here is safe.
     if md_base is None and len(label.group(1).strip()[1:-2].encode("utf-8")) > 999:
-        return None
+        return None, i, i
     if md_base is not None and not label.group(1).strip()[1:-2].strip(MARKDOWN_IT_SPACES + "\ufeff"):
-        return None
+        return None, i, i
     start = label.end(1)
     if not line[start:].strip():
         k += 1
         if not continues_definition(lines, k, width, md_base):
-            return None
+            return None, i, i
         line, start = lines[k], 0
     destination = REF_DESTINATION_RE.match(line, start)
     if not destination or (md_base is not None and markdown_it_rejects(destination.group())):
-        return None
+        return None, k, k
     rest = line[destination.end() :]
     if not rest.strip(" \t"):
         # A title below the destination is optional: when it is not valid,
         # the definition ends at the destination.
-        below = continues_definition(lines, k + 1, width, md_base)
-        indent = len(lines[k + 1]) - len(lines[k + 1].lstrip(" \t")) if below else 0
-        title_end = ref_title_end(lines, k + 1, indent, width, md_base) if below else None
-        end = k + 1 if title_end is None else title_end
-    else:
-        # A title on the line of the destination must be valid, and spaces
-        # must come before it.
-        title_end = ref_title_end(lines, k, len(line) - len(rest.lstrip(" \t")), width, md_base)
-        if rest[:1] not in " \t" or title_end is None:
-            return None
-        end = title_end
-    return end
+        if not continues_definition(lines, k + 1, width, md_base):
+            return k + 1, k + 1, k + 1
+        indent = len(lines[k + 1]) - len(lines[k + 1].lstrip(" \t"))
+        title_end, last = ref_title_end(lines, k + 1, indent, width, md_base)
+        return k + 1 if title_end is None else title_end, k + 1, last
+    # A title on the line of the destination must be valid, and spaces must
+    # come before it.
+    if rest[:1] not in " \t":
+        return None, k, k
+    title_end, last = ref_title_end(lines, k, len(line) - len(rest.lstrip(" \t")), width, md_base)
+    return title_end, k, last
 
 
 def definition_end(lines: list[str], i: int, width: int, base: int) -> tuple[int | None, bool]:
@@ -977,9 +986,10 @@ def definition_end(lines: list[str], i: int, width: int, base: int) -> tuple[int
     return github, not alike
 
 
-def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int | None) -> int | None:
+def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int | None) -> tuple[int | None, int]:
     """Return the end of the title of a reference definition that starts at
-    column ``start`` of line ``k``, or None when no valid title starts there.
+    column ``start`` of line ``k``, or None when no valid title starts there,
+    and the index of the last line of the title, valid or not.
 
     A title can cross line ends, but not a blank line or a line that starts
     another block. Only spaces can follow it on its last line. See
@@ -987,38 +997,53 @@ def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int
     """
     head = lines[k][start : start + 1]
     if head not in TITLE_BODY_RE:
-        return None
+        return None, k
     close = ")" if head == "(" else head
     body = lines[k][start + 1 :]
     while True:
         found = TITLE_BODY_RE[head].match(body)
         end = found.end() if found else 0
         if body[end : end + 1] == close:
-            return k + 1 if not body[end + 1 :].strip(" \t") else None
+            return (k + 1 if not body[end + 1 :].strip(" \t") else None), k
         if body[end : end + 1] == "(":
-            return None
+            return None, k
+        if not continues_definition(lines, k + 1, width, md_base):
+            return None, k
         k += 1
-        if not continues_definition(lines, k, width, md_base):
-            return None
         body = lines[k]
 
 
 def continues_definition(lines: list[str], k: int, width: int, md_base: int | None = None) -> bool:
     """True if ``lines[k]`` can be a line of the reference definition above
-    it: it is not blank, and it starts no block that ends the definition
-    for markdown-it.
+    it: it is not blank, and it starts no block that ends the definition.
 
     A line of "=" or of "--" ends no definition, but "---" and an empty list
     item "-" do. A line with only a non-breaking space is not blank. See
-    ref_def_end() for ``md_base``.
+    ref_def_end() for ``md_base``. A line with a "|" that starts no table is
+    text. So is a line indented 4 columns past the block: no block starts
+    there. For GitHub, the block starts at column 0, which counts more lines
+    as text in a list item. markdown-it ends a definition at any list item.
+    GitHub reads a definition as text of a paragraph, and below paragraph
+    text a list starts only at an item that has text and a bullet or the
+    number 1. So for GitHub, "2) x", "*", and "1." go on with the
+    definition.
     """
     if k >= len(lines) or not lines[k].strip(" \t"):
         return False
+    if indent_columns(lines[k]) >= (md_base or 0) + 4:
+        return True
     if md_base is not None and is_markdown_it_table_start(lines, k, md_base):
         return False
     kind = line_kind(lines, k, width)
+    if kind == "table":
+        return md_base is not None or not is_table_start(lines, k)
     if kind == "rule":
         return not RULE_RE.match(lines[k].strip(" \t")) and not MARKER_RE.match(lines[k])
+    if md_base is None and kind in ("list", "marker"):
+        item = LIST_RE.match(lines[k])
+        number = item.group(2)[:-1] if item else ""
+        # GitHub reads only ASCII digits as a list number.
+        return not (item and item.group(4).strip(" \t") and (not number or (number.isascii() and int(number) == 1)))
     return kind in TITLE_KINDS
 
 
@@ -1345,6 +1370,30 @@ def reflow_lines(
     # header that freeze_tables() found and that is no list item.
     table_reach: dict[int, int] = {}
     spanned = inside_spans(lines)
+    # The reference definitions, valid or not, that a paragraph on one of the
+    # two lines below can change: there the paragraph can hold the
+    # destination or the start of the title. For each: the index of its first
+    # line, the text of that line, which in a list item has no marker, and the
+    # first column of the list item that holds it, or 0.
+    definitions: list[tuple[int, str, int]] = []
+
+    def note_definition(source: list[str], k: int, i: int, base: int) -> None:
+        """Note the reference definition, valid or not, at ``lines[i]``.
+        ``source[k]`` is its first line, which in a list item has no marker,
+        and the lines below it are the lines below ``lines[i]``. ``base`` is
+        the first column of the list item that holds it, or 0.
+
+        Where its title goes on past its first line, a new wrap of a
+        paragraph can end the title on another line, or make it valid or not
+        valid. Then the definition takes text of the paragraph, or gives text
+        back. So the lines up to the last line of the title stay as they are.
+        """
+        nonlocal frozen
+        for md_base in (None, base):
+            _, first, last = ref_def_read(source, k, width, md_base)
+            if last > first:
+                frozen = max(frozen, i + last - k + 1)
+        definitions.append((i, source[k], base))
 
     def keep(i: int, j: int) -> None:
         out.extend((lines[k], k) for k in range(i, j))
@@ -1534,6 +1583,8 @@ def reflow_lines(
                 lazy = True
                 if is_text:
                     text_above, text_in = True, holder
+                if kind == "ref" and not (text_above or continues):
+                    note_definition(lines, i, i, item_column)
                 # The quote lines below a quote line with a tab in its indent
                 # stay too: they can be in the same quote, for example in a
                 # fence that the line opens.
@@ -1609,6 +1660,8 @@ def reflow_lines(
             if text_above and lead:
                 lazy = True
             j = i + 1 if end is None else end
+            if starts_definition:
+                note_definition(lines, i, i, item_column)
             # markdown-it can read a table in the lines of the definition,
             # with rows below them. A line left of the list item can be
             # outside the item, so such a table is looked for in the item
@@ -1838,16 +1891,22 @@ def reflow_lines(
             stripped = text.strip(" \t")
             # The destination and the title of a definition can be on the
             # lines below. A definition ends at a line that does not continue
-            # it, so the lines up to such a line are enough.
-            # line_kind() reads the line below a line, so the lines end two
-            # lines past the stop.
+            # it, so the lines up to such a line are enough. A list item left
+            # of the text of the item starts another item, which ends the
+            # definition for both parsers. line_kind() reads the line below a
+            # line, so the lines end two lines past the stop.
             ref_end = None
             unsure = False
             if is_item and REF_DEF_RE.match(text):
                 stop = i + 1
-                while continues_definition(lines, stop, width):
+                while continues_definition(lines, stop, width) and not (
+                    indent_columns(lines[stop]) < column
+                    and (LIST_RE.match(lines[stop]) or MARKER_RE.match(lines[stop]))
+                ):
                     stop += 1
-                ref_end, unsure = definition_end([text] + lines[i + 1 : stop + 2], 0, width, column)
+                source = [text] + lines[i + 1 : stop + 2]
+                ref_end, unsure = definition_end(source, 0, width, column)
+                note_definition(source, 0, i, column)
             has_text = (
                 text[:1] not in ("", " ", "\t")
                 and not HEADING_RE.match(stripped)
@@ -1968,7 +2027,28 @@ def reflow_lines(
             text_above, text_in = not heading and holder >= 0, holder
             i = end
             continue
-        put(i, j, wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column))
+        paragraph = wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column)
+        # On the two lines below a reference definition, the paragraph can
+        # hold the destination or the start of the title of the definition.
+        # A new wrap can then make the definition valid or not valid: a line
+        # of one word can be a destination, and a line that ends with a quote
+        # can end a title. Then the definition takes text of the paragraph,
+        # or gives text back. So the end of each such definition, as GitHub
+        # and as markdown-it read it, must stay the same, and so must the
+        # lines that it takes. A title that goes on past its first line keeps
+        # its lines (see note_definition()), so the line below the paragraph
+        # is enough. line_kind() reads the line below a line too.
+        definitions = [entry for entry in definitions if i <= entry[0] + 2]
+        for start, opening, base in definitions:
+            if paragraph is not None:
+                above, below = [opening] + lines[start + 1 : i], lines[j : j + 2]
+                taken = []
+                for source in (above + lines[i:j] + below, above + paragraph + below):
+                    ends = (ref_def_end(source, 0, width), ref_def_end(source, 0, width, base))
+                    taken.append([None if end is None else source[:end] for end in ends])
+                if taken[0] != taken[1]:
+                    paragraph = None
+        put(i, j, paragraph)
         if lead:
             lazy = True  # an indented paragraph can be in a list item
         # Below a table, "2) second" starts a list.
