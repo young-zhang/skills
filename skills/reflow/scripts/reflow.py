@@ -79,7 +79,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Callable, Container, Hashable
+from collections.abc import Callable, Container, Hashable, Iterable
 
 # An older Python can start this file, because uv is not the only way to run
 # it. ruff calls the check outdated for its target version (UP036).
@@ -390,7 +390,7 @@ def is_underline(line: str, block: int) -> bool:
     return bool(UNDERLINE_RE.match(line.strip())) and not (block >= 0 and indent_columns(line) >= block + 4)
 
 
-def keeps_line_ends(parts: list[str], indent: int, outer: Container[int] = ()) -> bool:
+def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) -> bool:
     """True if joining the lines ``parts`` with one space would change text.
 
     That is so in three cases:
@@ -409,7 +409,7 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Container[int] = ()) -
       for example below a "Key: value" line.
     """
     text = "\n".join(parts)
-    taken = {0, indent} | {column for column in range(indent) if column in outer}
+    taken = {0, indent} | {column for column in outer if column < indent}
     for span in CODE_SPAN_RE.finditer(text):
         for before, after in re.findall(r"([ \t]*)\n([ \t]*)", span.group(0)):
             if before or len(after.expandtabs(4)) not in taken:
@@ -1711,7 +1711,7 @@ def wrap(text: str, first: str, rest: str, width: int) -> list[str] | None:
 
 
 def wrap_block(
-    parts: list[str], first: str, rest: str, width: int, below: list[str], container: int, outer: Container[int] = ()
+    parts: list[str], first: str, rest: str, width: int, below: list[str], container: int, outer: Iterable[int] = ()
 ) -> list[str] | None:
     """Wrap the source lines of one paragraph or one list item.
 

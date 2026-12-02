@@ -1395,6 +1395,15 @@ class BlockTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(script.item_columns(line), expected)
 
+    def test_deeply_nested_lists_take_linear_time(self) -> None:
+        # Each item is in the item above it. The script reads the first
+        # columns of the open items once for each line, not once for each
+        # column of its indent.
+        def make(count: int) -> str:
+            return "\n".join("  " * level + "- a" for level in range(count))
+
+        self.assertEqual(linear_reflow(self, make, 800), make(800))
+
     def test_line_that_starts_many_list_items_takes_linear_time(self) -> None:
         # The script finds the text column of each item on the line, with
         # tabs, in one pass over the line.
