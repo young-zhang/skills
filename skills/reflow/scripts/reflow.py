@@ -165,8 +165,10 @@ RAW_TAG_END_RE = re.compile(r"</(?a:pre|script|style|textarea)>", re.I)
 # start tag, and group 2 the name of an end tag. A browser ends a name at a
 # space, a tab, a line end, "/", or ">". A start tag goes on over quoted
 # attribute values, which can hold "<" and ">". A comment holds no tags.
+# After the name of an end tag comes ">" or a character that ends the name,
+# so the regex does not try each shorter part of a long name with no ">".
 HTML_TOKEN_RE = re.compile(
-    r"""<!--.*?(?:-->|\Z)|<([A-Za-z][^\t\n\f\r />]*)(?:"[^"]*"|'[^']*'|[^<>"'])*>?|</([A-Za-z][^\t\n\f\r />]*)[^<>]*>""",
+    r"""<!--.*?(?:-->|\Z)|<([A-Za-z][^\t\n\f\r />]*)(?:"[^"]*"|'[^']*'|[^<>"'])*>?|</([A-Za-z][^\t\n\f\r />]*)(?:[\t\n\f\r /][^<>]*)?>""",
     re.S,
 )
 RAW_ELEMENTS = ("pre", "script", "style", "textarea")

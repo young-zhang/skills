@@ -1552,6 +1552,14 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=make(1)[:12]):
                 self.assertEqual(linear_reflow(self, make, count, width=40), make(count))
 
+    def test_html_end_tag_with_a_long_name_and_no_end_takes_linear_time(self) -> None:
+        # The end tag has no ">", so it ends no element. The script reads
+        # its name once.
+        def make(count: int) -> str:
+            return "<div>\n</" + "a" * count + "\n\n"
+
+        self.assertEqual(linear_reflow(self, make, 20000, width=40), make(20000))
+
     def test_line_finder_reads_each_line_once_for_searches_in_order(self) -> None:
         lines = ["a", "x", "b", "x", "c"]
         read: list[int] = []
