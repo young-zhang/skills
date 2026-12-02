@@ -1462,10 +1462,36 @@ class BlockTests(unittest.TestCase):
                         self.assertEqual(finder.open_element(i, j), script.open_element(markup, 0, len(markup)))
 
     def test_line_start_end_skips_the_markers_before_the_text(self) -> None:
-        # A list marker counts only with a space or a tab after it.
-        for line, expected in (("> - [a]: /u", 4), ("1. > x", 5), ("  >\t2) y", 7), ("-x", 0), ("", 0)):
+        # A list marker counts only with a space or a tab after it, and a
+        # number has at most 9 digits. A non-breaking space is text.
+        for line, expected in (
+            ("> - [a]: /u", 4),
+            ("1. > x", 5),
+            ("  >\t2) y", 7),
+            ("-x", 0),
+            ("", 0),
+            ("123456789. x", 11),
+            ("1234567890. x", 0),
+            (" \t ", 3),
+            (">  > x", 2),
+        ):
             with self.subTest(line=line):
                 self.assertEqual(script.line_start_end(line), expected)
+
+    def test_without_quote_markers_removes_one_space_after_each_marker(self) -> None:
+        # The spaces and tabs before a marker go, and so does one space
+        # after it. A tab after the last marker stays.
+        for text, expected in (
+            ("> > a", "a"),
+            (">  a", " a"),
+            (" >\t> b", "b"),
+            (">\tc", "\tc"),
+            (">>", ""),
+            ("x > d", "x > d"),
+            ("", ""),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(script.without_quote_markers(text), expected)
 
     def test_line_that_starts_many_list_items_takes_linear_time(self) -> None:
         # The script finds the text column of each item on the line, with
@@ -1567,7 +1593,7 @@ class BlockTests(unittest.TestCase):
         def make(count: int) -> str:
             return "> " * count + "abc"
 
-        self.assertEqual(linear_reflow(self, make, 8000), make(8000))
+        self.assertEqual(linear_reflow(self, make, 64000), make(64000))
         # Each level reads two lines here.
         self.assertEqual(reflow(make(2000) + "\n" + make(2000)), make(2000) + "\n" + make(2000))
 

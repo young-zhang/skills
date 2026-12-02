@@ -113,12 +113,10 @@ MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
 ITEM_START_RE = re.compile(r"([ \t]*)([-*+]|\d{1,9}[.)])([ \t]*)")
 # A character that is not a space or a tab.
 NOT_BLANK_RE = re.compile(r"[^ \t]")
-# The start of a line before its text: spaces, tabs, quote markers, and
-# list markers. It matches an empty string too.
-LINE_START_RE = re.compile(r"(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*")
-# A tab in the start of a line, before its text: among the spaces, tabs,
-# quote markers, and list markers there.
-START_TAB_RE = re.compile(r"(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*?\t")
+# Spaces, tabs, and quote markers at the start of a line, and a list marker
+# with a space or a tab after it. See line_start_end().
+QUOTE_START_RE = re.compile(r"[ \t>]*")
+ITEM_MARKER_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?=[ \t])")
 # The box of a task list item at the start of the text of a list item, with
 # the spaces and tabs after it up to its text, or to the line end.
 TASK_RE = re.compile(r"\[[ xX]\](?:[ \t]+(?=[^ \t])|[ \t]*$)")
@@ -383,9 +381,36 @@ def indent_of(line: str) -> str:
 def line_start_end(line: str) -> int:
     """Return the index where the text of ``line`` starts, past its
     spaces, tabs, quote markers, and list markers.
+
+    The function reads each run of spaces, tabs, and quote markers with a
+    character class, and each list marker with a regex of its own. On lines
+    of 2000 to 32000 quote markers, measured with CPython 3.9 and 3.13, one
+    regex with a repeated group took 10 to 70 times as long as the
+    character class, and from 4000 to 16000 markers its time grew faster
+    than the length of the line.
     """
-    match = LINE_START_RE.match(line)
-    return match.end() if match else 0
+    end = 0
+    while True:
+        start = QUOTE_START_RE.match(line, end)
+        end = start.end() if start else end
+        marker = ITEM_MARKER_RE.match(line, end)
+        if not marker:
+            return end
+        end = marker.end()
+
+
+def without_quote_markers(text: str) -> str:
+    """Return ``text`` without the quote markers at its start: each ">",
+    the spaces and tabs before it, and one space after it. The function
+    reads them with a character class (see line_start_end()).
+    """
+    start = QUOTE_START_RE.match(text)
+    end = text.rfind(">", 0, start.end() if start else 0) + 1
+    if not end:
+        return text
+    if text[end : end + 1] == " ":
+        end += 1
+    return text[end:]
 
 
 def tab_column(text: str, column: int) -> int:
@@ -553,7 +578,7 @@ def inside_spans(lines: list[str]) -> set[int]:
     # count too (see the ``strict`` argument of ``ends_paragraph``): a span
     # can cross a line that only the script reads as a fence, a heading, or
     # a list item.
-    texts = [re.sub(r"^(?:[ \t]*> ?)+", "", line) if line.lstrip(" \t").startswith(">") else None for line in lines]
+    texts = [without_quote_markers(line) if line.lstrip(" \t").startswith(">") else None for line in lines]
     # A quote can also open after list markers, as "> a" in "- > a". The
     # line below can go on with the paragraph of that quote. The script does
     # not tell whether the line is in the list item, or whether the marker
@@ -562,7 +587,7 @@ def inside_spans(lines: list[str]) -> set[int]:
     for k, line in enumerate(lines):
         item = ITEM_QUOTE_RE.match(line)
         if openers[k] is None and item:
-            openers[k] = re.sub(r"^(?:[ \t]*> ?)+", "", line[item.end() :])
+            openers[k] = without_quote_markers(line[item.end() :])
     regions: set[tuple[int, int]] = set()
     readings = [
         (above, through, strict)
@@ -2694,7 +2719,7 @@ def reflow_lines(
             # columns. In "> - \tabc", "abc" is indented code in the list
             # item, and the script reads it as text. So a quote with a tab in
             # the start of a line stays as it is.
-            if any(START_TAB_RE.match(text) for text in inner):
+            if any("\t" in text[: line_start_end(text)] for text in inner):
                 new = lines[i:j]
             # A ">" with 4 or more columns of indent past the block of the
             # quote starts no quote line for GitHub: it is indented code
@@ -2899,7 +2924,7 @@ def reflow_lines(
             # the line. A reference definition in its paragraph can go on
             # below the line too, also past a quote line below.
             if is_item and text[:1] == ">":
-                quoted = re.sub(r"^(?:[ \t]*> ?)+", "", text)
+                quoted = without_quote_markers(text)
                 if line_kind([quoted], 0, width) in TITLE_KINDS:
                     keep_quoted_definition(i + 1, [quoted], column, True)
             below = lines[j : j + 1]
