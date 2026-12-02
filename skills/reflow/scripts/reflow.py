@@ -113,6 +113,9 @@ MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
 ITEM_START_RE = re.compile(r"([ \t]*)([-*+]|\d{1,9}[.)])([ \t]*)")
 # A character that is not a space or a tab.
 NOT_BLANK_RE = re.compile(r"[^ \t]")
+# The start of a line before its text: spaces, tabs, quote markers, and
+# list markers. It matches an empty string too.
+LINE_START_RE = re.compile(r"(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*")
 # A tab in the start of a line, before its text: among the spaces, tabs,
 # quote markers, and list markers there.
 START_TAB_RE = re.compile(r"(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*?\t")
@@ -370,6 +373,14 @@ def indent_of(line: str) -> str:
     Any other space character, such as a non-breaking space, is text.
     """
     return line[: len(line) - len(line.lstrip(" \t"))]
+
+
+def line_start_end(line: str) -> int:
+    """Return the index where the text of ``line`` starts, past its
+    spaces, tabs, quote markers, and list markers.
+    """
+    match = LINE_START_RE.match(line)
+    return match.end() if match else 0
 
 
 def tab_column(text: str, column: int) -> int:
@@ -2133,8 +2144,7 @@ def reflow_lines(
         count as read either: a quote below them can hold a definition.
         """
         nonlocal frozen, quote_end
-        label = r"(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*\["
-        if j <= quote_end or not any(re.match(label, text) for text in texts):
+        if j <= quote_end or not any(text[line_start_end(text) :].startswith("[") for text in texts):
             return False
         k = j
         while k < n:
@@ -2276,7 +2286,7 @@ def reflow_lines(
                 item = LIST_RE.match(line)
                 if item and item.group(4).strip(" \t"):
                     ends_text = ends_text or int(item.group(2)[:-1] or 1) == 1
-                text = re.sub(r"^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*", "", line)
+                text = line[line_start_end(line) :]
                 if line_kind([text], 0, width) in ("text", "meta", "shell", "definition", "ref"):
                     ends_text = False
                 if is_text:
@@ -2492,7 +2502,7 @@ def reflow_lines(
             columns, quote_above = item_columns(lines[i - 1]) if i > 0 else ([], "")
             if columns and columns[-1] == list_content and quote_above[:1] == ">" and inside:
                 quoted = quote_above[2:] if quote_above[1:2] == " " else quote_above[1:]
-                if starts_raw_region(re.sub(r"^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*", "", quoted)):
+                if starts_raw_region(quoted[line_start_end(quoted) :]):
                     opener = [quoted]
             # The marker line of an alert or callout must stay alone. It is
             # the first line of the quote, so with an opener, no line here is

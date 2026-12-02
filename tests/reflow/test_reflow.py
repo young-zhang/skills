@@ -1426,6 +1426,12 @@ class BlockTests(unittest.TestCase):
 
         self.assertEqual(linear_reflow(self, make, 800), make(800))
 
+    def test_line_start_end_skips_the_markers_before_the_text(self) -> None:
+        # A list marker counts only with a space or a tab after it.
+        for line, expected in (("> - [a]: /u", 4), ("1. > x", 5), ("  >\t2) y", 7), ("-x", 0), ("", 0)):
+            with self.subTest(line=line):
+                self.assertEqual(script.line_start_end(line), expected)
+
     def test_line_that_starts_many_list_items_takes_linear_time(self) -> None:
         # The script finds the text column of each item on the line, with
         # tabs, in one pass over the line.
