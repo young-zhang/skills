@@ -145,6 +145,8 @@ ASCII_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 # The kinds of lines that start no block in a reference definition for
 # markdown-it. See continues_definition().
 TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
+# A line end and the spaces and tabs after it.
+LINE_END_RE = re.compile(r"\n([ \t]*)")
 # A Markdown hard line break: two trailing spaces or a trailing backslash.
 HARD_BREAK_RE = re.compile(r"(  |\\)$")
 DELIMITER_CELL_RE = re.compile(r":?-+:?")
@@ -411,9 +413,16 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
     text = "\n".join(parts)
     taken = {0, indent} | {column for column in outer if column < indent}
     for span in CODE_SPAN_RE.finditer(text):
-        for before, after in re.findall(r"([ \t]*)\n([ \t]*)", span.group(0)):
-            if before or len(after.expandtabs(4)) not in taken:
+        # Each line end, with the spaces and tabs after it. The spaces and
+        # tabs in front of it are those that the line end above did not
+        # take. A search for "[ \t]*\n" would start again at each space of a
+        # long run of spaces, which takes quadratic time.
+        body, end = span.group(0), 0
+        for line_end in LINE_END_RE.finditer(body):
+            start = line_end.start()
+            if (start > end and body[start - 1] in " \t") or len(line_end.group(1).expandtabs(4)) not in taken:
                 return True
+            end = line_end.end()
     if any(
         "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
         for tag in TAG_RE.finditer(text)

@@ -342,6 +342,28 @@ class WrapTests(unittest.TestCase):
             with self.subTest(text=text[:8]):
                 self.assertEqual(reflow(text), text)
 
+    def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
+        # The script looks for the spaces next to each line end in the code
+        # span once, not once for each space of the run.
+        def make(count: int) -> str:
+            return "a `x" + " " * count + "y`"
+
+        self.assertEqual(linear_reflow(self, make, 16000, width=20), "a\n`x" + " " * 16000 + "y`")
+
+    def test_spaces_that_are_the_indent_of_one_line_are_not_text_before_the_next_line_end(self) -> None:
+        # The second line holds only its indent, so the line end below it
+        # has no text in front of it. A tab goes to column 4, which is not
+        # the first column of the item when that column is 2.
+        for parts, indent, expected in (
+            (["`a", "  ", "b`"], 2, False),
+            (["`a", "\t", "b`"], 2, True),
+            (["`a", "\t", "b`"], 4, False),
+            (["`a ", "  ", "b`"], 2, True),
+            (["`a", "  ", " b`"], 2, True),
+        ):
+            with self.subTest(parts=parts, indent=indent):
+                self.assertEqual(script.keeps_line_ends(parts, indent), expected)
+
     def test_code_span_in_an_indented_paragraph_keeps_its_spaces(self) -> None:
         # The indent of the second line is not the indent of a list item, so
         # a parser can read it as text of the code span.
