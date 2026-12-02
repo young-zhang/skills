@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["markdown-it-py"]
+# dependencies = ["markdown-it-py", "cmarkgfm"]
 # ///
 """Tests for skills/reflow/scripts/reflow.py.
 
@@ -12,12 +12,13 @@ or, without Make:
 
     uv run tests/reflow/test_reflow.py
 
-uv reads the inline metadata above and installs markdown-it-py. The corpus
-test uses it to compare the rendered HTML of every tracked Markdown file
-before and after a reflow. With plain Python
-(`python3 tests/reflow/test_reflow.py`) that comparison is skipped when
-markdown-it-py is not installed. The tests that need Git are skipped when
-`git` is not on the PATH.
+uv reads the inline metadata above and installs markdown-it-py and cmarkgfm.
+The corpus test and the random document test use them to compare the rendered
+HTML before and after a reflow, with markdown-it-py and with cmark-gfm, the
+Markdown parser of GitHub. With plain Python
+(`python3 tests/reflow/test_reflow.py`) each comparison is skipped when its
+package is not installed. The tests that need Git are skipped when `git` is
+not on the PATH.
 """
 
 from __future__ import annotations
@@ -48,6 +49,14 @@ try:
     HAVE_MARKDOWN_IT = True
 except ImportError:  # plain Python without the test dependency
     HAVE_MARKDOWN_IT = False
+
+try:
+    import cmarkgfm
+    from cmarkgfm.cmark import Options as CmarkOptions
+
+    HAVE_CMARKGFM = True
+except ImportError:  # plain Python without the test dependency
+    HAVE_CMARKGFM = False
 
 GIT = shutil.which("git") or ""  # empty when Git is not installed
 
@@ -2523,15 +2532,13 @@ def squeeze(text: str) -> str:
     return re.sub(r"[ \t\n]+", " ", text)
 
 
-def render(text: str) -> str:
-    """Render to HTML and remove differences that a reflow is allowed to make.
+def normalize(html: str) -> str:
+    """Remove the differences that a reflow is allowed to make from HTML.
 
     A run of spaces, tabs, and line breaks counts as one space. Three kinds
     of text are compared exactly: a code block, a code span, and a quoted
     attribute value of an HTML tag.
     """
-    body = FRONTMATTER.sub("", text, count=1)
-    html = MarkdownIt("commonmark").enable("table").enable("strikethrough").render(body)
     parts = CODE_HTML.split(html)
     for k in range(0, len(parts), 2):
         pieces = TAG_HTML.split(parts[k])
@@ -2544,6 +2551,27 @@ def render(text: str) -> str:
         ]
         parts[k] = "".join(pieces)
     return "".join(parts).strip()
+
+
+def render(text: str) -> str:
+    """Render with markdown-it-py, and normalize the HTML."""
+    body = FRONTMATTER.sub("", text, count=1)
+    return normalize(MarkdownIt("commonmark").enable("table").enable("strikethrough").render(body))
+
+
+def github_render(text: str) -> str:
+    """Render with cmark-gfm and its GitHub extensions, and normalize the HTML.
+
+    The unsafe option keeps raw HTML in the output, as GitHub does before it
+    removes unsafe tags. Without it, cmark-gfm puts the same comment in place
+    of each piece of raw HTML, and a change to raw HTML does not show.
+    """
+    body = FRONTMATTER.sub("", text, count=1)
+    return normalize(cmarkgfm.github_flavored_markdown_to_html(body, options=CmarkOptions.CMARK_OPT_UNSAFE))
+
+
+# The render functions whose package is installed.
+RENDERERS = [function for function, ok in ((render, HAVE_MARKDOWN_IT), (github_render, HAVE_CMARKGFM)) if ok]
 
 
 def first_difference(before: str, after: str) -> str:
@@ -2577,6 +2605,15 @@ class CorpusTests(unittest.TestCase):
             with self.subTest(path=path.relative_to(REPO).as_posix()):
                 text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
                 before, after = render(text), render(reflow(text))
+                if before != after:
+                    self.fail(first_difference(before, after))
+
+    @unittest.skipUnless(HAVE_CMARKGFM, "cmarkgfm is not installed")
+    def test_github_html_is_the_same(self) -> None:
+        for path in self.tracked_markdown():
+            with self.subTest(path=path.relative_to(REPO).as_posix()):
+                text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                before, after = github_render(text), github_render(reflow(text))
                 if before != after:
                     self.fail(first_difference(before, after))
 
@@ -2643,12 +2680,12 @@ PIECES = [
 ]
 
 
-@unittest.skipUnless(HAVE_MARKDOWN_IT, "markdown-it-py is not installed")
+@unittest.skipUnless(RENDERERS, "neither markdown-it-py nor cmarkgfm is installed")
 class RandomDocumentTests(unittest.TestCase):
     """Reflow documents of random lines. Most of them are not sensible Markdown.
 
-    The test finds a case where the script and a Markdown parser read the
-    lines in different ways, for example a code block that the script takes
+    The test finds a case where the script and markdown-it-py or cmark-gfm read
+    the lines in different ways, for example a code block that the script takes
     for prose. The random numbers have a fixed seed, so each run uses the
     same documents.
     """
@@ -2660,9 +2697,10 @@ class RandomDocumentTests(unittest.TestCase):
             result = reflow(document)
             if reflow(result) != result:
                 self.fail(f"a second run changed the text of {document!r}")
-            before, after = render(document), render(result)
-            if before != after:
-                self.fail(f"{document!r}\n{first_difference(before, after)}")
+            for function in RENDERERS:
+                before, after = function(document), function(result)
+                if before != after:
+                    self.fail(f"{function.__name__}: {document!r}\n{first_difference(before, after)}")
 
 
 if __name__ == "__main__":
