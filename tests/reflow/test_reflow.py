@@ -1085,6 +1085,16 @@ class BlockTests(unittest.TestCase):
         self.assert_unchanged("- a\n#\u00a0\na | b\n| - | - |")
         text = "- a\n#\u00a0\n\t- ~~~\n  [r]:\n  a b"
         self.assertEqual(reflow(text, width=4), text)
+        # The same holds for such a line as the text of a list item. The
+        # lines below are lazy text of its paragraph, so they start no table.
+        for text in ("+ #\u00a0\na|b\n-|-", "+ #\u3000\na|b\n-|-", "> + #\u00a0\n> a|b\n> -|-"):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        self.assertEqual(reflow(">+ #\u00a0\n>a||\n>-|-", width=2), "> + #\u00a0\n> a||\n> -|-")
+        # The text of the item wraps as prose. A heading in an item has no
+        # paragraph, so a table can start below it.
+        self.assertEqual(reflow("+ #\u00a0 a\nb\nc"), "+ #\u00a0 a b c")
+        self.assertEqual(reflow("- # h\na|b\n-|-"), "- # h\n| a   | b   |\n|-----|-----|")
 
     def test_list_item_with_a_tab_in_its_indent_can_end_the_paragraph_above(self) -> None:
         # "\t- ~~~" starts a list item in the item above, and the fence in

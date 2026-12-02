@@ -2599,7 +2599,7 @@ def reflow_lines(
                 note_definition(source, 0, i, column)
             has_text = (
                 text[:1] not in ("", " ", "\t")
-                and not HEADING_RE.match(stripped)
+                and not is_heading_line(stripped, True)
                 and not RULE_RE.match(stripped)
                 and ref_end is None
                 if is_item
@@ -2616,7 +2616,10 @@ def reflow_lines(
             # goes to the next multiple of 4 columns of the line.
             is_prose = (
                 len(prefix.expandtabs(4)) - len((indent + bullet).expandtabs(4)) <= 4
-                and line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
+                and (
+                    line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
+                    or (HEADING_RE.match(content) is not None and not is_heading_line(content, True))
+                )
                 and not (j < n and UNDERLINE_RE.match(lines[j].strip()))
             )
             parts = [content] + lines[i + 1 : j]
