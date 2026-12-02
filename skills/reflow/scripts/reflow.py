@@ -135,6 +135,8 @@ TITLE_BODY_RE = {
     "'": re.compile(r"""(?:\\.|[^'\\])*"""),
     "(": re.compile(r"""(?:\\.|[^()\\])*"""),
 }
+# The characters that a backslash can escape.
+ASCII_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 # The kinds of lines that start no block in a reference definition for
 # markdown-it. See continues_definition().
 TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
@@ -1447,6 +1449,46 @@ def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int
         body = lines[k]
 
 
+def stray_title(lines: list[str], i: int, width: int) -> str | None:
+    """Return the title that GitHub gives the reference definition at line
+    ``i`` although the title is not valid, or None.
+
+    When other text follows a title on its last line, the definition ends
+    at the destination, and the lines of the title are paragraph text. But
+    when the title starts on the line below the destination, GitHub still
+    gives the definition that title, with the line ends in it. markdown-it
+    gives such a definition no title. GitHub removes the spaces and tabs at
+    the start of each line of a paragraph.
+
+    GitHub ends the title at the last closing quote that it can reach. A
+    backslash can be an escape or text, so in '" a\\" b' the title is
+    ' a\\', and in '" a\\" b" c' it is ' a" b'. The lines up to the next
+    blank line count, because the paragraph ends there.
+    """
+    end, first, _ = ref_def_read(lines, i, width)
+    if end is None or end != first:
+        return None
+    stop = next((k for k in range(first, len(lines)) if not lines[k].strip(" \t")), len(lines))
+    text = "\n".join(line.lstrip(" \t") for line in lines[first:stop])
+    head = text[:1]
+    if head not in TITLE_BODY_RE:
+        return None
+    close = ")" if head == "(" else head
+    # The indexes in ``text`` that a reading of the title can get to.
+    reach = {1}
+    last = None
+    for k in range(1, len(text)):
+        if k not in reach:
+            continue
+        if text[k] == close:
+            last = k
+        elif not (head == "(" and text[k] == "("):
+            reach.add(k + 1)
+            if text[k] == "\\" and text[k + 1 : k + 2] in ASCII_PUNCTUATION:
+                reach.add(k + 2)
+    return None if last is None else text[: last + 1]
+
+
 def continues_definition(lines: list[str], k: int, width: int, md_base: int | None = None) -> bool:
     """True if ``lines[k]`` can be a line of the reference definition above
     it: it is not blank, and it starts no block that ends the definition.
@@ -2752,9 +2794,11 @@ def reflow_lines(
         # can end a title. Then the definition takes text of the paragraph,
         # or gives text back. So the end of each such definition, as GitHub
         # and as markdown-it read it, must stay the same, and so must the
-        # lines that it takes. A title that goes on past its first line keeps
-        # its lines (see note_definition()), so the line below the paragraph
-        # is enough. line_kind() reads the line below a line too.
+        # lines that it takes, and so must a title that GitHub gives the
+        # definition although the title is not valid (see stray_title()). A
+        # title that goes on past its first line keeps its lines (see
+        # note_definition()), so the line below the paragraph is enough.
+        # line_kind() reads the line below a line too.
         definitions = [entry for entry in definitions if i <= entry[0] + 2]
         for start, opening, base in definitions:
             if paragraph is not None:
@@ -2762,7 +2806,9 @@ def reflow_lines(
                 taken = []
                 for source in (above + lines[i:j] + below, above + paragraph + below):
                     ends = (ref_def_end(source, 0, width), ref_def_end(source, 0, width, base))
-                    taken.append([None if end is None else source[:end] for end in ends])
+                    taken.append(
+                        ([None if end is None else source[:end] for end in ends], stray_title(source, 0, width))
+                    )
                 if taken[0] != taken[1]:
                     paragraph = None
         put(i, j, paragraph)

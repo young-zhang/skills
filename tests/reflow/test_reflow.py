@@ -1797,6 +1797,30 @@ class BlockTests(unittest.TestCase):
             "[1]: /u\nSome text below the\ndefinition",
         )
 
+    def test_title_that_github_keeps_although_text_follows_it_stays(self) -> None:
+        # Text after '" t"' makes the title not valid, so the definition
+        # ends at "u", and both parsers read '" t" more words' as paragraph
+        # text. But GitHub still gives the definition the title " t". A
+        # wrap of '" t"' to '"' and 't"' would change that title.
+        for text, width in (
+            ('[r]: u\n" t"" [r]:/u"', 12),
+            ('1. [r]: u\n   " t"" [r]:/u"', 15),
+            ("[r]: u\n' a b' c d e\n\n[r]", 4),
+            ('[r]:u\n( )wordy"\n[r]:\n-', 8),
+            ("[r]: u\n(a b) w\n[r]:\n-", 4),
+            ('> [r]: u\n> " a b" c d e\n\n[r]', 6),
+            # GitHub ends a title at the last quote that it can reach: a
+            # backslash can be text. So the title is " a\" here, and " a" b"
+            # in the last line.
+            ('[r]: u\n" a\\" more words\n\n[r]', 4),
+            ("[r]: u\n( a\\) more words\n\n[r]", 4),
+            ('[r]: u\n" a\\" b\\" c d\n\n[r]', 4),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # A wrap that keeps the title on its line is safe.
+        self.assertEqual(reflow('[r]: u\n" a b" c d e\n\n[r]', width=8), '[r]: u\n" a b" c\nd e\n\n[r]')
+
     def test_destination_with_an_open_parenthesis_is_valid_for_github(self) -> None:
         # GitHub takes a "(" that no ")" closes in the destination of a
         # definition, and markdown-it does not. So for GitHub "[a]: a(b" is
