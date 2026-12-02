@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -77,6 +78,33 @@ IDEOGRAPHIC_SPACE = chr(0x3000)
 
 def words(text: str) -> list[str]:
     return text.split()
+
+
+def linear_reflow(test: unittest.TestCase, make: Callable[[int], str], count: int, width: int = 80) -> str:
+    """Return the reflow of ``make(count)``, and fail when its run time does
+    not grow in a linear way with the length of the text.
+
+    ``make(count // 2)`` gives a shorter text. The run time may grow by at
+    most 1.5 times the factor by which the length grows: for a text twice
+    as long, linear time takes about 2 times as long, and quadratic time 4
+    times, over the limit of 3 times. 0.05 s more is allowed for short run
+    times. The helper measures the processor time of this process, so other
+    processes change the times less than they change the clock time. The
+    times still vary, so a failed comparison is made a second time before
+    the test fails. A limit in seconds would depend on the speed of the
+    computer.
+    """
+    small, large = make(count // 2), make(count)
+    limit = 1.5 * len(large) / len(small)
+    for _ in range(2):
+        start = time.process_time()
+        reflow(small, width=width)
+        middle = time.process_time()
+        result = reflow(large, width=width)
+        end = time.process_time()
+        if end - middle < limit * (middle - start) + 0.05:
+            return result
+    test.fail(f"{end - middle:.2f} s for {count} units, {middle - start:.2f} s for {count // 2}")
 
 
 class WrapTests(unittest.TestCase):
@@ -305,10 +333,8 @@ class WrapTests(unittest.TestCase):
                 self.assertEqual(reflow(text, width=width), text)
 
     def test_many_html_code_start_tags_take_linear_time(self) -> None:
-        text = "x <code>" * 5000
-        start = time.perf_counter()
-        self.assertEqual(reflow(text), reflow(reflow(text)))
-        self.assertLess(time.perf_counter() - start, 5)
+        result = linear_reflow(self, lambda count: "x <code>" * count, 5000)
+        self.assertEqual(reflow(result), result)
 
     def test_code_span_with_a_space_at_a_line_end_keeps_the_paragraph(self) -> None:
         # The spaces next to the line end are text of the code span.
@@ -898,10 +924,8 @@ class BlockTests(unittest.TestCase):
             with self.subTest(head=head):
                 self.assertEqual(reflow(head + LONG), head + reflow(LONG))
         for unit in ("<x>\n~~~\n\n~~~\n\n```\n\n```\n\n", "<x>\n```\n\n<pre>\n```\n\n"):
-            text = unit * 2000
-            start = time.perf_counter()
-            self.assert_unchanged(text)
-            self.assertLess(time.perf_counter() - start, 5)
+            with self.subTest(unit=unit):
+                self.assertEqual(linear_reflow(self, unit.__mul__, 2000), unit * 2000)
 
     def test_block_can_start_inside_a_paragraph_that_starts_with_a_tag(self) -> None:
         # A paragraph that starts with a tag ends at a line that starts a
@@ -1421,19 +1445,13 @@ class BlockTests(unittest.TestCase):
     def test_many_lazy_lines_take_linear_time(self) -> None:
         # Each line is a lazy continuation line, and the lines below it stay
         # as they are. The script finds the end of those lines once.
-        text = "- x\n" + ": a\n" * 4000
-        start = time.perf_counter()
-        self.assertEqual(reflow(text), text)
-        self.assertLess(time.perf_counter() - start, 5)
+        self.assertEqual(linear_reflow(self, lambda count: "- x\n" + ": a\n" * count, 4000), "- x\n" + ": a\n" * 4000)
 
     def test_many_quotes_with_lazy_lines_take_linear_time(self) -> None:
         # Each quote line below a lazy line continues the paragraph of the
         # quote above. The script reads the lines below the first quote for
         # a reference definition once.
-        text = "> alpha\nbeta\n" * 2000
-        start = time.perf_counter()
-        self.assertEqual(reflow(text), text)
-        self.assertLess(time.perf_counter() - start, 5)
+        self.assertEqual(linear_reflow(self, lambda count: "> alpha\nbeta\n" * count, 2000), "> alpha\nbeta\n" * 2000)
 
     def test_many_indented_lines_below_paragraph_text_take_linear_time(self) -> None:
         # Each indented line is text of the paragraph above it, and the
@@ -1441,21 +1459,19 @@ class BlockTests(unittest.TestCase):
         # script finds that end once.
         for unit in ("x\n    # h\n", "| a | b |\n    # h\n", "- x\n      # h\n"):
             with self.subTest(unit=unit):
-                text = unit * 6000
-                start = time.perf_counter()
-                self.assertEqual(reflow(text), text)
-                self.assertLess(time.perf_counter() - start, 5)
+                self.assertEqual(linear_reflow(self, unit.__mul__, 6000), unit * 6000)
 
     def test_many_table_headers_take_linear_time(self) -> None:
         # markdown-it reads each "a |" line as a table header, with the line
         # below it as the delimiter row, and the rows below each header stay
         # as they are. The script finds the end of those rows once.
         # The same holds for the headers in the title of a definition.
-        for text in ("a |\n:---\n" * 2000, '[r]: /u\n"t\n' + "a |\n:---\n" * 2000 + 'end"'):
-            with self.subTest(text=text[:12]):
-                start = time.perf_counter()
-                self.assertEqual(reflow(text), text)
-                self.assertLess(time.perf_counter() - start, 5)
+        for make in (
+            lambda count: "a |\n:---\n" * count,
+            lambda count: '[r]: /u\n"t\n' + "a |\n:---\n" * count + 'end"',
+        ):
+            with self.subTest(text=make(1)):
+                self.assertEqual(linear_reflow(self, make, 2000), make(2000))
 
     def test_many_tables_in_one_paragraph_of_github_take_linear_time(self) -> None:
         # Above each table header, the script looks for a delimiter row
@@ -1463,11 +1479,9 @@ class BlockTests(unittest.TestCase):
         # github_paragraph_start()). No line here starts a paragraph for that
         # function, so it reads each line above once, not again for each
         # table header.
-        for text in ("- a\n  |a|\n  |-|\n  |b|\n" * 1500, "- a\nx | y\n--- | ---\n" * 1500):
-            with self.subTest(text=text[:12]):
-                start = time.perf_counter()
-                self.assertEqual(reflow(text), text)
-                self.assertLess(time.perf_counter() - start, 5)
+        for unit in ("- a\n  |a|\n  |-|\n  |b|\n", "- a\nx | y\n--- | ---\n"):
+            with self.subTest(unit=unit):
+                self.assertEqual(linear_reflow(self, unit.__mul__, 1500), unit * 1500)
         # The blank line starts a paragraph, so the table below it has no
         # tried delimiter row above it, and it is formatted.
         above = "- a\n  |a|\n  |-|\n  |b|\n" * 2
@@ -1477,32 +1491,35 @@ class BlockTests(unittest.TestCase):
         # A paragraph below a reference definition can change where the
         # definition ends. The script reads each definition once, also when
         # many paragraphs are in the lines that can continue it.
-        rows = "".join(f"text {k}\nKey: v\n" for k in range(500))
-        for text in (
-            "".join(f"[d{k}]: /u\n" for k in range(2000)) + rows,
-            "[a]: /u 'x\n[b]: /u \"x\n[c]: /u (x\n" + rows,
-            "".join(f"2. [d{k}]: /u\n   text\n" for k in range(2000)),
+        def rows(count: int) -> str:
+            return "".join(f"text {k}\nKey: v\n" for k in range(count))
+
+        for make, count in (
+            (lambda count: "".join(f"[d{k}]: /u\n" for k in range(count)) + rows(count // 4), 2000),
+            (lambda count: "[a]: /u 'x\n[b]: /u \"x\n[c]: /u (x\n" + rows(count), 500),
+            (lambda count: "".join(f"2. [d{k}]: /u\n   text\n" for k in range(count)), 2000),
         ):
-            with self.subTest(text=text[:12]):
-                start = time.perf_counter()
-                self.assertEqual(reflow(text), text)
-                self.assertLess(time.perf_counter() - start, 5)
+            with self.subTest(text=make(1)[:12]):
+                self.assertEqual(linear_reflow(self, make, count), make(count))
 
     def test_many_definitions_that_keep_the_lines_below_take_linear_time(self) -> None:
         # The parsers read each definition, or the line below it, in
         # different ways, so the lines below it stay as they are, up to the
         # end that lazy_region_end() gives. The script finds that end once
         # for each column, also when the columns of the list items change.
-        for text in (
-            "".join(f"- [a{k}]: http://x\ntext alpha beta gamma\n" for k in range(2000)),
-            "".join(f'[a{k}]: http://x\n> "t alpha beta gamma\n' for k in range(2000)),
-            "".join(f"- [a{k}]: u\ntext alpha beta\n1. [b{k}]: u\ntext alpha beta\n" for k in range(1000)),
-            "[r]: /u\n<!-- -->\n" * 2000,
+        for make, count in (
+            (lambda count: "".join(f"- [a{k}]: http://x\ntext alpha beta gamma\n" for k in range(count)), 2000),
+            (lambda count: "".join(f'[a{k}]: http://x\n> "t alpha beta gamma\n' for k in range(count)), 2000),
+            (
+                lambda count: "".join(
+                    f"- [a{k}]: u\ntext alpha beta\n1. [b{k}]: u\ntext alpha beta\n" for k in range(count)
+                ),
+                1000,
+            ),
+            (lambda count: "[r]: /u\n<!-- -->\n" * count, 2000),
         ):
-            with self.subTest(text=text[:12]):
-                start = time.perf_counter()
-                self.assertEqual(reflow(text, width=40), text)
-                self.assertLess(time.perf_counter() - start, 5)
+            with self.subTest(text=make(1)[:12]):
+                self.assertEqual(linear_reflow(self, make, count, width=40), make(count))
         # In the main loop, a lazy line in the lines that a call for another
         # column kept makes no new call, so the paragraph at the end wraps.
         above = "- x\n: a\n1. b\n: b\nx\n      <pre>\n\n"
@@ -1514,10 +1531,10 @@ class BlockTests(unittest.TestCase):
     def test_many_indented_table_headers_below_text_take_linear_time(self) -> None:
         # Below paragraph text, each "    |a|" line is a table header for
         # markdown-it. The script finds the end of the rows below them once.
-        text = "> q\nx\n" + "    |a|\n:--\n" * 2000
-        start = time.perf_counter()
-        self.assertEqual(reflow(text), text)
-        self.assertLess(time.perf_counter() - start, 5)
+        def make(count: int) -> str:
+            return "> q\nx\n" + "    |a|\n:--\n" * count
+
+        self.assertEqual(linear_reflow(self, make, 2000), make(2000))
 
     def test_many_html_regions_with_no_end_take_linear_time(self) -> None:
         # Each pre element or comment has no end below it, or only the one
@@ -1525,17 +1542,15 @@ class BlockTests(unittest.TestCase):
         # each line that opens one: in a list item, in an HTML block, in a
         # math block, and below a table header of markdown-it in a list item.
         # It reads each line once for each end text.
-        for text in (
-            "- <pre> alpha beta gamma\n" * 6000,
-            "- <div><pre> x\n" * 6000,
-            "- $$ a\n  <pre>\n  $$\n" * 3000,
-            "- a | b\n--|--\n  <pre>\n\n" * 1500,
-            "- a | b\n--|--\n  <!--\n\n" * 2500 + "-->\n",
+        for make, count in (
+            (lambda count: "- <pre> alpha beta gamma\n" * count, 6000),
+            (lambda count: "- <div><pre> x\n" * count, 6000),
+            (lambda count: "- $$ a\n  <pre>\n  $$\n" * count, 3000),
+            (lambda count: "- a | b\n--|--\n  <pre>\n\n" * count, 1500),
+            (lambda count: "- a | b\n--|--\n  <!--\n\n" * count + "-->\n", 2500),
         ):
-            with self.subTest(text=text[:12]):
-                start = time.perf_counter()
-                self.assertEqual(reflow(text, width=40), text)
-                self.assertLess(time.perf_counter() - start, 5)
+            with self.subTest(text=make(1)[:12]):
+                self.assertEqual(linear_reflow(self, make, count, width=40), make(count))
 
     def test_line_finder_reads_each_line_once_for_searches_in_order(self) -> None:
         lines = ["a", "x", "b", "x", "c"]
@@ -1839,12 +1854,13 @@ class BlockTests(unittest.TestCase):
         # A ")" that closes no "(" ends the destination, so no definition
         # starts, and the text wraps.
         self.assertEqual(reflow("[a]: a)b\nsome more words", width=5), "[a]: a)b\nsome\nmore\nwords")
+
         # The script reads each backslash and each "(" of a destination in
         # one way only, so a long destination takes linear time.
-        text = "[a]: " + "(\\(" * 1000 + " 'ti\ntle' x"
-        start = time.perf_counter()
-        self.assertEqual(reflow(text), text)
-        self.assertLess(time.perf_counter() - start, 5)
+        def make(count: int) -> str:
+            return "[a]: " + "(\\(" * count + " 'ti\ntle' x"
+
+        self.assertEqual(linear_reflow(self, make, 1000), make(1000))
 
     def test_reference_definition_below_a_paragraph_is_text(self) -> None:
         # Directly below a paragraph, the line is text of that paragraph. So
