@@ -1484,11 +1484,15 @@ def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int
 
     A title can cross line ends, but not a blank line or a line that starts
     another block. Only spaces can follow it on its last line. See
-    ref_def_end() for ``md_base``.
+    ref_def_end() for ``md_base``. GitHub reads the title in another way
+    (see github_title()).
     """
     head = lines[k][start : start + 1]
     if head not in TITLE_BODY_RE:
         return None, k
+    if md_base is None:
+        title, last, rest = github_title(lines, k, start, width)
+        return (last + 1 if title is not None and not rest.strip(" \t") else None), last
     close = ")" if head == "(" else head
     body = lines[k][start + 1 :]
     while True:
@@ -1504,6 +1508,57 @@ def ref_title_end(lines: list[str], k: int, start: int, width: int, md_base: int
         body = lines[k]
 
 
+def github_title(
+    lines: list[str], k: int, start: int, width: int, stop: int | None = None
+) -> tuple[str | None, int, str]:
+    """Read the title that starts at column ``start`` of line ``k`` as
+    GitHub reads it. Return the title with its quotes, or None when no
+    closing quote ends it; the index of its last line; and the text after
+    it on that line.
+
+    GitHub ends the title at the last closing quote that it can reach. A
+    backslash can be an escape or text, so in '" a\\" b' the title is
+    '" a\\"', and in '" a\\" b" c' it is '" a\\" b"'. On a line of its own,
+    '" a\\"' is a valid title for GitHub, and markdown-it reads no title
+    there. The title can go on over the lines of the paragraph that holds
+    the definition: the lines that continues_definition() allows, or, with
+    ``stop``, the lines above line ``stop``. GitHub removes the spaces and tabs at the start of
+    each line of a paragraph. Without a closing quote, the last line is
+    the last line that a reading can get to.
+    """
+    head = lines[k][start]
+    close = ")" if head == "(" else head
+    parts: list[str] = []  # the text of each line of the title
+    text = lines[k][start + 1 :]
+    # The indexes in ``text`` that a reading of the title can get to. Each
+    # index is reached from a smaller one, so the scan ends past the last.
+    reach = {0}
+    found: tuple[int, int, int] | None = None  # line, part, index in text
+    while True:
+        top, p = 0, 0
+        while p < len(text) and p <= top:
+            if p in reach:
+                if text[p] == close:
+                    found = (k, len(parts), p)
+                elif not (head == "(" and text[p] == "("):
+                    reach.add(p + 1)
+                    top = p + 1
+                    if text[p] == "\\" and text[p + 1 : p + 2] in ASCII_PUNCTUATION:
+                        reach.add(p + 2)
+                        top = p + 2
+            p += 1
+        parts.append(text)
+        goes_on = k + 1 < stop if stop is not None else continues_definition(lines, k + 1, width)
+        if len(text) not in reach or not goes_on:
+            break
+        k += 1
+        text, reach = lines[k].lstrip(" \t"), {0}
+    if found is None:
+        return None, k, ""
+    line, part, index = found
+    return head + "\n".join(parts[:part] + [parts[part][: index + 1]]), line, parts[part][index + 1 :]
+
+
 def stray_title(lines: list[str], i: int, width: int) -> str | None:
     """Return the title that GitHub gives the reference definition at line
     ``i`` although the title is not valid, or None.
@@ -1511,37 +1566,20 @@ def stray_title(lines: list[str], i: int, width: int) -> str | None:
     When other text follows a title on its last line, the definition ends
     at the destination, and the lines of the title are paragraph text. But
     when the title starts on the line below the destination, GitHub still
-    gives the definition that title, with the line ends in it. markdown-it
-    gives such a definition no title. GitHub removes the spaces and tabs at
-    the start of each line of a paragraph.
-
-    GitHub ends the title at the last closing quote that it can reach. A
-    backslash can be an escape or text, so in '" a\\" b' the title is
-    ' a\\', and in '" a\\" b" c' it is ' a" b'. The lines up to the next
-    blank line count, because the paragraph ends there.
+    gives the definition that title, with the line ends in it (see
+    github_title()). markdown-it gives such a definition no title. The
+    lines up to the next blank line count: the paragraph ends there or
+    above, so the comparison of the titles of two wraps sees every line
+    that the title can take.
     """
     end, first, _ = ref_def_read(lines, i, width)
     if end is None or end != first:
         return None
-    stop = next((k for k in range(first, len(lines)) if not lines[k].strip(" \t")), len(lines))
-    text = "\n".join(line.lstrip(" \t") for line in lines[first:stop])
-    head = text[:1]
-    if head not in TITLE_BODY_RE:
+    start = len(indent_of(lines[first]))
+    if lines[first][start : start + 1] not in TITLE_BODY_RE:
         return None
-    close = ")" if head == "(" else head
-    # The indexes in ``text`` that a reading of the title can get to.
-    reach = {1}
-    last = None
-    for k in range(1, len(text)):
-        if k not in reach:
-            continue
-        if text[k] == close:
-            last = k
-        elif not (head == "(" and text[k] == "("):
-            reach.add(k + 1)
-            if text[k] == "\\" and text[k + 1 : k + 2] in ASCII_PUNCTUATION:
-                reach.add(k + 2)
-    return None if last is None else text[: last + 1]
+    stop = next((k for k in range(first, len(lines)) if not lines[k].strip(" \t")), len(lines))
+    return github_title(lines, first, start, width, stop)[0]
 
 
 def continues_definition(lines: list[str], k: int, width: int, md_base: int | None = None) -> bool:

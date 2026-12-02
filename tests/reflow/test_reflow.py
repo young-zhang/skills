@@ -1931,6 +1931,16 @@ class BlockTests(unittest.TestCase):
             ('[r]: u\n" a\\" more words\n\n[r]', 4),
             ("[r]: u\n( a\\) more words\n\n[r]", 4),
             ('[r]: u\n" a\\" b\\" c d\n\n[r]', 4),
+            # At width 5, '" a\"' would stay whole on a line of its own.
+            # There GitHub reads it as a valid title, which takes the line
+            # out of the paragraph.
+            ('[r]: u\n" a\\" more\n\n[r]', 5),
+            ("[r]: u\n( a\\) more\n\n[r]", 5),
+            ("[r]: u\n' a\\' more\n\n[r]", 5),
+            ('[r]:\nu\n" a\\" more\n\n[r]', 5),
+            # The title goes on over the "<span>" line, which cannot
+            # interrupt the paragraph.
+            ('[r]: u\n" a b\n<span> c\nd" more\n\n[r]', 3),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
