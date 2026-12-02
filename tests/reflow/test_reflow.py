@@ -2410,6 +2410,22 @@ class BytesTests(unittest.TestCase):
         head = BOM + "---\nname: x\n---\n\n"
         self.assertEqual(reflow(head + LONG + "\n"), head + WRAPPED + "\n")
 
+    def test_text_that_markdown_it_reads_in_another_way_after_a_byte_order_mark_stays(self) -> None:
+        # markdown-it reads a byte order mark as text of the first line, so
+        # that line is paragraph text. GitHub removes the mark, and reads a
+        # list item or a table there. Then the text stays as it is.
+        for text in (
+            BOM + "0.\n    a|b\n    -|-",
+            BOM + "- y\n\n    - x \n",
+            BOM + "| a | b |\n|-|-|\n",
+            BOM + "| a | b |\r\n|-|-|\r\n",
+            BOM,
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # Both readings give the same lines for a heading and a paragraph.
+        self.assertEqual(reflow(BOM + "# Title\n\n" + LONG), BOM + "# Title\n\n" + WRAPPED)
+
     def test_missing_final_newline_stays_missing(self) -> None:
         self.assertEqual(reflow(LONG), WRAPPED)
         self.assertEqual(reflow(LONG + "\n"), WRAPPED + "\n")

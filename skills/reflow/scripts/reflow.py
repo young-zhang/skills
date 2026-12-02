@@ -2851,7 +2851,19 @@ def reflow(
             for first, last, both in selection or []
         )
 
-    out = reflow_lines(lines, width, table_max_width, None if selection is None else selected)
+    select = None if selection is None else selected
+    out = reflow_lines(lines, width, table_max_width, select)
+    # GitHub removes a byte order mark, and markdown-it reads it as text of
+    # the first line. So for markdown-it, the first line is paragraph text,
+    # and for GitHub it can start another block, such as a list item or a
+    # table. The lines above are the reading of GitHub. When the reading of
+    # markdown-it gives other lines, the text stays as it is.
+    if (
+        mark
+        and reflow_lines([mark + lines[0]] + lines[1:], width, table_max_width, select)
+        != [(mark + out[0][0], out[0][1])] + out[1:]
+    ):
+        return text
     final = len(out) - 1
     return mark + "".join(
         line + (ends[source] or ("" if k == final else default_end)) for k, (line, source) in enumerate(out)
