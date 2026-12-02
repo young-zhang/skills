@@ -1426,6 +1426,41 @@ class BlockTests(unittest.TestCase):
 
         self.assertEqual(linear_reflow(self, make, 800), make(800))
 
+    def test_items_above_one_long_pre_element_take_linear_time(self) -> None:
+        # markdown-it reads each "- a | b" line as a table header, and GitHub
+        # reads a list item, so the lines below each one stay. The script
+        # reads the HTML from the pre tag of each item to the one end tag at
+        # the end. A scan stops at the first tag that an earlier scan read.
+        def make(count: int) -> str:
+            return "- a | b\n--|--\n  <pre>\n\n" * count + "</pre>\n\ntext"
+
+        self.assertEqual(linear_reflow(self, make, 2000, width=40), make(2000))
+
+    def test_open_element_of_a_finder_gives_the_result_of_a_scan_without_it(self) -> None:
+        # The finder keeps the results of earlier scans. A scan that stops at
+        # a tag of an earlier scan must give the result of a full scan. Before
+        # the script tag, an earlier scan can have the pre element open, or
+        # no element. A scan from the textarea tag reads it as a tag, and a
+        # scan from above it reads it as text in a comment.
+        lines = [
+            "<pre>",
+            "<!-- </pre> -->",
+            "<script a='</pre>'>",
+            "</pre >",
+            "<!--",
+            "<textarea",
+            "-->",
+            "</script>",
+            "<style>",
+        ]
+        for order in (reversed, iter):
+            finder = script.LineFinder(lines)
+            for i in order(range(len(lines))):
+                for j in range(i + 1, len(lines) + 1):
+                    markup = "\n".join(lines[i:j])
+                    with self.subTest(order=order.__name__, i=i, j=j):
+                        self.assertEqual(finder.open_element(i, j), script.open_element(markup, 0, len(markup)))
+
     def test_line_start_end_skips_the_markers_before_the_text(self) -> None:
         # A list marker counts only with a space or a tab after it.
         for line, expected in (("> - [a]: /u", 4), ("1. > x", 5), ("  >\t2) y", 7), ("-x", 0), ("", 0)):

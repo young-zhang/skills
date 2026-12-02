@@ -690,11 +690,29 @@ class LineFinder:
     and the lines in it that pass the test. A search from a line in that
     range reads no line again. Searches from lines in order then read each
     line once for each test.
+
+    Many regions can also end at the same line, and the script reads the
+    HTML in each one (see open_element_end()). So the finder also keeps the
+    results of open_element() for ``lines``.
     """
 
     def __init__(self, lines: list[str]) -> None:
         self.lines = lines
         self.read: dict[Hashable, tuple[int, int, list[int]]] = {}
+        self.text = ""
+        self.starts: list[int] = []
+        self.elements: dict[tuple[int, int, str], str] = {}
+
+    def open_element(self, i: int, j: int) -> str:
+        """Return the result of open_element() for the HTML in
+        ``lines[i:j]``, or in ``lines[i]`` when ``j`` is not past ``i``.
+        """
+        if not self.starts:
+            self.text = "\n".join(self.lines)
+            self.starts = [0]
+            for line in self.lines:
+                self.starts.append(self.starts[-1] + len(line) + 1)
+        return open_element(self.text, self.starts[i], self.starts[max(i + 1, j)] - 1, self.elements)
 
     def next(self, key: Hashable, test: Callable[[str], object], start: int) -> int:
         """Return the index of the first line from ``start`` that passes
@@ -772,6 +790,41 @@ def raw_region_end(
     return j if j == len(lines) or left(lines[j]) else j + 1
 
 
+def open_element(text: str, pos: int, endpos: int, memo: dict[tuple[int, int, str], str] | None = None) -> str:
+    """Return the name of the pre, script, style, or textarea element that
+    is open at the end of the HTML in ``text[pos:endpos]``, or "".
+
+    The first start tag of such an element opens it, and its end tag closes
+    it. The tags between them do not count. A comment holds no tags.
+
+    ``memo`` holds the results of earlier calls with the same ``text``, or
+    is None. A token at an offset of ``text`` is the same in each scan that
+    finds it with the same ``endpos``. So two such scans with the same
+    element open before the token find the same tokens after it, and give
+    the same result. The key is the offset of the token, ``endpos``, and the
+    name of the element open before the token. A scan stops at the first
+    token that is in ``memo``. Scans of many regions that end at the same
+    line then read each token about once.
+    """
+    memo = {} if memo is None else memo
+    name = ""
+    passed: list[tuple[int, int, str]] = []
+    for token in HTML_TOKEN_RE.finditer(text, pos, endpos):
+        key = (token.start(), endpos, name)
+        if key in memo:
+            name = memo[key]
+            break
+        passed.append(key)
+        start, end = token.group(1), token.group(2)
+        if start and not name and start.lower() in RAW_ELEMENTS:
+            name = start.lower()
+        elif end and end.lower() == name:
+            name = ""
+    for key in passed:
+        memo[key] = name
+    return name
+
+
 def open_element_end(
     lines: list[str],
     i: int,
@@ -800,14 +853,11 @@ def open_element_end(
     head = lines[i] if first is None else first
     if j >= n or fence_marker(head) or RAW_START_RE.match(head.strip(" \t")):
         return j
-    markup = "\n".join([head] + [lines[k] for k in range(i + 1, j) if k not in code])
-    name = ""
-    for token in HTML_TOKEN_RE.finditer(markup):
-        start, end = token.group(1), token.group(2)
-        if start and not name and start.lower() in RAW_ELEMENTS:
-            name = start.lower()
-        elif end and end.lower() == name:
-            name = ""
+    if finder and first is None and not code:
+        name = finder.open_element(i, j)
+    else:
+        markup = "\n".join([head] + [lines[k] for k in range(i + 1, j) if k not in code])
+        name = open_element(markup, 0, len(markup))
     if not name:
         return j
     end_tag = re.compile("</" + name + r"(?=[\t\n\f\r />])[^<>]*>", re.I | re.A)
