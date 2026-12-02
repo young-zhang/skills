@@ -1982,7 +1982,9 @@ class BlockTests(unittest.TestCase):
         # An empty list item cannot interrupt a paragraph, and neither can a
         # reference definition. So "1." and "[r]:" are text of the paragraph
         # "x", and so is the line below them. A wrap of "= a" to "=" and "a"
-        # would make "x" a setext heading. ": z" is paragraph text too.
+        # would make "x" a setext heading. ": z" is paragraph text too. So
+        # is "#" with a non-breaking space or an em space after it, which
+        # the parsers do not read as a heading.
         for text in (
             "x\n1. \n  = a",
             "x\n1.\n= a",
@@ -1993,6 +1995,9 @@ class BlockTests(unittest.TestCase):
             "x\n[r]:\n= a",
             ": z\n-- e",
             "<!A>\n: z\n-- e",
+            "- # \n  1.\n  = a",
+            "- # \n  2)\n  = a",
+            "> - # x\n>   1.\n>   -- a",
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=2), text)

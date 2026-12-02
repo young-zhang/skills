@@ -2798,13 +2798,16 @@ def reflow_lines(
                 # item below it is text of that paragraph. A quote or an HTML
                 # block is no paragraph. A line that looks like a reference
                 # definition and has text is no valid definition, so it is
-                # paragraph text.
+                # paragraph text. has_text is False for a heading of the
+                # parsers, so a heading here is one that only the script
+                # reads, such as "#" and a non-breaking space: paragraph text.
                 text_above = bool(has_text) and line_kind([text], 0, width) in (
                     "text",
                     "meta",
                     "shell",
                     "definition",
                     "ref",
+                    "heading",
                 )
                 text_in = column
                 if unsure:
