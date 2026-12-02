@@ -1910,6 +1910,42 @@ class BlockTests(unittest.TestCase):
         # A link text over two lines is no label, and the lines join.
         self.assertEqual(reflow("[a\nb] c"), "[a b] c")
 
+    def test_lines_of_a_definition_with_a_label_over_two_lines_stay(self) -> None:
+        # The title of the definition goes on over a line that the script
+        # reads as a block of its own, such as a "Key: value" line, and the
+        # label can too. Both parsers read one definition. Joined, "text"
+        # and "foo" would be 'text" foo', and the title would not be valid.
+        for middle in ("Title: a", ": x", "!`ls`", "$$", "[c]: x"):
+            text = '[a\nb]: /u\n"one\n' + middle + '\ntext"\nfoo\n\n[a b]\n'
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # Another definition can start below the first one, with a label of
+        # one line or of more than one.
+        for text in (
+            '[a\nTitle: b\nc]: /u "t"\nfoo\n\n[a Title: b c]\n',
+            '[a\nb]: /u\n[c\nd]: /v\n"one\nTitle: x\ntext"\nfoo\n\n[a b] [c d]\n',
+            '[a\nb]: /u\n[c]: /v\n"one\nTitle: x\ntext"\nfoo\n\n[a b] [c]\n',
+            '[a]: /u\n[c\nd]: /v\n"one\nTitle: x\ntext"\nfoo\n\n[a] [c d]\n',
+            '[a\nb]:\n/u\n"one\nTitle: a\ntext"\nfoo\n\n[a b]\n',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # The text below the definition is a paragraph of its own, and wraps.
+        self.assertEqual(reflow("[a\nb]: /u\n" + LONG), "[a\nb]: /u\n" + WRAPPED)
+        # Lines with a label that ends with no colon, or does not end, are
+        # paragraph text, and they join. A label with text after the
+        # destination starts no valid definition, but the lines stay.
+        self.assertEqual(reflow("[a\nb] c\nd"), "[a b] c d")
+        self.assertEqual(reflow("[a\nb c\nd"), "[a b c d")
+        self.assertEqual(reflow("[a\nb]: /u x\nfoo"), "[a\nb]: /u x\nfoo")
+
+    def test_many_definitions_with_labels_over_two_lines_take_linear_time(self) -> None:
+        # The script reads the lines of each label once. A label that does
+        # not end goes on to the end of the paragraph.
+        for make in (lambda count: "[a\nb]: /u\n" * count + LONG, lambda count: "[" + "a\n" * count):
+            with self.subTest(text=make(2)):
+                linear_reflow(self, make, 4000)
+
     def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
         # Wrapped, a line of one word below "[x]:" is a destination, and a
         # line that ends with a quote ends a title. The definition would
