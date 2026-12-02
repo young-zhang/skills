@@ -2730,6 +2730,12 @@ def reflow_lines(
             i = end
             continue
         paragraph = wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column, items)
+        # Directly below paragraph text that the loop keeps, such as an empty
+        # list item "1." that cannot interrupt a paragraph, the lines continue
+        # that paragraph. A first line of "=" or "--" would make the text
+        # above a setext heading, as when "= a" wraps to "=" and "a".
+        if paragraph is not None and text_above and is_underline(paragraph[0], holder):
+            paragraph = None
         # On the two lines below a reference definition, the paragraph can
         # hold the destination or the start of the title of the definition.
         # A new wrap can then make the definition valid or not valid: a line

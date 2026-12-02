@@ -1837,6 +1837,25 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text[:8]):
                 self.assert_unchanged(text)
 
+    def test_text_below_a_kept_line_of_a_paragraph_starts_no_underline(self) -> None:
+        # An empty list item cannot interrupt a paragraph, and neither can a
+        # reference definition. So "1." and "[r]:" are text of the paragraph
+        # "x", and so is the line below them. A wrap of "= a" to "=" and "a"
+        # would make "x" a setext heading. ": z" is paragraph text too.
+        for text in (
+            "x\n1. \n  = a",
+            "x\n1.\n= a",
+            "x\n* \n  == a",
+            "x\n1. \n  -- a",
+            "> x\n> 1. \n>   = a",
+            "- x\n  1. \n    = a",
+            "x\n[r]:\n= a",
+            ": z\n-- e",
+            "<!A>\n: z\n-- e",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=2), text)
+
     def test_fence_run_after_a_number_that_starts_no_list_is_text(self) -> None:
         # "2." cannot start a list below a paragraph, so the backticks are a
         # code span of that paragraph, not a code block.
