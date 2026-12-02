@@ -108,6 +108,11 @@ UNDERLINE_RE = re.compile(r"^(=+|-+)$")
 LIST_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
 # A line with a list marker and no text: an empty list item.
 MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
+# The start of a list item at a given index: its indent, its marker, and
+# the spaces and tabs after the marker. See item_columns().
+ITEM_START_RE = re.compile(r"([ \t]*)([-*+]|\d{1,9}[.)])([ \t]*)")
+# A character that is not a space or a tab.
+NOT_BLANK_RE = re.compile(r"[^ \t]")
 # A tab in the start of a line, before its text: among the spaces, tabs,
 # quote markers, and list markers there.
 START_TAB_RE = re.compile(r"(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*?\t")
@@ -359,6 +364,15 @@ def indent_of(line: str) -> str:
     Any other space character, such as a non-breaking space, is text.
     """
     return line[: len(line) - len(line.lstrip(" \t"))]
+
+
+def tab_column(text: str, column: int) -> int:
+    """Return the column after ``text`` when ``text`` starts at ``column``,
+    with tab stops of 4 columns. ``text`` holds no line end.
+    """
+    for char in text:
+        column = column + 4 - column % 4 if char == "\t" else column + 1
+    return column
 
 
 def indent_columns(line: str) -> int:
@@ -1100,31 +1114,46 @@ def item_columns(line: str) -> tuple[list[int], str]:
     column of an item whose marker has more than 4 columns of spaces or
     tabs after it: those columns start indented code in the item, so its
     text starts with a space or a tab. A tab goes to the next multiple of 4
-    columns.
+    columns. ``line`` holds no line end.
     """
+    # The loop reads each character of the line a fixed number of times, so
+    # a line with many markers takes linear time. ``offset`` is the index
+    # where the text of the last item starts, and ``column`` its column.
     found: list[int] = []
     offset = 0
-    rest = line
-    while not RULE_RE.match(rest.strip(" \t")):
-        empty = MARKER_RE.match(rest)
-        if empty:
-            marker_end = offset + len(indent_of(rest)) + len(empty.group(1))
-            found.append(len(line[:marker_end].expandtabs(4)) + 1)
-            return found, ""
-        item = LIST_RE.match(rest)
+    column = 0
+    # For "-", "*", and "_": the index past the last character of the line
+    # that is not that character, a space, or a tab.
+    rule_starts: dict[str, int] = {}
+
+    def is_rule(start: int) -> bool:
+        """True if ``line[start:]`` is a thematic break."""
+        first = NOT_BLANK_RE.search(line, start)
+        char = line[first.start()] if first else ""
+        if char not in ("-", "*", "_"):
+            return False
+        if char not in rule_starts:
+            rule_starts[char] = len(line.rstrip(" \t" + char))
+        return start >= rule_starts[char] and line.count(char, start) >= 3
+
+    while not is_rule(offset):
+        item = ITEM_START_RE.match(line, offset)
         if not item:
             break
-        indent, bullet, gap, content = item.groups()
-        marker_end = offset + len(indent + bullet)
-        start = len(line[:marker_end].expandtabs(4))
-        offset = marker_end + len(gap)
-        end = len(line[:offset].expandtabs(4))
+        marker_end, gap_end = item.end(2), item.end(3)
+        if gap_end == marker_end and gap_end < len(line):
+            break
+        start = tab_column(line[offset:marker_end], column)
+        if gap_end == len(line):
+            found.append(start + 1)
+            return found, ""
+        end = tab_column(line[marker_end:gap_end], start)
         if end - start > 4:
             found.append(start + 1)
             return found, line[marker_end + 1 :]
         found.append(end)
-        rest = content
-    return found, rest
+        offset, column = gap_end, end
+    return found, line[offset:]
 
 
 def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:

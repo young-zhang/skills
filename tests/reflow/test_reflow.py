@@ -1371,6 +1371,41 @@ class BlockTests(unittest.TestCase):
         # and opens a code block in the outer item.
         self.assert_unchanged("-\t- ```\n    ```\n    a\n    b")
 
+    def test_item_columns_gives_the_text_column_of_each_item_on_a_line(self) -> None:
+        for line, expected in (
+            ("- - a", ([2, 4], "a")),
+            ("1. - a", ([3, 5], "a")),
+            # A tab goes to the next multiple of 4 columns.
+            ("-\t- a", ([4, 6], "a")),
+            # The space and the tab after "*" go to column 8, more than 4
+            # columns past the marker, so the text column is one past it.
+            ("  * \tb", ([4], "\tb")),
+            ("1.     a", ([3], "    a")),
+            # An item with no text.
+            ("-", ([2], "")),
+            ("- -", ([2, 4], "")),
+            # A thematic break after a marker is the text of the item, and a
+            # line that is a thematic break starts no item.
+            ("1. * * *", ([3], "* * *")),
+            ("- ---", ([], "- ---")),
+            ("- a * * *", ([2], "a * * *")),
+            ("١. a", ([3], "a")),
+            ("-a", ([], "-a")),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(script.item_columns(line), expected)
+
+    def test_line_that_starts_many_list_items_takes_linear_time(self) -> None:
+        # The script finds the text column of each item on the line, with
+        # tabs, in one pass over the line.
+        for unit in ("- ", "1. ", "-\t", " * ", "+ 1) "):
+
+            def make(count: int, unit: str = unit) -> str:
+                return unit * count + "abc def ghi\n"
+
+            with self.subTest(unit=unit):
+                self.assertEqual(linear_reflow(self, make, 4000, width=40), make(4000))
+
     def test_tab_after_a_list_marker_can_start_indented_code(self) -> None:
         # A tab goes to the next multiple of 4 columns of the line. In
         # "  * " and a tab, the tab goes from column 4 to column 8, so the
