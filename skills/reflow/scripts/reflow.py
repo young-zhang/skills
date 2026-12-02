@@ -142,6 +142,10 @@ TITLE_BODY_RE = {
 }
 # The characters that a backslash can escape.
 ASCII_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+# The number of nested block quotes that the reflow reads. The text below
+# more levels stays as it is. markdown-it in CommonMark mode shows no text
+# below 20 levels of nesting.
+MAX_QUOTE_DEPTH = 32
 # The kinds of lines that start no block in a reference definition for
 # markdown-it. See continues_definition().
 TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
@@ -1887,7 +1891,7 @@ def reflow_lines(
     width: int,
     table_max_width: int | None,
     selected: Callable[[int, int], bool] | None = None,
-    top: bool = True,
+    quote_depth: int = 0,
 ) -> list[tuple[str, int]]:
     """Reflow ``lines`` and return (text, source index) pairs.
 
@@ -1897,8 +1901,8 @@ def reflow_lines(
     uses the index to give each output line the line ending of its source.
 
     ``selected(i, j)`` says whether the block in ``lines[i:j]`` may be
-    rewritten; None allows every block. ``top`` is False for the text inside
-    a block quote, where frontmatter does not exist.
+    rewritten; None allows every block. ``quote_depth`` is the number of
+    block quotes that hold the lines. Frontmatter exists only at depth 0.
     """
     out: list[tuple[str, int]] = []
     n = len(lines)
@@ -1975,7 +1979,7 @@ def reflow_lines(
     def put(i: int, j: int, new: list[str] | None) -> None:
         # A new first line "---" or "+++" at the start of the document would
         # open frontmatter.
-        opens = top and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
+        opens = quote_depth == 0 and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
         stays = i < frozen or j > markdown_it_only or i in spanned or opens
         if new is None or new == lines[i:j] or stays or (selected and not selected(i, j)):
             keep(i, j)
@@ -1986,7 +1990,7 @@ def reflow_lines(
     i = 0
     # The closing line of frontmatter starts at column 0, as Jekyll and Hugo
     # require. An indented line such as "    ---" does not close it.
-    if top and lines and lines[0].strip() in ("---", "+++"):
+    if quote_depth == 0 and lines and lines[0].strip() in ("---", "+++"):
         marker = lines[0].strip()
         close = next((k for k in range(1, n) if lines[k].rstrip() == marker), None)
         if close is not None:
@@ -2439,7 +2443,7 @@ def reflow_lines(
                 # Directly below a definition that the parsers read in
                 # different ways, only GitHub can have paragraph text above.
                 open_both = text_above and text_in == item_column and i != split
-                closed_both = (top and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
+                closed_both = (quote_depth == 0 and i == 0) or (i > 0 and not lines[i - 1].strip(" \t"))
                 j, open_end = html_block_end(
                     lines, i, line.lstrip(" \t"), item_column, width, open_both, closed_both, first_item, finder
                 )
@@ -2495,7 +2499,16 @@ def reflow_lines(
             # one.
             head = inner[:1] if not opener and ALERT_RE.match(inner[0].rstrip()) else []
             inner_width = max(width - len(lead) - 2, 1)
-            body = reflow_lines(opener + inner[len(head) :], inner_width, table_max_width, top=False)
+            # The text of a quote is reflowed as a document of its own, one
+            # call for each level of quotes. Below MAX_QUOTE_DEPTH levels the
+            # text stays as it is, so the run time stays linear and the calls
+            # stay within the recursion limit of Python.
+            if quote_depth < MAX_QUOTE_DEPTH:
+                body = reflow_lines(
+                    opener + inner[len(head) :], inner_width, table_max_width, quote_depth=quote_depth + 1
+                )
+            else:
+                body = [(text, k) for k, text in enumerate(opener + inner[len(head) :])]
             new = [
                 lead + ">" if text == "" else lead + "> " + text
                 for text in head + [text for text, _ in body[len(opener) :]]

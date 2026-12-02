@@ -1519,6 +1519,27 @@ class BlockTests(unittest.TestCase):
         # a reference definition once.
         self.assertEqual(linear_reflow(self, lambda count: "> alpha\nbeta\n" * count, 2000), "> alpha\nbeta\n" * 2000)
 
+    def test_deeply_nested_quotes_take_linear_time(self) -> None:
+        # The script reads the text of each quote as a document of its own,
+        # down to MAX_QUOTE_DEPTH levels. Below that, the text stays as it
+        # is, so the run time stays linear and no RecursionError is raised.
+        def make(count: int) -> str:
+            return "> " * count + "abc"
+
+        self.assertEqual(linear_reflow(self, make, 8000), make(8000))
+        # Each level reads two lines here.
+        self.assertEqual(reflow(make(2000) + "\n" + make(2000)), make(2000) + "\n" + make(2000))
+
+    def test_text_below_the_deepest_quote_that_the_script_reads_stays(self) -> None:
+        depth = script.MAX_QUOTE_DEPTH
+        self.assertEqual(reflow("> " * (depth + 1) + LONG, width=20), "> " * (depth + 1) + LONG)
+        # Down to that depth, the script wraps the text at 1 column.
+        self.assertEqual(reflow("> " * depth + "a b", width=20), "> " * depth + "a\n" + "> " * depth + "b")
+        # The indent of a line below a quote is not the depth of the quote.
+        # The lazy line stays as it is, and the text above it wraps.
+        quoted = "\n".join(["> " + " ".join(["word"] * 7)] * 4) + "\n> word word"
+        self.assertEqual(reflow("> " + LONG + "\n" + " " * depth + "x", width=40), quoted + "\n" + " " * depth + "x")
+
     def test_many_indented_lines_below_paragraph_text_take_linear_time(self) -> None:
         # Each indented line is text of the paragraph above it, and the
         # lines below it stay as they are, up to the next blank line. The
