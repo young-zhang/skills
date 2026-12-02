@@ -2682,8 +2682,11 @@ def reflow_lines(
             # The header row of a table of GitHub can be above the first
             # line of the quote, which is then its delimiter row: on the line
             # of a list marker, as in "- > foo" above "  > :-", or on a lazy
-            # line of the quote. The reflow above does not see it.
-            if is_github_delimiter(inner[0], 0):
+            # line of the quote, as "a|b" above "> |-|-|". The reflow above
+            # does not see it, and it can read another table in the quote,
+            # as "|-|-|" above ":-|-", whose rows are rows of the table of
+            # GitHub.
+            if is_delimiter_row(inner[0], 0):
                 new = lines[i:j]
             # markdown-it and GitHub put a tab at the next multiple of 4
             # columns of the line. The script reads the text of the quote

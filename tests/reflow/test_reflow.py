@@ -2301,6 +2301,23 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
 
+    def test_table_of_github_with_its_header_row_above_a_quote_stays(self) -> None:
+        # GitHub reads the lazy line above the quote as the header row of a
+        # table, the first line of the quote as its delimiter row, and the
+        # lines below it as rows. markdown-it reads "|-|-|" above ":-|-" as
+        # a table in the quote, which the script would align.
+        for text in (
+            "> x\na|b\n> |-|-|\n> :-|-\n",
+            "> x\n:-|-\n> |-|-|\n> :-|-\n",
+            "> x\n    a|b\n> |-|-|\n> :-|-\n",
+            "> -->\n  :-|-\n> |-|-|\n> :-|-\n    <!-- -->\n> |b|c|\n  <pre>\n",
+            # The header row can be in a quote on the line of a list marker.
+            "- > a|b\n  > |-|-|\n  > :-|-\n",
+        ):
+            for width in (80, 10):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+
     def test_delimiter_row_that_makes_no_table_stays(self) -> None:
         # GitHub reads no table in the rest of a paragraph after a delimiter
         # row that makes no table. Its paragraph goes on past "$$" or a
