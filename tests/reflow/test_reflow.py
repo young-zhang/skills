@@ -1864,6 +1864,24 @@ class BlockTests(unittest.TestCase):
     def test_hard_break_inside_a_quote_survives(self) -> None:
         self.assert_unchanged("> line one  \n> line two")
 
+    def test_quote_with_a_marker_indented_4_columns_past_its_block_is_unchanged(self) -> None:
+        # GitHub reads "    > b" as indented code below an empty quote, and
+        # as paragraph text below a quote that holds a paragraph. markdown-it
+        # reads a quote line. With the marker at the indent of the first
+        # line, GitHub reads a quote line too.
+        for text in (
+            " >\n    > b",
+            "<!A>\n >\n    >",
+            " > a\n    > b",
+            "   > a\n      > b c d e f g",
+            "- x\n   >\n      > b",
+            "- a\n  - b\n   >\n      > c",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=3), text)
+        # With 3 columns of indent, both parsers read a quote line.
+        self.assertEqual(reflow(" > a\n   > b c d e f", width=6), " > a b\n > c d\n > e f")
+
     def test_quote_inside_a_list_item_keeps_its_indent(self) -> None:
         lines = reflow("- item\n  > " + LONG).split("\n")
         self.assertEqual(lines[0], "- item")

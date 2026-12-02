@@ -2447,6 +2447,15 @@ def reflow_lines(
             # the start of a line stays as it is.
             if any(START_TAB_RE.match(text) for text in inner):
                 new = lines[i:j]
+            # A ">" with 4 or more columns of indent past the block of the
+            # quote starts no quote line for GitHub: it is indented code
+            # below an empty quote, as in " >" above "    > b", or text of
+            # the paragraph of the quote. markdown-it reads a quote line. The
+            # reflow puts the marker at the indent of the first line, where
+            # GitHub reads a quote line too. So the quote stays as it is.
+            base = list_content if inside and list_content is not None else 0
+            if any(indent_columns(quoted) >= base + 4 for quoted in lines[i + 1 : j]):
+                new = lines[i:j]
             # A reference definition in the last paragraph of the quote can
             # go on below it. Then the quote stays as it is too, where the
             # title can start.
