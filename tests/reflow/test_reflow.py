@@ -161,6 +161,22 @@ class WrapTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
 
+    def test_task_list_box_with_a_vertical_tab_or_a_form_feed_is_a_box(self) -> None:
+        # GitHub (cmark-gfm) also takes a vertical tab or a form feed as a
+        # space in front of the box and after it. So with no text after the
+        # box on its line, the line below stays below it, and the box keeps
+        # its first word. A join of "[x]" to the first line would mark the
+        # task as done.
+        for text in ("- \v[x]\nx", "- \f[ ]\nx", "- [x]\v\nx", "- [ ]\fa\n  [x] b"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        for text, expected in (
+            ("- \v[x] a b c d e f", "- \v[x] a\n  b c\n  d e\n  f"),
+            ("- [x]\va b c d e f", "- [x]\va\n  b c\n  d e\n  f"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 6), expected)
+
     def test_prose_lists_and_quotes_wrap_and_are_stable(self) -> None:
         for prefix in ("", "- ", "1. ", "> ", "  "):
             with self.subTest(prefix=prefix):

@@ -118,8 +118,10 @@ NOT_BLANK_RE = re.compile(r"[^ \t]")
 QUOTE_START_RE = re.compile(r"[ \t>]*")
 ITEM_MARKER_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?=[ \t])")
 # The box of a task list item at the start of the text of a list item, with
-# the spaces and tabs after it up to its text, or to the line end.
-TASK_RE = re.compile(r"\[[ xX]\](?:[ \t]+(?=[^ \t])|[ \t]*$)")
+# the spaces and tabs after it up to its text, or to the line end. cmark-gfm
+# (GitHub) also takes a form feed or a vertical tab as a space in front of
+# the box and after it.
+TASK_RE = re.compile(r"[ \t\v\f]*\[[ xX]\](?:[ \t\v\f]+(?=[^ \t\v\f])|[ \t\v\f]*$)")
 # A box that marks a task as done. cmark-gfm (GitHub) marks a task as done
 # when one is anywhere on the first line of the item from the box on.
 DONE_RE = re.compile(r"\[[xX]\]")
