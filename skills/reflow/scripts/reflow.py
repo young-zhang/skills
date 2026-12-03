@@ -1173,9 +1173,11 @@ def is_delimiter_row(row: str, base: int) -> bool:
 
     Such a row has a colon or a "|", such as ":-", "-|", or "--|--", and is
     no list item. GitHub also takes a form feed or a vertical tab around a
-    cell as a space. A row indented 4 columns past ``base`` is not a
-    delimiter row. ``base`` is the first column of the list item that holds
-    the row, or 0.
+    cell as a space. A row of only "-" is a setext underline, which makes
+    the paragraph a heading, but not with a form feed or a vertical tab in
+    it: GitHub reads "a" above "-" and a vertical tab as a table. A row
+    indented 4 columns past ``base`` is not a delimiter row. ``base`` is the
+    first column of the list item that holds the row, or 0.
 
     GitHub tries such a row once. When the row makes no table, because the
     line above has another number of cells, no later line of the paragraph
@@ -1184,7 +1186,7 @@ def is_delimiter_row(row: str, base: int) -> bool:
     if indent_columns(row) >= base + 4 or LIST_RE.match(row):
         return False
     cells = [cell.strip(" \t\v\f") for cell in split_row(row)]
-    return is_delimiter(cells) and (":" in row or "|" in row)
+    return is_delimiter(cells) and any(mark in row for mark in ":|\v\f")
 
 
 def github_paragraph_start(lines: list[str], i: int, base: int, stop: int) -> int:

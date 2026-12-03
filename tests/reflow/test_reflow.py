@@ -2415,6 +2415,15 @@ class TableTests(unittest.TestCase):
             # GitHub reads a form feed or a vertical tab as a space there.
             ("foo\n:-\f\nbar baz\n", 80),
             ("foo\n:-\v\nbar baz\n", 80),
+            # With a form feed or a vertical tab, a row of only "-" is no
+            # setext underline, and GitHub reads it as a delimiter row. A wrap
+            # must not make such a row either.
+            ("foo\n\v-\nbar baz\n", 80),
+            ("foo\n-\f\nbar baz\n", 80),
+            ("- foo\n  \v---\n  bar baz\n", 80),
+            ("a \v-", 3),
+            ("a \f-", 3),
+            ("a -\v", 3),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
