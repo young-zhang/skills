@@ -706,6 +706,21 @@ class BlockTests(unittest.TestCase):
 
     def test_obsidian_callout_title_is_not_merged_with_the_body(self) -> None:
         self.assert_unchanged("> [!tip]- Title here\n> Body of the callout.")
+        # A title longer than the width stays on its line, and the body wraps.
+        self.assertEqual(reflow("> [!tip]- Title here\n> a b c d\n", 6), "> [!tip]- Title here\n> a b\n> c d\n")
+
+    def test_lines_below_the_marker_line_of_an_alert_are_text_of_its_paragraph(self) -> None:
+        # The parsers read the lines below the marker line as text of its
+        # paragraph. "-" there is a setext underline, so "    a" below it is
+        # indented code, and "b" is a paragraph of its own.
+        for prefix in ("> ", "> > "):
+            for head in ("[!NOTE]", "[!tip]- Title here and more words"):
+                text = "".join(prefix + line + "\n" for line in (head, "-", "    a", "b"))
+                for width in (80, 10, 5):
+                    with self.subTest(text=text, width=width):
+                        self.assertEqual(reflow(text, width), text)
+        # Indented code there is text of the paragraph, and wraps with it.
+        self.assertEqual(reflow("> [!NOTE]\n>     code a b c\n> d e f\n", 10), "> [!NOTE]\n> code a b\n> c d e f\n")
 
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")

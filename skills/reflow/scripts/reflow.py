@@ -2737,23 +2737,29 @@ def reflow_lines(
                     opener = [quoted]
             # The marker line of an alert or callout must stay alone. It is
             # the first line of the quote, so with an opener, no line here is
-            # one.
+            # one. The parsers read the lines below it as text of its
+            # paragraph: "-" there is a setext underline, and "2. x" and
+            # "    x" are text. So the reflow reads "x\" in place of the
+            # marker line. It is one word with a hard break at its end, so
+            # the reflow keeps it alone on its line, as the first line of a
+            # paragraph.
             head = inner[:1] if not opener and ALERT_RE.match(inner[0].rstrip()) else []
+            source = ["x\\"] + inner[1:] if head else opener + inner
             inner_width = max(width - len(lead) - 2, 1)
             # The text of a quote is reflowed as a document of its own, one
             # call for each level of quotes. Below MAX_QUOTE_DEPTH levels the
             # text stays as it is, so the run time stays linear and the calls
             # stay within the recursion limit of Python.
             if quote_depth < MAX_QUOTE_DEPTH:
-                body = reflow_lines(
-                    opener + inner[len(head) :], inner_width, table_max_width, quote_depth=quote_depth + 1
-                )
+                body = reflow_lines(source, inner_width, table_max_width, quote_depth=quote_depth + 1)
             else:
-                body = [(text, k) for k, text in enumerate(opener + inner[len(head) :])]
-            new = [
-                lead + ">" if text == "" else lead + "> " + text
-                for text in head + [text for text, _ in body[len(opener) :]]
-            ]
+                body = [(text, k) for k, text in enumerate(source)]
+            texts = [text for text, _ in body[len(opener) :]]
+            if head and texts[:1] == source[:1]:
+                texts[0] = head[0]
+            new = [lead + ">" if text == "" else lead + "> " + text for text in texts]
+            if head and texts[:1] != head:
+                new = lines[i:j]
             if opener and split_quote_markers(body[0][0]) != split_quote_markers(opener[0]):
                 new = lines[i:j]
             # Joined, the quote would be one line above a delimiter row, and
