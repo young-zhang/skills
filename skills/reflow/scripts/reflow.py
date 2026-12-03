@@ -738,7 +738,6 @@ def quote_line_has_no_paragraph(text: str) -> bool:
         not rest
         or "     " in prefix
         or (MARKER_RE.match(rest) and rest.isascii())
-        or RULE_RE.match(rest)
         or is_heading_line(rest, True)
         or fence_marker(rest)
         or RAW_START_RE.match(rest)
