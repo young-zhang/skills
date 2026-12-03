@@ -2228,7 +2228,7 @@ class BlockTests(unittest.TestCase):
                 self.assertEqual(reflow(text), text)
         # "#" and a non-breaking space is text there, so the label goes on,
         # and "destination another" makes the definition not valid.
-        text = "- [a\n    # h\n  b]:\n destination another\n"
+        text = "- [a\n    #\u00a0h\n  b]:\n destination another\n"
         self.assertEqual(reflow(text, 10), text)
 
     def test_marker_four_columns_past_the_block_goes_on_with_a_label(self) -> None:
@@ -2256,15 +2256,15 @@ class BlockTests(unittest.TestCase):
         # and "another", it would be valid, and the parsers would show only
         # "another".
         for text in (
-            "[a\n# h\nb]:\ndestination another\n",
-            "- [a\n  # h\n  b]:\n destination another\n",
+            "[a\n#\u00a0h\nb]:\ndestination another\n",
+            "- [a\n  #\u00a0h\n  b]:\n destination another\n",
         ):
             for width in (80, 10):
                 with self.subTest(text=text, width=width):
                     self.assertEqual(reflow(text, width), text)
         # A title goes on below such a line too. Joined to the end of the
         # title, "x y z" would make the definition not valid.
-        for text in ('[a]: /u\n"t\n# h\nu"\nx y z\n', '> [a]: /u\n> "t\n> # h\n> u"\n> x y z\n'):
+        for text in ('[a]: /u\n"t\n#\u00a0h\nu"\nx y z\n', '> [a]: /u\n> "t\n> #\u00a0h\n> u"\n> x y z\n'):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
 
