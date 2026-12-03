@@ -1972,6 +1972,43 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=make(2)):
                 linear_reflow(self, make, 4000)
 
+    def test_definition_in_a_list_item_with_a_label_over_two_lines_stays(self) -> None:
+        # The label starts on the line of the list marker. Joined, "b]: /u"
+        # and "foo" would be "b]: /u foo", which is no definition, and the
+        # link "[a : x b]" would be text.
+        for text in (
+            "- [a\n  : x\n  b]: /u\n  foo\n\n[a : x b]\n",
+            '- [a\n  b]: /u\n  "one\n  Title: a\n  text"\n  foo\n\n[a b]\n',
+            "- - [a\n    b]: /u\n    foo\n\n[a b]\n",
+            "> - [a\n>   b]: /u\n>   foo\n\n[a b]\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+                self.assertEqual(reflow(text, 20), text)
+        # The text below the definition is a paragraph of its own, and wraps.
+        half = " ".join(["word"] * 15)
+        self.assertEqual(reflow("- [a\n  b]: /u\n  " + LONG), "- [a\n  b]: /u\n  " + half + "\n  " + half)
+        # A list item left of the text of the item ends the label. Lines with
+        # a label that ends with no colon, or does not end, are paragraph
+        # text, and they join.
+        self.assertEqual(reflow("- [a\n- b]: /u\n  c"), "- [a\n- b]: /u c")
+        self.assertEqual(reflow("- [a\n  b] c\n  d"), "- [a b] c d")
+        self.assertEqual(reflow("- [a\n  b c\n  d"), "- [a b c d")
+
+    def test_many_list_items_with_labels_over_two_lines_take_linear_time(self) -> None:
+        for make in (
+            lambda count: "- [a\n  b]: /u\n" * count + LONG,
+            lambda count: "- [a\n  b c\n" * count + LONG,
+            lambda count: "- [" + "a\n  " * count,
+        ):
+            with self.subTest(text=make(2)):
+                linear_reflow(self, make, 2000)
+        # The script looks for the end of the definition only when the label
+        # ends. In nested items, the lines below each item can go on with
+        # its text, and the label of each item ends at the "[" below it. The
+        # length of the text grows with the square of the number of items.
+        linear_reflow(self, lambda count: "".join(" " * (2 * level) + "- [a\n" for level in range(count)), 600)
+
     def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
         # Wrapped, a line of one word below "[x]:" is a destination, and a
         # line that ends with a quote ends a title. The definition would

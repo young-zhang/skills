@@ -1671,26 +1671,29 @@ def stray_title(lines: list[str], i: int, width: int) -> str | None:
     return github_title(lines, first, start, width, stop)[0]
 
 
-def label_end_line(lines: list[str], i: int, width: int) -> int:
+def label_end_line(lines: list[str], i: int, width: int, first: str | None = None) -> int:
     """Return the index of the line where the label of a reference
     definition ends, when the label starts on ``lines[i]`` and crosses a
-    line end, as "[a" above "b]: /u". Else return ``i``.
+    line end, as "[a" above "b]: /u". Else return ``i``. ``first`` is the
+    text of ``lines[i]`` in its block, such as the text of a list item
+    without its marker, or None for the whole line.
 
     The label goes on over the lines that continues_definition() allows for
     GitHub. It ends at the first "[" or "]" that no backslash escapes, which
     must be the "]" of "]:" for a definition. A backslash at the end of a
     line is text of the label.
     """
-    start = LABEL_START_RE.match(lines[i])
-    if not start or REF_DEF_RE.match(lines[i]):
+    line = lines[i] if first is None else first
+    start = LABEL_START_RE.match(line)
+    if not start or REF_DEF_RE.match(line):
         return i
-    k, text = i, lines[i][start.end() :]
+    k, text = i, line[start.end() :]
     while LABEL_LINE_RE.fullmatch(text):
         if not continues_definition(lines, k + 1, width):
             return i
         k += 1
         text = lines[k]
-    return k if k > i and REF_DEF_RE.match("\n".join(lines[i : k + 1])) else i
+    return k if k > i and REF_DEF_RE.match("\n".join([line] + lines[i + 1 : k + 1])) else i
 
 
 def continues_definition(lines: list[str], k: int, width: int, md_base: int | None = None) -> bool:
@@ -2868,9 +2871,14 @@ def reflow_lines(
             # of the text of the item starts another item, which ends the
             # definition for both parsers. line_kind() reads the line below a
             # line, so the lines end two lines past the stop.
+            # The label of the definition can cross line ends, as "[a" above
+            # "b]: /u" (see label_end_line()), but not the line at ``stop``.
+            # Then the definition is one only when a parser reads one there,
+            # as in the ref branch above.
             ref_end = None
             unsure = False
-            if is_item and REF_DEF_RE.match(text):
+            label_end = label_end_line(lines, i, width, text) if is_item else i
+            if is_item and (REF_DEF_RE.match(text) or label_end > i):
                 stop = i + 1
                 while continues_definition(lines, stop, width) and not (
                     indent_columns(lines[stop]) < column
@@ -2878,8 +2886,13 @@ def reflow_lines(
                 ):
                     stop += 1
                 source = [text] + lines[i + 1 : stop + 2]
-                ref_end, unsure = definition_end(source, 0, width, column)
-                note_definition(source, 0, i, column)
+                label = "\n".join(source[: label_end - i + 1]) if i < label_end < stop else None
+                if label is not None or REF_DEF_RE.match(text):
+                    k = label_end - i if label is not None else 0
+                    found = definition_end(source, k, width, column, label)
+                    if label is None or found[0] is not None:
+                        ref_end, unsure = found
+                        note_definition(source, k, i + k, column, label)
             has_text = (
                 text[:1] not in ("", " ", "\t")
                 and not is_heading_line(stripped, True)
@@ -2893,12 +2906,14 @@ def reflow_lines(
                 j += 1
             if has_text:
                 keep_indented_text(j, column if is_item or text_in >= 0 else None)
-            # The item is prose when its text does not start another block
-            # and no setext underline follows it. More than 4 columns of
+            # The item is prose when its text starts no reference definition
+            # and no other block, and no setext underline follows it. A label
+            # over two lines is text for line_kind(). More than 4 columns of
             # spaces and tabs after the marker start indented code. A tab
             # goes to the next multiple of 4 columns of the line.
             is_prose = (
-                len(prefix.expandtabs(4)) - len((indent + bullet).expandtabs(4)) <= 4
+                ref_end is None
+                and len(prefix.expandtabs(4)) - len((indent + bullet).expandtabs(4)) <= 4
                 and (
                     line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
                     or (HEADING_RE.match(content) is not None and not is_heading_line(content, True))
