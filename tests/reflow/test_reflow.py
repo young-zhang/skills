@@ -2313,12 +2313,18 @@ class BlockTests(unittest.TestCase):
         # For GitHub, a line indented 4 columns continues a definition, and
         # each item is indented past the item above it. So the lines that can
         # go on with the definition of each item, and the lines that stay as
-        # they are below it, go on to the end of the list. The script reads
-        # them once, not once for each item. The length of the text grows
-        # with the square of the number of items. A fence far right of the
-        # items starts no region that the items read. A fence at column 0
-        # does, and then the script reads the lines once for each item, but
-        # it reads the indent of each line only once.
+        # they are below it, go on to the end of the list. The search for the
+        # lines that stay reads them about once. The scan for the end of the
+        # definition of each item below the first reads them again, but it
+        # takes the indent of each line from a list that the script makes
+        # once, so a line takes the same time for each item, not a time that
+        # grows with its indent. The length of the text grows with the square
+        # of the number of items, and so does the number of lines that the
+        # scans read. A fence right of the items starts a region only for the
+        # last items, whose text is less than 4 columns left of it. A fence
+        # at column 0 starts one for each item, and then the script reads the
+        # lines once for each item, but it reads the indent of each line only
+        # once.
         for make in (
             lambda count: "".join("  " * level + "- [a]: /u\n" for level in range(count)),
             lambda count: "".join("  " * level + "- [a\n" + "  " * level + "  b]: /u\n" for level in range(count)),
