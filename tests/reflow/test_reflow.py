@@ -2467,6 +2467,24 @@ class TableTests(unittest.TestCase):
         self.assertEqual(reflow("a|b\n-|-\nc|d|\v\n"), "| a   | b   |\n|-----|-----|\n| c   | d   |\n")
         self.assertEqual(reflow("a|b\v\n-|-"), "| a   | b\v  |\n|-----|-----|")
 
+    def test_table_with_a_row_that_starts_with_a_vertical_tab_stays(self) -> None:
+        # markdown-it removes a vertical tab or a non-breaking space at the
+        # ends of a row, and cmark-gfm keeps it in the first cell, and in the
+        # last cell of the header row. So the two read other cells, and no
+        # aligned row has both readings.
+        for text in (
+            "a|b\n-|-\n\v|c\n",
+            "a|b\n-|-\n\f|c\n",
+            "a|b\n-|-\n |c\n",
+            "a|b\n-|-\n\vc|d\n",
+            "\v|a|b\n-|-|-\n",
+            "a|b| \n-|-|-\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # With text after it in the cell, both keep a non-breaking space.
+        self.assertEqual(reflow("a|b\n-|-\n c|d\n"), "| a   | b   |\n|-----|-----|\n|  c  | d   |\n")
+
     def test_table_of_github_with_its_header_row_above_a_quote_stays(self) -> None:
         # GitHub reads the lazy line above the quote as the header row of a
         # table, the first line of the quote as its delimiter row, and the

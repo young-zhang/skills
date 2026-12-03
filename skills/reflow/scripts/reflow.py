@@ -2053,10 +2053,27 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     Return ``rows`` unchanged when they are not a table, or when a row has
     more cells than the header row. markdown-it reads no delimiter row with
     a form feed or a vertical tab in it, so such rows are no table either.
-    When ``max_width`` is set and the aligned table is wider, return the
-    table with one space around each cell.
+    markdown-it removes the characters of ``MARKDOWN_IT_SPACES`` at the
+    ends of a row, and cmark-gfm keeps them in the first and the last cell,
+    but for a form feed or a vertical tab after the last "|". So the rows
+    stay as they are too when the two read other cells: when such
+    characters alone are the first cell of a row, as in "\v|c", the cells
+    "c" for markdown-it and "\v", "c" for cmark-gfm, or the last cell of
+    the header row, as a non-breaking space after "a|b|". cmark-gfm also
+    keeps a form feed or a vertical tab at the start of the row in the
+    first cell, but removes it at the start of a cell of an aligned row. No
+    aligned row has both readings then. When ``max_width`` is set and the
+    aligned table is wider, return the table with one space around each
+    cell.
     """
     if len(rows) < 2 or "\v" in rows[1] or "\f" in rows[1]:
+        return rows
+    for row in rows:
+        start = row.lstrip(" \t")[:1]
+        if start in ("\v", "\f") or (start != "|" and row.lstrip(MARKDOWN_IT_SPACES)[:1] == "|"):
+            return rows
+    header = rows[0].rstrip(MARKDOWN_IT_SPACES)
+    if header != rows[0].rstrip(" \t\v\f") and header.endswith("|") and not header.endswith("\\|"):
         return rows
     parsed = [split_row(row) for row in rows]
     count = len(parsed[0])
