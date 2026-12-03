@@ -1995,6 +1995,31 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(reflow("- [a\n  b] c\n  d"), "- [a b] c d")
         self.assertEqual(reflow("- [a\n  b c\n  d"), "- [a b c d")
 
+    def test_definition_that_is_not_valid_with_a_label_over_two_lines_stays(self) -> None:
+        # The script reads ": x" as a block of its own, and "b]:" and the
+        # lines below it as a paragraph. Wrapped, "destination another"
+        # would be "destination" and "another", which makes the definition
+        # valid, and the parsers would show only "another".
+        for text in (
+            "[a\n: x\nb]:\ndestination another\n",
+            "- [a\n  : x\n  b]:\n  destination another\n",
+            '[a\n: x\nb]:\n/u "t" x\n',
+            '[a\n: x\nb]: /u "t\nmore words here" x\n',
+        ):
+            for width in (80, 20, 10, 6):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        # No parser reads a definition there, so the blocks between the
+        # lines of the label keep their kinds: a fence in the list item, and
+        # a setext heading above a list item.
+        for text in ("- [a\n    ```\n  b]:\n  2) x\ny\n", "[a\n=\n2) x\nb]:\na|b\n-|-\n"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 20), text)
+        # A paragraph below the lines that the parsers read still wraps.
+        text = "[a\n: x\nb]:\ndestination another\n\n"
+        self.assertEqual(reflow(text + LONG), text + WRAPPED)
+        linear_reflow(self, lambda count: text * count + LONG, 2000)
+
     def test_many_list_items_with_labels_over_two_lines_take_linear_time(self) -> None:
         for make in (
             lambda count: "- [a\n  b]: /u\n" * count + LONG,

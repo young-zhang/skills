@@ -2109,6 +2109,24 @@ def reflow_lines(
                 frozen = max(frozen, i + last - k + 1)
         definitions.append((i, source[k] if first is None else first, base))
 
+    def keep_definition(source: list[str], k: int, i: int, base: int, first: str) -> None:
+        """Keep the lines that the parsers read for the reference definition
+        at ``lines[i]``, which is not valid and has a label of more than one
+        line, up to the line where each reading stops. See note_definition()
+        for the arguments.
+
+        The script can read the lines of the label as more than one block, as
+        above and below ": x" in "[a", ": x", "b]:". A rewrite of a line that
+        a parser reads can then make the definition valid, as a wrap of the
+        line "destination another" below "b]:" to "destination" and
+        "another". The blocks keep their kinds, as a fence in a list item
+        between the lines of the label: no parser reads a definition there.
+        """
+        nonlocal frozen
+        for md_base in (None, base):
+            last = ref_def_read(source, k, width, md_base, first)[2]
+            frozen = max(frozen, i + last - k + 1)
+
     def keep(i: int, j: int) -> None:
         out.extend((lines[k], k) for k in range(i, j))
 
@@ -2481,6 +2499,8 @@ def reflow_lines(
                 label_text = "\n".join(lines[i : label_last + 1])
                 if definition_end(lines, label_last, width, item_column, label_text)[0] is not None:
                     kind, label_line, label = "ref", label_last, label_text
+                else:
+                    keep_definition(lines, label_last, label_last, item_column, label_text)
 
         if kind in ("heading", "rule", "ref", "shell", "definition", "meta", "marker"):
             # A line with only a list marker, such as "-" or "1.", is an
@@ -2893,6 +2913,8 @@ def reflow_lines(
                     if label is None or found[0] is not None:
                         ref_end, unsure = found
                         note_definition(source, k, i + k, column, label)
+                    else:
+                        keep_definition(source, k, i + k, column, label)
             has_text = (
                 text[:1] not in ("", " ", "\t")
                 and not is_heading_line(stripped, True)
