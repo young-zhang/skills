@@ -105,18 +105,22 @@ RULE_RE = re.compile(r"^([-*_])([ \t]*\1){2,}$")
 # A setext heading underline. Below a paragraph, any number of = or - makes
 # that paragraph a heading.
 UNDERLINE_RE = re.compile(r"^(=+|-+)$")
-LIST_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
+# A list item: its indent, its marker, the spaces and tabs after the
+# marker, and its text. The parsers read a list number only in ASCII
+# digits, so the patterns of list markers use [0-9]: in Python, \d also
+# matches other digits, such as the full-width digits.
+LIST_RE = re.compile(r"^([ \t]*)([-*+]|[0-9]{1,9}[.)])([ \t]+)(.*)$")
 # A line with a list marker and no text: an empty list item.
-MARKER_RE = re.compile(r"^[ \t]*([-*+]|\d{1,9}[.)])[ \t]*$")
+MARKER_RE = re.compile(r"^[ \t]*([-*+]|[0-9]{1,9}[.)])[ \t]*$")
 # The start of a list item at a given index: its indent, its marker, and
 # the spaces and tabs after the marker. See item_columns().
-ITEM_START_RE = re.compile(r"([ \t]*)([-*+]|\d{1,9}[.)])([ \t]*)")
+ITEM_START_RE = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])([ \t]*)")
 # A character that is not a space or a tab.
 NOT_BLANK_RE = re.compile(r"[^ \t]")
 # Spaces, tabs, and quote markers at the start of a line, and a list marker
 # with a space or a tab after it. See line_start_end().
 QUOTE_START_RE = re.compile(r"[ \t>]*")
-ITEM_MARKER_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?=[ \t])")
+ITEM_MARKER_RE = re.compile(r"(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t])")
 # The box of a task list item at the start of the text of a list item, with
 # the spaces and tabs after it up to its text, or to the line end. cmark-gfm
 # (GitHub) also takes a form feed or a vertical tab as a space in front of
@@ -647,10 +651,9 @@ def ends_paragraph(line: str, strict: bool) -> bool:
     and the opening line of the next, such as the fences of two list items,
     look like one code span, and the lines between them stay as they are.
 
-    Without ``strict``, a line is a heading or a list item as the script
-    reads blocks. With ``strict``, it is one only as markdown-it and GitHub
-    read it (see ``is_heading_line``), and the number of a list item has
-    ASCII digits only.
+    Without ``strict``, a line is a heading as the script reads blocks.
+    With ``strict``, it is one only as markdown-it and GitHub read it (see
+    ``is_heading_line``).
     """
     s = line.strip(" \t")
     if not s or fence_marker(line):
@@ -658,7 +661,7 @@ def ends_paragraph(line: str, strict: bool) -> bool:
     if indent_columns(line) >= 4:
         return False
     item = LIST_RE.match(line)
-    if item and item.group(4).strip(" \t") and (not strict or item.group(2).isascii()):
+    if item and item.group(4).strip(" \t"):
         return item.group(2) in ("-", "*", "+") or int(item.group(2)[:-1]) == 1
     return is_heading_line(s, strict) or s.startswith(">")
 
@@ -706,8 +709,7 @@ def quote_line_has_no_paragraph(text: str) -> bool:
     or indented code, as after ">" and 5 spaces. A tab in front of the text
     can make indented code too. The function does not count the columns of
     a tab: it reads the text past the tab, so for "> \\tabc" it returns
-    False. The parsers read no list marker with a digit that is not ASCII,
-    so then the function returns False too.
+    False.
 
     A thematic break goes before a list item, as "- --" in "> - --". So the
     function skips the quote and list markers up to the first position at
@@ -727,17 +729,15 @@ def quote_line_has_no_paragraph(text: str) -> bool:
                     return True
                 break
             marker = ITEM_MARKER_RE.match(text, end)
-            if not marker or not marker.group().isascii():
+            if not marker:
                 break
             end = marker.end()
     end = line_start_end(text)
     prefix, rest = text[:end], text[end:].strip(" \t")
-    if not prefix.isascii():
-        return False
     return bool(
         not rest
         or "     " in prefix
-        or (MARKER_RE.match(rest) and rest.isascii())
+        or MARKER_RE.match(rest)
         or is_heading_line(rest, True)
         or fence_marker(rest)
         or RAW_START_RE.match(rest)
@@ -1446,14 +1446,12 @@ def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
     start of a heading, a fence, a quote, a list, a thematic break, or an
     HTML block. Every other line is a row, with or without a ``|``.
 
-    line_kind() reads some text lines as a heading or a list item, which
-    keeps their lines in a paragraph. Without ``strict``, such a line ends
-    the rows, as the script reads blocks. With ``strict``, it is a row, as
-    in markdown-it and GitHub: a heading needs a space or a tab after its
-    "#" characters, and the number of a list item needs ASCII digits. So a
-    line that starts with "#" and a non-breaking space is a row, and so is
-    a line that starts with a number with a fullwidth digit. Each line that
-    ends the rows with ``strict`` also ends them without it.
+    line_kind() reads some text lines as a heading, which keeps their lines
+    in a paragraph. Without ``strict``, such a line ends the rows, as the
+    script reads blocks. With ``strict``, it is a row, as in markdown-it and
+    GitHub: a heading needs a space or a tab after its "#" characters. So a
+    line that starts with "#" and a non-breaking space is a row. Each line
+    that ends the rows with ``strict`` also ends them without it.
     """
     kind = line_kind(lines, i, width)
     if kind == "rule":
@@ -1463,9 +1461,7 @@ def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
     text = lines[i].lstrip(" \t")
     if kind == "heading":
         return not re.match(r"#{1,6}(?:[ \t]|$)", text)
-    if kind in ("list", "marker"):
-        return not re.match(r"(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)", text)
-    return kind not in ("blank", "fence", "quote", "html")
+    return kind not in ("blank", "fence", "quote", "list", "marker", "html")
 
 
 def header_region_end(
@@ -1955,8 +1951,7 @@ def continues_definition(lines: list[str], k: int, width: int, md_base: int | No
     if md_base is None and kind in ("list", "marker"):
         item = LIST_RE.match(lines[k])
         number = item.group(2)[:-1] if item else ""
-        # GitHub reads only ASCII digits as a list number.
-        return not (item and item.group(4).strip(" \t") and (not number or (number.isascii() and int(number) == 1)))
+        return not (item and item.group(4).strip(" \t") and (not number or int(number) == 1))
     return kind in TITLE_KINDS
 
 
@@ -3034,7 +3029,7 @@ def reflow_lines(
                     new = lines[i:j]
                 elif (
                     item_rest
-                    and not (MARKER_RE.match(item_rest) and item_rest.isascii())
+                    and not MARKER_RE.match(item_rest)
                     and not RULE_RE.match(item_rest)
                     and not is_heading_line(item_rest, True)
                     and indent_columns(item_text) < 4
@@ -3221,15 +3216,10 @@ def reflow_lines(
             # paragraph must be in the block that holds the line. Below a
             # paragraph in a list item that the line ends, the line starts a
             # list item. Below text that can be lazy text of a quote (text_in
-            # is -1), the line is text too. The parsers read a number only in
-            # ASCII digits, so below paragraph text in any block, a number in
-            # other digits is text of that paragraph.
+            # is -1), the line is text too.
             number = bullet[:-1]
             block = list_content if list_content is not None else 0
-            is_item = not (
-                text_above
-                and ((text_in <= block and ((number and int(number) != 1) or not content)) or not number.isascii())
-            )
+            is_item = not (text_above and text_in <= block and ((number and int(number) != 1) or not content))
             # A fence can open in the last list item that starts on the line,
             # as "```" in "- - ```". The text of that item starts with a space
             # or a tab when it starts with indented code.

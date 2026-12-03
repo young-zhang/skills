@@ -1332,11 +1332,15 @@ class BlockTests(unittest.TestCase):
         # left of the list item is lazy text of its paragraph, and the item
         # goes on. The lines below the blank line are code in the item.
         self.assert_unchanged("- a\n  2) b\n  |\n\uff11. x\n\n      x\n      y")
-        # At the start of the text too: the lines below the blank line are
-        # code, not text of a list item.
-        self.assert_unchanged("a\n\uff11. b\n\n    x\n    y")
-        # The text of such a line wraps as paragraph text. It has no box.
-        self.assertEqual(reflow("a\n\uff11. [ ] x y z", width=10), "a\n\uff11. [ ] x\n   y z")
+        # At the start of the text too: the line is text of the paragraph
+        # above it, and the lines below the blank line are code, not text of
+        # a list item.
+        self.assertEqual(reflow("a\n\uff11. b\n\n    x\n    y"), "a \uff11. b\n\n    x\n    y")
+        self.assert_unchanged("\uff11. a\n\n    b\n    c")
+        self.assert_unchanged("> \u0661) a\n>\n>     b\n>     c")
+        # The text of such a line wraps as paragraph text, with no hanging
+        # indent. It has no box.
+        self.assertEqual(reflow("a\n\uff11. [ ] x y z", width=10), "a \uff11. [ ]\nx y z")
 
     def test_fence_inside_a_math_block_keeps_its_code(self) -> None:
         self.assert_unchanged("$$\n```\n$$\n\n" + LONG)
@@ -1590,7 +1594,8 @@ class BlockTests(unittest.TestCase):
             ("1. * * *", ([3], "* * *")),
             ("- ---", ([], "- ---")),
             ("- a * * *", ([2], "a * * *")),
-            ("١. a", ([3], "a")),
+            # The parsers read a list number only in ASCII digits.
+            ("\u0661. a", ([], "\u0661. a")),
             ("-a", ([], "-a")),
         ):
             with self.subTest(line=line):
@@ -2346,6 +2351,17 @@ class BlockTests(unittest.TestCase):
             return "".join("  " * level + "- a|b\n" + "  " * level + "  |-|-|\n" for level in range(count))
 
         self.assertEqual(linear_reflow(self, make, 400), make(400))
+
+    def test_fullwidth_numbers_above_tables_take_linear_time(self) -> None:
+        # The parsers read a number only in ASCII digits, so each line
+        # below with a fullwidth "1." and "a|b" is a row of one table, not a
+        # list item with a table header. The script reads no list item there
+        # either, so it reads the rows of the table once, not once for each
+        # such line.
+        def make(count: int) -> str:
+            return "\uff11. a|b\n  |-|-|\n" * count
+
+        self.assertEqual(linear_reflow(self, make, 800), make(800))
 
     def test_raw_region_in_a_nested_item_keeps_the_lines_to_its_end(self) -> None:
         # The parsers read the line "x" below each definition in different
