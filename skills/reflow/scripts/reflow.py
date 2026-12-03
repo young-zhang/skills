@@ -785,6 +785,41 @@ def quote_ends_with_no_paragraph(text: str, items: bool = True, dash: bool = Fal
     return items and bool(LIST_RE.match(rest)) and ends_paragraph(rest, True) and quote_line_has_no_paragraph(text)
 
 
+def empty_item_below(above: str, last: str) -> bool:
+    """True if ``last``, a quote line directly below the quote line
+    ``above``, is an empty list item that continues no paragraph.
+
+    Past its quote markers, ``last`` must be a list marker with no text, as
+    "> 2.". Directly below paragraph text of its block, the parsers read
+    such a line as text of that paragraph, and below any other line as an
+    empty list item. When ``last`` has fewer quote markers than ``above``,
+    a quote holds the text of ``above``, and neither parser reads an empty
+    list item as a lazy line of it.
+
+    An empty list item left of the text column of a list item above it is
+    in another block too, as "> +" below "> - a", but the function does not
+    count it. A join of the lines of that item can put the line of its
+    marker directly above ``last``, and the reads of the two runs would
+    then differ.
+
+    A tab can stand for another number of columns, and 4 columns of indent
+    past a quote marker make the ">" or the list marker after them text or
+    indented code. So the function returns False for a tab or 5 spaces in
+    front of a quote marker of ``above``, and anywhere in the quote markers
+    of ``last``. The text of ``above`` past its last quote marker can have
+    any indent: that quote holds it either way. A join of the lines of
+    that quote can change the indent of the text above ``last``.
+    """
+    start_above = QUOTE_START_RE.match(above)
+    start_last = QUOTE_START_RE.match(last)
+    prefix_above = start_above.group() if start_above else ""
+    prefix_last = start_last.group() if start_last else ""
+    markers_above = prefix_above[: prefix_above.rfind(">")]
+    if "\t" in markers_above + prefix_last or "     " in markers_above or "     " in prefix_last:
+        return False
+    return bool(MARKER_RE.match(last[len(prefix_last) :])) and prefix_last.count(">") < prefix_above.count(">")
+
+
 def reads_otherwise_below_text(lines: list[str], k: int, width: int, header: bool) -> bool:
     """True if the parsers can read ``lines[k]``, a line with less than 4
     columns of indent, in another way directly below paragraph text in its
@@ -3175,6 +3210,9 @@ def reflow_lines(
             # or is in a fence or an HTML block, as for a quote of one line.
             # The line above the last line must be no list item: the last
             # line can be text of the item, as ">     code" below "> - ***".
+            # An empty list item as the last line has no paragraph also when
+            # it is in another block than the text above it, as "> +" below
+            # "> > a" (see empty_item_below()).
             # A ">" indented 4 columns, as above, starts no quote line for
             # GitHub, so then the quote can end in a paragraph. A last line
             # "-" counts only when the quote starts at the first line or below
@@ -3195,6 +3233,7 @@ def reflow_lines(
                     quote_line_has_no_paragraph(last)
                     and (
                         quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "), False)
+                        or empty_item_below(lines[j - 2].lstrip(" "), last)
                         if j > i + 1
                         else i == 0 or not lines[i - 1].strip(" \t")
                     )

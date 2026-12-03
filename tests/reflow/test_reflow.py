@@ -876,9 +876,29 @@ class BlockTests(unittest.TestCase):
             # is indented code. "* * *" is a thematic break, not a list item.
             "> - a\n> ***\n>     code\n",
             "> a\n> * * *\n>     code\n",
+            # An empty list item below a quote in the quote is no lazy line
+            # of it, so it is no text of its paragraph.
+            "> > a\n> +\n",
+            "> > - a\n> 2.\n",
         ):
             with self.subTest(quote=quote):
                 self.assertEqual(reflow(quote + tail, 80), quote + tail)
+        # The text above "> +" can have any indent in its quote, so a join of
+        # "- a" and "    b" there gives the same result in a second run.
+        text = "> > - a\n> >     b\n> +\n| a |\n|---|\n"
+        for source in (text, reflow(text, 80)):
+            with self.subTest(source=source):
+                self.assertEqual(reflow(source, 80), "> > - a b\n> +\n| a   |\n|-----|\n")
+        # A tab or 4 columns of indent in front of a quote marker of the line
+        # above, or in the quote markers of the last line, make text, which
+        # goes on in the paragraph above it, and so do "+" and "|".
+        for text in (
+            "> a\n>     > b\n> +\n| a |\n|---|\n",
+            "> > a\n>     +\n| a |\n|---|\n",
+            "> a\n>\t\t> b\n> +\n| a |\n|---|\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
         # Below a list item, the last line can be text of the item: below
         # "> - ***", ">     code" is the paragraph "code" in the item, and
         # "| a |" and "|---|" are lazy text of it.
