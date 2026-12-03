@@ -1845,7 +1845,7 @@ def stray_title(lines: list[str], i: int, width: int) -> str | None:
     return github_title(lines, first, start, width, stop)[0]
 
 
-def label_end_line(lines: list[str], i: int, width: int, first: str | None = None) -> int:
+def label_end_line(lines: list[str], i: int, width: int, first: str | None = None, base: int = 0) -> int:
     """Return the index of the line where the label of a reference
     definition ends, when the label starts on ``lines[i]`` and crosses a
     line end, as "[a" above "b]: /u". Else return ``i``. ``first`` is the
@@ -1856,6 +1856,14 @@ def label_end_line(lines: list[str], i: int, width: int, first: str | None = Non
     GitHub. It ends at the first "[" or "]" that no backslash escapes, which
     must be the "]" of "]:" for a definition. A backslash at the end of a
     line is text of the label.
+
+    In a list item, ``base`` is the text column of the item. A line
+    indented 4 columns or more is text for continues_definition(), but a
+    line in the item less than 4 columns past ``base`` is read from
+    ``base``, as "```" in "- [a" above "    ```", which opens a fence in the
+    item. When the line there ends a paragraph, the label ends. A tab in the
+    indent of the line goes to the next multiple of 4 columns, as "\\t```"
+    below "- [a", which is "```" 2 columns past ``base``.
     """
     line = lines[i] if first is None else first
     start = LABEL_START_RE.match(line)
@@ -1865,6 +1873,12 @@ def label_end_line(lines: list[str], i: int, width: int, first: str | None = Non
     while LABEL_LINE_RE.fullmatch(text):
         if not continues_definition(lines, k + 1, width):
             return i
+        below = lines[k + 1]
+        columns = indent_columns(below)
+        if max(4, base) <= columns < base + 4:
+            inside = " " * (columns - base) + below.lstrip(" \t")
+            if not continues_definition([inside], 0, width):
+                return i
         k += 1
         text = lines[k]
     return k if k > i and REF_DEF_RE.match("\n".join([line] + lines[i + 1 : k + 1])) else i
@@ -3227,7 +3241,11 @@ def reflow_lines(
             # The label of the definition can cross line ends, as "[a" above
             # "b]: /u" (see label_end_line()), but not the line at ``stop``.
             # Then the definition is one only when a parser reads one there,
-            # as in the ref branch above.
+            # as in the ref branch above. Less than 4 columns past the text
+            # column of the item, GitHub reads a line of the label that is a
+            # line of "=" or "-", or a delimiter row, as a setext underline
+            # or as the delimiter row of a table: there it reads no
+            # definition, and markdown-it does. So the readings differ.
             # A line indented 4 columns continues a definition. So below
             # nested items, as "- [a]: /u" above "  - [b]: /u" and
             # "    - [c]: /u", the scan for each item goes on to the end of the
@@ -3235,7 +3253,7 @@ def reflow_lines(
             # its time grows with the number of lines, not with their indent.
             ref_end = None
             unsure = False
-            label_end = label_end_line(lines, i, width, text) if is_item else i
+            label_end = label_end_line(lines, i, width, text, column) if is_item else i
             if is_item and (REF_DEF_RE.match(text) or label_end > i):
                 stop = i + 1
                 deep = indents()
@@ -3254,6 +3272,13 @@ def reflow_lines(
                     found = definition_end(source, k, width, column, label)
                     if label is None or found[0] is not None:
                         ref_end, unsure = found
+                        unsure = unsure or any(
+                            column <= indent_columns(lines[m]) < column + 4
+                            and (
+                                UNDERLINE_RE.match(lines[m].strip(" \t")) or is_delimiter_row(lines[m].lstrip(" \t"), 0)
+                            )
+                            for m in range(i + 1, label_end + 1)
+                        )
                         note_definition(source, k, i + k, column, label)
                     else:
                         keep_definition(source, k, i + k, column, label)

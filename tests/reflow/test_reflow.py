@@ -2204,6 +2204,33 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(reflow("- [a\n  b] c\n  d"), "- [a b] c d")
         self.assertEqual(reflow("- [a\n  b c\n  d"), "- [a b c d")
 
+    def test_block_in_a_list_item_between_the_lines_of_a_label_stays(self) -> None:
+        # Less than 4 columns past the text of the item, "```" opens a fence
+        # and "# h" is a heading: no parser reads a definition. GitHub reads
+        # "===" and "--" there as a setext underline and "|-|" as the
+        # delimiter row of a table, so it reads no definition, but
+        # markdown-it reads one. For GitHub the list ends at "b]: /u", and
+        # "    x" is indented code below it, which "y" must not join.
+        for text in (
+            "- [a\n    ```\nb]: /u\n\n    x\ny\n",
+            "- [a\n    # h\nb]: /u\n\n    x\ny\n",
+            "- [a\n  ===\nb]: /u\n\n    x\ny\n",
+            "- [a\n    ===\nb]: /u\n\n    x\ny\n",
+            "- [a\n  --\nb]: /u\n\n    x\ny\n",
+            "- [a\n    |-|\nb]: /u\n\n    x\ny\n",
+            "- [a\n  b\n  ===\nc]: /u\n\n    x\ny\n",
+            "1. [a\n   ===\nb]: /u\n\n    x\ny\n",
+            # A tab goes to column 4, which is 2 columns past the item.
+            "- [a\n\t```\nb]: /u\n\n    x\ny\n",
+            "- [a\n\t===\nb]: /u\n\n    x\ny\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # "#" and a non-breaking space is text there, so the label goes on,
+        # and "destination another" makes the definition not valid.
+        text = "- [a\n    # h\n  b]:\n destination another\n"
+        self.assertEqual(reflow(text, 10), text)
+
     def test_hash_and_a_non_breaking_space_go_on_with_a_label(self) -> None:
         # The parsers read "#" and a non-breaking space as text, not as a
         # heading, so the label goes on below it. "destination another" is
