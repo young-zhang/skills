@@ -1472,6 +1472,7 @@ def header_region_end(
     item: bool,
     finder: LineFinder | None = None,
     indents: list[int] | None = None,
+    next_text: list[int] | None = None,
 ) -> int:
     """Return the end of the lines that stay as they are below ``lines[i]``,
     the line directly above a table delimiter row.
@@ -1507,10 +1508,12 @@ def header_region_end(
 
     Below nested list items with a table header on the line of each item,
     the lines below each item go on to the end of the list. ``indents``
-    holds the indent of each line, or -1 for a blank line, or is None. With
-    it, a line takes the same time for each item, not a time that grows
-    with its indent, and only a line less than 4 columns past ``base`` is
-    read for a region.
+    holds the indent of each line, or -1 for a blank line, or is None.
+    ``next_text`` holds for each line the index of the first line from it
+    that is not blank, or ``len(lines)``, or is None. With them, a line or
+    a run of blank lines takes the same time for each item, not a time that
+    grows with the indent of the line or the length of the run, and only a
+    line less than 4 columns past ``base`` is read for a region.
     """
     n = len(lines)
     margin = indent_columns(lines[i])
@@ -1528,6 +1531,10 @@ def header_region_end(
         while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width, strict):
             j += 1
         while item and j < n and (indent_of_line(j) < 0 or indent_of_line(j) > margin):
+            # A blank line opens no region.
+            if indent_of_line(j) < 0:
+                j = next_text[j] if next_text is not None else j + 1
+                continue
             opens = indent_of_line(j) < base + 4 and starts_raw_region(lines[j])
             k = raw_region_end(lines, j, base, None, finder) if opens else j + 1
             end = max(end, open_element_end(lines, j, k, finder=finder) if opens else k)
@@ -2399,7 +2406,7 @@ def reflow_lines(
                 # across calls too, for the same base.
                 if not item and start + k + 2 <= reach:
                     continue
-                region = header_region_end(lines, start + k, base, width, item, finder, indents())
+                region = header_region_end(lines, start + k, base, width, item, finder, indents(), next_texts())
                 reach = reach if item else region
                 frozen = max(frozen, region)
         table_reach[base] = reach
@@ -2467,6 +2474,24 @@ def reflow_lines(
         if line_indents is None:
             line_indents = [indent_columns(text) if text.strip(" \t") else -1 for text in lines]
         return line_indents
+
+    # For each line, the index of the first line from it that is not blank,
+    # or n. See next_texts().
+    line_next_text: list[int] | None = None
+
+    def next_texts() -> list[int]:
+        """Return for each line the index of the first line from it that is
+        not blank, or the number of lines. The list is found once, when it
+        is needed first. Below nested list items, the scans from each item
+        can read each run of blank lines below it.
+        """
+        nonlocal line_next_text
+        if line_next_text is None:
+            found = indents()
+            line_next_text = [n] * (n + 1)
+            for k in range(n - 1, -1, -1):
+                line_next_text[k] = k if found[k] >= 0 else line_next_text[k + 1]
+        return line_next_text
 
     # For each base that tried_delimiter() was called with, the line of its
     # last call, the first line of the paragraph there, and its result.

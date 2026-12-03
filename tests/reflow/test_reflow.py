@@ -2347,10 +2347,24 @@ class BlockTests(unittest.TestCase):
         # the indent of each line from a list that it makes once, so a line
         # takes the same time for each item, not a time that grows with its
         # indent.
-        def make(count: int) -> str:
+        def nested(count: int) -> str:
             return "".join("  " * level + "- a|b\n" + "  " * level + "  |-|-|\n" for level in range(count))
 
-        self.assertEqual(linear_reflow(self, make, 400), make(400))
+        self.assertEqual(linear_reflow(self, nested, 400), nested(400))
+        # The script also takes the next line that is not blank from a list
+        # that it makes once, so a run of blank lines takes the same time for
+        # each item, not a time that grows with its length. Below the items
+        # are count * count blank lines, or one blank line with 8 * count *
+        # count spaces, or below each item is a run of count blank lines.
+        for make in (
+            lambda count: nested(count) + "\n" * (count * count),
+            lambda count: nested(count) + "\n" + " " * (8 * count * count) + "\n",
+            lambda count: "".join(
+                "  " * level + "- a|b\n" + "  " * level + "  |-|-|\n" + "\n" * count for level in range(count)
+            ),
+        ):
+            with self.subTest(text=make(2)):
+                self.assertEqual(linear_reflow(self, make, 160), make(160))
 
     def test_fullwidth_numbers_above_tables_take_linear_time(self) -> None:
         # The parsers read a number only in ASCII digits, so each line
@@ -2663,6 +2677,17 @@ class TableTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
+
+    def test_lines_that_stay_below_a_table_header_item_go_on_over_blank_lines(self) -> None:
+        # Below "- a|b" and "  |-|-|", the lines that stay go on over blank
+        # lines, also with spaces and tabs, to the first line that is not
+        # indented past the item. A fence in the item opens for markdown-it,
+        # which reads no list item, and goes on to the end, so the paragraph
+        # below it stays. A paragraph left of the item ends the lines that
+        # stay, and it wraps.
+        text = "- a|b\n  |-|-|\n\n \t\n  ```\n\nx y z w\n"
+        self.assertEqual(reflow(text, width=6), text)
+        self.assertEqual(reflow("- a|b\n  |-|-|\n\n \t\nx y z w\n", width=6), "- a|b\n  |-|-|\n\n \t\nx y z\nw\n")
 
     def test_quote_is_not_joined_into_a_table_header(self) -> None:
         # Joined, the quote would be one line above the delimiter row, and
