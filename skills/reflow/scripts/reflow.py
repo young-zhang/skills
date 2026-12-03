@@ -2362,6 +2362,7 @@ def reflow_lines(
     table_max_width: int | None,
     selected: Callable[[int, int], bool] | None = None,
     quote_depth: int = 0,
+    open_at_end: list[bool] | None = None,
 ) -> list[tuple[str, int]]:
     """Reflow ``lines`` and return (text, source index) pairs.
 
@@ -2373,6 +2374,14 @@ def reflow_lines(
     ``selected(i, j)`` says whether the block in ``lines[i:j]`` may be
     rewritten; None allows every block. ``quote_depth`` is the number of
     block quotes that hold the lines. Frontmatter exists only at depth 0.
+
+    When ``open_at_end`` is a list, the function appends to it False if no
+    paragraph is open at the end of the lines, and True if one can be open.
+    It appends False only for a last block that it reads as the parsers do:
+    a fence, an HTML block that both parsers read, or an empty list item, a
+    setext heading, or a quote with no line above it from the blank line
+    above that the function can read in another way than the parsers, as a
+    table, math, or a line that can be lazy text.
     """
     out: list[tuple[str, int]] = []
     n = len(lines)
@@ -2547,6 +2556,40 @@ def reflow_lines(
                 line_next_text[k] = k if found[k] >= 0 else line_next_text[k + 1]
         return line_next_text
 
+    # For each line, whether a quote above it can be open, and whether a
+    # line with a "[" is in the lines from the blank line above it to it.
+    # See quote_runs().
+    line_quote_runs: tuple[list[bool], list[bool]] | None = None
+
+    def quote_runs() -> tuple[list[bool], list[bool]]:
+        """Return for each line whether a quote above it can be open, and
+        whether a line with a "[" is in the lines from the blank line above
+        it to it. The lists are found once, when they are needed first.
+
+        A quote above the line can be open when a line with a quote marker
+        in its markers is between the blank line above and the line, and
+        no line below the last such line ends any paragraph, as a list
+        item "- x" or a heading with less than 4 columns of indent does.
+        A new wrap of the lines between keeps each such line, so the
+        result stays the same in a second run.
+        """
+        nonlocal line_quote_runs
+        if line_quote_runs is None:
+            quoted, bracket = [False] * n, [False] * n
+            has_quote = has_bracket = False
+            for k, text in enumerate(lines):
+                if not text.strip(" \t"):
+                    has_quote = has_bracket = False
+                    continue
+                if ">" in text[: line_start_end(text)]:
+                    has_quote = True
+                elif indent_columns(text) < 4 and ends_paragraph(text, True):
+                    has_quote = False
+                has_bracket = has_bracket or "[" in text
+                quoted[k], bracket[k] = has_quote, has_bracket
+            line_quote_runs = (quoted, bracket)
+        return line_quote_runs
+
     # For each base that tried_delimiter() was called with, the line of its
     # last call, the first line of the paragraph there, and its result.
     tried: dict[int, tuple[int, int, bool]] = {}
@@ -2564,6 +2607,14 @@ def reflow_lines(
     text_in = 0
     # True directly below a list item with no text.
     below_empty = False
+    # True when no line from the blank line above, or from the first line,
+    # is read in a way that can leave text_above, text_in, and lazy other
+    # than the parsers read them, as a table, an HTML block, math, or a
+    # line that can be lazy text. And True when the last block, as the
+    # loop reads it, ends any paragraph at the end of the lines. See
+    # open_at_end.
+    known = True
+    closed_at_end = False
 
     def open_items(line: str) -> str:
         """Add the list items that start on ``line`` to ``items``, after the
@@ -2708,6 +2759,7 @@ def reflow_lines(
                 items.pop()
             keep(i, i + 1)
             lazy = text_above = below_empty = False
+            known = True
             i += 1
             continue
         below_empty = False
@@ -2808,6 +2860,7 @@ def reflow_lines(
             j = i + 1
             if not is_code:
                 lazy = True
+                known = False
                 # A quote, a heading, and a list item with text and with no
                 # number other than 1 end the paragraph above them. When the
                 # text past the list and quote markers is paragraph text, a
@@ -2841,6 +2894,7 @@ def reflow_lines(
             j = fence_end(lines, i, fence, item_column, finder)
             keep(i, j)
             lazy = text_above = False
+            closed_at_end = j == n
             i = j
             continue
 
@@ -2872,6 +2926,9 @@ def reflow_lines(
             if MARKER_RE.match(line):
                 block = list_content if list_content is not None else 0
                 in_paragraph = (text_above and text_in <= block) or (lazy and bool(items) and margin >= items[-1])
+                # Below paragraph text of its block, "-" is a setext
+                # underline. In any other place, it is an empty list item.
+                closed_at_end = known and i + 1 == n and (not in_paragraph or line.strip(" \t") == "-")
                 if not in_paragraph:
                     open_items(line)
                     lazy = text_above = False
@@ -2887,6 +2944,8 @@ def reflow_lines(
             # not text. So they leave the state as it is.
             if kind not in ("ref", "marker"):
                 text_above, text_in = is_text, holder
+            if not (MARKER_RE.match(line) or (kind == "heading" and not is_text) or RULE_RE.match(line.strip(" \t"))):
+                known = False
             # A line that looks like a reference definition, but starts no
             # valid one, is paragraph text. Below a quote or a list item
             # whose paragraph can be open, the line can be paragraph text of
@@ -2933,6 +2992,7 @@ def reflow_lines(
             continue
 
         if kind == "math":
+            known = False
             s = line.strip()
             open_end = 0  # see open_element_end()
             if len(s) > 2 and s.endswith("$$"):
@@ -2983,6 +3043,7 @@ def reflow_lines(
             # No closing "$$": the line is prose. It is handled below.
 
         if kind == "html":
+            known = False
             if starts_raw_region(line):
                 # The HTML block does not end at a blank line. When both
                 # parsers read it, no paragraph is open below it.
@@ -2991,6 +3052,7 @@ def reflow_lines(
                 s = line.strip(" \t")
                 if RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s):
                     lazy = False
+                    closed_at_end = j == n
             else:
                 # text_above shows paragraph text that both parsers read in
                 # the block of this line. Directly below a blank line, no
@@ -3017,7 +3079,9 @@ def reflow_lines(
                 ended = indent_columns(lines[j - 1]) < item_column + 4 and bool(
                     is_heading_line(last, True) or RULE_RE.match(last) or fence_marker(last)
                 )
-                lazy = lazy or not (ended or html_block_starts(line.lstrip(" \t"), open_both, closed_both)[0])
+                both = html_block_starts(line.lstrip(" \t"), open_both, closed_both)[0]
+                lazy = lazy or not (ended or both)
+                closed_at_end = both and j == n
             keep(i, j)
             text_above = False
             i = j
@@ -3074,8 +3138,11 @@ def reflow_lines(
             # call for each level of quotes. Below MAX_QUOTE_DEPTH levels the
             # text stays as it is, so the run time stays linear and the calls
             # stay within the recursion limit of Python.
+            inner_end: list[bool] = []
             if quote_depth < MAX_QUOTE_DEPTH:
-                body = reflow_lines(source, inner_width, table_max_width, quote_depth=quote_depth + 1)
+                body = reflow_lines(
+                    source, inner_width, table_max_width, quote_depth=quote_depth + 1, open_at_end=inner_end
+                )
             else:
                 body = [(text, k) for k, text in enumerate(source)]
             texts = [text for text, _ in body[len(opener) :]]
@@ -3148,7 +3215,8 @@ def reflow_lines(
             # columns. In "> - \tabc", "abc" is indented code in the list
             # item, and the script reads it as text. So a quote with a tab in
             # the start of a line stays as it is.
-            if any("\t" in text[: line_start_end(text)] for text in inner):
+            tabs = any("\t" in text[: line_start_end(text)] for text in inner)
+            if tabs:
                 new = lines[i:j]
             # Directly below lazy text of a quote, as "b" in "> a", "b",
             # "> = x", the quote goes on, and its first line is read below
@@ -3214,36 +3282,75 @@ def reflow_lines(
             # it is in another block than the text above it, as "> +" below
             # "> > a" (see empty_item_below()).
             # A ">" indented 4 columns, as above, starts no quote line for
-            # GitHub, so then the quote can end in a paragraph. A last line
-            # "-" counts only when the quote starts at the first line or below
-            # a blank line, so that no paragraph above the quote goes on in
-            # it, and when no line of the quote has a "[", which starts a
-            # reference definition. A "[" anywhere in a line counts, so that a
-            # new wrap of the quote, which can move a "[" to the start of a
-            # line or away from it, gives the same result.
+            # GitHub, so then the quote can end in a paragraph.
+            #
+            # The quote goes on in a quote above it only through lazy text of
+            # that quote, as "bar" in "> foo", "bar", "> 2.". So when no quote
+            # above can be open (see quote_runs()), or when the line above
+            # can be no lazy text of a quote, as the main loop reads it, and
+            # has no quote marker, as a ">" indented 4 columns that
+            # markdown-it reads as a quote line, the first line starts a new
+            # quote, below a heading, a list item, or a paragraph too, and
+            # the reflow above reads its text as the parsers do. Then, when
+            # the last line is an empty list item or a setext underline, as
+            # "> +", "> -", or "> --", it has a paragraph at its end only when
+            # the reflow above can read one there: "-" and "--" below a
+            # paragraph of their block make it a heading, "--" below a
+            # paragraph in a quote or a list item in the quote is lazy text
+            # of it, and "+" is an empty list item below a paragraph in a
+            # quote in the quote. The reflow above reads a tab in the start
+            # of a line from column 0, where it can stand for another number
+            # of columns, so a quote with such a tab does not count.
+            #
+            # But GitHub makes no heading of a paragraph that holds only
+            # reference definitions, and reads the underline below it as text
+            # of that paragraph, and then an empty list item below it as text
+            # too. Such a paragraph starts with a "[". So these last lines
+            # count only when no line of the quote has a "[", and when the
+            # quote goes on in a quote above it, no line from the blank line
+            # above. A "[" anywhere in a line counts, so that a new wrap,
+            # which can move a "[" to the start of a line or away from it,
+            # gives the same result. A "-" with no "[" there counts also when
+            # the quote goes on in a quote above it: below a paragraph of its
+            # block, it is a setext underline, and below any other line, an
+            # empty list item.
             last = lines[j - 1].lstrip(" ")
-            dash = (
-                without_quote_markers(last).strip(" \t") == "-"
-                and (i == 0 or not lines[i - 1].strip(" \t"))
-                and not any("[" in text for text in lines[i:j])
+            quoted_above, bracket_above = quote_runs()
+            line_above = lines[i - 1] if i > 0 else ""
+            goes_on = (
+                i > 0
+                and quoted_above[i - 1]
+                and (lazy or (text_above and text_in < 0) or ">" in line_above[: line_start_end(line_above)])
+            )
+            rest = without_quote_markers(last).strip(" \t")
+            brackets = bracket_above[j - 1] if goes_on else any("[" in text for text in lines[i:j])
+            closed = (
+                not goes_on
+                and not tabs
+                and not brackets
+                and inner_end == [False]
+                and bool(MARKER_RE.match(rest) or UNDERLINE_RE.match(rest))
             )
             lazy = indented or not (
-                quote_ends_with_no_paragraph(last, dash=dash)
+                quote_ends_with_no_paragraph(last, dash=rest == "-" and not brackets)
+                or closed
                 or (
                     quote_line_has_no_paragraph(last)
                     and (
                         quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "), False)
                         or empty_item_below(lines[j - 2].lstrip(" "), last)
                         if j > i + 1
-                        else i == 0 or not lines[i - 1].strip(" \t")
+                        else not goes_on
                     )
                 )
             )
+            closed_at_end = known and not lazy and j == n
             text_above = False
             i = j
             continue
 
         if kind == "table":
+            known = False
             # The rows to format are the lines with a "|". The lines below
             # them, up to a blank line or another block, are rows of the
             # table too in GitHub Flavored Markdown, so they stay as they are.
@@ -3521,6 +3628,7 @@ def reflow_lines(
                 if unsure:
                     # See the ref branch above.
                     lazy = text_above = True
+                    known = False
                     keep_lazy_region(min(range(i, j), key=lambda k: indent_columns(lines[k])), column)
             i = j
             continue
@@ -3549,6 +3657,7 @@ def reflow_lines(
             heading = holder >= 0 and indent_columns(lines[j]) >= holder
             starts_block = RULE_RE.match(lines[j].strip(" \t")) or MARKER_RE.match(lines[j])
             end = j if holder >= 0 and not heading and starts_block else j + 1
+            closed_at_end = known and heading and end == n
             keep(i, end)
             lazy = not heading
             text_above, text_in = not heading and holder >= 0, holder
@@ -3610,6 +3719,8 @@ def reflow_lines(
         text_in = holder
         i = j
 
+    if open_at_end is not None:
+        open_at_end.append(not closed_at_end)
     return out
 
 

@@ -880,9 +880,49 @@ class BlockTests(unittest.TestCase):
             # of it, so it is no text of its paragraph.
             "> > a\n> +\n",
             "> > - a\n> 2.\n",
+            # With no line with a quote marker above it up to a blank line,
+            # the quote starts a new quote, also below a paragraph, a
+            # heading, or a list item. Its last line has no paragraph at its
+            # end when the script reads none there in the text of the quote:
+            # "-" and "2." are empty list items as the first line of a quote,
+            # "+", "*", and "2." are empty list items left of the list item
+            # above them, below a quote in the quote, and in a new quote in
+            # the quote, "--" is a setext underline, and "+" is text of no
+            # HTML block.
+            "x\n> -\n",
+            "# h\n> 2.\n",
+            "- x\n> -\n",
+            "> - a\n> +\n",
+            "> 1. a\n> *\n",
+            "> a\n> > +\n",
+            "> a\n> > 2.\n",
+            "> a\n> --\n",
+            "> <div>\n> +\n",
+            # Through the lazy line "b", the quote goes on in the quote above
+            # it, and "-" is a setext underline of "a b".
+            "> a\nb\n> -\n",
+            # The list item "- x" ends the paragraph "a b" and the quote that
+            # holds it, so "> +" starts a new quote.
+            "> a\nb\n- x\n> +\n",
+            # "> +" has no paragraph at its end, so "[r]: /u" is no lazy text
+            # of it, and "> 1." starts a new quote.
+            "x\n> +\n[r]: /u\n> 1.\n",
         ):
             with self.subTest(quote=quote):
                 self.assertEqual(reflow(quote + tail, 80), quote + tail)
+        # "+" is left of the list item "- a" with any number of lines, so a
+        # join of "- a" and "  b" gives the same result in a second run.
+        text = "> - a\n>   b\n> +\n| a |\n|---|\n"
+        for source in (text, reflow(text, 80)):
+            with self.subTest(source=source):
+                self.assertEqual(reflow(source, 80), "> - a b\n> +\n| a   |\n|-----|\n")
+        # The list item "- c" ends the paragraph "a" and its quote, also when
+        # "  d" is between it and "> +", so a join of "- c" and "  d" gives
+        # the same result in a second run.
+        text = "> a\n- c\n  d\n> +\n|a|\n|-|\n"
+        for source in (text, reflow(text, 80)):
+            with self.subTest(source=source):
+                self.assertEqual(reflow(source, 80), "> a\n- c d\n> +\n| a   |\n|-----|\n")
         # The text above "> +" can have any indent in its quote, so a join of
         # "- a" and "    b" there gives the same result in a second run.
         text = "> > - a\n> >     b\n> +\n| a |\n|---|\n"
@@ -896,6 +936,41 @@ class BlockTests(unittest.TestCase):
             "> a\n>     > b\n> +\n| a |\n|---|\n",
             "> > a\n>     +\n| a |\n|---|\n",
             "> a\n>\t\t> b\n> +\n| a |\n|---|\n",
+            # "--" is lazy text of a paragraph in a quote in the quote, and
+            # text of a paragraph as the first line of a quote. cmark-gfm
+            # reads "--" below a paragraph that holds only a reference
+            # definition as text of that paragraph, as it reads "-".
+            "> > a\n> --\n| a |\n|---|\n",
+            "x\n> --\n| a |\n|---|\n",
+            "> [x]: /url\n> --\na|b\n-|-\n",
+            # Below "[r]: /u", cmark-gfm reads "=" as text of the paragraph,
+            # and both parsers read "+" as text of it below "=".
+            "> [r]: /u\n> =\n> +\na|b\n-|-\n",
+            # The quote starts on the line of the list item, so "> -" goes on
+            # in it, below the reference definition.
+            "- > [x]: /u\n  > -\na|b\n-|-\n",
+            # The parsers read "|" as paragraph text, "-" as its underline,
+            # and "--" as paragraph text, where the script reads a table. They
+            # read "<x>" as an HTML block in the item, and "=" and "+" as
+            # paragraph text below it. They read "$$" and "+" as text of the
+            # paragraph "a", where the script reads math. In each case, a
+            # paragraph is open at the end of the quote.
+            "> |\n> -\n> --\n|a|\n|-|\n",
+            "> - <x>\n> =\n> +\n|a|\n|-|\n",
+            "> - a\n> $$\n>   +\n|a|\n|-|\n",
+            # The fence line is indented 4 columns, so it is lazy text of "a",
+            # and "> > +" goes on in the quote of "a".
+            "> > a\n>     ```\n> > +\n|a|\n|-|\n",
+            # markdown-it reads "    > a" as a line of the quote above, so
+            # "+" is text of the paragraph "a" there.
+            ">\n    > a\n> +\n|a|\n|-|\n",
+            # "y" is lazy text of "x", so "> > +" goes on in the quote of "x",
+            # and "+" is text of its paragraph.
+            "> > x\n> y\n> > +\n| a |\n|---|\n",
+            # The script reads the text of a quote from column 0, where the
+            # tab of "-\ta" stands for another number of columns, so it does
+            # not read the block of "+".
+            "> -\ta\n>   +\n| a |\n|---|\n",
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
