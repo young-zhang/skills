@@ -2822,6 +2822,19 @@ class TableTests(unittest.TestCase):
         # A paragraph that is no lazy text of a quote wraps.
         self.assertEqual(reflow("x\na b\nc d\n> |-|-|\n", 3), "x a\nb c\nd\n> |-|-|\n")
 
+    def test_join_makes_no_table_above_a_row_with_a_form_feed(self) -> None:
+        # GitHub reads "|-|-|" with a form feed or a vertical tab as a
+        # delimiter row, and markdown-it does not. Below "c", which has one
+        # cell, the row makes no table. Joined to "a|b c", the line above it
+        # would have two cells, and GitHub would read a table.
+        for space in ("\f", "\v"):
+            text = "a|b\nc\n|-|-|" + space + "\n"
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # A paragraph below a blank line still wraps.
+        text = "1. a|b\n  |-|-|\f\n\n  one two three four\n"
+        self.assertEqual(reflow(text, 10), "1. a|b\n  |-|-|\f\n\n  one two\n  three\n  four\n")
+
     def test_delimiter_row_that_makes_no_table_stays(self) -> None:
         # GitHub reads no table in the rest of a paragraph after a delimiter
         # row that makes no table. Its paragraph goes on past "$$" or a

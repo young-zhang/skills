@@ -1360,6 +1360,22 @@ def is_github_table_start(lines: list[str], i: int, base: int) -> bool:
     return is_github_delimiter(lines[i + 1], base)
 
 
+def github_reads_table(lines: list[str], i: int, base: int) -> bool:
+    """True if GitHub reads ``lines[i]``, paragraph text, as the header row
+    of a table of any number of columns: the next line is a delimiter row
+    for GitHub (see ``is_delimiter_row``) with the same number of cells.
+
+    This finds the tables of is_github_table_start() and the tables that
+    only GitHub reads because the delimiter row has a form feed or a
+    vertical tab in it, as "|-|-|" and a form feed below "a|b". It also
+    finds tables that both parsers read.
+    """
+    if i + 1 >= len(lines) or not lines[i].strip(" \t"):
+        return False
+    row = lines[i + 1]
+    return is_delimiter_row(row, base) and len(split_row(lines[i])) == len(split_row(row))
+
+
 def has_markdown_it_table(lines: list[str], i: int, j: int, base: int) -> bool:
     """True if markdown-it reads a table in ``lines[i:j]``, lines that start
     as paragraph text. Then the last of these lines are table rows for it.
@@ -2116,8 +2132,10 @@ def wrap_block(
     # Such a pair is a one-column table, such as "a |" above ":---", which
     # is_table_start() does not find. GitHub reads it as a table too when
     # the delimiter row has a colon, and it reads "a" above ":---" as one.
+    # GitHub also reads a table where the delimiter row has a form feed or
+    # a vertical tab in it (see github_reads_table()).
     if any(
-        is_markdown_it_table_start(parts, k, container) or is_github_table_start(parts, k, container)
+        is_markdown_it_table_start(parts, k, container) or github_reads_table(parts, k, container)
         for k in range(len(parts) - 1)
     ):
         return None
@@ -2168,7 +2186,7 @@ def wrap_block(
 
     check = out + below
     if any(
-        is_markdown_it_table_start(check, k, container) or is_github_table_start(check, k, container)
+        is_markdown_it_table_start(check, k, container) or github_reads_table(check, k, container)
         for k in range(len(out))
     ):
         return None
