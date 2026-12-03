@@ -2231,6 +2231,24 @@ class BlockTests(unittest.TestCase):
         text = "- [a\n    # h\n  b]:\n destination another\n"
         self.assertEqual(reflow(text, 10), text)
 
+    def test_marker_four_columns_past_the_block_goes_on_with_a_label(self) -> None:
+        # Below "   - [a", a marker at column 4 is left of the text of the
+        # item, but 4 columns past column 0, so it starts no list item: it
+        # is text of the label. Joined to "b]: /u", "x" would make the
+        # definition not valid. In the same way, the item that holds the
+        # marker can be an item further out, as "  -" with its text at
+        # column 6, or column 0.
+        for text in (
+            "   - [a\n    - x\nb]: /u\nx\n",
+            "   10. [a\n    -\nb]: /u\nx\n",
+            "   - [a\n    2) x\nb]: /u\nx\n",
+            "- x\n     - [a\n      - x\n  b]: /u\n  x\n",
+            "  -   - [a\n     - x\nb]: /u\nx\n",
+        ):
+            for width in (80, 10):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+
     def test_hash_and_a_non_breaking_space_go_on_with_a_label(self) -> None:
         # The parsers read "#" and a non-breaking space as text, not as a
         # heading, so the label goes on below it. "destination another" is

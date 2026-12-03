@@ -3236,8 +3236,11 @@ def reflow_lines(
             # lines below. A definition ends at a line that does not continue
             # it, so the lines up to such a line are enough. A list item left
             # of the text of the item starts another item, which ends the
-            # definition for both parsers. line_kind() reads the line below a
-            # line, so the lines end two lines past the stop.
+            # definition for both parsers. But a marker 4 columns or more past
+            # the text column of the open item that holds the line, or past
+            # column 0, starts no item: as "    - x" below "   - [a", it is
+            # text of the definition. line_kind() reads the line below a line,
+            # so the lines end two lines past the stop.
             # The label of the definition can cross line ends, as "[a" above
             # "b]: /u" (see label_end_line()), but not the line at ``stop``.
             # Then the definition is one only when a parser reads one there,
@@ -3257,13 +3260,18 @@ def reflow_lines(
             if is_item and (REF_DEF_RE.match(text) or label_end > i):
                 stop = i + 1
                 deep = indents()
-                while stop < n and (
-                    deep[stop] >= max(column, 4)
-                    or (
-                        continues_definition(lines, stop, width)
-                        and not (deep[stop] < column and (LIST_RE.match(lines[stop]) or MARKER_RE.match(lines[stop])))
-                    )
-                ):
+                while stop < n:
+                    if deep[stop] < max(column, 4):
+                        if not continues_definition(lines, stop, width):
+                            break
+                        # ``items`` holds the text columns of the open items
+                        # in order, so the last one not right of the line
+                        # holds the line.
+                        held = bisect.bisect_right(items, deep[stop])
+                        if deep[stop] < min(column, (items[held - 1] if held else 0) + 4) and (
+                            LIST_RE.match(lines[stop]) or MARKER_RE.match(lines[stop])
+                        ):
+                            break
                     stop += 1
                 source = [text] + lines[i + 1 : stop + 2]
                 label = "\n".join(source[: label_end - i + 1]) if i < label_end < stop else None
