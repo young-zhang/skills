@@ -843,6 +843,35 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
 
+    def test_line_below_a_quote_with_no_paragraph_at_its_end_is_no_lazy_line(self) -> None:
+        # A quote of more lines has no paragraph at its end when its last
+        # line ends any paragraph, as "***", a blank line, an ATX heading, or
+        # a fence line. So "=" below it is a paragraph, "-" is a setext
+        # underline, "    b" is indented code, and "c" is a paragraph.
+        tail = "=\n-\n    b\nc\n"
+        for quote in (
+            "> a\n>\n",
+            "> ***\n> ***\n",
+            "> a\n> ---\n",
+            "> a\n> # h\n",
+            "> a\n> ```\n> x\n> ```\n",
+            "> a\n> > ***\n",
+            "> foo\nbar\n> ***\n",
+            # The line above the last line ends any paragraph, so "2." and
+            # "<span>" start blocks, and "    x" is in a fence.
+            "> ***\n> 2.\n",
+            "> a\n>\n> <span>\n",
+            "> ```\n>     x\n",
+        ):
+            with self.subTest(quote=quote):
+                self.assertEqual(reflow(quote + tail, 80), quote + tail)
+        # A ">" indented 4 columns starts no quote line for GitHub: "> ***"
+        # is text of the paragraph "a" there, and so are "|b|" and "|-|".
+        for quote in (" > a\n    > ***\n", " > a\n    > ***\n > 2.\n"):
+            text = quote + "|b|\n|-|\n"
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")
 

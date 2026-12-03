@@ -746,6 +746,26 @@ def quote_line_has_no_paragraph(text: str) -> bool:
     )
 
 
+def quote_ends_with_no_paragraph(text: str) -> bool:
+    """True if both parsers read no paragraph at the end of ``text``, the
+    last line of a quote, whatever the lines above it in the quote hold.
+
+    Past its quote markers, the line is blank, a thematic break, an ATX
+    heading, or a fence line. Each of them ends a paragraph above it. A
+    fence line, and a line in a fence, in an HTML block, or in indented
+    code, is in no paragraph either. A list marker, as in "> 2.", or
+    indented code, as after ">" and 5 spaces, can be text of a paragraph
+    above it. A tab in front of the text can make indented code. Then the
+    function returns False.
+    """
+    start = QUOTE_START_RE.match(text)
+    prefix = start.group() if start else ""
+    if "\t" in prefix or "     " in prefix:
+        return False
+    rest = text[len(prefix) :].rstrip(" \t")
+    return not rest or bool(RULE_RE.match(rest) or is_heading_line(rest, True) or fence_marker(rest))
+
+
 def reads_otherwise_below_text(lines: list[str], k: int, width: int, header: bool) -> bool:
     """True if the parsers can read ``lines[k]``, a line with less than 4
     columns of indent, in another way directly below paragraph text in its
@@ -2983,7 +3003,8 @@ def reflow_lines(
             # reflow puts the marker at the indent of the first line, where
             # GitHub reads a quote line too. So the quote stays as it is.
             base = list_content if inside and list_content is not None else 0
-            if any(indent_columns(quoted) >= base + 4 for quoted in lines[i + 1 : j]):
+            indented = any(indent_columns(quoted) >= base + 4 for quoted in lines[i + 1 : j])
+            if indented:
                 new = lines[i:j]
             # A reference definition in the last paragraph of the quote can
             # go on below it. Then the quote stays as it is too, where the
@@ -3000,11 +3021,24 @@ def reflow_lines(
             # quote must start at the first line or below a blank line:
             # below lazy text of a quote above, as "bar" in "> foo", "bar",
             # "> 2.", the line goes on in that quote, where it can continue
-            # a paragraph.
-            lazy = not (
-                j == i + 1
-                and (i == 0 or not lines[i - 1].strip(" \t"))
-                and quote_line_has_no_paragraph(line.lstrip(" "))
+            # a paragraph. A quote of any number of lines has no paragraph at
+            # its end when its last line ends any paragraph, as "> ***" or
+            # ">" below "> a" (see quote_ends_with_no_paragraph()). When the
+            # line above the last line does so, the last line starts a block
+            # or is in a fence or an HTML block, as for a quote of one line.
+            # A ">" indented 4 columns, as above, starts no quote line for
+            # GitHub, so then the quote can end in a paragraph.
+            last = lines[j - 1].lstrip(" ")
+            lazy = indented or not (
+                quote_ends_with_no_paragraph(last)
+                or (
+                    quote_line_has_no_paragraph(last)
+                    and (
+                        quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "))
+                        if j > i + 1
+                        else i == 0 or not lines[i - 1].strip(" \t")
+                    )
+                )
             )
             text_above = False
             i = j
