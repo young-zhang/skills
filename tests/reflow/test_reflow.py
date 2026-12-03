@@ -722,6 +722,60 @@ class BlockTests(unittest.TestCase):
         # Indented code there is text of the paragraph, and wraps with it.
         self.assertEqual(reflow("> [!NOTE]\n>     code a b c\n> d e f\n", 10), "> [!NOTE]\n> code a b\n> c d e f\n")
 
+    def test_lines_below_a_quote_on_the_line_of_a_list_item_are_text_of_its_paragraph(self) -> None:
+        # The quote starts on the line of the list item, and its text there
+        # starts a paragraph. The parsers read the quote lines below as text
+        # of that paragraph. "-" there is a setext underline, so "    a"
+        # below it is indented code, and "b" is a paragraph of its own.
+        for text in (
+            "- > foo\n  > -\n  >     a\n  > b\n",
+            "- > [!NOTE]\n  > -\n  >     a\n  > b\n",
+            "- > - foo\n  >   -\n  >       a\n  >   b\n",
+            "- > > foo\n  > > -\n  > >     a\n  > > b\n",
+            "- > Key: value\n  > -\n  >     a\n  > b\n",
+            "- > | foo\n  > -\n  >     a\n  > b\n",
+            "- > <b>foo</b>\n  > -\n  >     a\n  > b\n",
+            "- > [r]: /u junk\n  > -\n  >     a\n  > b\n",
+            "- > =\n  > -\n  >     a\n  > b\n",
+            # markdown-it reads "a |" above "---" as a table, whose rows
+            # stay, also in a list item in the quote, and also when a
+            # non-breaking space, which it removes, ends the header row.
+            "- > a |\n  > ---\n  > " + LONG + "\n",
+            "- > - a |\n  >     ---\n  >     b c\n",
+            "- > - a | \n  >     ---\n  >     b c\n",
+            "- > - - | foo\n  >     ---\n  >     b c\n",
+            # "- --" is a thematic break, so "    a" is indented code.
+            "- > - --\n  >     a\n  > b\n",
+            # A tab after the quote marker can stand for another number of
+            # columns.
+            "- >\tfoo\n  > -\n  >     a\n  > b\n",
+            # A line indented 4 columns below paragraph text is text, also
+            # when it starts with ">".
+            "- > foo\n  >     > a\n  > -\n  >     a\n  > b\n",
+            # The lines below can be in a list item or a quote in the quote,
+            # as a lazy line or a block of it.
+            "- > - foo\n  > a\n  >     :-\n",
+            "- > - > <span>\n  > a\n  > -\n  >     b\n  > c\n",
+            "- > > foo\n  > a|b\n  > -|-\n",
+            "- > > <div>\n  > =\n  > -\n  >     b\n  > c\n",
+            # The lines below an HTML block of both parsers are HTML text.
+            "- > <div>\n  > > a\n  > > b\n",
+            # The parsers read no list item with a digit that is not ASCII.
+            "- > ١.\n  > -\n  >     a\n  > b\n",
+        ):
+            for width in (80, 10):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        # Below paragraph text, "---" makes a heading of it, and a thematic
+        # break is read in the same way: the paragraph below it wraps. A
+        # paragraph line wraps too.
+        for text, expected in (
+            ("- > <b>foo</b>\n  > ---\n  > a b c d e f\n", "- > <b>foo</b>\n  > ---\n  > a b c\n  > d e f\n"),
+            ("- > | foo\n  > a b c d e f\n", "- > | foo\n  > a b c\n  > d e f\n"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 10), expected)
+
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")
 

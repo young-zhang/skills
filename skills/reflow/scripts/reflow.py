@@ -693,6 +693,40 @@ def starts_raw_region(line: str) -> bool:
     return bool(fence_marker(line) or RAW_START_RE.match(s) or RAW_TAG_RE.match(s))
 
 
+def reads_otherwise_below_text(line: str, width: int, header: bool) -> bool:
+    """True if the parsers can read ``line``, a line with less than 4
+    columns of indent, in another way directly below paragraph text in its
+    block than as the first line of a block.
+
+    Below paragraph text, "-", "=", and "--" are setext underlines, and so
+    is "---" when ``header`` is True, because markdown-it then reads the
+    text above as a table header. An empty list item, a list item that
+    starts with another number than 1, a reference definition, a tag that
+    starts no HTML block of type 1 to 6, and a line that starts with "|"
+    are text of the paragraph or can be. A heading that only the script
+    reads, as "#" and a non-breaking space, is text too. A blank line, a
+    fence, a quote, an ATX heading, a thematic break, a list item that can
+    end a paragraph, and paragraph text are read in the same way in both
+    places.
+    """
+    s = line.strip(" \t")
+    if not s:
+        return False
+    kind = line_kind([line], 0, width)
+    if kind in ("text", "meta", "shell", "math", "definition", "fence", "quote"):
+        return False
+    if kind == "heading":
+        return not is_heading_line(s, True)
+    if kind == "rule":
+        return not RULE_RE.match(s) or (header and s[0] == "-")
+    item = LIST_RE.match(line)
+    if kind == "list" and item:
+        return not (item.group(4).strip(" \t") and (item.group(2) in "-*+" or item.group(2)[:-1] == "1"))
+    if kind == "html":
+        return not html_block_starts(s, True, False)[0]
+    return True
+
+
 def split_quote_markers(line: str) -> tuple[int, str]:
     """Return the number of quote markers at the start of ``line`` and the
     text after them.
@@ -2749,17 +2783,23 @@ def reflow_lines(
                 inner.append(text[1:] if text.startswith(" ") else text)
             # The quote can start on the line of the list item above, as
             # "> ~~~" in "- > ~~~". When it opens a fence or a raw HTML region
-            # there, the lines below are in that region. So the reflow reads
-            # the text of the quote on that line first. That line is not
-            # output here, so the quote stays as it is if the reflow changes
-            # more of it than the spaces of its quote markers, as in
+            # there, or another HTML block of both parsers with no marker in
+            # front of it, the lines below are in that block. So the reflow
+            # reads the text of the quote on that line first. That line is
+            # not output here, so the quote stays as it is if the reflow
+            # changes more of it than the spaces of its quote markers, as in
             # "><!-- -->" to "> <!-- -->".
             opener: list[str] = []
             columns, quote_above = item_columns(lines[i - 1]) if i > 0 else ([], "")
-            if columns and columns[-1] == list_content and quote_above[:1] == ">" and inside:
-                quoted = quote_above[2:] if quote_above[1:2] == " " else quote_above[1:]
-                if starts_raw_region(quoted[line_start_end(quoted) :]):
-                    opener = [quoted]
+            item_quote = bool(columns) and columns[-1] == list_content and quote_above[:1] == ">" and inside
+            item_text = quote_above[2:] if quote_above[1:2] == " " else quote_above[1:]
+            item_start = line_start_end(item_text)
+            item_rest = item_text[item_start:].strip(" \t")
+            if item_quote and (
+                starts_raw_region(item_rest)
+                or (html_block_starts(item_rest, False, True)[0] and not item_text[:item_start].strip(" "))
+            ):
+                opener = [item_text]
             # The marker line of an alert or callout must stay alone. It is
             # the first line of the quote, so with an opener, no line here is
             # one. The parsers read the lines below it as text of its
@@ -2787,6 +2827,38 @@ def reflow_lines(
                 new = lines[i:j]
             if opener and split_quote_markers(body[0][0]) != split_quote_markers(opener[0]):
                 new = lines[i:j]
+            # When the text of the quote on the line of the list item starts
+            # a paragraph, the parsers read the lines below as text of it,
+            # and the reflow above reads them as a document of their own. A
+            # line indented 4 columns is text then, and indented code for
+            # the reflow, which keeps it. The first other line below can be
+            # read in another way, as "-" and "2. x", which are a setext
+            # underline and text below paragraph text. Then the quote stays
+            # as it is. When the text on the line of the list item is no
+            # paragraph, as a heading, a thematic break, an empty list item,
+            # or indented code, the reflow reads the lines below as the
+            # parsers do. The quote stays as it is when a list marker or
+            # another quote marker is in front of that text, as in "- > - foo"
+            # and "- > > foo": the reflow reads the lines below outside that
+            # block, where the parsers can read a lazy line of it or a block
+            # in it. It stays too when only one parser reads an HTML block
+            # there, and when a tab is in front of the text, which can stand
+            # for another number of columns there (see below).
+            elif item_quote and not opener and not RULE_RE.match(item_text.strip(" \t")):
+                if item_text[:item_start].strip(" ") or html_block_starts(item_rest, False, True)[1]:
+                    new = lines[i:j]
+                elif (
+                    item_rest
+                    and not (MARKER_RE.match(item_rest) and item_rest.isascii())
+                    and not RULE_RE.match(item_rest)
+                    and not is_heading_line(item_rest, True)
+                    and indent_columns(item_text) < 4
+                ):
+                    k = 0
+                    while k < len(inner) and inner[k].strip(" \t") and indent_columns(inner[k]) >= 4:
+                        k += 1
+                    if k < len(inner) and reads_otherwise_below_text(inner[k], width, k == 0 and "|" in item_rest):
+                        new = lines[i:j]
             # Joined, the quote would be one line above a delimiter row, and
             # markdown-it reads such a line as a table header. The lines below
             # stay as they are too: a rewrite can remove the delimiter row,
