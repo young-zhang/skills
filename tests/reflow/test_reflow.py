@@ -2431,6 +2431,10 @@ class TableTests(unittest.TestCase):
             "> -->\n  :-|-\n> |-|-|\n> :-|-\n    <!-- -->\n> |b|c|\n  <pre>\n",
             # The header row can be in a quote on the line of a list marker.
             "- > a|b\n  > |-|-|\n  > :-|-\n",
+            # GitHub reads the line below the marker line of an alert as
+            # text of its paragraph, and markdown-it reads a table.
+            "> [!NOTE]\n> |-|-|\n> :-|-\n",
+            "> [!NOTE]\n> :-\n> " + LONG + "\n",
         ):
             for width in (80, 10):
                 with self.subTest(text=text, width=width):

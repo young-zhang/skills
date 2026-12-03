@@ -2773,8 +2773,10 @@ def reflow_lines(
             # line of the quote, as "a|b" above "> |-|-|". The reflow above
             # does not see it, and it can read another table in the quote,
             # as "|-|-|" above ":-|-", whose rows are rows of the table of
-            # GitHub.
-            if is_delimiter_row(inner[0], 0):
+            # GitHub. It does not see the marker line of an alert either,
+            # and GitHub reads the line below such a marker line as text of
+            # its paragraph, as in "[!NOTE]" above "|-|-|" and ":-|-".
+            if any(is_delimiter_row(text, 0) for text in inner[: len(head) + 1]):
                 new = lines[i:j]
             # markdown-it and GitHub put a tab at the next multiple of 4
             # columns of the line. The script reads the text of the quote
