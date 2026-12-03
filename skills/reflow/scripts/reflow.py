@@ -2960,7 +2960,17 @@ def reflow_lines(
             # A line can continue the last paragraph of the quote. But a list
             # item below the quote starts a list, also with a number other
             # than 1 or with no text: that paragraph is not in the same block.
-            lazy = True
+            # A quote of one line, as "> ***", can have no paragraph (see
+            # quote_line_has_no_paragraph()). Then no line continues it. The
+            # quote must start at the first line or below a blank line:
+            # below lazy text of a quote above, as "bar" in "> foo", "bar",
+            # "> 2.", the line goes on in that quote, where it can continue
+            # a paragraph.
+            lazy = not (
+                j == i + 1
+                and (i == 0 or not lines[i - 1].strip(" \t"))
+                and quote_line_has_no_paragraph(line.lstrip(" "))
+            )
             text_above = False
             i = j
             continue

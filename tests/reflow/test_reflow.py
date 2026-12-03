@@ -804,6 +804,29 @@ class BlockTests(unittest.TestCase):
         # A paragraph below the list wraps.
         self.assertEqual(reflow("- > ***\na b c d e f\n", 5), "- > ***\na b c\nd e f\n")
 
+    def test_line_below_a_quote_of_one_line_with_no_paragraph_is_no_lazy_line(self) -> None:
+        # The quote holds no paragraph, so "=" below it is no lazy
+        # continuation line. It is a paragraph, and "-" below it is a setext
+        # underline. So "    b" is indented code, and "c" is a paragraph of
+        # its own.
+        tail = "\n=\n-\n    b\nc\n"
+        for head in ("> ***", "> <div>", "> ~~~", "> # h", ">", "> -", "> > ***", "> - --"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + tail, 80), head + tail)
+        # The same holds for the text of a quote that starts on the line of
+        # a list item, which the reflow reads first.
+        text = "- > > ~~~\n  > =\n  > -\n  >     b\n  > c\n"
+        self.assertEqual(reflow(text, 80), text)
+        # A table below the quote is aligned.
+        self.assertEqual(reflow("> ***\na|b\n-|-\n", 80), "> ***\n| a   | b   |\n|-----|-----|\n")
+        # Below lazy text of a quote, as "bar", the quote goes on, and the
+        # text of the paragraph too: "2.", "    code", and "<span>" are no
+        # blocks there, and "a|b" and "-|-" are text of the paragraph.
+        for line in ("> 2.", ">     code", "> <span>"):
+            text = "> foo\nbar\n" + line + "\na|b\n-|-\n"
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")
 
