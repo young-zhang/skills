@@ -856,15 +856,29 @@ class BlockTests(unittest.TestCase):
             "> a\n> # h\n",
             "> a\n> ```\n> x\n> ```\n",
             "> a\n> > ***\n",
+            # So does a list item with a bullet or the number 1 and a
+            # thematic break, an ATX heading, or a fence line as its text.
+            "> a\n> - ***\n",
+            "> a\n> 1. # h\n",
+            "> a\n> - ```\n",
             "> foo\nbar\n> ***\n",
             # The line above the last line ends any paragraph, so "2." and
             # "<span>" start blocks, and "    x" is in a fence.
             "> ***\n> 2.\n",
             "> a\n>\n> <span>\n",
             "> ```\n>     x\n",
+            # A thematic break also ends the list item above it, so "    code"
+            # is indented code. "* * *" is a thematic break, not a list item.
+            "> - a\n> ***\n>     code\n",
+            "> a\n> * * *\n>     code\n",
         ):
             with self.subTest(quote=quote):
                 self.assertEqual(reflow(quote + tail, 80), quote + tail)
+        # Below a list item, the last line can be text of the item: below
+        # "> - ***", ">     code" is the paragraph "code" in the item, and
+        # "| a |" and "|---|" are lazy text of it.
+        text = "> a\n> - ***\n>     code\n| a |\n|---|\n"
+        self.assertEqual(reflow(text, 80), text)
         # A ">" indented 4 columns starts no quote line for GitHub: "> ***"
         # is text of the paragraph "a" there, and so are "|b|" and "|-|".
         for quote in (" > a\n    > ***\n", " > a\n    > ***\n > 2.\n"):

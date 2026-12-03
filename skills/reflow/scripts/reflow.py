@@ -746,24 +746,31 @@ def quote_line_has_no_paragraph(text: str) -> bool:
     )
 
 
-def quote_ends_with_no_paragraph(text: str) -> bool:
+def quote_ends_with_no_paragraph(text: str, items: bool = True) -> bool:
     """True if both parsers read no paragraph at the end of ``text``, the
     last line of a quote, whatever the lines above it in the quote hold.
 
     Past its quote markers, the line is blank, a thematic break, an ATX
     heading, or a fence line. Each of them ends a paragraph above it. A
     fence line, and a line in a fence, in an HTML block, or in indented
-    code, is in no paragraph either. A list marker, as in "> 2.", or
-    indented code, as after ">" and 5 spaces, can be text of a paragraph
-    above it. A tab in front of the text can make indented code. Then the
-    function returns False.
+    code, is in no paragraph either. A list item with text and a bullet or
+    the number 1 ends a paragraph above it too, and then the line has a
+    paragraph at its end only when the item has one, as "- a" and not
+    "- ***" (see quote_line_has_no_paragraph()). With ``items`` False, the
+    function returns False for such a list item: a line below it can be
+    text of the item, as ">     code" below "> - ***". Another list marker,
+    as in "> 2.", or indented code, as after ">" and 5 spaces, can be text
+    of a paragraph above it. A tab in front of the text can make indented
+    code. Then the function returns False.
     """
     start = QUOTE_START_RE.match(text)
     prefix = start.group() if start else ""
     if "\t" in prefix or "     " in prefix:
         return False
     rest = text[len(prefix) :].rstrip(" \t")
-    return not rest or bool(RULE_RE.match(rest) or is_heading_line(rest, True) or fence_marker(rest))
+    if not rest or RULE_RE.match(rest) or is_heading_line(rest, True) or fence_marker(rest):
+        return True
+    return items and bool(LIST_RE.match(rest)) and ends_paragraph(rest, True) and quote_line_has_no_paragraph(text)
 
 
 def reads_otherwise_below_text(lines: list[str], k: int, width: int, header: bool) -> bool:
@@ -3154,6 +3161,8 @@ def reflow_lines(
             # ">" below "> a" (see quote_ends_with_no_paragraph()). When the
             # line above the last line does so, the last line starts a block
             # or is in a fence or an HTML block, as for a quote of one line.
+            # The line above the last line must be no list item: the last
+            # line can be text of the item, as ">     code" below "> - ***".
             # A ">" indented 4 columns, as above, starts no quote line for
             # GitHub, so then the quote can end in a paragraph.
             last = lines[j - 1].lstrip(" ")
@@ -3162,7 +3171,7 @@ def reflow_lines(
                 or (
                     quote_line_has_no_paragraph(last)
                     and (
-                        quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "))
+                        quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "), False)
                         if j > i + 1
                         else i == 0 or not lines[i - 1].strip(" \t")
                     )
