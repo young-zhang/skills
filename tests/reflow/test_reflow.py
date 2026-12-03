@@ -1630,9 +1630,11 @@ class BlockTests(unittest.TestCase):
 
     def test_comment_in_html_ends_at_the_first_end_after_its_start(self) -> None:
         # A comment holds no tags. The "-->" must come after "<!--", and
-        # before the end of the HTML of the scan.
+        # before the end of the HTML of the scan. The first "-->" ends the
+        # comment, not a later one, so "<pre>" between them is a tag.
         for markup, end, expected in (
             ("<!-- --><pre>", 13, "pre"),
+            ("<!-- --><pre><!-- -->", 21, "pre"),
             ("<!-- <pre> --><pre>", 19, "pre"),
             ("<!--<pre>", 9, ""),
             ("<!---><pre>", 11, ""),
