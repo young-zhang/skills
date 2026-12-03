@@ -1435,6 +1435,36 @@ class BlockTests(unittest.TestCase):
             return "- a | b\n--|--\n  <pre>\n\n" * count + "</pre>\n\ntext"
 
         self.assertEqual(linear_reflow(self, make, 2000, width=40), make(2000))
+        # A comment with no end below it in the HTML of a scan goes on to the
+        # end of that HTML. The script finds the end of a comment in a table,
+        # so it does not read the comment again in each scan. After the
+        # comment, each scan stops at the offset where an earlier scan went
+        # on, before it reads the long tag there again.
+        for end in ("", "-->\n", "--><x "):
+
+            def make_comment(count: int, end: str = end) -> str:
+                tag = "a" * count + ">" if end.endswith(" ") else ""
+                return "- a | b\n--|--\n  <pre><!--\n\n" * count + end + tag + "</pre>\n\ntext"
+
+            with self.subTest(end=end):
+                self.assertEqual(linear_reflow(self, make_comment, 4000, width=40), make_comment(4000))
+
+    def test_comment_in_html_ends_at_the_first_end_after_its_start(self) -> None:
+        # A comment holds no tags. The "-->" must come after "<!--", and
+        # before the end of the HTML of the scan.
+        for markup, end, expected in (
+            ("<!-- --><pre>", 13, "pre"),
+            ("<!-- <pre> --><pre>", 19, "pre"),
+            ("<!--<pre>", 9, ""),
+            ("<!---><pre>", 11, ""),
+            ("<pre><!--</pre>", 15, "pre"),
+            ("<pre><!--", 9, "pre"),
+            ("<pre><!--</pre>--></pre>", 24, ""),
+            ("<!-- --><pre>", 6, ""),
+            ("<!-- --><pre>", 7, ""),
+        ):
+            with self.subTest(markup=markup, end=end):
+                self.assertEqual(script.open_element(markup, 0, end), expected)
 
     def test_open_element_of_a_finder_gives_the_result_of_a_scan_without_it(self) -> None:
         # The finder keeps the results of earlier scans. A scan that stops at

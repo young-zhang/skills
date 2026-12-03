@@ -178,16 +178,19 @@ ITEM_QUOTE_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?=>)")
 # reads any Unicode white space after the name, as RAW_TAG_RE does.
 RAW_TAG_RE = re.compile(r"^<(?a:(pre|script|style|textarea))(?=[\s>]|$)", re.I)
 RAW_TAG_END_RE = re.compile(r"</(?a:pre|script|style|textarea)>", re.I)
-# A comment, a start tag, or an end tag in HTML. Group 1 is the name of a
-# start tag, and group 2 the name of an end tag. A browser ends a name at a
-# space, a tab, a line end, "/", or ">". A start tag goes on over quoted
-# attribute values, which can hold "<" and ">". A comment holds no tags.
+# The start of a comment, a start tag, or an end tag in HTML. Group 1 is
+# the name of a start tag, and group 2 the name of an end tag. A browser ends
+# a name at a space, a tab, a line end, "/", or ">". A start tag goes on over
+# quoted attribute values, which can hold "<" and ">". A comment holds no
+# tags, and it ends at the first "-->" after its start (comment_ends()).
 # After the name of an end tag comes ">" or a character that ends the name,
 # so the regex does not try each shorter part of a long name with no ">".
 HTML_TOKEN_RE = re.compile(
-    r"""<!--.*?(?:-->|\Z)|<([A-Za-z][^\t\n\f\r />]*)(?:"[^"]*"|'[^']*'|[^<>"'])*>?|</([A-Za-z][^\t\n\f\r />]*)(?:[\t\n\f\r /][^<>]*)?>""",
+    r"""<!--|<([A-Za-z][^\t\n\f\r />]*)(?:"[^"]*"|'[^']*'|[^<>"'])*>?|</([A-Za-z][^\t\n\f\r />]*)(?:[\t\n\f\r /][^<>]*)?>""",
     re.S,
 )
+COMMENT_START_RE = re.compile("<!--")
+COMMENT_END_RE = re.compile("-->")
 RAW_ELEMENTS = ("pre", "script", "style", "textarea")
 # GitHub reads such a tag only with ASCII white space after the name.
 GITHUB_RAW_TAG_RE = re.compile(r"<(?a:pre|script|style|textarea)(?=[ \t\v\f\r>]|$)", re.I)
@@ -732,6 +735,7 @@ class LineFinder:
         self.text = ""
         self.starts: list[int] = []
         self.elements: dict[tuple[int, int, str], str] = {}
+        self.comment_ends: dict[int, int] = {}
 
     def open_element(self, i: int, j: int) -> str:
         """Return the result of open_element() for the HTML in
@@ -739,10 +743,12 @@ class LineFinder:
         """
         if not self.starts:
             self.text = "\n".join(self.lines)
+            self.comment_ends = comment_ends(self.text)
             self.starts = [0]
             for line in self.lines:
                 self.starts.append(self.starts[-1] + len(line) + 1)
-        return open_element(self.text, self.starts[i], self.starts[max(i + 1, j)] - 1, self.elements)
+        end = self.starts[max(i + 1, j)] - 1
+        return open_element(self.text, self.starts[i], end, self.elements, self.comment_ends)
 
     def next(self, key: Hashable, test: Callable[[str], object], start: int) -> int:
         """Return the index of the first line from ``start`` that passes
@@ -820,33 +826,67 @@ def raw_region_end(
     return j if j == len(lines) or left(lines[j]) else j + 1
 
 
-def open_element(text: str, pos: int, endpos: int, memo: dict[tuple[int, int, str], str] | None = None) -> str:
+def comment_ends(text: str) -> dict[int, int]:
+    """Map the offset of each "<!--" in ``text`` to the offset of the first
+    "-->" that starts after it, or to -1 when no "-->" does. In "<!--->",
+    the comment does not end. One pass over the offsets of both gives all
+    the ends.
+    """
+    arrows = [match.start() for match in COMMENT_END_RE.finditer(text)]
+    ends = {}
+    k = 0
+    for match in COMMENT_START_RE.finditer(text):
+        while k < len(arrows) and arrows[k] < match.end():
+            k += 1
+        ends[match.start()] = arrows[k] if k < len(arrows) else -1
+    return ends
+
+
+def open_element(
+    text: str,
+    pos: int,
+    endpos: int,
+    memo: dict[tuple[int, int, str], str] | None = None,
+    ends: dict[int, int] | None = None,
+) -> str:
     """Return the name of the pre, script, style, or textarea element that
     is open at the end of the HTML in ``text[pos:endpos]``, or "".
 
     The first start tag of such an element opens it, and its end tag closes
-    it. The tags between them do not count. A comment holds no tags.
+    it. The tags between them do not count. A comment holds no tags. It
+    ends after the first "-->" that starts after its "<!--", or at
+    ``endpos``. ``ends`` is comment_ends() of ``text``, or None. With it, a
+    scan finds the end of a comment without reading the comment.
 
     ``memo`` holds the results of earlier calls with the same ``text``, or
-    is None. A token at an offset of ``text`` is the same in each scan that
-    finds it with the same ``endpos``. So two such scans with the same
-    element open before the token find the same tokens after it, and give
-    the same result. The key is the offset of the token, ``endpos``, and the
-    name of the element open before the token. A scan stops at the first
-    token that is in ``memo``. Scans of many regions that end at the same
-    line then read each token about once.
+    is None. A scan reads a token from an offset, and goes on from the end
+    of the token. The tokens from an offset are the same in each scan with
+    the same ``endpos``. So two such scans with the same element open at
+    the offset give the same result. The key is the offset, ``endpos``, and
+    the name of the element open there. A scan stops at the first key that
+    is in ``memo``, before it reads the token there. Scans of many regions
+    that end at the same line then read each token about once.
     """
     memo = {} if memo is None else memo
+    ends = comment_ends(text) if ends is None else ends
     name = ""
     passed: list[tuple[int, int, str]] = []
-    for token in HTML_TOKEN_RE.finditer(text, pos, endpos):
-        key = (token.start(), endpos, name)
+    offset = pos
+    while True:
+        key = (offset, endpos, name)
         if key in memo:
             name = memo[key]
             break
         passed.append(key)
+        token = HTML_TOKEN_RE.search(text, offset, endpos)
+        if not token:
+            break
         start, end = token.group(1), token.group(2)
-        if start and not name and start.lower() in RAW_ELEMENTS:
+        offset = token.end()
+        if token.group() == "<!--":
+            arrow = ends[token.start()]
+            offset = arrow + 3 if arrow >= 0 and arrow + 3 <= endpos else endpos
+        elif start and not name and start.lower() in RAW_ELEMENTS:
             name = start.lower()
         elif end and end.lower() == name:
             name = ""
