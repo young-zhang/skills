@@ -3267,6 +3267,23 @@ def reflow_lines(
             i = end
             continue
         paragraph = wrap_block(lines[i:j], lead, lead, width, lines[j : j + 1], item_column, items)
+        # Lazy text of a quote above a quote line with a delimiter row, as
+        # "a|b" above "> |-|-|": GitHub reads the last line of the paragraph
+        # as the header row of a table, and markdown-it reads paragraph text.
+        # A new wrap would change the header row. So the lines stay, and the
+        # quote stays too (see the quote branch). The paragraph can be lazy
+        # text of a quote when its block is unknown, and when the lines above
+        # it can have lazy text, as in a list item that starts with a quote.
+        # The delimiter row can have any indent after the ">": a tab there
+        # can stand for less than 4 columns.
+        if (
+            paragraph is not None
+            and (holder < 0 or lazy)
+            and j < n
+            and line_kind(lines, j, width) == "quote"
+            and is_delimiter_row(without_quote_markers(lines[j]).lstrip(" \t"), 0)
+        ):
+            paragraph = None
         # Directly below paragraph text that the loop keeps, such as an empty
         # list item "1." that cannot interrupt a paragraph, the lines continue
         # that paragraph. A first line of "=" or "--" would make the text

@@ -2641,6 +2641,24 @@ class TableTests(unittest.TestCase):
                 with self.subTest(text=text, width=width):
                     self.assertEqual(reflow(text, width), text)
 
+    def test_lazy_text_of_a_quote_above_a_delimiter_row_in_the_quote_stays(self) -> None:
+        # GitHub reads the last line of the lazy text as the header row of a
+        # table, whose delimiter row is the quote line below it. markdown-it
+        # reads paragraph text. A wrap would change the header row.
+        for text, width in (
+            ("> x\na|b\na|b\n> |-|-|\n", 80),
+            ("> > x\na|b\na|b\n> > |-|-|\n", 80),
+            ("> x\nlong text a|b\n> |-|-|\n", 8),
+            ("> a\nb c\n> -\v", 1),
+            # The quote can start a list item, and a tab can follow its ">".
+            ("- > x\n  : y\n  a|b\n  a|b\n  > |-|-|\n", 80),
+            ("> x\na|b\na|b\n>\t|-|-|\n", 80),
+        ):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width), text)
+        # A paragraph that is no lazy text of a quote wraps.
+        self.assertEqual(reflow("x\na b\nc d\n> |-|-|\n", 3), "x a\nb c\nd\n> |-|-|\n")
+
     def test_delimiter_row_that_makes_no_table_stays(self) -> None:
         # GitHub reads no table in the rest of a paragraph after a delimiter
         # row that makes no table. Its paragraph goes on past "$$" or a
