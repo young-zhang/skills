@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from collections.abc import Callable
 from pathlib import Path
 
@@ -1002,6 +1003,44 @@ class BlockTests(unittest.TestCase):
             text = quote + "|b|\n|-|\n"
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
+
+    def test_lines_below_a_quote_marker_indented_four_columns_stay(self) -> None:
+        # markdown-it reads "    >a" below "> # h" as a line of the quote,
+        # and "|a|" and "|-|" as text of the paragraph "a" there. GitHub
+        # reads "    >a" as indented code, and "|a|" and "|-|" as a table.
+        # So the lines below stay as they are, up to the blank line.
+        for text in (
+            "> # h\n    >a\n|a|\n|-|\n",
+            "> ```\n> x\n> ```\n    >a\n|a|\n|-|\n",
+            "- > # h\n      >a\n|a|\n|-|\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        self.assertEqual(reflow("> # h\n    >a\nb\nc\n\nd\ne\n", 80), "> # h\n    >a\nb\nc\n\nd e\n")
+        # Through the lazy line "b", the quote goes on for markdown-it, so it
+        # reads "    > # x" as a heading in the quote, where GitHub reads
+        # text of the paragraph "a b".
+        text = "> a\nb\n    > # x\n=\n-\n    b\nc\n"
+        self.assertEqual(reflow(text, 80), text)
+        # Below lazy text of the quote, as "|b|" for markdown-it, the quote
+        # goes on too.
+        for text in ("> a\n|b|\n    > # x\n=\n-\n    b\nc\n", "> a\n--\n    > # x\n=\n-\n    b\nc\n"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # Each line with less indent than the one above it stays, and the
+        # script finds the end of the lines that stay once.
+        text = "> # h\n" + "".join(" " * d + ">a\n" for d in range(40, 3, -1)) + "x\n" * 40
+        with unittest.mock.patch.object(script, "lazy_region_end", wraps=script.lazy_region_end) as spy:
+            self.assertEqual(reflow(text, 80), text)
+        self.assertEqual(spy.call_count, 1)
+        # Below a blank line, and with no quote above them, both parsers
+        # read the lines as indented code.
+        for text, expected in (
+            ("> # h\n\n    >a\n|a|\n|-|\n", "> # h\n\n    >a\n| a   |\n|-----|\n"),
+            ("    >a\n    >b\n|a|\n|-|\n", "    >a\n    >b\n| a   |\n|-----|\n"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), expected)
 
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")

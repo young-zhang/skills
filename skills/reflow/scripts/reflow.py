@@ -2615,6 +2615,11 @@ def reflow_lines(
     # open_at_end.
     known = True
     closed_at_end = False
+    # The index past the last quote line, and the end of the lines that
+    # stay below a quote marker indented 4 columns (see the branch of
+    # indented code).
+    quote_lines_end = -1
+    quote_code_end = 0
 
     def open_items(line: str) -> str:
         """Add the list items that start on ``line`` to ``items``, after the
@@ -2858,6 +2863,30 @@ def reflow_lines(
             # A line with a tab that is no code can be paragraph text of a
             # list item. Below paragraph text, "2." starts no list.
             j = i + 1
+            # markdown-it reads a ">" with any indent directly below a line
+            # of a quote, or below lazy text of a paragraph in the quote (see
+            # quote_runs()), as a line of that quote. GitHub reads a ">"
+            # indented 4 columns past its block as indented code, or as lazy
+            # text of a paragraph. Below a heading in the quote, as in
+            # "> # h" above "    >a", the two parsers then read the lines
+            # below in other blocks: markdown-it reads "|a|" and "|-|" below
+            # "    >a" as text of the paragraph "a", and GitHub as a table. So
+            # the lines below stay as they are, up to where both read the
+            # same blocks again (see lazy_region_end()). A line in the lines
+            # that stay needs no end of its own: a smaller indent can move
+            # the end only past lines indented 4 columns past their block,
+            # which both parsers read as indented code. So each line is read
+            # once.
+            if (
+                is_code
+                and line.lstrip(" \t")[:1] == ">"
+                and (i == quote_lines_end or (lazy and i > 0 and quote_runs()[0][i - 1]))
+            ):
+                quote_lines_end = i + 1
+                if i >= quote_code_end:
+                    column = list_content if list_content is not None else 0
+                    quote_code_end = lazy_region_end(lines, i, column, finder, indents())
+                    frozen = max(frozen, quote_code_end)
             if not is_code:
                 lazy = True
                 known = False
@@ -2885,6 +2914,7 @@ def reflow_lines(
                 if kind == "quote":
                     while j < n and lines[j].lstrip(" \t").startswith(">"):
                         j += 1
+                    quote_lines_end = j
             keep(i, j)
             i = j
             continue
@@ -3346,6 +3376,7 @@ def reflow_lines(
             )
             closed_at_end = known and not lazy and j == n
             text_above = False
+            quote_lines_end = j
             i = j
             continue
 
@@ -3427,6 +3458,8 @@ def reflow_lines(
             # as "```" in "- - ```". The text of that item starts with a space
             # or a tab when it starts with indented code.
             text = open_items(line) if is_item else ""
+            if text[:1] == ">":
+                quote_lines_end = i + 1
             if text[:1] not in ("", " ", "\t") and starts_raw_region(text):
                 # A fence or a raw HTML block in the item goes on past blank
                 # lines, to its closing line or to the end of the item. When
