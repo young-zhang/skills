@@ -746,7 +746,7 @@ def quote_line_has_no_paragraph(text: str) -> bool:
     )
 
 
-def quote_ends_with_no_paragraph(text: str, items: bool = True) -> bool:
+def quote_ends_with_no_paragraph(text: str, items: bool = True, dash: bool = False) -> bool:
     """True if both parsers read no paragraph at the end of ``text``, the
     last line of a quote, whatever the lines above it in the quote hold.
 
@@ -758,10 +758,20 @@ def quote_ends_with_no_paragraph(text: str, items: bool = True) -> bool:
     paragraph at its end only when the item has one, as "- a" and not
     "- ***" (see quote_line_has_no_paragraph()). With ``items`` False, the
     function returns False for such a list item: a line below it can be
-    text of the item, as ">     code" below "> - ***". Another list marker,
-    as in "> 2.", or indented code, as after ">" and 5 spaces, can be text
-    of a paragraph above it. A tab in front of the text can make indented
-    code. Then the function returns False.
+    text of the item, as ">     code" below "> - ***".
+
+    A "-" with no text is a setext underline directly below a paragraph of
+    its block, and an empty list item below any other line, as below a
+    paragraph in a list item or in a quote in the quote. So it ends a
+    paragraph above it too, and it has none. But cmark-gfm (GitHub) makes
+    no heading of a paragraph that holds only reference definitions, and
+    reads "-" as text of that paragraph. So the function returns True for
+    "-" only with ``dash`` True, which the caller passes when no such
+    paragraph can be above the line.
+
+    Another list marker, as in "> 2.", or indented code, as after ">" and 5
+    spaces, can be text of a paragraph above it. A tab in front of the text
+    can make indented code. Then the function returns False.
     """
     start = QUOTE_START_RE.match(text)
     prefix = start.group() if start else ""
@@ -769,6 +779,8 @@ def quote_ends_with_no_paragraph(text: str, items: bool = True) -> bool:
         return False
     rest = text[len(prefix) :].rstrip(" \t")
     if not rest or RULE_RE.match(rest) or is_heading_line(rest, True) or fence_marker(rest):
+        return True
+    if dash and rest == "-":
         return True
     return items and bool(LIST_RE.match(rest)) and ends_paragraph(rest, True) and quote_line_has_no_paragraph(text)
 
@@ -3164,10 +3176,21 @@ def reflow_lines(
             # The line above the last line must be no list item: the last
             # line can be text of the item, as ">     code" below "> - ***".
             # A ">" indented 4 columns, as above, starts no quote line for
-            # GitHub, so then the quote can end in a paragraph.
+            # GitHub, so then the quote can end in a paragraph. A last line
+            # "-" counts only when the quote starts at the first line or below
+            # a blank line, so that no paragraph above the quote goes on in
+            # it, and when no line of the quote has a "[", which starts a
+            # reference definition. A "[" anywhere in a line counts, so that a
+            # new wrap of the quote, which can move a "[" to the start of a
+            # line or away from it, gives the same result.
             last = lines[j - 1].lstrip(" ")
+            dash = (
+                without_quote_markers(last).strip(" \t") == "-"
+                and (i == 0 or not lines[i - 1].strip(" \t"))
+                and not any("[" in text for text in lines[i:j])
+            )
             lazy = indented or not (
-                quote_ends_with_no_paragraph(last)
+                quote_ends_with_no_paragraph(last, dash=dash)
                 or (
                     quote_line_has_no_paragraph(last)
                     and (

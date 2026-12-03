@@ -861,6 +861,11 @@ class BlockTests(unittest.TestCase):
             "> a\n> - ***\n",
             "> a\n> 1. # h\n",
             "> a\n> - ```\n",
+            # So does "-" with no text: a setext underline below a paragraph
+            # of its block, and an empty list item below any other line.
+            "> a\n> -\n",
+            "> - a\n> -\n",
+            "> > a\n> -\n",
             "> foo\nbar\n> ***\n",
             # The line above the last line ends any paragraph, so "2." and
             # "<span>" start blocks, and "    x" is in a fence.
@@ -879,6 +884,23 @@ class BlockTests(unittest.TestCase):
         # "| a |" and "|---|" are lazy text of it.
         text = "> a\n> - ***\n>     code\n| a |\n|---|\n"
         self.assertEqual(reflow(text, 80), text)
+        # cmark-gfm (GitHub) makes no heading of a paragraph that holds only
+        # a reference definition, and reads "-" below it as text of that
+        # paragraph. "a|b" and "-|-" are lazy text of it there.
+        # The paragraph can also start above the quote, and go on in it
+        # through a lazy line.
+        for text in (
+            "> [x]: /url\n> -\na|b\n-|-\n",
+            "> [x]: /url\n> 't'\n> -\na|b\n-|-\n",
+            "> [x]: /url\n't'\n> -\na|b\n-|-\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # The script keeps the lines below a quote with a "[" in any line, so
+        # that a second run, after a join that moves "[b]" away from the start
+        # of a line, keeps them too.
+        text = "> a\n> [b]\n> - a\n> -\na|b\n-|-\n"
+        self.assertEqual(reflow(reflow(text, 80), 80), "> a [b]\n> - a\n> -\na|b\n-|-\n")
         # A ">" indented 4 columns starts no quote line for GitHub: "> ***"
         # is text of the paragraph "a" there, and so are "|b|" and "|-|".
         for quote in (" > a\n    > ***\n", " > a\n    > ***\n > 2.\n"):
