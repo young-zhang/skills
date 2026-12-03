@@ -1501,7 +1501,9 @@ def header_region_end(
     return end
 
 
-def lazy_region_end(lines: list[str], i: int, column: int, finder: LineFinder | None = None) -> int:
+def lazy_region_end(
+    lines: list[str], i: int, column: int, finder: LineFinder | None = None, indents: list[int] | None = None
+) -> int:
     """Return the end of the lines that stay as they are from ``lines[i]``.
 
     ``lines[i]`` is a line of paragraph text left of ``column``, the text
@@ -1530,24 +1532,36 @@ def lazy_region_end(lines: list[str], i: int, column: int, finder: LineFinder | 
 
     For a line ``k`` in these lines that is not left of ``lines[i]``, the
     end is the same or before. So the caller need not call the function for
-    ``k``. ``finder`` is a LineFinder for ``lines``, or None.
+    ``k``. ``finder`` is a LineFinder for ``lines``, or None. ``indents``
+    holds the indent of each line in columns, or -1 for a blank line, or
+    is None. A read of an indent from the line takes time in proportion to
+    the indent.
     """
     n = len(lines)
+
+    def indent_of_line(k: int) -> int:
+        if indents is not None:
+            return indents[k]
+        return indent_columns(lines[k]) if lines[k].strip(" \t") else -1
+
     margin = indent_columns(lines[i])
     j = i
     while j < n:
         line = lines[j]
-        indent = indent_columns(line)
-        if not line.strip(" \t"):
+        indent = indent_of_line(j)
+        if indent < 0:
             j += 1
             continue
         heading = indent < 4 and is_heading_line(line.lstrip(" \t"), True)
-        if j > i and indent <= margin and (heading or not lines[j - 1].strip(" \t")):
+        if j > i and indent <= margin and (heading or indent_of_line(j - 1) < 0):
             break
         end = j + 1
-        if starts_raw_region(line):
-            # A fence opens in the item at less than 4 columns past
-            # ``column``, and below the list at less than 4 columns.
+        # A fence opens in the item at less than 4 columns past ``column``,
+        # and below the list at less than 4 columns. A line indented past
+        # both is read for no region: below nested list items, each line is
+        # indented past the item above, and a read of each line would take
+        # time in proportion to its indent.
+        if indent < max(column, 0) + 4 and starts_raw_region(line):
             if indent < column + 4:
                 end = max(
                     end, open_element_end(lines, j, raw_region_end(lines, j, column, None, finder), finder=finder)
@@ -2378,8 +2392,28 @@ def reflow_lines(
     lazy_end = lazy_margin = 0
     # For each column that keep_lazy_region() called lazy_region_end() with,
     # the end that its last call gave, and the indent of the line of that
-    # call.
+    # call. The same for the last call with any column, and the indexes of
+    # the lines that start a raw region (see starts_raw_region()), which
+    # keep_lazy_region() finds when it needs them first.
     lazy_ends: dict[int, tuple[int, int]] = {}
+    lazy_any = (0, 0)
+    raw_starts: list[int] | None = None
+    # The indent of each line in columns, or -1 for a blank line. See
+    # indents().
+    line_indents: list[int] | None = None
+
+    def indents() -> list[int]:
+        """Return the indent of each line in columns, or -1 for a blank
+        line. The indents are found once, when they are needed first. A
+        read of the indent takes time in proportion to the indent, and below
+        nested list items, the scans from each item can read each line
+        below it.
+        """
+        nonlocal line_indents
+        if line_indents is None:
+            line_indents = [indent_columns(text) if text.strip(" \t") else -1 for text in lines]
+        return line_indents
+
     # For each base that tried_delimiter() was called with, the line of its
     # last call, the first line of the paragraph there, and its result.
     tried: dict[int, tuple[int, int, bool]] = {}
@@ -2421,13 +2455,28 @@ def reflow_lines(
         So the function makes no new call for it. Else the line of each list
         item below a long region could search to the end of the region. The
         end can depend on the column, so each column has its own last call.
+        The column changes the end only through a raw region that starts in
+        the lines less than 4 columns past it. So when no line from
+        ``lines[k]`` to the end of the last call with any column starts
+        one, the end is the same or before too. Each nested list item has a
+        column of its own, so without this rule each item would search to
+        the end of the list.
         """
-        nonlocal frozen
+        nonlocal frozen, lazy_any, raw_starts
         margin = indent_columns(lines[k])
         end, last_margin = lazy_ends.get(column, (0, 0))
         if k >= end or margin < last_margin:
-            end = lazy_region_end(lines, k, column, finder)
-            lazy_ends[column] = (end, margin)
+            end, last_margin = lazy_any
+            if k < end and margin >= last_margin:
+                if raw_starts is None:
+                    raw_starts = [j for j, text in enumerate(lines) if starts_raw_region(text)]
+                deep = indents()
+                start = bisect.bisect_left(raw_starts, k)
+                stop = bisect.bisect_left(raw_starts, end, start)
+                if all(deep[j] >= max(column, 0) + 4 for j in raw_starts[start:stop]):
+                    return
+            end = lazy_region_end(lines, k, column, finder, indents())
+            lazy_ends[column] = lazy_any = (end, margin)
             frozen = max(frozen, end)
 
     def tried_delimiter(k: int, base: int) -> bool:
@@ -2565,7 +2614,7 @@ def reflow_lines(
         new_lazy = i >= lazy_end or margin < lazy_margin
         indented = "`" in line and margin >= next((column for column in reversed(items) if column <= margin), 0) + 4
         if new_lazy and lazy and items and margin < items[-1] and (continues or indented or kind in ("text", "math")):
-            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder), margin
+            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder, indents()), margin
             frozen = max(frozen, lazy_end)
         if not continues:
             while items and margin < items[-1]:
@@ -3174,14 +3223,23 @@ def reflow_lines(
             # "b]: /u" (see label_end_line()), but not the line at ``stop``.
             # Then the definition is one only when a parser reads one there,
             # as in the ref branch above.
+            # A line indented 4 columns continues a definition. So below
+            # nested items, as "- [a]: /u" above "  - [b]: /u" and
+            # "    - [c]: /u", the scan for each item goes on to the end of the
+            # list. The scan reads the indent of each line from indents(), so
+            # its time grows with the number of lines, not with their indent.
             ref_end = None
             unsure = False
             label_end = label_end_line(lines, i, width, text) if is_item else i
             if is_item and (REF_DEF_RE.match(text) or label_end > i):
                 stop = i + 1
-                while continues_definition(lines, stop, width) and not (
-                    indent_columns(lines[stop]) < column
-                    and (LIST_RE.match(lines[stop]) or MARKER_RE.match(lines[stop]))
+                deep = indents()
+                while stop < n and (
+                    deep[stop] >= max(column, 4)
+                    or (
+                        continues_definition(lines, stop, width)
+                        and not (deep[stop] < column and (LIST_RE.match(lines[stop]) or MARKER_RE.match(lines[stop])))
+                    )
                 ):
                     stop += 1
                 source = [text] + lines[i + 1 : stop + 2]

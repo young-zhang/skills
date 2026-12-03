@@ -2243,6 +2243,25 @@ class BlockTests(unittest.TestCase):
         # length of the text grows with the square of the number of items.
         linear_reflow(self, lambda count: "".join(" " * (2 * level) + "- [a\n" for level in range(count)), 600)
 
+    def test_nested_list_items_with_definitions_take_linear_time(self) -> None:
+        # For GitHub, a line indented 4 columns continues a definition, and
+        # each item is indented past the item above it. So the lines that can
+        # go on with the definition of each item, and the lines that stay as
+        # they are below it, go on to the end of the list. The script reads
+        # them once, not once for each item. The length of the text grows
+        # with the square of the number of items. A fence far right of the
+        # items starts no region that the items read. A fence at column 0
+        # does, and then the script reads the lines once for each item, but
+        # it reads the indent of each line only once.
+        for make in (
+            lambda count: "".join("  " * level + "- [a]: /u\n" for level in range(count)),
+            lambda count: "".join("  " * level + "- [a\n" + "  " * level + "  b]: /u\n" for level in range(count)),
+            lambda count: "".join("  " * level + "- [a]: /u\n" for level in range(count)) + "  " * count + "```\n",
+            lambda count: "".join("  " * level + "- [a]: /u\n" for level in range(count)) + "```\n",
+        ):
+            with self.subTest(text=make(2)):
+                self.assertEqual(linear_reflow(self, make, 400), make(400))
+
     def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
         # Wrapped, a line of one word below "[x]:" is a destination, and a
         # line that ends with a quote ends a title. The definition would
