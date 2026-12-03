@@ -776,6 +776,34 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 10), expected)
 
+    def test_line_below_a_quote_with_no_paragraph_on_an_item_line_ends_the_item(self) -> None:
+        # The quote on the line of the list item holds no paragraph, so "a"
+        # below it is no lazy continuation line. It ends the quote and the
+        # list, and "-" below it is a setext underline. So "    b" is
+        # indented code, and "c" is a paragraph of its own.
+        tail = "\na\n-\n    b\nc\n"
+        for head in (
+            "- > ***",
+            "- > <span>",
+            "- > ~~~",
+            "- > # h",
+            "- >",
+            "- > -",
+            "- >     code",
+            "- >\t***",
+            "- > > ***",
+            # A thematic break goes before a list item.
+            "- > - --",
+            "- > * **",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + tail, 80), head + tail)
+        # Below a paragraph in the quote, "a" is a lazy continuation line, and
+        # "-" starts the next item of the list.
+        self.assertEqual(reflow("- > foo" + tail, 80), "- > foo\na\n-\n    b c\n")
+        # A paragraph below the list wraps.
+        self.assertEqual(reflow("- > ***\na b c d e f\n", 5), "- > ***\na b c\nd e f\n")
+
     def test_backtick_line_indented_four_columns_does_not_close_a_fence(self) -> None:
         self.assert_unchanged("```\ncode\n    ```\nmore code " + LONG + "\n```\n\nafter")
 

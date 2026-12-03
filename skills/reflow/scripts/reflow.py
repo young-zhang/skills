@@ -693,6 +693,56 @@ def starts_raw_region(line: str) -> bool:
     return bool(fence_marker(line) or RAW_START_RE.match(s) or RAW_TAG_RE.match(s))
 
 
+def quote_line_has_no_paragraph(text: str) -> bool:
+    """True if both parsers read no paragraph at the end of ``text``, a line
+    that starts with a quote marker.
+
+    The innermost block of the line starts past its quote markers and list
+    markers. It holds no paragraph when it is empty, an empty list item, a
+    thematic break, an ATX heading, a fence, an HTML block of both parsers,
+    or indented code, as after ">" and 5 spaces. A tab in front of the text
+    can make indented code of a block, which holds no paragraph either. The
+    parsers read no list marker with a digit that is not ASCII, so then the
+    function returns False.
+
+    A thematic break goes before a list item, as "- --" in "> - --". So the
+    function looks for one at each marker, from the first marker at or past
+    ``tail``, where the run of the last character of the line starts. Only
+    that marker can start one, so the time stays linear in the length of
+    the line.
+    """
+    s = text.rstrip(" \t")
+    if s[-1:] in ("-", "*", "_"):
+        tail = len(s.rstrip(s[-1] + " \t"))
+        end = 0
+        while True:
+            start = QUOTE_START_RE.match(text, end)
+            end = start.end() if start else end
+            if end >= tail:
+                if RULE_RE.match(s[end:]):
+                    return True
+                break
+            marker = ITEM_MARKER_RE.match(text, end)
+            if not marker or not marker.group().isascii():
+                break
+            end = marker.end()
+    end = line_start_end(text)
+    prefix, rest = text[:end], text[end:].strip(" \t")
+    if not prefix.isascii():
+        return False
+    return bool(
+        not rest
+        or "     " in prefix
+        or (MARKER_RE.match(rest) and rest.isascii())
+        or RULE_RE.match(rest)
+        or is_heading_line(rest, True)
+        or fence_marker(rest)
+        or RAW_START_RE.match(rest)
+        or GITHUB_RAW_TAG_RE.match(rest)
+        or html_block_starts(rest, False, True)[0]
+    )
+
+
 def reads_otherwise_below_text(line: str, width: int, header: bool) -> bool:
     """True if the parsers can read ``line``, a line with less than 4
     columns of indent, in another way directly below paragraph text in its
@@ -3030,7 +3080,10 @@ def reflow_lines(
             # below it, when the item has no text, as the second item in
             # "- -", and when its text is a heading, a rule, a reference
             # definition, or indented code. Then the item ends at the first
-            # such line left of its text.
+            # such line left of its text. The same is true for a quote with
+            # no paragraph on the line, as "> ***" (see
+            # quote_line_has_no_paragraph()): a line left of the text of the
+            # item ends the quote and the item.
             stripped = text.strip(" \t")
             # The destination and the title of a definition can be on the
             # lines below. A definition ends at a line that does not continue
@@ -3067,6 +3120,7 @@ def reflow_lines(
                 and not is_heading_line(stripped, True)
                 and not RULE_RE.match(stripped)
                 and ref_end is None
+                and not (text[:1] == ">" and quote_line_has_no_paragraph(text))
                 if is_item
                 else content
             )
