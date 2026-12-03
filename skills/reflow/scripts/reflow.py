@@ -771,9 +771,13 @@ def reads_otherwise_below_text(lines: list[str], k: int, width: int, header: boo
     columns of indent, in another way directly below paragraph text in its
     block than as the first line of a block, with the lines below it.
 
-    Below paragraph text, "-", "=", and "--" are setext underlines, and so
-    is "---" when ``header`` is True, because markdown-it then reads the
-    text above as a table header. An empty list item, a list item that
+    Below paragraph text, "-", "=", and "--" are setext underlines, which
+    the first line of a block reads as an empty list item or as text. A run
+    of three or more "-", as "---", is a setext underline there too, but
+    the lines below it are read in the same way as below a thematic break.
+    So it counts only when ``header`` is True: then markdown-it can read the
+    text above as a table header, the line as its delimiter row, and the
+    lines below as rows. An empty list item, a list item that
     starts with another number than 1, a reference definition (also one
     with a label that crosses a line end, as "[a" above "b]: /u"), a tag
     that starts no HTML block of type 1 to 6, and a line that starts with
