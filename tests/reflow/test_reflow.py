@@ -2262,6 +2262,18 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=make(2)):
                 self.assertEqual(linear_reflow(self, make, 400), make(400))
 
+    def test_raw_region_in_a_nested_item_keeps_the_lines_to_its_end(self) -> None:
+        # The parsers read the line "x" below each definition in different
+        # ways, so the lines below each one stay as they are up to an end.
+        # For "[b]", with the text column 4, "<pre>" opens a raw region in
+        # the item. The region ends at "z z z z", but the "pre" element is
+        # open to "</pre>", so the lines stay past it. For "[a]", with the
+        # text column 2, "<pre>" is indented code, and the end is at
+        # "z z z z". The end for "[a]" is no end for "[b]", so "z z z z"
+        # does not wrap.
+        text = "- [a]: /u\nx\n  - [b]: /u\n  x\n      <pre>\n\nz z z z\n</pre>\n"
+        self.assertEqual(reflow(text, 5), text)
+
     def test_paragraph_below_a_definition_keeps_where_the_definition_ends(self) -> None:
         # Wrapped, a line of one word below "[x]:" is a destination, and a
         # line that ends with a quote ends a title. The definition would
