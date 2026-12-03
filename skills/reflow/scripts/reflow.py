@@ -1875,8 +1875,10 @@ def continues_definition(lines: list[str], k: int, width: int, md_base: int | No
     it: it is not blank, and it starts no block that ends the definition.
 
     A line of "=" or of "--" ends no definition, but "---" and an empty list
-    item "-" do. A line with only a non-breaking space is not blank. See
-    ref_def_end() for ``md_base``. A line with a "|" that starts no table is
+    item "-" do. So does a heading, but not "#" and a non-breaking space,
+    which line_kind() reads as a heading and the parsers read as text. A
+    line with only a non-breaking space is not blank.
+    See ref_def_end() for ``md_base``. A line with a "|" that starts no table is
     text. So is a line indented 4 columns past the block: no block starts
     there. For GitHub, the block starts at column 0, which counts more lines
     as text in a list item. markdown-it ends a definition at any list item.
@@ -1892,6 +1894,8 @@ def continues_definition(lines: list[str], k: int, width: int, md_base: int | No
     if md_base is not None and is_markdown_it_table_start(lines, k, md_base):
         return False
     kind = line_kind(lines, k, width)
+    if kind == "heading":
+        return not is_heading_line(lines[k].lstrip(" \t"), True)
     if kind == "table":
         return md_base is not None or not is_table_start(lines, k)
     if kind == "rule":

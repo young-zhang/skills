@@ -2204,6 +2204,25 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(reflow("- [a\n  b] c\n  d"), "- [a b] c d")
         self.assertEqual(reflow("- [a\n  b c\n  d"), "- [a b c d")
 
+    def test_hash_and_a_non_breaking_space_go_on_with_a_label(self) -> None:
+        # The parsers read "#" and a non-breaking space as text, not as a
+        # heading, so the label goes on below it. "destination another" is
+        # no destination, so no definition is valid. Wrapped to "destination"
+        # and "another", it would be valid, and the parsers would show only
+        # "another".
+        for text in (
+            "[a\n# h\nb]:\ndestination another\n",
+            "- [a\n  # h\n  b]:\n destination another\n",
+        ):
+            for width in (80, 10):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        # A title goes on below such a line too. Joined to the end of the
+        # title, "x y z" would make the definition not valid.
+        for text in ('[a]: /u\n"t\n# h\nu"\nx y z\n', '> [a]: /u\n> "t\n> # h\n> u"\n> x y z\n'):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+
     def test_definition_that_is_not_valid_with_a_label_over_two_lines_stays(self) -> None:
         # The script reads ": x" as a block of its own, and "b]:" and the
         # lines below it as a paragraph. Wrapped, "destination another"
