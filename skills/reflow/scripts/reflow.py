@@ -1102,13 +1102,16 @@ def split_row(row: str) -> list[str]:
     """Split a table row into cell strings without the outer spaces and tabs.
 
     Any other space character, such as a non-breaking space, stays in the
-    cell.
+    cell. Both parsers also remove form feeds and vertical tabs after the
+    last "|" of the row, so "a|" and a vertical tab is a row of one cell.
+    cmark-gfm keeps them at the end of a last cell with no "|" after it.
     """
     s = row.strip(" \t")
     if s.startswith("|"):
         s = s[1:]
-    if s.endswith("|") and not s.endswith("\\|"):
-        s = s[:-1]
+    end = s.rstrip(" \t\v\f")
+    if end.endswith("|") and not end.endswith("\\|"):
+        s = end[:-1]
     return [cell.strip(" \t") for cell in re.split(r"(?<!\\)\|", s)]
 
 
@@ -1121,9 +1124,12 @@ def is_table_start(lines: list[str], i: int) -> bool:
     delimiter row with the same number of cells.
 
     A next line such as "- | -" starts a list item, and a list item ends
-    the paragraph above it, so it is not a delimiter row.
+    the paragraph above it, so it is not a delimiter row. markdown-it reads
+    no delimiter row with a form feed or a vertical tab in it.
     """
     if i + 1 >= len(lines) or "|" not in lines[i] or "|" not in lines[i + 1]:
+        return False
+    if "\v" in lines[i + 1] or "\f" in lines[i + 1]:
         return False
     if LIST_RE.match(lines[i + 1]):
         return False
@@ -1161,7 +1167,7 @@ def is_markdown_it_table_start(lines: list[str], i: int, base: int) -> bool:
         return True
     header = lines[i].strip(MARKDOWN_IT_SPACES)
     row = lines[i + 1]
-    if "|" not in header or LIST_RE.match(row):
+    if "|" not in header or LIST_RE.match(row) or "\v" in row or "\f" in row:
         return False
     delimiter = split_row(row) if "|" in row else [row.strip(" \t")]
     return len(row.strip(" \t")) > 1 and is_delimiter(delimiter) and len(split_row(header)) == len(delimiter)
@@ -2045,10 +2051,12 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     """Return the table with its columns lined up.
 
     Return ``rows`` unchanged when they are not a table, or when a row has
-    more cells than the header row. When ``max_width`` is set and the aligned
-    table is wider, return the table with one space around each cell.
+    more cells than the header row. markdown-it reads no delimiter row with
+    a form feed or a vertical tab in it, so such rows are no table either.
+    When ``max_width`` is set and the aligned table is wider, return the
+    table with one space around each cell.
     """
-    if len(rows) < 2:
+    if len(rows) < 2 or "\v" in rows[1] or "\f" in rows[1]:
         return rows
     parsed = [split_row(row) for row in rows]
     count = len(parsed[0])

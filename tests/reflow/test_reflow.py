@@ -2443,6 +2443,30 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width), text)
 
+    def test_vertical_tab_after_the_last_bar_of_a_row_is_no_cell(self) -> None:
+        # Both parsers remove a form feed or a vertical tab at the end of a
+        # row. So for GitHub, "-|" and a vertical tab is a delimiter row of
+        # one cell below "a", and "-|-|" and one is a delimiter row of two
+        # cells below "a|b". markdown-it reads no delimiter row with a
+        # vertical tab in it, so the lines stay as they are.
+        for text, width in (
+            ("a\n-|\v", 80),
+            ("a -|\v", 3),
+            ("a\n-|\f\n", 80),
+            ("a|b\n-|-|\v\nc d e f g h\n", 80),
+            ("|a|b|\n-|-|\v", 80),
+            # A header row of one cell makes no table with a delimiter row
+            # of two cells.
+            ("-|\v\n| - | - |", 80),
+            ("a|\f\n| - | - |", 80),
+        ):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width), text)
+        # A row of a table has no cell after its last "|" either. With no
+        # "|" after it, cmark-gfm keeps a vertical tab in the last cell.
+        self.assertEqual(reflow("a|b\n-|-\nc|d|\v\n"), "| a   | b   |\n|-----|-----|\n| c   | d   |\n")
+        self.assertEqual(reflow("a|b\v\n-|-"), "| a   | b\v  |\n|-----|-----|")
+
     def test_table_of_github_with_its_header_row_above_a_quote_stays(self) -> None:
         # GitHub reads the lazy line above the quote as the header row of a
         # table, the first line of the quote as its delimiter row, and the
