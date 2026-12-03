@@ -2334,6 +2334,19 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=make(2)):
                 self.assertEqual(linear_reflow(self, make, 400), make(400))
 
+    def test_nested_list_items_with_tables_take_linear_time(self) -> None:
+        # markdown-it reads "- a|b" above "  |-|-|" as a table header with
+        # the list marker, where GitHub reads a list item. The lines below
+        # such an item that are indented past it stay as they are, and below
+        # nested items they go on to the end of the list. The script takes
+        # the indent of each line from a list that it makes once, so a line
+        # takes the same time for each item, not a time that grows with its
+        # indent.
+        def make(count: int) -> str:
+            return "".join("  " * level + "- a|b\n" + "  " * level + "  |-|-|\n" for level in range(count))
+
+        self.assertEqual(linear_reflow(self, make, 400), make(400))
+
     def test_raw_region_in_a_nested_item_keeps_the_lines_to_its_end(self) -> None:
         # The parsers read the line "x" below each definition in different
         # ways, so the lines below each one stay as they are up to an end.

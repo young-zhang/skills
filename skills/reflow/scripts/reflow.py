@@ -1469,7 +1469,13 @@ def continues_table(lines: list[str], i: int, width: int, strict: bool) -> bool:
 
 
 def header_region_end(
-    lines: list[str], i: int, base: int, width: int, item: bool, finder: LineFinder | None = None
+    lines: list[str],
+    i: int,
+    base: int,
+    width: int,
+    item: bool,
+    finder: LineFinder | None = None,
+    indents: list[int] | None = None,
 ) -> int:
     """Return the end of the lines that stay as they are below ``lines[i]``,
     the line directly above a table delimiter row.
@@ -1502,18 +1508,31 @@ def header_region_end(
     only where markdown-it and GitHub start another block. The end is the
     later of the two ends, so the lines that stay include the lines of each
     reading. ``finder`` is a LineFinder for ``lines``, or None.
+
+    Below nested list items with a table header on the line of each item,
+    the lines below each item go on to the end of the list. ``indents``
+    holds the indent of each line, or -1 for a blank line, or is None. With
+    it, a line takes the same time for each item, not a time that grows
+    with its indent, and only a line less than 4 columns past ``base`` is
+    read for a region.
     """
     n = len(lines)
     margin = indent_columns(lines[i])
     end = i + 2
+
+    def indent_of_line(k: int) -> int:
+        if indents is not None:
+            return indents[k]
+        return indent_columns(lines[k]) if lines[k].strip(" \t") else -1
+
     for strict in (False, True):
         # The delimiter row can be "---", which continues_table() reads as
         # a rule.
         j = i + 2
         while j < n and indent_columns(lines[j]) >= base and continues_table(lines, j, width, strict):
             j += 1
-        while item and j < n and (not lines[j].strip(" \t") or indent_columns(lines[j]) > margin):
-            opens = starts_raw_region(lines[j]) and indent_columns(lines[j]) < base + 4
+        while item and j < n and (indent_of_line(j) < 0 or indent_of_line(j) > margin):
+            opens = indent_of_line(j) < base + 4 and starts_raw_region(lines[j])
             k = raw_region_end(lines, j, base, None, finder) if opens else j + 1
             end = max(end, open_element_end(lines, j, k, finder=finder) if opens else k)
             j = k
@@ -2385,7 +2404,7 @@ def reflow_lines(
                 # across calls too, for the same base.
                 if not item and start + k + 2 <= reach:
                     continue
-                region = header_region_end(lines, start + k, base, width, item, finder)
+                region = header_region_end(lines, start + k, base, width, item, finder, indents())
                 reach = reach if item else region
                 frozen = max(frozen, region)
         table_reach[base] = reach
