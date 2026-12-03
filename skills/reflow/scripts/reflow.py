@@ -704,15 +704,16 @@ def quote_line_has_no_paragraph(text: str) -> bool:
     markers. It holds no paragraph when it is empty, an empty list item, a
     thematic break, an ATX heading, a fence, an HTML block of both parsers,
     or indented code, as after ">" and 5 spaces. A tab in front of the text
-    can make indented code of a block, which holds no paragraph either. The
-    parsers read no list marker with a digit that is not ASCII, so then the
-    function returns False.
+    can make indented code too. The function does not count the columns of
+    a tab: it reads the text past the tab, so for "> \\tabc" it returns
+    False. The parsers read no list marker with a digit that is not ASCII,
+    so then the function returns False too.
 
     A thematic break goes before a list item, as "- --" in "> - --". So the
-    function looks for one at each marker, from the first marker at or past
-    ``tail``, where the run of the last character of the line starts. Only
-    that marker can start one, so the time stays linear in the length of
-    the line.
+    function skips the quote and list markers up to the first position at
+    or past ``tail``, where the run of the last character of the line
+    starts, and looks for a thematic break there. Only there can one start,
+    so the time stays linear in the length of the line.
     """
     s = text.rstrip(" \t")
     if s[-1:] in ("-", "*", "_"):
