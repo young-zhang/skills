@@ -2620,6 +2620,37 @@ class TableTests(unittest.TestCase):
         # With text after it in the cell, both keep a non-breaking space.
         self.assertEqual(reflow("a|b\n-|-\n c|d\n"), "| a   | b   |\n|-----|-----|\n|  c  | d   |\n")
 
+    def test_quote_below_lazy_text_makes_no_setext_underline(self) -> None:
+        # Below lazy text of a quote, as "b", the quote goes on, and its
+        # first line continues the paragraph. A wrap of "= x" to "=" and "x"
+        # would make that paragraph a heading. So the quote stays. The same
+        # holds for a quote on the line of a list item. A first line such as
+        # "*" is text of the paragraph there, and "-" is a setext underline.
+        # As list items, they would change the reading of the lines below
+        # them, as "= x", "    |x|", and "    x". The same holds for "[r"
+        # above "s]: /u", which is text there and no reference definition,
+        # and for "2. x", which is text there and no list item, so the lines
+        # below the blank line are indented code.
+        for text, width in (
+            ("> a\nb\n> = x\n", 3),
+            ("> a\nb\n> -- x\n", 5),
+            ("> a\nb\n> = \v\n", 3),
+            ("- > a\n  > = x\n", 5),
+            ("> a\nb\n> *\n> = x\n", 3),
+            ("> a\nb\n> *\n>     |x|\n>     |-|\n", 80),
+            ("> a\nb\n> -\n>     x\n> y\n", 80),
+            ("> a\nb\n> [r\n> s]: /u\n> = x\n", 3),
+            ("- > a\n  > [r\n  > s]: /u\n  > = x\n", 5),
+            ("> a\nb\n> 2. x\n>\n>     y z\n>     w\n", 80),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width), text)
+        # The text of the quote wraps when the line above starts no lazy text:
+        # "=" is the first line of a paragraph in the quote.
+        self.assertEqual(reflow("a\n> = x\n", 3), "a\n> =\n> x\n")
+        # A quote whose first line stays wraps.
+        self.assertEqual(reflow("> a\nb\n> c d e f\n", 3), "> a\nb\n> c\n> d\n> e\n> f\n")
+
     def test_table_of_github_with_its_header_row_above_a_quote_stays(self) -> None:
         # GitHub reads the lazy line above the quote as the header row of a
         # table, the first line of the quote as its delimiter row, and the

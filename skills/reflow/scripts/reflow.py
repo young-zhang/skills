@@ -746,26 +746,30 @@ def quote_line_has_no_paragraph(text: str) -> bool:
     )
 
 
-def reads_otherwise_below_text(line: str, width: int, header: bool) -> bool:
-    """True if the parsers can read ``line``, a line with less than 4
+def reads_otherwise_below_text(lines: list[str], k: int, width: int, header: bool) -> bool:
+    """True if the parsers can read ``lines[k]``, a line with less than 4
     columns of indent, in another way directly below paragraph text in its
-    block than as the first line of a block.
+    block than as the first line of a block, with the lines below it.
 
     Below paragraph text, "-", "=", and "--" are setext underlines, and so
     is "---" when ``header`` is True, because markdown-it then reads the
     text above as a table header. An empty list item, a list item that
-    starts with another number than 1, a reference definition, a tag that
-    starts no HTML block of type 1 to 6, and a line that starts with "|"
-    are text of the paragraph or can be. A heading that only the script
+    starts with another number than 1, a reference definition (also one
+    with a label that crosses a line end, as "[a" above "b]: /u"), a tag
+    that starts no HTML block of type 1 to 6, and a line that starts with
+    "|" are text of the paragraph or can be. A heading that only the script
     reads, as "#" and a non-breaking space, is text too. A blank line, a
     fence, a quote, an ATX heading, a thematic break, a list item that can
     end a paragraph, and paragraph text are read in the same way in both
     places.
     """
+    line = lines[k]
     s = line.strip(" \t")
     if not s:
         return False
     kind = line_kind([line], 0, width)
+    if kind == "text" and label_end_line(lines, k, width) > k:
+        return True
     if kind in ("text", "meta", "shell", "math", "definition", "fence", "quote"):
         return False
     if kind == "heading":
@@ -2910,7 +2914,7 @@ def reflow_lines(
                     k = 0
                     while k < len(inner) and inner[k].strip(" \t") and indent_columns(inner[k]) >= 4:
                         k += 1
-                    if k < len(inner) and reads_otherwise_below_text(inner[k], width, k == 0 and "|" in item_rest):
+                    if k < len(inner) and reads_otherwise_below_text(inner, k, width, k == 0 and "|" in item_rest):
                         new = lines[i:j]
             # Joined, the quote would be one line above a delimiter row, and
             # markdown-it reads such a line as a table header. The lines below
@@ -2944,6 +2948,34 @@ def reflow_lines(
             # the start of a line stays as it is.
             if any("\t" in text[: line_start_end(text)] for text in inner):
                 new = lines[i:j]
+            # Directly below lazy text of a quote, as "b" in "> a", "b",
+            # "> = x", the quote goes on, and its first line is read below
+            # the text of that paragraph. The reflow above reads that line as
+            # the first line of a document. Lines indented 4 columns continue
+            # the paragraph, and the reflow keeps them as indented code. So
+            # the quote stays as it is when the first line past them can be
+            # read in another way below paragraph text, as "-" in "> -",
+            # which is a setext underline there, or "*" in "> *", which is
+            # text of the paragraph there (see reads_otherwise_below_text()).
+            # It also stays when the reflow wraps that line to a line of "="
+            # or "-", as "= x" to "=" and "x". For a quote on the line of a
+            # list item, the check of item_quote above reads the first line,
+            # and only the wrap is checked here.
+            if lazy and i > 0 and lines[i - 1].strip(" \t"):
+                k = 0
+                while k < len(inner) and inner[k].strip(" \t") and indent_columns(inner[k]) >= 4:
+                    k += 1
+                if (
+                    k < len(inner)
+                    and not item_quote
+                    and reads_otherwise_below_text(inner, k, width, k == 0 and "|" in lines[i - 1])
+                ) or (
+                    k < min(len(inner), len(texts))
+                    and texts[:k] == inner[:k]
+                    and texts[k] != inner[k]
+                    and UNDERLINE_RE.match(texts[k].strip(" \t"))
+                ):
+                    new = lines[i:j]
             # A ">" with 4 or more columns of indent past the block of the
             # quote starts no quote line for GitHub: it is indented code
             # below an empty quote, as in " >" above "    > b", or text of
