@@ -437,9 +437,10 @@ def is_underline(line: str, block: int) -> bool:
     block starts at column ``block``: a line of "=" or "-" with less than 4
     columns of indent past the block. A line with more indent is text of the
     paragraph. When the block is unknown, ``block`` is -1, and any line of
-    "=" or "-" counts.
+    "=" or "-" counts. Only spaces and tabs can be around the "=" or "-": a
+    line such as "-" and a vertical tab is a list item or text.
     """
-    return bool(UNDERLINE_RE.match(line.strip())) and not (block >= 0 and indent_columns(line) >= block + 4)
+    return bool(UNDERLINE_RE.match(line.strip(" \t"))) and not (block >= 0 and indent_columns(line) >= block + 4)
 
 
 def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) -> bool:
@@ -3153,7 +3154,7 @@ def reflow_lines(
                     line_kind([content] + lines[i + 1 : i + 2], 0, width) in ("text", "meta")
                     or (HEADING_RE.match(content) is not None and not is_heading_line(content, True))
                 )
-                and not (j < n and UNDERLINE_RE.match(lines[j].strip()))
+                and not (j < n and UNDERLINE_RE.match(lines[j].strip(" \t")))
             )
             parts = [content] + lines[i + 1 : j]
             # Inside the item, markdown-it can read its text, or a line of

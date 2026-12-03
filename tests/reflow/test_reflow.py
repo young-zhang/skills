@@ -1385,6 +1385,20 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
 
+    def test_dash_and_a_vertical_tab_is_no_setext_underline(self) -> None:
+        # Only spaces and tabs can be around the "=" or "-" of a setext
+        # underline. "- " and a vertical tab or a form feed is a list item, so
+        # a second run changes nothing.
+        for text in ("- a\na\n- \v\nc", "- a\na\n- \f\nc", "1. a\n   b\n- \v\nc", "- a\n  b\n  - \v\n  c"):
+            with self.subTest(text=text):
+                once = reflow(text)
+                self.assertEqual(reflow(once), once)
+        self.assertEqual(reflow("- a\na\n- \v\nc"), "- a a\n- \v c")
+        # The list item ends the paragraph above it, which wraps.
+        for space in ("\v", "\f"):
+            with self.subTest(space=space):
+                self.assertEqual(reflow("a\nb\n- " + space + "\nc"), "a b\n- " + space + " c")
+
     def test_list_item_below_text_that_is_no_table_or_underline_is_text(self) -> None:
         # "| a |" with no delimiter row, and "--" with no paragraph above it,
         # are paragraph text. "2) second" is text of that paragraph, so the
