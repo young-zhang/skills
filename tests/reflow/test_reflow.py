@@ -1078,9 +1078,85 @@ class BlockTests(unittest.TestCase):
             # "> +" has no paragraph at its end, so "[r]: /u" is no lazy text
             # of it, and "> 1." starts a new quote.
             "x\n> +\n[r]: /u\n> 1.\n",
+            # A tab in the quote markers goes to the next multiple of 4
+            # columns of the line: in "> -\ta" it stands for 1 column, and in
+            # ">\t+" and ">\t- ***" for 3 columns, of which the quote marker
+            # takes 1.
+            "> -\ta\n> +\n",
+            "> > a\n>\t+\n",
+            "> a\n>\t- ***\n",
         ):
             with self.subTest(quote=quote):
                 self.assertEqual(reflow(quote + tail, 80), quote + tail)
+        # In "- >\t\tfoo", the tabs go to columns 4 and 8, so "foo" is indented
+        # code in the quote in the list item. No paragraph is open, so "a" is
+        # a paragraph, which "-" makes a heading.
+        for item in ("- >\t\tfoo\n", "- > -\t\tfoo\n", "- > >\t\tfoo\n"):
+            text = item + "a\n-\n    b\nc\n"
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # markdown-it counts the columns of a tab after a list marker past
+        # the second ">" of a line from the start of the text of the first
+        # quote. So in "> > -\t  y" and "1. > > -\t  y", it reads 3 spaces
+        # after "-", and "y" is paragraph text, with "|a|" and "|-|" or "a"
+        # as lazy text. GitHub puts the tab at the next multiple of 4
+        # columns of the line, so "y" is indented code. The lines stay.
+        # They stay in "- >\t~~~", "  >\t~~~" too, a quote with a tab in the
+        # start of a line, and below "> - >\t[r]: /u", where markdown-it
+        # reads a reference definition (see
+        # test_lines_below_a_quote_whose_end_the_script_cannot_read_stay).
+        for text in (
+            "> > -\t  y\n|a|\n|-|\n",
+            "1. > > -\t  y\n|a|\n|-|\n",
+            "1. > > -\t  y\na\n-\n    b\nc\n",
+            "- >\t~~~\n  >\t~~~\n  >x\n|a|\n|-|\n",
+            "> - >\t[r]: /u\n=\n-\n    b\nc\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        # The tab of "- >\t~~~" goes to column 4, where the quote marker takes
+        # it, so "~~~" opens a fence in the quote, and "> ~~~" closes it.
+        # Then "x" is a paragraph, and "|a|" and "|-|" are lazy text of it.
+        # With no closing fence, "x" and "y" are lines of the fence.
+        text = "- >\t~~~\n  > ~~~\n  >x\n|a|\n|-|\n"
+        self.assertEqual(reflow(text, 80), text.replace(">x", "> x"))
+        self.assertEqual(reflow("- >\t~~~\n  >x\n  >y\n", 80), "- >\t~~~\n  > x\n  > y\n")
+        # The same holds in a list item in a list item, where the tab of
+        # "- - >\t~~~" goes to column 8. "<!--" in "- >\t<!--" starts an HTML
+        # comment in the quote, which stays as it is, as with a space in
+        # place of the tab.
+        for width in (10, 20, 80):
+            with self.subTest(width=width):
+                self.assertEqual(
+                    reflow("- - >\t~~~\n    > ~~~\n    > x\n    > y\n", width), "- - >\t~~~\n    > ~~~\n    > x y\n"
+                )
+                text = "- >\t<!--\n  > a\n  > b\n  > -->\n"
+                self.assertEqual(reflow(text, width), text)
+        # The column of a tab at the end of a line, as in the empty list item
+        # "-\t", and of a tab in the text of indented code, as "> > -\tx"
+        # past ">\t\t", changes no block. Both parsers read no paragraph at
+        # the end of the quote, so "a" and "b" are a paragraph below the list,
+        # and "> a" and "> b" a new quote.
+        for item in ("- >>-\t\n", "- >\t\t> > -\tx\n"):
+            for tail, wrapped in (("a\nb\n", "a b\n"), ("> a\n> b\n", "> a b\n")):
+                with self.subTest(item=item, tail=tail):
+                    self.assertEqual(reflow(item + tail, 80), item + wrapped)
+        # Below "> 1. a", the 5 spaces after ">" are the indent of a line in
+        # the list item, so "-" starts a list in it. The quote ">\tx" is in
+        # the list item "-", so "> [a" starts a new quote with a definition
+        # that only markdown-it reads. markdown-it ends the list item " > -"
+        # at ">     >" and reads indented code, then a definition from
+        # "[a". The script reads each tab at the column where both parsers
+        # put it, and the lines below the quotes stay.
+        for text in (
+            "> 1. a\n>     \t-\t2.\n",
+            "-\n  >\tx\n> [a\nb]: /u\n",
+            " > -\ta\n>     >\n> [a\nb]: /u\n",
+        ):
+            for width in (10, 20, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text + "=\n-\n    b\nc\n", width), text + "=\n-\n    b\nc\n")
         # "+" is left of the list item "- a" with any number of lines, so a
         # join of "- a" and "  b" gives the same result in a second run.
         text = "> - a\n>   b\n> +\n| a |\n|---|\n"
@@ -1138,10 +1214,13 @@ class BlockTests(unittest.TestCase):
             # "y" is lazy text of "x", so "> > +" goes on in the quote of "x",
             # and "+" is text of its paragraph.
             "> > x\n> y\n> > +\n| a |\n|---|\n",
-            # The script reads the text of a quote from column 0, where the
-            # tab of "-\ta" stands for another number of columns, so it does
-            # not read the block of "+".
+            # The tab of "-\ta" goes to column 4, so "+" is in the list item
+            # "- a", where it is text of the paragraph "a".
             "> -\ta\n>   +\n| a |\n|---|\n",
+            # The tab of "- >\tfoo" goes to column 4, where the quote marker
+            # takes it, so "foo" is a paragraph, and "| a |" and "|---|" are
+            # lazy text of it.
+            "- >\tfoo\n| a |\n|---|\n",
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)

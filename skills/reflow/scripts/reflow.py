@@ -409,6 +409,67 @@ def line_start_end(line: str) -> int:
         end = marker.end()
 
 
+def expand_marker_tabs(line: str, item_line: bool = False) -> str | None:
+    """Return ``line``, which starts at column 0, with the tabs in its quote
+    markers and list markers (see line_start_end()) expanded to spaces, or
+    None when the parsers put a tab there at different columns.
+
+    GitHub puts a tab at the next multiple of 4 columns of the line.
+    markdown-it counts the columns of a tab from a column that the quotes
+    around it give. In the spaces and tabs directly after the n-th ">" of
+    the line, it counts from the column where the text of quote n - 2
+    starts, and past them, from the column where the text of quote n - 1
+    starts. The text of a quote starts past its ">" and one space or tab,
+    and "quote 0" and "quote -1" start at column 0. So both parsers put a
+    tab at the same column only when markdown-it counts it from a multiple
+    of 4, as for each tab before the third ">".
+
+    The column of a tab matters only up to the text of the line. White
+    space at the end of the line is no text, as in the empty list item
+    "-\t". When ``item_line`` is True, the line is the line of a list item,
+    where each marker past the indent opens a new block. There, past 5
+    columns of white space after a ">" or a list marker, the rest of the
+    line is text of indented code, as "> \t-\t>" in "- >\t\t> \t-\t>"
+    shows: both parsers keep the tabs in that text, and read no marker
+    there. So the function expands the tabs up to that point only, and
+    leaves the rest of the line as it is. On another line, the white space
+    after the first ">" can be the indent of a list item that is open in
+    the quote, as ">     \t-" below "> 1. a", where "-" starts a list in
+    that item. The function then reads the whole line.
+    """
+    end = line_start_end(line)
+    # From this index on, the line holds only spaces and tabs.
+    blank_from = len(line.rstrip(" \t"))
+    # The columns where the text of each quote starts, after two zeros for
+    # quotes 0 and -1.
+    starts = [0, 0]
+    origin = column = 0
+    # The column past the last ">" or list marker, while only spaces and
+    # tabs follow it, or -1.
+    marker_end = -1
+    parts: list[str] = []
+    for k in range(end):
+        if k >= blank_from or (item_line and marker_end >= 0 and column - marker_end >= 5):
+            return "".join(parts) + line[k:]
+        char = line[k]
+        if char == "\t":
+            if origin % 4:
+                return None
+            parts.append(" " * (4 - column % 4))
+            column += 4 - column % 4
+            continue
+        if char == ">":
+            starts.append(column + (2 if line[k + 1 : k + 2] in (" ", "\t") else 1))
+            origin = starts[-3]
+        elif char != " ":
+            origin = starts[-2]
+        if char != " ":
+            marker_end = column + 1 if char in ">-+*.)" else -1
+        parts.append(char)
+        column += 1
+    return "".join(parts) + line[end:]
+
+
 def without_quote_markers(text: str) -> str:
     """Return ``text`` without the quote markers at its start: each ">",
     the spaces and tabs before it, and one space after it. The function
@@ -4577,8 +4638,27 @@ def reflow_lines(
                 if (list_content is not None and depth >= list_content) != inside:
                     break
                 j += 1
+            # The reflow below reads the text of the quote from column 0,
+            # where a tab can stand for another number of columns than for
+            # the parsers. So when a tab is in the markers of a line, the
+            # reflow reads the lines with the tabs in their markers expanded
+            # to spaces (see expand_marker_tabs()). The lines of the
+            # outermost call start at column 0, so only there the columns of
+            # the tabs are known. Below it, the call above has expanded the
+            # tabs of each line of a quote and of the line of the list item
+            # that the quote starts on (see below). When the parsers put a
+            # tab at different columns, the lines stay as they are read.
+            quoted_lines = lines[i:j]
+            tabs = any("\t" in text[: line_start_end(text)] for text in quoted_lines)
+            expanded = tabs and quote_depth == 0
+            if expanded:
+                marker_lines = [expand_marker_tabs(text) for text in quoted_lines]
+                spaced_lines = [text for text in marker_lines if text is not None]
+                expanded = len(spaced_lines) == len(marker_lines)
+                if expanded:
+                    quoted_lines = spaced_lines
             inner = []
-            for quoted in lines[i:j]:
+            for quoted in quoted_lines:
                 text = quoted.lstrip(" ")[1:]
                 inner.append(text[1:] if text.startswith(" ") else text)
             # The quote can start on the line of the list item above, as
@@ -4592,6 +4672,12 @@ def reflow_lines(
             opener: list[str] = []
             columns, quote_above = item_columns(lines[i - 1]) if i > 0 else ([], "")
             item_quote = bool(columns) and columns[-1] == list_content and quote_above[:1] == ">" and inside
+            if item_quote and quote_depth == 0 and "\t" in quote_above[: line_start_end(quote_above)]:
+                spaced_above = expand_marker_tabs(lines[i - 1], True)
+                if spaced_above is None:
+                    tabs, expanded = True, False
+                else:
+                    quote_above = spaced_above[columns[-1] :]
             item_text = quote_above[2:] if quote_above[1:2] == " " else quote_above[1:]
             item_start = line_start_end(item_text)
             item_rest = item_text[item_start:].strip(" \t")
@@ -4692,13 +4778,8 @@ def reflow_lines(
             # its paragraph, as in "[!NOTE]" above "|-|-|" and ":-|-".
             if any(is_delimiter_row(text, 0) for text in inner[: len(head) + 1]):
                 new = lines[i:j]
-            # markdown-it and GitHub put a tab at the next multiple of 4
-            # columns of the line. The script reads the text of the quote
-            # from column 0, where a tab can stand for another number of
-            # columns. In "> - \tabc", "abc" is indented code in the list
-            # item, and the script reads it as text. So a quote with a tab in
-            # the start of a line stays as it is.
-            tabs = any("\t" in text[: line_start_end(text)] for text in inner)
+            # A quote with a tab in the start of a line stays as it is, so
+            # that its tabs stay: the reflow above writes spaces for them.
             if tabs:
                 new = lines[i:j]
             # Directly below lazy text of a quote, as "b" in "> a", "b",
@@ -4848,9 +4929,9 @@ def reflow_lines(
             # and "--" below a paragraph of their block make it a heading,
             # "--" below a paragraph in a quote or a list item in the quote is
             # lazy text of it, and "+" is an empty list item below a paragraph
-            # in a quote in the quote. The reflow above reads a tab in the
-            # start of a line from column 0, where it can stand for another
-            # number of columns, so a quote with such a tab does not count.
+            # in a quote in the quote. When the reflow above reads a tab in
+            # the start of a line from column 0, where it can stand for
+            # another number of columns, the quote does not count.
             #
             # But GitHub makes no heading of a paragraph that holds only
             # reference definitions, and reads the underline below it as text
@@ -4865,7 +4946,7 @@ def reflow_lines(
             # the quote goes on in a quote above it: below a paragraph of its
             # block, it is a setext underline, and below any other line, an
             # empty list item.
-            last = lines[j - 1].lstrip(" ")
+            last = quoted_lines[-1].lstrip(" ")
             rest = without_quote_markers(last).strip(" \t")
             brackets = bracket_above[j - 1] if goes_on else any("[" in text for text in lines[i:j])
 
@@ -4948,7 +5029,7 @@ def reflow_lines(
                         in_code = indent_columns(inner_line) >= 4 and (in_code or blank)
                     blank = False
                 first_same = first_same and not below_quote_line and not (in_code and items_above[i - 1])
-            closed = (not goes_on or first_same) and not tabs and not brackets and inner_end == [False]
+            closed = (not goes_on or first_same) and (expanded or not tabs) and not brackets and inner_end == [False]
             lazy = indented or not (
                 quote_ends_with_no_paragraph(last, dash=rest == "-" and not brackets)
                 or closed
@@ -4956,7 +5037,7 @@ def reflow_lines(
                     quote_line_has_no_paragraph(last)
                     and (
                         (
-                            quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "), False)
+                            quote_ends_with_no_paragraph(quoted_lines[-2].lstrip(" "), False)
                             and not (
                                 "     " in last[: line_start_end(last)]
                                 and (
@@ -4966,7 +5047,7 @@ def reflow_lines(
                                 )
                             )
                         )
-                        or empty_item_below(lines[j - 2].lstrip(" "), last)
+                        or empty_item_below(quoted_lines[-2].lstrip(" "), last)
                         if j > i + 1
                         else not goes_on
                     )
@@ -4994,15 +5075,15 @@ def reflow_lines(
             # lazy_region_end()). A blank line ends the paragraph and the
             # quote in both readings, so a line directly below a blank line
             # is such an end at any indent. The reflow above reads the text of
-            # the quote as the parsers do only when the quote has no tab in
-            # the start of a line, and starts a new quote or goes on from a
-            # first line that reads the same in both readings. It reports that
-            # it cannot tell for a paragraph that starts with a reference
-            # definition: cmark-gfm keeps such a paragraph open below a
-            # definition whose label crosses a line end, as "[a" above
-            # "b]: /u", and markdown-it reads the definition as a block of its
-            # own.
-            sure = (not goes_on or first_same) and not tabs and inner_end == [True]
+            # the quote as the parsers do only when it reads each tab in the
+            # start of a line at its column, and when the quote starts a new
+            # quote or goes on from a first line that reads the same in both
+            # readings. It reports that it cannot tell for a paragraph that
+            # starts with a reference definition: cmark-gfm keeps such a
+            # paragraph open below a definition whose label crosses a line
+            # end, as "[a" above "b]: /u", and markdown-it reads the
+            # definition as a block of its own.
+            sure = (not goes_on or first_same) and (expanded or not tabs) and inner_end == [True]
             open_paragraph_end = j if lazy and sure else -1
             if sure and from_above and from_item:
                 paragraph_first = item_line
@@ -5245,12 +5326,25 @@ def reflow_lines(
                         note_definition(source, k, i + k, column, label)
                     else:
                         keep_definition(source, k, i + k, column, label)
+            # A tab in the quote markers of the text can stand for another
+            # number of columns than it does from column 0, as in "- >\t\tfoo",
+            # where "foo" is indented code. In the outermost call, the line
+            # starts at column 0 (see the quote branch), so the quote is read
+            # there with the tabs in the markers of the line expanded to
+            # spaces. When the parsers put a tab at different columns (see
+            # expand_marker_tabs()), the state at the end of the quote is not
+            # known, and the lines below stay as for a definition.
+            quote_text: str | None = text
+            if is_item and quote_depth == 0 and text[:1] == ">" and "\t" in line[: line_start_end(line)]:
+                spaced_line = expand_marker_tabs(line, True)
+                quote_text = spaced_line[items[-1] :] if spaced_line is not None else None
+                unsure = unsure or quote_text is None
             has_text = (
                 text[:1] not in ("", " ", "\t")
                 and not is_heading_line(stripped, True)
                 and not RULE_RE.match(stripped)
                 and ref_end is None
-                and not (text[:1] == ">" and quote_line_has_no_paragraph(text))
+                and not (text[:1] == ">" and (quote_text is None or quote_line_has_no_paragraph(quote_text)))
                 if is_item
                 else content
             )
