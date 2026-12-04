@@ -399,6 +399,11 @@ class WrapTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
+        # For each line with a backtick, the script finds the list item
+        # that holds the line, out of all the items that are open. The
+        # search reads no item right of the indent of the line, so the run
+        # time stays linear below many nested list items.
+        linear_reflow(self, lambda count: "- " * count + "a\n" + "Key: `x`\n" * count, 12800)
         # An ATX heading at column 0 ends the paragraph for both parsers, so
         # the text below it wraps. With no backtick in the line of four spaces
         # and "# a", no code span can start there either.

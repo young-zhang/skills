@@ -3197,6 +3197,16 @@ def reflow_lines(
         below_empty = not text.strip(" \t")
         return text
 
+    def held_column(indent: int) -> int:
+        """Return the last text column in ``items`` that is not right of
+        ``indent``, or 0. The columns go up from 2 or more, so the column at
+        index k is more than k, and the search reads no index at or past
+        ``indent``. So its time grows with the logarithm of the indent, not
+        with the number of items, and the line with the indent pays for it.
+        """
+        held_by = bisect.bisect_right(items, indent, 0, min(len(items), indent))
+        return items[held_by - 1] if held_by else 0
+
     # The end of the lines that the last call of indented_text_end() kept.
     text_end = 0
 
@@ -4146,7 +4156,7 @@ def reflow_lines(
         # "```", and go on in the lines below it, where GitHub keeps the indent
         # in the span. The script does not see such a span.
         new_lazy = i >= lazy_end or margin < lazy_margin
-        indented = "`" in line and margin >= next((column for column in reversed(items) if column <= margin), 0) + 4
+        indented = "`" in line and margin >= held_column(margin) + 4
         if new_lazy and lazy and items and margin < items[-1] and (continues or indented or kind in ("text", "math")):
             lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder, indents(), None, region_ends()), margin
             frozen = max(frozen, lazy_end)
