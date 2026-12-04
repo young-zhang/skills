@@ -1199,6 +1199,47 @@ class BlockTests(unittest.TestCase):
             "> [r]: /u\n> -\n",
             "> - > [r]: /u\n",
             "> - > - [r]: /u\n",
+            # The definition can go on in a line of the quote or in a lazy
+            # line, as "[r" above "s]: /u", "[r]:" above "/u", and "[r]: /u"
+            # above a title.
+            "> [r\ns]: /u\n",
+            "> > [r\n> s]: /u\n",
+            "> - > [r\n>   > s]: /u\n",
+            "> - > - [r\n>   > s]: /u\n",
+            # Indented code on the line of the item ends above "[r", and
+            # lazy text "b" of the quote on that line ends above "> > [r".
+            # "> > [r" is left of the list item "- > a" in the quote, so it
+            # ends that item and starts a new quote.
+            "- >     x\n  > [r\n  s]: /u\n",
+            "- > -     x\n  > [r\n  s]: /u\n",
+            "- > a\n  b\n  > > [r\n  s]: /u\n",
+            "- > - > a\n  b\n  > > [r\n  s]: /u\n",
+            "> - > [r]:\n/u\n",
+            '> - > [r]: /u\n>   > "t"\n',
+            "> 1. > [r]:\n>      /u\n",
+            # A line of the quote can start a second definition, and a lazy
+            # line indented 4 columns, as "    ---", is text of the label.
+            "> [a\nb]: /u\n> [c\nd]: /v\n",
+            "> [r\n    ---\ns]: /u\n",
+            # The definition starts a paragraph below indented code, a fence,
+            # or an HTML comment in the quote.
+            ">     x\n> [r\ns]: /u\n",
+            ">     <div>\n> [r\ns]: /u\n",
+            "> ```\n> x\n> ```\n> [r\ns]: /u\n",
+            "> <!-- a -->\n> [r\ns]: /u\n",
+            "> <!--\n> -->\n> [r\ns]: /u\n",
+            # The fence ends with the quote "> > ```".
+            "> > ```\n> [r\ns]: /u\n",
+            # Below lazy text, the quote "> [r" goes on with no paragraph
+            # open above it, and "> > [r" starts a quote in it. markdown-it
+            # ends the quote above at the list item "2. b" or "-", so "> [r"
+            # starts a new quote there.
+            "> # h\nb\n> [r\ns]: /u\n",
+            "> a\nb\n> > [r\ns]: /u\n",
+            "> a\n2. b\n> [r\ns]: /u\n",
+            "> [a\n2. b\n> [r\ns]: /u\n",
+            "> [a]: /u\n2. b\n> [r\ns]: /u\n",
+            "> [a\n-\n> [r\ns]: /u\n",
             "- > a\n>\t+\n",
             "> - a\n>   --\n",
             "- [a]: /u\n>\n> a\n> -|\n",
@@ -1213,6 +1254,78 @@ class BlockTests(unittest.TestCase):
         # paragraph in both readings.
         text = "> - > [r]: /u x\n" + tail
         self.assertEqual(reflow(text, 80), text.replace("    b\nc", "    b c"))
+        # Below the definition, "x" is a line of the quote, so both parsers
+        # read a paragraph in the quote from there, and "=" is lazy text of
+        # it.
+        text = "> - > [r]: /u\n>   > x\n" + tail
+        self.assertEqual(reflow(text, 80), text.replace("    b\nc", "    b c"))
+        # Below a definition that goes on in a lazy line, a list item of any
+        # kind ends the quote in both readings, and so does an HTML comment,
+        # so the lines below it wrap.
+        for text, expected in (
+            ("> [r\ns]: /u\n- a\nb\nc\n", "> [r\ns]: /u\n- a b c\n"),
+            ("- > [r]:\n  /u\n-\n    b\nc\n", "- > [r]:\n  /u\n-\n    b c\n"),
+            ("> [a\nb]: /u\n<!-- x -->\nc d\ne\n", "> [a\nb]: /u\n<!-- x -->\nc d e\n"),
+            ("> > [r\n> s]: /u\n<!-- x -->\nc d\ne\n", "> > [r\n> s]: /u\n<!-- x -->\nc d e\n"),
+        ):
+            for width in (10, 20, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), expected)
+        # A definition starts a paragraph: "[r" goes on with the paragraph
+        # "x" or "| x", and "[a]: /u" with the paragraph "a" in the quote
+        # "> > a". So both parsers read no definition, and the lines below
+        # wrap.
+        for first in ("x", "| x"):
+            with self.subTest(first=first):
+                self.assertEqual(
+                    reflow(f"> {first}\n> [r\ns]: /u\n1. a b c d e f\n   g h i j k l m n\n", 20),
+                    f"> {first}\n> [r\ns]: /u\n1. a b c d e f g h i\n   j k l m n\n",
+                )
+        text = "> # h\n> > a\n>     [a]: /u\n" + tail
+        self.assertEqual(reflow(text, 80), text.replace("    b\nc", "    b c"))
+        # Below lazy text of a paragraph of the quote above, "[r" goes on
+        # with that paragraph, also in a list item or a quote of that quote,
+        # and in a quote on the line of a list item.
+        for quote in (
+            "> a\nb\n> [r\ns]: /u\n",
+            "- > a\n  b\n  > [r\n  s]: /u\n",
+            "> a\n    b\n> [r\ns]: /u\n",
+            "> - a\nb\n> [r\ns]: /u\n",
+            "> > a\nb\n> [r\ns]: /u\n",
+            "> > a\n> b\n> > [r\n> s]: /u\n",
+        ):
+            text = quote + tail
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text.replace("    b\nc", "    b c"))
+        # "x" is paragraph text of the list item "-" or "- a", and "[r" goes
+        # on with it. "[r" is a line of the HTML block "<div>", which a
+        # blank line ends. So both parsers read no definition.
+        for quote in ("> -\n>     x\n", "> - a\n>\n>     x\n", "> <div>\n> <!-- a -->\n"):
+            text = quote + "> [r\ns]: /u\ntail\n1. a b\n   c d\n"
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text.replace("b\n   c", "b c"))
+
+        # Each such definition starts no new search for the end of the lines
+        # that stay below it, so the run time stays linear.
+        def make(count: int) -> str:
+            items = "".join(" " * (4 * k) + "- > [a]: /u\n" + " " * (4 * k + 2) + "tail\n\n" for k in range(count))
+            return items.rstrip("\n") + "\n" + "x\n" * (count * count) + "```\ncode\n```\n"
+
+        linear_reflow(self, make, 128)
+
+        # Above the definition, the reflow of the quote that gives the start
+        # of its paragraph reads each fence of the quote once.
+        def make_fences(count: int) -> str:
+            return "> ```\n> x\n> ```\n" * count + "> <!--\n> -->\n> [r\ns]: /u\n" + "x\n" * count
+
+        self.assertEqual(linear_reflow(self, make_fences, 4000), make_fences(4000))
+
+        # The lines that a definition can go on over end above a list item
+        # such as "2. b", so each line is read for one quote only.
+        def make_items(count: int) -> str:
+            return "> [a\n2. b\n" * count + "> [r\ns]: /u\n" + "x\n" * count
+
+        self.assertEqual(linear_reflow(self, make_items, 2000), make_items(2000))
         # A label starts with "[", not with a non-breaking space. So both
         # parsers read "\u00a0[r]: /u" as paragraph text, and "a", "--",
         # "b", and "c" as lazy text of it.

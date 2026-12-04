@@ -2204,6 +2204,21 @@ def continues_definition(lines: list[str], k: int, width: int, md_base: int | No
     return kind in TITLE_KINDS
 
 
+def ends_lazy_text(line: str) -> bool:
+    """True if ``line`` ends a quote in both readings when it is below
+    paragraph text of the quote and is not a line of the quote. Both
+    parsers then start a block at ``line``: a blank line, or a line with
+    less than 4 columns of indent that starts a block below paragraph text
+    (see starts_block_below_text()) or is a list item of any kind. Inside
+    the quote, a list item with no text or with a number other than 1 is
+    text of the paragraph (see ends_paragraph()).
+    """
+    return ends_paragraph(line, True) or (
+        indent_columns(line) < 4
+        and (starts_block_below_text(line) or bool(LIST_RE.match(line) or MARKER_RE.match(line.strip(" \t"))))
+    )
+
+
 def line_kind(lines: list[str], i: int, width: int) -> str:
     """Return the kind of block that starts at ``lines[i]``.
 
@@ -2551,6 +2566,7 @@ def reflow_lines(
     selected: Callable[[int, int], bool] | None = None,
     quote_depth: int = 0,
     open_at_end: list[bool | None] | None = None,
+    paragraph_at_end: list[int] | None = None,
 ) -> list[tuple[str, int]]:
     """Reflow ``lines`` and return (text, source index) pairs.
 
@@ -2573,6 +2589,12 @@ def reflow_lines(
     a line that can be lazy text. It appends True only when the last line
     is paragraph text of the parsers, with no such line above it, also in a
     quote at the end whose end it reads as the parsers do.
+
+    When ``paragraph_at_end`` is a list and a paragraph can be open at the
+    end of the lines, as the function reads them, it appends to
+    ``paragraph_at_end`` the index of the line where that paragraph starts:
+    for a list item, the line of the item. It appends it also when it
+    appends None to ``open_at_end``.
     """
     out: list[tuple[str, int]] = []
     n = len(lines)
@@ -3081,6 +3103,17 @@ def reflow_lines(
     # underline and no lazy text. A paragraph in a quote holds no line with
     # no quote marker, so then no column counts (sys.maxsize).
     open_paragraph_column = sys.maxsize
+    # The index of the line where the paragraph that is open at line i
+    # starts (see paragraph_at_end). A block that starts with no paragraph
+    # open above it starts there, and so does a list item. A quote holds
+    # its paragraph in its lines, where the reflow of its text reads it.
+    paragraph_first = 0
+    # The line of the last list item that starts with a quote, and the index
+    # of the line below the lines that the list branch reads with it: the
+    # item line and the lazy text of the quote below it, as "  b" below
+    # "- > a". A quote at that index can go on with the paragraph of that
+    # quote.
+    quote_item_line = quote_item_end = -1
     # The index past the last quote line, and the end of the lines that
     # stay below a quote marker indented 4 columns (see the branch of
     # indented code).
@@ -3287,9 +3320,10 @@ def reflow_lines(
         paragraph above it. Neither parser reads a setext underline there.
 
         A line that ends any paragraph above it, as a heading, a list item
-        with text and a bullet or the number 1, a thematic break, or a
-        fence, starts the same block in both readings, so then no line
-        needs to stay. Neither does a blank line below a quote. Nor does
+        with text and a bullet or the number 1, a thematic break, a fence,
+        or an HTML block of type 1 to 6, as "<!-- x -->" (see
+        starts_block_below_text()), starts the same block in both readings,
+        so then no line needs to stay. Neither does a blank line below a quote. Nor does
         any other list item line with no "|", as "2. z" or "+". Below a
         quote, markdown-it ends the quote at it, as at any block that ends
         a quote, and GitHub reads it outside the quote, so not in its
@@ -3342,8 +3376,7 @@ def reflow_lines(
             and indent_columns(line_below) < 4
             and (start[:1] != ">" or code_above)
             and (
-                ends_paragraph(line_below, True)
-                or bool(RULE_RE.match(line_below.strip(" \t")))
+                starts_block_below_text(line_below)
                 or (code_above and start[:1] == ">")
                 or bool((code_above or "|" not in start) and (LIST_RE.match(start) or MARKER_RE.match(start)))
             )
@@ -3830,49 +3863,161 @@ def reflow_lines(
             text_end = max(text_end, indented_text_end(lines, k, base))
             frozen = max(frozen, text_end)
 
-    def keep_quoted_definition(j: int, texts: list[str], base: int, same_quote: bool = False) -> bool:
+    def keep_quoted_definition(
+        j: int, texts: list[str], base: int, same_quote: bool = False, first: int | None = None
+    ) -> bool:
         """Keep the lines from ``lines[j]`` on that a reference definition
         in a quote above them can go on over, and return True if they stay.
-        ``texts`` is the text of the last paragraph of that quote, with no
-        ">" markers. ``base`` is the first column of the list item that
-        holds the quote, or 0. ``same_quote`` is True when ``lines[j]`` can
-        be a line of that quote, as below a list item whose text starts the
-        quote.
+        ``texts`` holds the lines of that quote below its last blank line,
+        without the ">" marker of the quote itself. ``base`` is the first
+        column of the list item that holds the quote, or 0. ``same_quote``
+        is True when ``lines[j]`` can be a line of that quote, as below a
+        list item whose text starts the quote. ``first`` is the index of
+        the line of ``texts`` where the paragraph at the end of the quote
+        starts, when one can be open there (see paragraph_at_end in
+        reflow_lines()), or None.
 
         The definition can go on below the quote, on lazy continuation
         lines: its label, its destination, and its title. A quote line below
         them continues the same paragraph when its text can be a line of the
         definition, so the definition can go on past it. That holds for
         "> ===" too: markdown-it reads it as a line of a title that is still
-        open. A quote line left of ``base`` starts another quote. Such a
-        quote line can start a quote that ends at or above ``quote_end``.
-        Its lines and the lines below it give no new end and no new "]:", so
-        they are not read again.
+        open. A quote line left of ``base`` starts another quote. markdown-it
+        ends the quote at a lazy line that is a list item of any kind, as
+        "2. b", and a quote line below it starts a new quote, which this
+        function reads when the main loop gets to it. So the lines end above
+        such a list item. Each line is then read for at most one quote, and
+        the run time stays linear. A quote line in the lines read can start
+        a quote that ends at or above ``quote_end``. Its lines and the lines
+        below it give no new end and no new "]:", so they are not read
+        again.
 
         A definition starts a paragraph, so its label starts a line of
         ``texts``, after any quote markers and list markers. With no such
         line, the lines below hold no definition of the quote. They do not
         count as read either: a quote below them can hold a definition.
+
+        When markdown-it can read a definition over lines that stay, as "[a"
+        in a quote above the lazy line "b]: /u", that ends where GitHub
+        keeps the paragraph open (see definition_unsure_line()), the state
+        at the end is not known. From the line below the definition, the
+        lines are lazy text of the paragraph of the quote for GitHub and
+        new blocks for markdown-it, as below a quote whose end the script
+        cannot read. So they stay as keep_unsure_lines() gives. Below a
+        definition in a quote inside the quote, a line of the quote is
+        lazy text of the inner quote, and the lines from ``lines[j]`` stay
+        as lazy_region_end() gives.
         """
-        nonlocal frozen, quote_end
-        if j <= quote_end or not any(text[line_start_end(text) :].startswith("[") for text in texts):
+        nonlocal frozen, quote_end, known
+        starts = [p for p, text in enumerate(texts) if text[line_start_end(text) :].startswith("[")]
+        if j <= quote_end or not starts:
             return False
         k = j
+        # The text of each line from lines[j] that the definition can go on
+        # over, and True for each such line that is a line of the quote.
+        below: list[str] = []
+        quoted_below: list[bool] = []
+        # A line 4 columns past ``base`` or more goes on with the definition
+        # as text, also when it starts with ">".
         while k < n:
             quoted = lines[k].lstrip(" ")[1:].removeprefix(" ")
-            if not continues_definition(lines, k, width) and not (
+            if (
                 (j < k or same_quote)
                 and lines[k].lstrip(" ").startswith(">")
-                and indent_columns(lines[k]) >= base
+                and base <= indent_columns(lines[k]) < base + 4
                 and continues_definition([quoted], 0, width)
             ):
+                below.append(quoted)
+                quoted_below.append(True)
+            elif continues_definition(lines, k, width):
+                text = " " * max(0, indent_columns(lines[k]) - base) + lines[k].lstrip(" \t")
+                if indent_columns(text) < 4 and (LIST_RE.match(text) or MARKER_RE.match(text.strip(" \t"))):
+                    break
+                below.append(text)
+                quoted_below.append(False)
+            else:
                 break
             k += 1
         quote_end = k
         if k > j and any("]:" in text for text in texts + lines[j:k]):
             frozen = max(frozen, k)
+            unsure = definition_unsure_line(j, k, texts, below, quoted_below, base, first)
+            if unsure is not None:
+                known = False
+                if unsure >= j and (unsure == k or not quoted_below[unsure - j]):
+                    keep_unsure_lines(unsure, base)
+                else:
+                    keep_lazy_region(min(range(j, k), key=lambda m: indent_columns(lines[m])), base, quote=True)
             return True
         return False
+
+    def definition_unsure_line(
+        j: int,
+        k: int,
+        texts: list[str],
+        below: list[str],
+        quoted_below: list[bool],
+        base: int,
+        first: int | None,
+    ) -> int | None:
+        """Return the index of the line below a reference definition that
+        markdown-it can read in the paragraph at the end of ``texts``, when
+        the definition ends where GitHub keeps the paragraph open, or None.
+        For a line of ``texts``, the index is below ``j``. ``texts``, ``j``,
+        ``base``, and ``first`` are as in keep_quoted_definition(),
+        ``lines[j:k]`` are the lines below that the definition can go on
+        over, ``below`` holds their text, and ``quoted_below`` is True for
+        each one that is a line of the quote.
+
+        A definition starts a paragraph, at ``texts[first]``. markdown-it
+        reads no paragraph below a definition, and GitHub keeps the
+        paragraph open (see definition_end()). A line of the quote that
+        holds the definition can start the next definition. Else it is
+        paragraph text in the quote for both. A line that is not a line of
+        that quote, as a lazy line, is outside the quote for markdown-it and
+        in the paragraph of the quote for GitHub, unless it ends the quote
+        for both (see ends_lazy_text()). The same holds for ``lines[k]``
+        below a definition that goes on to ``lines[k - 1]``. A line in a
+        list item is read from ``base``. A line indented 4 columns or more
+        that is left of ``base`` is text for GitHub, and for markdown-it a
+        line at ``base``.
+        """
+        if first is None:
+            return None
+        head = texts[first]
+        depth = head[: line_start_end(head)].count(">")
+        if not head[line_start_end(head) :].startswith("["):
+            return None
+        rest = texts[first + 1 :]
+        source = [head[line_start_end(head) :]] + [without_quote_markers(text) for text in rest] + below
+        in_quote = (
+            [True]
+            + [text[: line_start_end(text)].count(">") == depth for text in rest]
+            + [quoted and not depth for quoted in quoted_below]
+        )
+        start = 0
+        end = None
+        while start < len(source) and in_quote[start]:
+            label_end = label_end_line(source, start, width)
+            label = "\n".join(source[start : label_end + 1]) if label_end > start else None
+            found = (
+                ref_def_end(source, label_end, width, 0, label) if label or REF_DEF_RE.match(source[start]) else None
+            )
+            if found is None or found <= start:
+                break
+            end = start = found
+        if end is None or end < len(source) and in_quote[end]:
+            return None
+        m = j + end - (len(source) - len(below))
+        if m == k == n:
+            return m
+        if m == k:
+            indent = indent_columns(lines[k])
+            text = " " * max(0, indent - base) + lines[k].lstrip(" \t")
+        else:
+            indent = indent_columns(lines[m]) if m >= j and not quoted_below[m - j] else 0
+            text = source[end]
+        return None if (indent < 4 or base <= indent < base + 4) and ends_lazy_text(text) else m
 
     while i < n:
         if late_keep and late_keep[0] <= i:
@@ -3885,6 +4030,8 @@ def reflow_lines(
         if 0 <= open_item_stop <= i:
             known = keep_below_open_item(open_item_stop) and known
             open_item_stop = -1
+        if not text_above and i != open_paragraph_end:
+            paragraph_first = i
         line = lines[i]
         lead = indent_of(line)
         kind = line_kind(lines, i, width)
@@ -4442,9 +4589,15 @@ def reflow_lines(
             # text stays as it is, so the run time stays linear and the calls
             # stay within the recursion limit of Python.
             inner_end: list[bool | None] = []
+            inner_start: list[int] = []
             if quote_depth < MAX_QUOTE_DEPTH:
                 body = reflow_lines(
-                    source, inner_width, table_max_width, quote_depth=quote_depth + 1, open_at_end=inner_end
+                    source,
+                    inner_width,
+                    table_max_width,
+                    quote_depth=quote_depth + 1,
+                    open_at_end=inner_end,
+                    paragraph_at_end=inner_start,
                 )
             else:
                 body = [(text, k) for k, text in enumerate(source)]
@@ -4561,9 +4714,63 @@ def reflow_lines(
                 new = lines[i:j]
             # A reference definition in the last paragraph of the quote can
             # go on below it. Then the quote stays as it is too, where the
-            # title can start.
+            # title can start. The reflow of the text gives the line where
+            # that paragraph starts, when one can be open there.
+            quoted_above, bracket_above, holds_above, nests_above, _, items_above = quote_runs()
+            line_above = lines[i - 1] if i > 0 else ""
+            goes_on = (
+                i > 0
+                and quoted_above[i - 1]
+                and (lazy or (text_above and text_in < 0) or ">" in line_above[: line_start_end(line_above)])
+            )
             blank = max((k for k, text in enumerate(inner) if not text.strip(" \t")), default=-1)
-            if keep_quoted_definition(j, inner[blank + 1 :], item_column):
+            inner_first = inner_start[0] - len(opener) if inner_start else -1
+            # The first line of the quote can go on with a paragraph that
+            # starts above the quote: it can be a line of a definition (see
+            # continues_definition()), and it has no more ">" markers than
+            # the line above. That paragraph is the paragraph text of a quote
+            # on the line of a list item, as "- [r" in "- > - [r" above
+            # "  > s]: /u", also with lazy text of that quote between them, as
+            # "  b" in "- > a", "  b", "  > [r". Or it is the paragraph of a
+            # quote above that lazy text directly above goes on with, as "a"
+            # in "> a", "b", "> [r" and in "> a", "    b", "> [r". A list item
+            # there, as "2. b", is no such text: markdown-it ends the quote
+            # above at it, and "> [r" starts a new quote. The paragraph then
+            # starts above the quote, and a definition that starts there is
+            # read with the quote that holds its first line.
+            first_rest = without_quote_markers(inner[0])
+            first_depth = inner[0][: len(inner[0]) - len(first_rest)].count(">")
+            item_line = quote_item_line if i == quote_item_end and not opener else -1
+            head_columns, head_quote = item_columns(lines[item_line]) if item_line >= 0 else ([], "")
+            head_text = head_quote[2:] if head_quote[1:2] == " " else head_quote[1:]
+            head_end = line_start_end(head_text)
+            # The text of the quote past its markers must be paragraph text,
+            # and not indented code: less than 4 columns of indent, and less
+            # than 5 columns of spaces after each marker, as in "-     x".
+            # The ">" markers of the first line must be the first markers of
+            # that text: a quote line ends a list item that it is left of, so
+            # "> > [r" below "- > - > a" starts a new quote.
+            from_item = (
+                bool(head_columns)
+                and head_columns[-1] == list_content
+                and head_quote[:1] == ">"
+                and inside
+                and line_kind([head_text[head_end:].strip(" \t")], 0, width) in (*TITLE_KINDS, "table")
+                and indent_columns(head_text) < 4
+                and "\t" not in head_text[:head_end]
+                and all(len(run) < 5 for run in re.findall(" +", head_text[:head_end].lstrip(" ")))
+                and head_text[:head_end].replace(" ", "").startswith(">" * first_depth)
+            )
+            from_above = (
+                inner_first == 0
+                and continues_definition([first_rest], 0, width)
+                and (
+                    from_item
+                    or (goes_on and (text_in < 0 if text_above else i == open_paragraph_end) and not first_depth)
+                )
+            )
+            texts_first = inner_first - blank - 1 if inner_first > blank and not from_above else None
+            if keep_quoted_definition(j, inner[blank + 1 :], item_column, first=texts_first):
                 new = lines[i:j]
             put(i, j, new)
             # A line can continue the last paragraph of the quote. But a list
@@ -4628,13 +4835,6 @@ def reflow_lines(
             # block, it is a setext underline, and below any other line, an
             # empty list item.
             last = lines[j - 1].lstrip(" ")
-            quoted_above, bracket_above, holds_above, nests_above, _, items_above = quote_runs()
-            line_above = lines[i - 1] if i > 0 else ""
-            goes_on = (
-                i > 0
-                and quoted_above[i - 1]
-                and (lazy or (text_above and text_in < 0) or ">" in line_above[: line_start_end(line_above)])
-            )
             rest = without_quote_markers(last).strip(" \t")
             brackets = bracket_above[j - 1] if goes_on else any("[" in text for text in lines[i:j])
 
@@ -4763,6 +4963,10 @@ def reflow_lines(
             # own.
             sure = (not goes_on or first_same) and not tabs and inner_end == [True]
             open_paragraph_end = j if lazy and sure else -1
+            if sure and from_above and from_item:
+                paragraph_first = item_line
+            elif sure and inner_first >= 0 and not from_above:
+                paragraph_first = i + inner_first
             open_paragraph_column = sys.maxsize
             if lazy and not sure:
                 keep_unsure_lines(j, list_content if list_content is not None else 0)
@@ -4861,6 +5065,8 @@ def reflow_lines(
             number = bullet[:-1]
             block = list_content if list_content is not None else 0
             is_item = not (text_above and text_in <= block and ((number and int(number) != 1) or not content))
+            if is_item:
+                paragraph_first = i
             # Below lazy text, the parsers read a list item, as "2." in
             # "> a", "b", "2. x". When its text is paragraph text in any
             # place (see is_plain_text()), the item holds an open paragraph,
@@ -5043,11 +5249,14 @@ def reflow_lines(
                 freeze_tables(parts, i, 0)
             # A quote can start in the item, and its lines can go on below
             # the line. A reference definition in its paragraph can go on
-            # below the line too, also past a quote line below.
+            # below the line too, also past a quote line below. The text
+            # keeps the markers of the quotes inside that quote: a quote
+            # line below is a lazy line for them.
             if is_item and text[:1] == ">":
+                quote_item_line, quote_item_end = i, j
                 quoted = without_quote_markers(text)
                 if line_kind([quoted], 0, width) in TITLE_KINDS:
-                    keep_quoted_definition(i + 1, [quoted], column, True)
+                    keep_quoted_definition(i + 1, [text[1:].removeprefix(" ")], column, True, 0)
             below = lines[j : j + 1]
             # GitHub shows the box of a task list item as a checkbox only
             # when a space or a tab follows it on the line. So the box keeps
@@ -5248,6 +5457,8 @@ def reflow_lines(
         sure = known and not table_above
         is_open = text_above or open_paragraph_end == n
         open_at_end.append(False if closed_at_end else True if sure and is_open else None)
+        if is_open and not closed_at_end and paragraph_at_end is not None:
+            paragraph_at_end.append(paragraph_first)
     return out
 
 
