@@ -1261,10 +1261,24 @@ class BlockTests(unittest.TestCase):
             "-\n  > x\n> [a\nb]: /u\n",
             "- a\n  > x\n  y\n> [a\nb]: /u\n",
             "-\n  > > x\n > [a\nb]: /u\n",
+            # markdown-it ends the list item at "    >", "    # h", or
+            # "    ***", reads indented code there, and a definition from
+            # "[a". GitHub reads lazy text of the paragraph "a" from there,
+            # which holds no definition.
+            "> -    a\n>     >\n> [a\n> b]: /u\n",
+            "> -    a\n>     # h\n> [a\nb]: /u\n",
+            "> > -    a\n> >     # h\n> > [a\n> b]: /u\n",
+            "> 1.   a\n>     ***\n> [a\nb]: /u\n",
         ):
             for width in (10, 20, 80):
                 with self.subTest(quote=quote, width=width):
                     self.assertEqual(reflow(quote + tail, width), quote + tail)
+        # With no "]:" below "[a", neither parser reads a definition, and
+        # "=" is lazy text of the paragraph in both readings.
+        text = "> -    a\n>     # h\n> [a\n" + tail
+        for width in (10, 20, 80):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width), text.replace("    b\nc", "    b c"))
         # Below "> <div>", "b" and "c" are a paragraph below the quote.
         self.assertEqual(reflow("> a\n> <div>\nb\nc\n", 80), "> a\n> <div>\nb c\n")
         # "[r]: /u x" is no reference definition, so both parsers read a
@@ -1352,6 +1366,14 @@ class BlockTests(unittest.TestCase):
             return "> [a\nb\n" * count
 
         self.assertEqual(linear_reflow(self, make_lazy, 2000), make_lazy(2000))
+
+        # markdown-it ends the list item at each "    # h" and reads
+        # indented code there. The search for a label below it reads the
+        # lines of the label "[a" in the quote once.
+        def make_code(count: int) -> str:
+            return "> -    a\n" + ">     # h\n" * count + "> [a\n" + "> b\n" * count
+
+        linear_reflow(self, make_code, 2000)
         # A label starts with "[", not with a non-breaking space. So both
         # parsers read "\u00a0[r]: /u" as paragraph text, and "a", "--",
         # "b", and "c" as lazy text of it.

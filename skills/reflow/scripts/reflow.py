@@ -4243,15 +4243,37 @@ def reflow_lines(
             # GitHub keeps the item open below a blank line, so there a line
             # indented past this line can be in the item for GitHub only.
             # Paragraph text from the line below to the end of the lines
-            # holds a paragraph open at the end in both readings.
+            # holds a paragraph open at the end in both readings. But that
+            # paragraph starts below the indented code for markdown-it, and
+            # above this line for GitHub. Only markdown-it can then read a
+            # reference definition at the start of that text, as "[a" below
+            # "    >" in "-    a", "    >", "[a", "b]: /u". When the label
+            # of such a definition ends with "]:" in the lines, the state at
+            # the end is not known. When the label goes on to the last line,
+            # lazy text below a quote that holds the lines can end it. The
+            # paragraph at the end then starts there (see paragraph_at_end),
+            # so that the quote branch of the caller reads that definition
+            # (see keep_quoted_definition()). GitHub reads no definition
+            # there, because a label cannot hold the "[" of that line.
             if ends_item or (ends_quotes and lazy):
+                base = list_content if list_content is not None and ends_item else 0
                 if ends_item:
-                    base = list_content if list_content is not None else 0
                     text_to_end = keep_unsure_lines(
                         j, left_column, margin, base, True, item_paragraph(i - 1, left_column)
                     )
                 else:
                     text_to_end = keep_unsure_lines(j, list_content if list_content is not None else 0)
+                md_first = code_lines_end(j, base) if ends_item else j
+                label_open = LABEL_START_RE.match(lines[md_first]) if text_to_end and md_first < n else None
+                if label_open and (
+                    REF_DEF_RE.match(lines[md_first]) or label_end_line(lines, md_first, width) > md_first
+                ):
+                    text_to_end = False
+                elif label_open and all(
+                    LABEL_LINE_RE.fullmatch(lines[m] if m > md_first else lines[m][label_open.end() :])
+                    for m in range(md_first, n)
+                ):
+                    paragraph_first = md_first
                 known = known and text_to_end
             elif is_code and left_column >= 0:
                 # Both parsers read any other such line as lazy text of the
