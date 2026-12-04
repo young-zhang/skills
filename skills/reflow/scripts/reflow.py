@@ -5104,9 +5104,20 @@ def reflow_lines(
                 # paragraph text also when line_kind() reads a table row or a
                 # quote: no delimiter row is below it, and has_text is False
                 # for a quote with no paragraph. text_above does not count it,
-                # but a paragraph is open at its end.
+                # but a paragraph is open at its end. When the text of the
+                # quote is a reference definition, as "[r]: /u" in
+                # "- > [r]: /u", markdown-it reads it as a block of its own,
+                # and GitHub keeps the paragraph open (see definition_end()).
+                # So the state at the end is not known then.
                 if has_text and i + 1 == j == n and line_kind([text], 0, width) in ("table", "quote"):
                     open_paragraph_end = n
+                    rest = text[line_start_end(text) :]
+                    if (
+                        rest[:1] == "["
+                        and REF_DEF_RE.match(rest)
+                        and definition_end([rest], 0, width, 0)[0] is not None
+                    ):
+                        known = False
                 if unsure:
                     # See the ref branch above.
                     lazy = text_above = True

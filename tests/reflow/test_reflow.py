@@ -1180,7 +1180,8 @@ class BlockTests(unittest.TestCase):
         # quote of "foo" or "a" through the lazy line "bar" or "b", or in the
         # quote "> > - a" through "b" and "> > x", and is an empty list item
         # left of the list item, markdown-it reads "[r]: /u" as a reference
-        # definition, the tab of ">\t+" goes to column 4, and "--" is a
+        # definition, also in a quote on the line of a list item, as in
+        # "> - > [r]: /u", the tab of ">\t+" goes to column 4, and "--" is a
         # setext underline in the list item. So "=" is a paragraph, "-"
         # makes it a heading, "    b" is indented code, and "c" is a
         # paragraph. Below an open paragraph, "=" and "    b" would be lazy
@@ -1196,6 +1197,8 @@ class BlockTests(unittest.TestCase):
             "> - a\nb\n> c\n> 2.\n",
             "> > - a\nb\n> > x\n> > 2.\n",
             "> [r]: /u\n> -\n",
+            "> - > [r]: /u\n",
+            "> - > - [r]: /u\n",
             "- > a\n>\t+\n",
             "> - a\n>   --\n",
             "- [a]: /u\n>\n> a\n> -|\n",
@@ -1205,6 +1208,16 @@ class BlockTests(unittest.TestCase):
                     self.assertEqual(reflow(quote + tail, width), quote + tail)
         # Below "> <div>", "b" and "c" are a paragraph below the quote.
         self.assertEqual(reflow("> a\n> <div>\nb\nc\n", 80), "> a\n> <div>\nb c\n")
+        # "[r]: /u x" is no reference definition, so both parsers read a
+        # paragraph at the end of the quote, and "b" and "c" are text of one
+        # paragraph in both readings.
+        text = "> - > [r]: /u x\n" + tail
+        self.assertEqual(reflow(text, 80), text.replace("    b\nc", "    b c"))
+        # A label starts with "[", not with a non-breaking space. So both
+        # parsers read "\u00a0[r]: /u" as paragraph text, and "a", "--",
+        # "b", and "c" as lazy text of it.
+        text = "> - > \u00a0[r]: /u\na\n--\nb\nc\n"
+        self.assertEqual(reflow(text, 80), text.replace("b\nc", "b c"))
         # Both parsers read each line as text of the paragraph "a" in the
         # empty list item "-" or "1.", also "=" and the lines below it: "c"
         # goes on in that paragraph through the lazy line "b".
