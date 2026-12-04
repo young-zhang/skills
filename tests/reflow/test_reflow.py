@@ -1247,6 +1247,18 @@ class BlockTests(unittest.TestCase):
             for width in (5, 10, 20, 80):
                 with self.subTest(quote=quote, width=width):
                     self.assertEqual(reflow(quote + tail, width), quote + tail)
+        # No paragraph is open at the end of the quote ">     [a", or of a
+        # quote that ends with "> ***" or a fence. So "b]: /u" is a
+        # paragraph below the quote, and "> [c" starts a new quote with a
+        # definition of its own, which the lines below can go on over.
+        for quote in (
+            ">     [a\nb]: /u\n> [c\nd]: /v\n",
+            "> [a\n> ***\nb]: /u\n> [c\nd]: /v\n",
+            "> [a\n> ```\n> ```\nb]: /u\n> [c\nd]: /v\n",
+        ):
+            for width in (10, 20, 80):
+                with self.subTest(quote=quote, width=width):
+                    self.assertEqual(reflow(quote + tail, width), quote + tail)
         # Below "> <div>", "b" and "c" are a paragraph below the quote.
         self.assertEqual(reflow("> a\n> <div>\nb\nc\n", 80), "> a\n> <div>\nb c\n")
         # "[r]: /u x" is no reference definition, so both parsers read a
@@ -1326,6 +1338,14 @@ class BlockTests(unittest.TestCase):
             return "> [a\n2. b\n" * count + "> [r\ns]: /u\n" + "x\n" * count
 
         self.assertEqual(linear_reflow(self, make_items, 2000), make_items(2000))
+
+        # Each "> [a" goes on with the paragraph of the quote above through
+        # the lazy line "b", so one search reads all the lines below the
+        # first quote.
+        def make_lazy(count: int) -> str:
+            return "> [a\nb\n" * count
+
+        self.assertEqual(linear_reflow(self, make_lazy, 2000), make_lazy(2000))
         # A label starts with "[", not with a non-breaking space. So both
         # parsers read "\u00a0[r]: /u" as paragraph text, and "a", "--",
         # "b", and "c" as lazy text of it.

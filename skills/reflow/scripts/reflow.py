@@ -3890,7 +3890,9 @@ def reflow_lines(
         the run time stays linear. A quote line in the lines read can start
         a quote that ends at or above ``quote_end``. Its lines and the lines
         below it give no new end and no new "]:", so they are not read
-        again.
+        again. That holds because the lines read go on with the paragraph at
+        the end of the quote: the caller must call the function only when a
+        line below the quote can be lazy text of that paragraph.
 
         A definition starts a paragraph, so its label starts a line of
         ``texts``, after any quote markers and list markers. With no such
@@ -4770,9 +4772,8 @@ def reflow_lines(
                 )
             )
             texts_first = inner_first - blank - 1 if inner_first > blank and not from_above else None
-            if keep_quoted_definition(j, inner[blank + 1 :], item_column, first=texts_first):
-                new = lines[i:j]
-            put(i, j, new)
+            # The lines of the quote below its last blank line.
+            tail_texts = inner[blank + 1 :]
             # A line can continue the last paragraph of the quote. But a list
             # item below the quote starts a list, also with a number other
             # than 1 or with no text: that paragraph is not in the same block.
@@ -4941,6 +4942,16 @@ def reflow_lines(
                     )
                 )
             )
+            # A definition can go on below the quote only in a paragraph that
+            # is open at its end, so the lines below need no check when no
+            # line there can be lazy text. A check would read them for this
+            # quote, and keep_quoted_definition() reads a line for one quote
+            # only. Then a quote below them with a definition of its own, as
+            # "> [c" in ">     [a", "b]: /u", "> [c", "d]: /v", would not be
+            # read.
+            if lazy and keep_quoted_definition(j, tail_texts, item_column, first=texts_first):
+                new = lines[i:j]
+            put(i, j, new)
             closed_at_end = known and not table_above and not lazy and j == n
             # When a paragraph can be open at the end of the quote, and the
             # reflow above does not read one there as the parsers do, a line
