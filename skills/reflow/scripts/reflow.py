@@ -666,6 +666,67 @@ def ends_paragraph(line: str, strict: bool) -> bool:
     return is_heading_line(s, strict) or s.startswith(">")
 
 
+def starts_block_below_text(line: str) -> bool:
+    """True if both parsers start a block at ``line``, a line that is not
+    blank and has less than 4 columns of indent, also directly below
+    paragraph text: the line ends any paragraph (see ends_paragraph()), or
+    it is a thematic break or an HTML block of type 1 to 6. Both parsers
+    start an HTML block of type 1 at "<pre", "<script", "<style", or
+    "<textarea" when a space, a tab, a vertical tab, a form feed, a
+    carriage return, ">", or the line end follows (GITHUB_RAW_TAG_RE).
+    """
+    text = line.strip(" \t")
+    return (
+        ends_paragraph(line, True)
+        or bool(RULE_RE.match(text) or RAW_START_RE.match(text) or GITHUB_RAW_TAG_RE.match(text))
+        or html_block_starts(text, True, False)[0]
+    )
+
+
+def markdown_it_html_start(text: str) -> bool:
+    """True if markdown-it starts an HTML block at ``text``, a line with no
+    indent, also directly below paragraph text: a block of type 1 to 6.
+    GitHub can read such a line as paragraph text, as "<search>", "<!a>",
+    or "<pre" and a non-breaking space.
+    """
+    s = text.replace(chr(0), chr(0xFFFD))
+    return bool(
+        MARKDOWN_IT_HTML[0].match(s)
+        or RAW_START_RE.match(s)
+        or LOWERCASE_DECLARATION_RE.match(s)
+        or MARKDOWN_IT_RAW_TAG_RE.match(s)
+        or GITHUB_RAW_TAG_RE.match(s)
+    )
+
+
+def is_plain_text(line: str, width: int) -> bool:
+    """True if ``line`` is paragraph text in any place: below paragraph
+    text, as lazy text, and with no paragraph above it. A setext
+    underline, a delimiter row, and an empty list item are read in another
+    way below a paragraph, so they do not count.
+    """
+    text = line.strip(" \t")
+    return (
+        line_kind([line], 0, width) in ("text", "meta")
+        and not UNDERLINE_RE.match(text)
+        and not MARKER_RE.match(text)
+        and not is_delimiter_row(line, 0)
+    )
+
+
+def is_lazy_row(line: str) -> bool:
+    """True if ``line``, a line with less than 4 columns of indent, is a
+    setext underline or a delimiter row that is no thematic break and no
+    empty list item. Such a line starts no block. Below a paragraph in a
+    quote, outside the quote, both parsers read it as lazy text of that
+    paragraph, and GitHub tries no table in a lazy line.
+    """
+    text = line.strip(" \t")
+    return bool(UNDERLINE_RE.match(text) or is_delimiter_row(line, 0)) and not (
+        RULE_RE.match(text) or MARKER_RE.match(text)
+    )
+
+
 def is_heading_line(text: str, strict: bool) -> bool:
     """True if ``text``, a line with no indent, is an ATX heading.
 
@@ -938,21 +999,27 @@ class LineFinder:
         return m
 
 
-def fence_end(lines: list[str], i: int, marker: str, base: int, finder: LineFinder | None = None) -> int:
+def fence_end(
+    lines: list[str], i: int, marker: str, base: int, finder: LineFinder | None = None, start: int = 0
+) -> int:
     """Return the index after the fenced code block that opens at ``lines[i]``.
 
     ``base`` is the first column of the list item that holds the block, or 0.
     The block ends after its closing fence. It also ends before a line that
     is not blank and is left of ``base``: that line is outside the list item.
     A block with neither goes to the end of ``lines``. ``finder`` is a
-    LineFinder for ``lines``, or None.
+    LineFinder for ``lines``, or None. When ``start`` is past ``i + 1``, the
+    search for the end starts at ``start``, and the result is the end of the
+    block or a line below it.
     """
 
     def left(line: str) -> bool:
         return bool(line.strip(" \t")) and indent_columns(line) < base
 
     finder = finder or LineFinder(lines)
-    j = finder.next(("fence", marker, base), lambda line: left(line) or closes_fence(line, marker, base), i + 1)
+    j = finder.next(
+        ("fence", marker, base), lambda line: left(line) or closes_fence(line, marker, base), max(i + 1, start)
+    )
     return j if j == len(lines) or left(lines[j]) else j + 1
 
 
@@ -1441,6 +1508,85 @@ def has_markdown_it_table(lines: list[str], i: int, j: int, base: int) -> bool:
     return any(indent_columns(lines[k]) < base + 4 and is_markdown_it_table_start(lines, k, base) for k in range(i, j))
 
 
+def ends_in_item_text(lines: list[str]) -> bool:
+    """True if the last of ``lines`` is less than 4 columns past the text
+    column of a list item that starts on a line above it and can be open
+    at the last line, and holds a paragraph at its end when it is read in
+    that item (see quote_line_has_no_paragraph()), as paragraph text or a
+    list item with text. Then the line can end in a paragraph of that
+    item, and is no indented code there.
+
+    Each line is read in the open item with the largest text column at or
+    left of its indent. When that column is at most 3 columns left of the
+    line, the line can start a block there, as "    # b" in "10. a", a
+    heading that ends the paragraph. Further left, the line is indented
+    code, or lazy text below a paragraph.
+
+    A line that is not blank and is left of the text column of an item
+    ends the item, unless it is lazy text of a paragraph. It can be lazy
+    text only directly below a line that can end in a paragraph, and only
+    when it starts no block below paragraph text: a line that does, read
+    in its item (see starts_block_below_text()), ends each item that it is
+    left of, as "# h" below "- a". A line can end in a paragraph when it
+    holds one, read in its item, or when it is directly below such a line
+    and starts no block there, as "    b" or "*". So below "- ```" or
+    "- # a", the line "x" ends the item, and below "- a", it does not.
+
+    A list item line left of the text column of an open item, and less
+    than 4 columns past the block that holds it, starts a list in both
+    readings, also "2." or an empty list item: the item does not hold the
+    line, so the line goes on with no paragraph of it, and it ends each
+    item that it is left of. In "- a", "100. a", "", "    y", "y" is
+    indented code. A list item line in the item that starts no block below
+    paragraph text, as "  2. b" below "- a", is paragraph text. markdown-it
+    ends an item whose text is 5 or more columns past its block at a line
+    with 4 columns of indent past that block that starts a block, as
+    "    #" below "100. a", where GitHub reads lazy text (see ends_item in
+    reflow_lines()). The function reads such a line as lazy text, so the
+    item stays open. Where the function cannot tell, the item stays open,
+    so the result is True more often than the parsers need.
+
+    Each text column goes on the stack and off it once, and a line looks
+    up at most 4 columns, so the time is linear in the length of the
+    lines.
+    """
+    indent_last = indent_columns(lines[-1])
+    text_last = lines[-1].lstrip(" \t")
+    # The text columns of the list items that can be open, smallest first,
+    # and the same columns as a set.
+    stack: list[int] = []
+    open_columns: set[int] = set()
+    # Whether the line above can end in a paragraph.
+    paragraph = False
+    for line in lines[:-1]:
+        text = line.lstrip(" \t")
+        if not text:
+            paragraph = False
+            continue
+        indent = indent_columns(line)
+        held = next((column for column in range(indent, indent - 4, -1) if column in open_columns), 0)
+        # The indent of the line past its item: 4 means 4 or more.
+        past = min(indent - held, 4)
+        read = " " * past + text
+        found = item_columns(line)[0] if past < 4 else []
+        starts = (
+            (past < 4 and starts_block_below_text(read))
+            or not paragraph
+            or bool(found and stack and stack[-1] > indent)
+        )
+        if starts:
+            while stack and stack[-1] > indent:
+                open_columns.discard(stack.pop())
+            stack.extend(found)
+            open_columns.update(found)
+        paragraph = not quote_line_has_no_paragraph("> " + read) or (paragraph and not starts)
+    return any(
+        column in open_columns
+        for column in range(indent_last - 3, indent_last + 1)
+        if column > 0 and not quote_line_has_no_paragraph("> " + " " * (indent_last - column) + text_last)
+    )
+
+
 def item_columns(line: str) -> tuple[list[int], str]:
     """Return the text column of each list item that starts on ``line``,
     and the text of the last one.
@@ -1597,8 +1743,35 @@ def header_region_end(
     return end
 
 
+def ends_lazy_region(line: str) -> bool:
+    """True if ``line``, a line with less than 4 columns of indent, ends a
+    paragraph in both readings of lazy_region_end(), and no paragraph is
+    open below it: an ATX heading, or a quote line whose text past its quote
+    markers is blank, a thematic break, an ATX heading, a fence line, or a
+    list item that ends a paragraph and holds none (see
+    quote_ends_with_no_paragraph()). In both readings a quote line starts or
+    continues a quote and ends the paragraph.
+    """
+    text = line.lstrip(" \t")
+    return is_heading_line(text, True) or (text[:1] == ">" and quote_ends_with_no_paragraph(text))
+
+
+def suffix_minima(values: list[int]) -> list[int]:
+    """Return, for each index p of ``values``, the least of ``values[p:]``."""
+    least = list(values)
+    for p in range(len(least) - 2, -1, -1):
+        least[p] = min(least[p], least[p + 1])
+    return least
+
+
 def lazy_region_end(
-    lines: list[str], i: int, column: int, finder: LineFinder | None = None, indents: list[int] | None = None
+    lines: list[str],
+    i: int,
+    column: int,
+    finder: LineFinder | None = None,
+    indents: list[int] | None = None,
+    margin: int | None = None,
+    ends: list[bool] | None = None,
 ) -> int:
     """Return the end of the lines that stay as they are from ``lines[i]``.
 
@@ -1615,7 +1788,8 @@ def lazy_region_end(
     and is directly below a blank line. Below a line that is not blank, a
     line can be a lazy continuation line again. An ATX heading with less
     than 4 columns of indent that is not indented past ``lines[i]`` is an
-    end too: it ends a paragraph in both readings. A fence or a raw HTML
+    end too: it ends a paragraph in both readings. So is a quote line there
+    that ends a paragraph (see ends_lazy_region()). A fence or a raw HTML
     region among the lines goes on to its closing line in both readings.
 
     ``lines[i]`` can also be the line with the least indent of a reference
@@ -1632,6 +1806,18 @@ def lazy_region_end(
     holds the indent of each line in columns, or -1 for a blank line, or
     is None. A read of an indent from the line takes time in proportion to
     the indent.
+
+    ``margin`` is the indent in columns that an end must not pass, or None
+    for the indent of ``lines[i]``. When the two readings differ only in a
+    paragraph that a quote above ``lines[i]`` can hold at its end, a blank
+    line ends that paragraph and the quote in both readings. Then each line
+    directly below a blank line is an end, and the caller passes
+    sys.maxsize.
+
+    ``ends`` holds for each line whether ends_lazy_region() is True for it
+    and its indent is less than 4 columns, or is None. A read of a quote
+    line takes time in proportion to its length, and below nested list
+    items, the scans from each item can read each line below it.
     """
     n = len(lines)
 
@@ -1640,7 +1826,8 @@ def lazy_region_end(
             return indents[k]
         return indent_columns(lines[k]) if lines[k].strip(" \t") else -1
 
-    margin = indent_columns(lines[i])
+    if margin is None:
+        margin = indent_columns(lines[i])
     j = i
     while j < n:
         line = lines[j]
@@ -1648,7 +1835,7 @@ def lazy_region_end(
         if indent < 0:
             j += 1
             continue
-        heading = indent < 4 and is_heading_line(line.lstrip(" \t"), True)
+        heading = indent < 4 and (ends[j] if ends is not None else ends_lazy_region(line))
         if j > i and indent <= margin and (heading or indent_of_line(j - 1) < 0):
             break
         end = j + 1
@@ -2362,7 +2549,7 @@ def reflow_lines(
     table_max_width: int | None,
     selected: Callable[[int, int], bool] | None = None,
     quote_depth: int = 0,
-    open_at_end: list[bool] | None = None,
+    open_at_end: list[bool | None] | None = None,
 ) -> list[tuple[str, int]]:
     """Reflow ``lines`` and return (text, source index) pairs.
 
@@ -2376,12 +2563,15 @@ def reflow_lines(
     block quotes that hold the lines. Frontmatter exists only at depth 0.
 
     When ``open_at_end`` is a list, the function appends to it False if no
-    paragraph is open at the end of the lines, and True if one can be open.
-    It appends False only for a last block that it reads as the parsers do:
-    a fence, an HTML block that both parsers read, or an empty list item, a
-    setext heading, or a quote with no line above it from the blank line
-    above that the function can read in another way than the parsers, as a
-    table, math, or a line that can be lazy text.
+    paragraph is open at the end of the lines, True if a paragraph is open
+    there for both parsers, and None if it cannot tell. It appends False
+    only for a last block that it reads as the parsers do: a fence, an HTML
+    block that both parsers read, or an empty list item, a setext heading,
+    or a quote with no line above it from the blank line above that the
+    function can read in another way than the parsers, as a table, math, or
+    a line that can be lazy text. It appends True only when the last line
+    is paragraph text of the parsers, with no such line above it, also in a
+    quote at the end whose end it reads as the parsers do.
     """
     out: list[tuple[str, int]] = []
     n = len(lines)
@@ -2500,6 +2690,11 @@ def reflow_lines(
     # the list. With no list open, 4 columns of indent make a line indented
     # code.
     items: list[int] = []
+    # The last list item that starts on a line, for item_paragraph(): its
+    # text column, the text column of the item that holds it or 0, the next
+    # line that item_paragraph() reads, and the block that holds the
+    # paragraph of its text for GitHub, as item_paragraph() gives it.
+    paragraph_item = [-1, 0, 0, 0]
     # True while a line can continue a paragraph in a list item or in a
     # quote: no blank line, heading, rule, or fence came after that block.
     # A Markdown parser reads such a line as text of that paragraph, even
@@ -2516,12 +2711,28 @@ def reflow_lines(
     lazy_end = lazy_margin = 0
     # For each column that keep_lazy_region() called lazy_region_end() with,
     # the end that its last call gave, and the indent of the line of that
-    # call. The same for the last call with any column, and the indexes of
-    # the lines that start a raw region (see starts_raw_region()), which
-    # keep_lazy_region() finds when it needs them first.
+    # call. The same for the last call with any column, with the line of
+    # that call and the suffix_minima() of the indents of the lines that
+    # start a raw region (see starts_raw_region()) from that line to that
+    # end, which keep_lazy_region() computes when it needs them first. And
+    # the indexes of the lines that start a raw region, with the number of
+    # such lines above each line, which keep_lazy_region() finds when it
+    # needs them first.
     lazy_ends: dict[int, tuple[int, int]] = {}
     lazy_any = (0, 0)
+    lazy_start = 0
+    lazy_least: list[int] | None = None
     raw_starts: list[int] | None = None
+    raw_above: list[int] = []
+    # The number of searches that keep_lazy_region() can still start below
+    # a quote from a line that earlier searches keep (see there).
+    quote_searches = 8
+    # The line that quote_rest_end() last walked from, the end that it
+    # gave, the ranges of lines that it went over, and the number of walks
+    # that keep_lazy_region() can still start (see there).
+    rest_start = rest_end = 0
+    rest_jumps: list[int] = []
+    rest_walks = 8
     # The indent of each line in columns, or -1 for a blank line. See
     # indents().
     line_indents: list[int] | None = None
@@ -2538,9 +2749,105 @@ def reflow_lines(
             line_indents = [indent_columns(text) if text.strip(" \t") else -1 for text in lines]
         return line_indents
 
+    line_region_ends: list[bool] | None = None
+
+    def region_ends() -> list[bool]:
+        """Return for each line whether lazy_region_end() can end at it
+        (see ends_lazy_region()). The results are found once, when they are
+        needed first, as for indents().
+        """
+        nonlocal line_region_ends
+        if line_region_ends is None:
+            deep = indents()
+            line_region_ends = [0 <= deep[k] < 4 and ends_lazy_region(text) for k, text in enumerate(lines)]
+        return line_region_ends
+
     # For each line, the index of the first line from it that is not blank,
     # or n. See next_texts().
     line_next_text: list[int] | None = None
+
+    def raw_lines() -> tuple[list[int], list[int]]:
+        """Return the indexes of the lines that start a raw region (see
+        starts_raw_region()), and for each line and for n, the number of
+        such lines above it. Both are found once, when they are needed
+        first, as for indents().
+        """
+        nonlocal raw_starts, raw_above
+        if raw_starts is None:
+            raw_starts = []
+            raw_above = [0] * (n + 1)
+            for k, text in enumerate(lines):
+                raw_above[k] = len(raw_starts)
+                if starts_raw_region(text):
+                    raw_starts.append(k)
+            raw_above[n] = len(raw_starts)
+        return raw_starts, raw_above
+
+    def quote_rest_end(k: int) -> tuple[int, list[int]]:
+        """Return the end of the lines from ``lines[k]`` that stay below a
+        quote whose end the script cannot read, when keep_lazy_region()
+        starts no more searches (see there). Also return the ranges of
+        lines that the walk to that end goes over, as a list of the first
+        index and the end of each range.
+
+        The function walks the lines as lazy_region_end() does with the
+        margin sys.maxsize, for all columns at once. For a column,
+        lazy_region_end() goes from line to line, and from a line that
+        starts a raw region to the end of that region (see raw_region_end()
+        and open_element_end()). The end for no list item is at or below
+        the end in a list item. So the walk reads the end for no list item,
+        and ``reach`` is the farthest end of the regions that it read. Each
+        search reaches a line at or below ``reach``, unless it stopped above
+        it. So at such a line that ends the lines, directly below a blank
+        line or as region_ends() gives, each search stops, and the walk
+        returns it. A region that starts at such a line with less than 4
+        columns of indent ends at the same line for each column, so the walk
+        goes over it. From each line that the walk reads, lazy_region_end()
+        gives this end or a line above it, for any column.
+
+        For a fence that starts above ``reach``, a closing fence above
+        ``reach`` gives an end that changes nothing. So the search for its
+        closing fence starts at ``reach`` (see fence_end()). The searches for
+        fences with markers of other lengths read the lines apart (see
+        LineFinder), and they then read each line about once.
+
+        A region that starts at a line with 4 or more columns of indent
+        starts only in a list item whose text column is at most 3 columns
+        left of the line: for a column further left, the line is indented
+        code. The region ends at the latest at the first line below that is
+        not blank and has at least 4 columns less of indent, as that line is
+        left of the item. The walk reads the lines from ``reach`` to that
+        line, as an end above ``reach`` changes nothing, so it reads each
+        line once.
+        """
+        deep = indents()
+        stops = region_ends()
+        jumps: list[int] = []
+        reach = j = k
+        while j < n:
+            if deep[j] < 0:
+                j += 1
+                continue
+            if j > k and reach <= j and (stops[j] or deep[j - 1] < 0):
+                return j, jumps
+            step = j + 1
+            if starts_raw_region(lines[j]):
+                fence = fence_marker(lines[j])
+                if deep[j] >= 4:
+                    region = max(step, reach)
+                    while region < n and not 0 <= deep[region] <= deep[j] - 4:
+                        region += 1
+                    region = open_element_end(lines, j, region, finder=finder)
+                elif fence and step < reach:
+                    region = fence_end(lines, j, fence, 0, finder, reach)
+                else:
+                    region = open_element_end(lines, j, raw_region_end(lines, j, 0, None, finder), finder=finder)
+                if deep[j] < 4 and reach <= j and region > step:
+                    jumps += [step, region]
+                    step = region
+                reach = max(reach, region)
+            j = step
+        return n, jumps
 
     def next_texts() -> list[int]:
         """Return for each line the index of the first line from it that is
@@ -2556,38 +2863,89 @@ def reflow_lines(
                 line_next_text[k] = k if found[k] >= 0 else line_next_text[k + 1]
         return line_next_text
 
-    # For each line, whether a quote above it can be open, and whether a
-    # line with a "[" is in the lines from the blank line above it to it.
-    # See quote_runs().
-    line_quote_runs: tuple[list[bool], list[bool]] | None = None
+    # For each line, whether a quote above it can be open, whether a line
+    # with a "[" is in the lines from the blank line above it to it, whether
+    # a quote above it can hold an open list item or quote, whether it can
+    # hold an open quote directly in it, whether it can hold an open quote
+    # at any depth, and whether it can hold an open list item. See
+    # quote_runs().
+    line_quote_runs: tuple[list[bool], list[bool], list[bool], list[bool], list[bool], list[bool]] | None = None
 
-    def quote_runs() -> tuple[list[bool], list[bool]]:
-        """Return for each line whether a quote above it can be open, and
+    def quote_runs() -> tuple[list[bool], list[bool], list[bool], list[bool], list[bool], list[bool]]:
+        """Return for each line whether a quote above it can be open,
         whether a line with a "[" is in the lines from the blank line above
-        it to it. The lists are found once, when they are needed first.
+        it to it, whether a quote above it can hold an open list item or
+        quote, whether it can hold an open quote directly in it, with no
+        list item between them, whether it can hold an open quote at any
+        depth, and whether it can hold an open list item. The lists are
+        found once, when they are needed first.
 
         A quote above the line can be open when a line with a quote marker
         in its markers is between the blank line above and the line, and
         no line below the last such line ends any paragraph, as a list
         item "- x" or a heading with less than 4 columns of indent does.
         A new wrap of the lines between keeps each such line, so the
-        result stays the same in a second run.
+        result stays the same in a second run. Such a quote can hold an
+        open list item or quote when a line with a quote marker in these
+        lines also has a list marker or a second quote marker in its
+        markers, or is an empty list item, as "> -", where no space follows
+        the marker. A line without a quote marker starts no block in the
+        quote: it is lazy text, or it ends the quote. The quote can hold an
+        open quote directly in it when such a line starts with two quote
+        markers with only spaces or tabs between them. It can hold an open
+        quote at any depth when such a line has two quote markers in its
+        markers, as "> > a" or "> - > a", and no line below it in the quote
+        has only quote markers, as ">": such a line ends each quote that is
+        deeper than its markers. It can hold an open list item when such a
+        line has a list marker directly after its first quote marker, or is
+        an empty list item there, as "> - a" or "> -", and no line below it
+        ends that item: a quote line whose text after the first marker and
+        one space starts a block below paragraph text with less than 2
+        columns of indent, as "> > a" or "> # h", is left of the text of
+        any such item. A line with only quote markers ends no list item. A
+        list item in a quote in the quote, as in "> > - a", does not count:
+        a blank line ends that quote, and the uses of this list read lines
+        below a blank line.
         """
         nonlocal line_quote_runs
         if line_quote_runs is None:
-            quoted, bracket = [False] * n, [False] * n
-            has_quote = has_bracket = False
+            quoted, bracket, holds, nests = [False] * n, [False] * n, [False] * n, [False] * n
+            nested, listed = [False] * n, [False] * n
+            has_quote = has_bracket = has_holder = has_nest = has_nested = has_item = False
             for k, text in enumerate(lines):
                 if not text.strip(" \t"):
-                    has_quote = has_bracket = False
+                    has_quote = has_bracket = has_holder = has_nest = has_nested = has_item = False
                     continue
-                if ">" in text[: line_start_end(text)]:
+                start = text[: line_start_end(text)]
+                if ">" in start:
                     has_quote = True
+                    # The markers after the first quote marker, and the text
+                    # after that marker and one space.
+                    inner_start = start[start.index(">") + 1 :].lstrip(" \t")
+                    inner = text[text.index(">") + 1 :]
+                    inner = inner[1:] if inner[:1] == " " else inner
+                    if inner_start[:1] not in ("", ">") or (not inner_start and MARKER_RE.match(text[len(start) :])):
+                        has_item = True
+                    elif (
+                        inner.strip(" \t")
+                        and indent_columns(inner) < 2
+                        and (inner.lstrip(" \t")[:1] == ">" or starts_block_below_text(inner))
+                    ):
+                        has_item = False
+                    has_holder = (
+                        has_holder
+                        or start.count(">") > 1
+                        or bool(start.strip(" \t>"))
+                        or bool(MARKER_RE.match(text[len(start) :]))
+                    )
+                    has_nest = has_nest or bool(re.match(r"[ \t]*>[ \t]*>", start))
+                    has_nested = start.count(">") > 1 or (has_nested and bool(text.strip(" \t>")))
                 elif indent_columns(text) < 4 and ends_paragraph(text, True):
-                    has_quote = False
+                    has_quote = has_holder = has_nest = has_nested = has_item = False
                 has_bracket = has_bracket or "[" in text
-                quoted[k], bracket[k] = has_quote, has_bracket
-            line_quote_runs = (quoted, bracket)
+                quoted[k], bracket[k], holds[k], nests[k] = has_quote, has_bracket, has_holder, has_nest
+                nested[k], listed[k] = has_nested, has_item
+            line_quote_runs = (quoted, bracket, holds, nests, nested, listed)
         return line_quote_runs
 
     # For each base that tried_delimiter() was called with, the line of its
@@ -2609,12 +2967,46 @@ def reflow_lines(
     below_empty = False
     # True when no line from the blank line above, or from the first line,
     # is read in a way that can leave text_above, text_in, and lazy other
-    # than the parsers read them, as a table, an HTML block, math, or a
-    # line that can be lazy text. And True when the last block, as the
-    # loop reads it, ends any paragraph at the end of the lines. See
-    # open_at_end.
+    # than the parsers read them, as an HTML block that ends at a blank
+    # line, math, or a line that can be lazy text. And True when the last
+    # block, as the loop reads it, ends any paragraph at the end of the
+    # lines. See open_at_end.
     known = True
+    # True when a table is in the lines from the blank line above, or from
+    # the first line, with no heading, thematic break, fence, or HTML block
+    # that both parsers end at a line (see starts_raw_region()) below it.
+    # The parsers can read another number of lines as its rows, so then the
+    # state is not known. Both end the table at such a block, and read the
+    # lines below it in the same way.
+    table_above = False
+    # The index past the last fence or HTML block that both parsers end at
+    # a line (see starts_raw_region()). The lines in it are no paragraph
+    # text.
+    raw_end = 0
+    # The line from which lines stay below text below a quote or a list
+    # item whose end the script cannot read, or -1, and the column and the
+    # margin of the lines that stay from it (see keep_unsure_lines()).
+    item_keep, item_keep_column, item_keep_margin = -1, 0, sys.maxsize
+    # The line below an open list item where the script starts to read the
+    # lines in other blocks than the parsers, or -1, and the column, the
+    # margin, and the base for the lines that stay from it, whether
+    # markdown-it ends the item at the line, and whether the line makes the
+    # paragraph above it a heading or a table header (see keep_open_item()).
+    open_item_stop, open_item_args = -1, (0, 0, 0, False, False)
     closed_at_end = False
+    # The index past the last lines at whose end both parsers read a
+    # paragraph open, or -1: a quote with a paragraph open at its end for
+    # both parsers (see the quote branch), paragraph text that is no table
+    # for either parser (see the branch of tables), the text of a list item
+    # on the last line, and lazy text of such a paragraph directly below
+    # them, as a line of plain text with 4 columns of indent or a line of
+    # "=" or "--" (see is_lazy_rule).
+    open_paragraph_end = -1
+    # The first column of the block that holds that paragraph. A line at or
+    # right of it is in that block, where a line of "=" is a setext
+    # underline and no lazy text. A paragraph in a quote holds no line with
+    # no quote marker, so then no column counts (sys.maxsize).
+    open_paragraph_column = sys.maxsize
     # The index past the last quote line, and the end of the lines that
     # stay below a quote marker indented 4 columns (see the branch of
     # indented code).
@@ -2629,15 +3021,21 @@ def reflow_lines(
             items.pop()
         found, text = item_columns(line)
         items.extend(found)
+        if found:
+            quote = text[:1] == ">"
+            body = text[1:].lstrip(" \t") if quote else text
+            block = (2 if quote else 1) if body.strip(" \t") and is_plain_text(body, width) else 0
+            paragraph_item[:] = [found[-1], items[-2] if len(items) > 1 else 0, i + 1, block]
         below_empty = not text.strip(" \t")
         return text
 
     # The end of the lines that the last call of indented_text_end() kept.
     text_end = 0
 
-    def keep_lazy_region(k: int, column: int) -> None:
-        """Keep the lines that lazy_region_end() gives for ``lines[k]`` and
-        ``column``.
+    def keep_lazy_region(k: int, column: int, margin: int | None = None, quote: bool = False) -> None:
+        """Keep the lines that lazy_region_end() gives for ``lines[k]``,
+        ``column``, and ``margin``. A ``margin`` of None stands for the
+        indent of ``lines[k]``.
 
         For a line in the lines that the last call for ``column`` kept, and
         not left of the line of that call, the end is the same or before.
@@ -2650,23 +3048,413 @@ def reflow_lines(
         one, the end is the same or before too. Each nested list item has a
         column of its own, so without this rule each item would search to
         the end of the list.
+
+        The check reads the least indent of these raw regions from the
+        suffix_minima() of the last call with any column, which it computes
+        once for each call from the raw regions in the lines of that call.
+        Each call reads those lines anyway, so the checks add time in
+        proportion to the lines that the calls read. ``lines[k]`` is never
+        above the line of an earlier call: the main loop goes past the line
+        of each call.
+
+        Below nested list items, a raw region left of each column, as a
+        fence at column 0 below a long region, still makes each column
+        search to it. ``quote`` is True for the lines below a quote whose
+        end the script cannot read. Below nested list items with such a
+        quote in each, the search for each column would read the lines
+        below again. So after a search that starts below the lines that
+        stay, at most 8 such searches (quote_searches) can start in the
+        lines that stay. Past that, the lines from ``lines[k]`` to the end
+        that quote_rest_end() gives stay as they are. Keeping lines is safe.
+        That end is at or below the end of a search for any column, from
+        each line that its walk reads. So a call from such a line returns
+        at once. The main loop can read a region that the walk went over in
+        another way, and call the function from a line in it. Then the
+        function walks again, at most 8 times (rest_walks), and past that,
+        each line from ``lines[k]`` stays as it is. The next search that
+        starts below the lines that stay starts below each line that the
+        searches and walks before it read. So the searches read each line at
+        most 9 times, and the walks at most 8 times. A second run keeps the
+        same lines, so it counts the same searches.
         """
-        nonlocal frozen, lazy_any, raw_starts
-        margin = indent_columns(lines[k])
+        nonlocal frozen, lazy_any, lazy_start, lazy_least, quote_searches
+        nonlocal rest_start, rest_end, rest_jumps, rest_walks
+        if margin is None:
+            margin = indent_columns(lines[k])
         end, last_margin = lazy_ends.get(column, (0, 0))
         if k >= end or margin < last_margin:
             end, last_margin = lazy_any
-            if k < end and margin >= last_margin:
-                if raw_starts is None:
-                    raw_starts = [j for j, text in enumerate(lines) if starts_raw_region(text)]
-                deep = indents()
-                start = bisect.bisect_left(raw_starts, k)
-                stop = bisect.bisect_left(raw_starts, end, start)
-                if all(deep[j] >= max(column, 0) + 4 for j in raw_starts[start:stop]):
+            if lazy_start <= k < end and margin >= last_margin:
+                starts, above = raw_lines()
+                start, stop = above[lazy_start], above[end]
+                if lazy_least is None:
+                    deep = indents()
+                    lazy_least = suffix_minima([deep[j] for j in starts[start:stop]])
+                first = above[k]
+                if first == stop or lazy_least[first - start] >= max(column, 0) + 4:
                     return
-            end = lazy_region_end(lines, k, column, finder, indents())
+            if k >= frozen:
+                quote_searches = rest_walks = 8
+            elif quote:
+                if not quote_searches:
+                    if rest_start <= k < rest_end and bisect.bisect_right(rest_jumps, k) % 2 == 0:
+                        return
+                    if not rest_walks:
+                        frozen = n
+                        return
+                    rest_walks -= 1
+                    rest_start = k
+                    rest_end, rest_jumps = quote_rest_end(k)
+                    frozen = max(frozen, rest_end)
+                    return
+                quote_searches -= 1
+            end = lazy_region_end(lines, k, column, finder, indents(), margin, region_ends())
             lazy_ends[column] = lazy_any = (end, margin)
+            lazy_start, lazy_least = k, None
             frozen = max(frozen, end)
+
+    def item_paragraph(k: int, column: int) -> int:
+        """Return the block that holds a paragraph open for GitHub at
+        ``lines[k]``, when that paragraph starts in the text of the last
+        list item that starts on a line, and that item has the text column
+        ``column``: 1 for the item, 2 for a quote at the start of its text,
+        as "> a" in "100. > a", and 0 when the block is not known.
+
+        The block holds the paragraph when the text of the item, or of the
+        quote, is paragraph text, and each line below the item line to
+        ``lines[k]`` goes on with the paragraph for GitHub: paragraph text
+        with its indent removed, a line with 4 or more columns of indent
+        past the item that holds the item, or past column 0, and left of
+        ``column``, or a line with 4 or more columns of indent past
+        ``column``. When the quote holds the paragraph, so does a line less
+        than 4 columns past ``column`` that is_lazy_row() accepts. GitHub
+        starts no block at such a line, so it is lazy text of the
+        paragraph, or text of it. A blank line, or a line that
+        starts a block in the item, as "     > b", can end the paragraph or
+        start another block that holds the next one, so the block is then
+        not known.
+
+        The main loop calls the function with ``k`` in order, so it reads
+        each line at most once for each list item line.
+        """
+        item_column, outer, start, block = paragraph_item
+        while block and start <= k:
+            text = lines[start]
+            indent = indent_columns(text)
+            if not text.strip(" \t") or not (
+                is_plain_text(text.lstrip(" \t"), width)
+                or outer + 4 <= indent < item_column
+                or indent >= item_column + 4
+                or (block == 2 and is_lazy_row(text.lstrip(" \t")))
+            ):
+                block = 0
+            start += 1
+        paragraph_item[2:] = [start, block]
+        return block if item_column == column else 0
+
+    def keep_unsure_lines(
+        k: int,
+        column: int,
+        margin: int = sys.maxsize,
+        base: int = 0,
+        code_above: bool = False,
+        holder: int = 0,
+    ) -> bool:
+        """Keep the lines from ``lines[k]``, where the two readings of the
+        parsers can put the lines in other blocks: lazy text of a paragraph
+        in a quote or a list item above, or a new block. ``column`` is the
+        first column of the list item that holds the lines in one reading,
+        or 0. ``base`` is the first column of the list item that holds them
+        in both readings, or a column left of it, as 0. The checks below
+        read each line with ``base`` columns less of indent: a line less
+        than 4 columns past ``base`` is no indented code in either reading.
+        ``margin`` is the indent that an end of the lines must not pass
+        (see lazy_region_end()). Below a quote, a blank line ends the
+        paragraph and the quote in both readings, so no indent counts
+        (sys.maxsize). Below a list item, a line indented past ``margin``
+        below a blank line can be in the item in one reading only. Return
+        True if the lines from ``lines[k]`` to the end are paragraph text
+        (see below): both readings then have a paragraph open at the end.
+
+        ``code_above`` is True when markdown-it ends a list item at
+        ``lines[k - 1]`` and reads indented code there, and GitHub reads
+        lazy text of a paragraph of the item, left of ``column`` (see
+        ends_item in the main loop). markdown-it then reads the lines with 4
+        columns of indent past ``base`` directly below as more indented
+        code, and so does the script, so the checks start below them. With
+        no paragraph open for markdown-it, and a block other than the
+        paragraph around the line for GitHub, a list item or a quote line
+        starts a block in both readings there, also "2." or an empty list
+        item. Below paragraph text, a line with 4 columns of indent past
+        ``base`` is paragraph text for markdown-it. When it is left of
+        ``column``, it is paragraph text for GitHub too. GitHub reads a line
+        at ``column`` or right of it in the item, as "     :-", a delimiter
+        row below the lazy line "a". ``holder`` is the block that holds the
+        paragraph for GitHub (see item_paragraph()). With 1, the item holds
+        it, and GitHub reads such a line as paragraph text, as "     +" or
+        "     2. x", unless it starts a block below paragraph text, or is a
+        setext underline or a delimiter row. With 2, a quote at the start
+        of the item text holds it, as "> a" in "100. > a", and the line is
+        in the item and not in that quote. GitHub then starts any block
+        there, also "+", and reads a setext underline or a delimiter row
+        that is no thematic break and no empty list item, and a line with 4
+        columns of indent past ``column``, as lazy text of the paragraph:
+        it makes no heading and no table in the quote. With 0, the line
+        must be plain text in the item. A quote line that
+        ends the text starts a quote in both readings. A delimiter row
+        directly below, as ":---", is paragraph text in both readings:
+        markdown-it reads no table with no header row above it, and GitHub
+        reads no table in a line left of the list item that holds the
+        paragraph.
+
+        With or without ``code_above``, a line of "=" or "--" directly
+        below is paragraph text in both readings: lazy text of a paragraph
+        that the line does not continue in its block, or text with no
+        paragraph above it. Neither parser reads a setext underline there.
+
+        A line that ends any paragraph above it, as a heading, a list item
+        with text and a bullet or the number 1, a thematic break, or a
+        fence, starts the same block in both readings, so then no line
+        needs to stay. Neither does a blank line below a quote. Nor does
+        any other list item line with no "|", as "2. z" or "+". Below a
+        quote, markdown-it ends the quote at it, as at any block that ends
+        a quote, and GitHub reads it outside the quote, so not in its
+        paragraph, where it starts a list. Below a line where markdown-it
+        ends the quotes or a list item, the line is less than 4 columns past
+        ``base``, so left of the list item, and the same holds.
+
+        Paragraph text is one paragraph in both readings: lazy text of the
+        paragraph above, or a new paragraph. Below such text, a line with 4
+        columns of indent past ``base`` whose text is plain text goes on
+        with that paragraph in both readings. So the text wraps as it does
+        below a paragraph, when the line below it is blank, or is no quote
+        line and starts a block also below paragraph text, as a heading,
+        "***", an HTML comment, or "<pre>" (see starts_block_below_text()).
+        A line such as "---" below the text can be a setext underline in one
+        reading only, so the lines stay then. Lazy text that a reference
+        definition in the quote can go on over stays (see
+        keep_quoted_definition()).
+
+        A list item line below the text that starts no block below
+        paragraph text, as "2. z" or "+", starts a list below lazy text, and
+        is text of a new paragraph. A new wrap of the text above it changes
+        neither reading. So the text wraps, and the lines stay from the item
+        line (item_keep). The text is a paragraph of its own in the main
+        loop, so the next block starts at the item line. When the item text
+        is paragraph text, and so is each line below it up to a blank line
+        or a line with less than 4 columns of indent past ``base`` that
+        starts a block below paragraph text, those lines are paragraph text
+        in both readings too: text of the item, or of a paragraph that goes
+        on over the item line. Then they wrap as the item, and the lines
+        stay from the line below them, where the main loop ends the item.
+        Below a list item, the lines also stay from a blank line below the
+        text.
+        """
+        nonlocal item_keep, item_keep_column, item_keep_margin
+
+        def in_base(text: str) -> str:
+            indent = indent_columns(text)
+            return text if not base or indent < base else " " * (indent - base) + text.lstrip(" \t")
+
+        if code_above:
+            while k < n and lines[k].strip(" \t") and indent_columns(in_base(lines[k])) >= 4:
+                k += 1
+        if k >= n:
+            return False
+        line_below = in_base(lines[k])
+        blank = not line_below.strip(" \t")
+        start = line_below.lstrip(" \t")
+        same_below = (
+            not blank
+            and indent_columns(line_below) < 4
+            and (start[:1] != ">" or code_above)
+            and (
+                ends_paragraph(line_below, True)
+                or bool(RULE_RE.match(line_below.strip(" \t")))
+                or (code_above and start[:1] == ">")
+                or bool((code_above or "|" not in start) and (LIST_RE.match(start) or MARKER_RE.match(start)))
+            )
+        )
+        if same_below or (blank and margin == sys.maxsize):
+            return False
+        plain_end = k
+        while plain_end < n:
+            text = in_base(lines[plain_end])
+            if code_above and plain_end > k and text.strip(" \t") and indent_columns(text) >= 4:
+                indent = indent_columns(lines[plain_end])
+                past = " " * min(indent - column, 4) + lines[plain_end].lstrip(" \t")
+                stripped = past.strip(" \t")
+                if holder == 2:
+                    in_text = (
+                        indent >= column + 4
+                        or is_plain_text(past, width)
+                        or (
+                            bool(UNDERLINE_RE.match(stripped) or is_delimiter_row(past, 0))
+                            and not RULE_RE.match(stripped)
+                            and not MARKER_RE.match(past)
+                        )
+                    )
+                elif holder == 1:
+                    in_text = not (
+                        is_delimiter_row(past, 0)
+                        or (indent < column + 4 and bool(starts_block_below_text(past) or UNDERLINE_RE.match(stripped)))
+                    )
+                else:
+                    in_text = is_plain_text(past, width)
+                if indent >= column and not in_text:
+                    break
+                plain_end += 1
+                continue
+            if (
+                plain_end == k
+                and indent_columns(text) < 4
+                and (UNDERLINE_RE.match(text.strip(" \t")) or (code_above and is_delimiter_row(text, 0)))
+            ):
+                plain_end += 1
+                continue
+            if plain_end > k and indent_columns(text) >= 4 and is_plain_text(text.lstrip(" \t"), width):
+                plain_end += 1
+                continue
+            if indent_columns(text) >= 4 or not is_plain_text(text, width):
+                break
+            plain_end += 1
+        plain_below = in_base(lines[plain_end]) if plain_end < n else ""
+        below_text = plain_below.strip(" \t")
+        plain_ends = not below_text or (
+            indent_columns(plain_below) < 4
+            and (below_text[:1] != ">" or code_above)
+            and not UNDERLINE_RE.match(below_text)
+            and starts_block_below_text(plain_below)
+        )
+        item_line = (
+            indent_columns(plain_below) < 4
+            and below_text[:1] != ">"
+            and "|" not in below_text
+            and not UNDERLINE_RE.match(below_text)
+            and bool(LIST_RE.match(plain_below) or MARKER_RE.match(plain_below))
+        )
+        if plain_end == k or not (plain_ends or item_line):
+            keep_lazy_region(k, column, margin, quote=True)
+        elif not plain_ends or (not below_text and margin < sys.maxsize):
+            item_end = plain_end
+            item = LIST_RE.match(plain_below) if item_line else None
+            if item and is_plain_text(item.group(4), width):
+                end = plain_end + 1
+                while end < n and is_plain_text(lines[end].lstrip(" \t"), width):
+                    end += 1
+                line_end = in_base(lines[end]) if end < n else ""
+                if not line_end.strip(" \t") or (indent_columns(line_end) < 4 and starts_block_below_text(line_end)):
+                    item_end = end
+            item_keep, item_keep_column, item_keep_margin = item_end, column, margin
+        return plain_end == n > k
+
+    def keep_open_item(k: int, column: int, margin: int, base: int) -> None:
+        """Find the line from which the script reads the lines from
+        ``lines[k]`` in other blocks than the parsers, and set
+        open_item_stop to it. ``lines[k - 1]`` is lazy text of the paragraph
+        of a list item with text column ``column`` for both parsers,
+        ``margin`` columns in, and the script ends the item there. ``base``
+        is the first column of the block left of the item, or 0. The main
+        loop keeps the lines from that line when it reaches it (see
+        keep_below_open_item()). A keep at once would keep the lazy text
+        above that line too, as the blocks above ``frozen`` stay.
+
+        Both parsers keep the item open below the line, and the script
+        reads the lines below in the same way, up to the first of these:
+
+        - A line less than 4 columns past ``base`` that starts a block
+          below paragraph text, or a list item line there. It ends the item
+          in all readings, so no line needs to stay.
+        - A blank line. The item goes on below it in both readings, and
+          the script reads a line in the item below it as indented code.
+          See keep_below_open_item().
+        - A line left of ``column`` where markdown-it ends the item (see
+          ends_item in the main loop). The lines below it stay as
+          keep_unsure_lines() gives.
+        - A line in the item that starts a block below paragraph text, or
+          that is a setext underline or a delimiter row there. The script
+          reads indented code there, so the lines below it stay as
+          keep_unsure_lines() gives. The underline or the delimiter row
+          makes the paragraph above it a heading or a table header, so the
+          main loop keeps that paragraph as it is. A delimiter row whose
+          number of cells differs from that of the line above, which makes
+          no table in either reading, stops the scan too: a new wrap of
+          the line above it, or of the row into other text, can give a
+          line above the row, or above a later row of the paragraph, with
+          the same number of cells, and GitHub then reads a table. A
+          line that is_lazy_row() accepts does not stop the scan when a
+          quote at the start of the item text holds the paragraph (see
+          item_paragraph()): both parsers read it as lazy text of the
+          paragraph in the quote.
+        - A line in the item that is no plain text, when a quote above can
+          hold the paragraph, as "> a" in "100. > a". There the line is in
+          the item and not in the quote, and both parsers start a block
+          there also when it cannot start one below paragraph text, as "+"
+          or "2. x".
+
+        markdown-it also ends the item at a line left of ``column`` where
+        it starts an HTML block that GitHub does not, as "<search>" (see
+        markdown_it_html_start()).
+
+        Lazy text goes on in the paragraph for all readings, also a list
+        item line left of ``column`` with 4 columns of indent past
+        ``base``. Each line is read once: the script ends the item at
+        ``lines[k - 1]``, so the main loop calls the function again only
+        below a line where the scan stops.
+        """
+        nonlocal open_item_stop, open_item_args
+        ends = header = False
+        while k < n:
+            line = lines[k]
+            text = line.lstrip(" \t")
+            if not text:
+                break
+            indent = indent_columns(line)
+            if indent < base + 4:
+                past = " " * (indent - base) + text if indent >= base else line
+                if starts_block_below_text(past) or LIST_RE.match(past) or MARKER_RE.match(past):
+                    return
+            elif indent < column:
+                if text[:1] == ">" or (
+                    (starts_block_below_text(text) or markdown_it_html_start(text))
+                    and not (LIST_RE.match(text) or MARKER_RE.match(text))
+                ):
+                    margin, ends = indent, True
+                    break
+            elif indent < column + 4:
+                past = " " * (indent - column) + text
+                if UNDERLINE_RE.match(text.rstrip(" \t")) or is_delimiter_row(past, 0):
+                    if item_paragraph(k - 1, column) == 2 and is_lazy_row(past):
+                        k += 1
+                        continue
+                    header = True
+                    break
+                if starts_block_below_text(past) or (quote_runs()[0][k] and not is_plain_text(past, width)):
+                    break
+            k += 1
+        if k < n:
+            open_item_stop, open_item_args = k, (column, margin, base, ends, header)
+
+    def keep_below_open_item(k: int) -> bool:
+        """Keep the lines from ``lines[k]``, the line that keep_open_item()
+        found, and return False if the state at the end of the lines is
+        not known. Below any line other than a blank line, the lines stay
+        as keep_unsure_lines() gives.
+
+        Below a blank line, both parsers keep the item open. The script
+        reads each line with 4 or more columns of indent past ``base`` as
+        indented code there, and keeps it as it is. In both readings, the
+        first line below with less indent is lazy text of a paragraph at
+        the end of the item, or starts a new block, as when the script
+        reads it below indented code. So the lines from that line stay as
+        keep_unsure_lines() gives.
+        """
+        column, margin, base, ends, _ = open_item_args
+        if not lines[k].strip(" \t"):
+            while k < n and (not lines[k].strip(" \t") or indent_columns(lines[k]) >= base + 4):
+                k += 1
+            return k == n or keep_unsure_lines(k, column, margin, base)
+        return keep_unsure_lines(k + 1, column, margin, base, ends, item_paragraph(k - 1, column) if ends else 0)
 
     def tried_delimiter(k: int, base: int) -> bool:
         """True if GitHub can have tried a delimiter row in the paragraph
@@ -2751,6 +3539,12 @@ def reflow_lines(
         return False
 
     while i < n:
+        if 0 <= item_keep <= i:
+            keep_lazy_region(item_keep, item_keep_column, item_keep_margin, quote=True)
+            item_keep = -1
+        if 0 <= open_item_stop <= i:
+            known = keep_below_open_item(open_item_stop) and known
+            open_item_stop = -1
         line = lines[i]
         lead = indent_of(line)
         kind = line_kind(lines, i, width)
@@ -2763,7 +3557,7 @@ def reflow_lines(
             if below_empty and items:
                 items.pop()
             keep(i, i + 1)
-            lazy = text_above = below_empty = False
+            lazy = text_above = below_empty = table_above = False
             known = True
             i += 1
             continue
@@ -2804,8 +3598,11 @@ def reflow_lines(
         new_lazy = i >= lazy_end or margin < lazy_margin
         indented = "`" in line and margin >= next((column for column in reversed(items) if column <= margin), 0) + 4
         if new_lazy and lazy and items and margin < items[-1] and (continues or indented or kind in ("text", "math")):
-            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder, indents()), margin
+            lazy_end, lazy_margin = lazy_region_end(lines, i, items[-1], finder, indents(), None, region_ends()), margin
             frozen = max(frozen, lazy_end)
+        # The text column of the list item that the line is left of, while
+        # a paragraph in that item can be open, or -1 (see ends_item).
+        left_column = items[-1] if lazy and items and margin < items[-1] else -1
         if not continues:
             while items and margin < items[-1]:
                 items.pop()
@@ -2821,10 +3618,12 @@ def reflow_lines(
         item_column = list_content if list_content is not None and margin >= list_content else 0
         # The value of text_in for paragraph text that starts or goes on at
         # this line. Text that continues the paragraph above is in the same
-        # block. Directly below a quote, text can be lazy text of the quote.
+        # block. Directly below a quote, text can be lazy text of the quote,
+        # also of a quote in a list item, as "Key: v" below "- > a". Then the
+        # block is not known.
         if text_above:
             holder = text_in
-        elif continues and list_content is not None:
+        elif continues and list_content is not None and not quote_runs()[0][i - 1]:
             holder = list_content
         elif lazy:
             holder = -1
@@ -2877,16 +3676,98 @@ def reflow_lines(
             # the end only past lines indented 4 columns past their block,
             # which both parsers read as indented code. So each line is read
             # once.
-            if (
+            quote_below = (
                 is_code
                 and line.lstrip(" \t")[:1] == ">"
                 and (i == quote_lines_end or (lazy and i > 0 and quote_runs()[0][i - 1]))
-            ):
+            )
+            if quote_below:
                 quote_lines_end = i + 1
                 if i >= quote_code_end:
                     column = list_content if list_content is not None else 0
-                    quote_code_end = lazy_region_end(lines, i, column, finder, indents())
+                    quote_code_end = lazy_region_end(lines, i, column, finder, indents(), None, region_ends())
                     frozen = max(frozen, quote_code_end)
+            # markdown-it marks a lazy line of a quote with an indent of -1.
+            # A quote in that quote checks such a line for a block start with
+            # no check of its indent. So below a paragraph in a quote in a
+            # quote, as "> > a" or "> - > a", markdown-it ends the quotes at a
+            # line with 4 columns of indent whose text starts a block, as
+            # "    # b", "    +", or "    > b", and reads indented code there.
+            # GitHub reads lazy text of that paragraph. Below a quote of one
+            # level, both parsers read such a line as lazy text.
+            block_text = line.lstrip(" \t")
+            ends_quotes = (
+                is_code
+                and quote_runs()[4][i]
+                and (
+                    block_text[:1] == ">"
+                    or bool(LIST_RE.match(block_text) or MARKER_RE.match(block_text))
+                    or starts_block_below_text(block_text)
+                    or markdown_it_html_start(block_text)
+                )
+            )
+            # In a list item, markdown-it also checks a line left of the item
+            # text for a block start with no check of its indent. So below a
+            # paragraph of an item whose text is 5 or more columns past its
+            # block, as "  1. a" or "100. a", markdown-it ends the paragraph
+            # and the item at a line with 4 columns of indent past that block
+            # whose text starts a block, as "    # b" or "    > b", and reads
+            # indented code there. It checks the indent of a list marker
+            # against the block that holds the list, so "    - b" does not
+            # end the item. GitHub reads lazy text of the paragraph. An HTML
+            # block that only markdown-it starts there, as "<search>", ends
+            # the item too.
+            ends_item = (
+                is_code
+                and left_column >= 0
+                and (block_text[:1] == ">" or starts_block_below_text(block_text) or markdown_it_html_start(block_text))
+                and not (LIST_RE.match(block_text) or MARKER_RE.match(block_text))
+            )
+            # Indented code with no paragraph text above it and with no list
+            # item line above it is indented code for both parsers, so no
+            # paragraph is open at its end. A ">" that markdown-it reads as a
+            # line of the quote above can start a paragraph in that quote.
+            if j == n:
+                closed_at_end = (
+                    is_code
+                    and known
+                    and not (lazy or text_above or table_above or quote_below)
+                    and i != open_paragraph_end
+                    and i < min(first_item, markdown_it_only)
+                )
+            # Indented code cannot start directly below lines at whose end
+            # both parsers read a paragraph open, so the line is lazy text of
+            # that paragraph, unless markdown-it ends the quotes or the list
+            # item there, or reads a line of a quote above whose text is no
+            # paragraph text, as ">       >" below "> a". Its text ends the
+            # paragraph there. Paragraph text, as "b" in "    > b", goes on
+            # with the paragraph.
+            quote_text_ends = quote_below and not is_plain_text(block_text[1:].lstrip(" \t"), width)
+            if is_code and i == open_paragraph_end and not (ends_quotes or ends_item or quote_text_ends):
+                open_paragraph_end = j
+            # Where markdown-it ends the quotes or the list item, the two
+            # readings put the lines below in other blocks, as below a quote
+            # whose end the script cannot read (see keep_unsure_lines()).
+            # GitHub keeps the item open below a blank line, so there a line
+            # indented past this line can be in the item for GitHub only.
+            # Paragraph text from the line below to the end of the lines
+            # holds a paragraph open at the end in both readings.
+            if ends_item or (ends_quotes and lazy):
+                if ends_item:
+                    base = list_content if list_content is not None else 0
+                    text_to_end = keep_unsure_lines(
+                        j, left_column, margin, base, True, item_paragraph(i - 1, left_column)
+                    )
+                else:
+                    text_to_end = keep_unsure_lines(j, list_content if list_content is not None else 0)
+                known = known and text_to_end
+            elif is_code and left_column >= 0:
+                # Both parsers read any other such line as lazy text of the
+                # paragraph of the item, as "    - b" or "    <span>" below
+                # "  1. a". The script ends the item at the line (see the
+                # loop that ends list items above). See keep_open_item().
+                base = list_content if list_content is not None else 0
+                keep_open_item(j, left_column, margin, base)
             if not is_code:
                 lazy = True
                 known = False
@@ -2923,7 +3804,8 @@ def reflow_lines(
         if fence:
             j = fence_end(lines, i, fence, item_column, finder)
             keep(i, j)
-            lazy = text_above = False
+            lazy = text_above = table_above = False
+            raw_end = j
             closed_at_end = j == n
             i = j
             continue
@@ -2949,16 +3831,29 @@ def reflow_lines(
         if kind in ("heading", "rule", "ref", "shell", "definition", "meta", "marker"):
             # A line with only a list marker, such as "-" or "1.", is an
             # empty list item, except directly below paragraph text in the
-            # same block, and in a list item whose paragraph can be open. A
+            # same block, and in a list item whose paragraph can be open.
+            # When the script knows the block of the paragraph text above,
+            # only that block counts: in "-", "  - z", "  +", the "+" is left
+            # of the text of "- z", so it is an empty list item. A
             # line below the empty item that is indented to its text column
             # is in the item. Below text that can be lazy text of a quote
-            # (text_in is -1), the line is text too.
+            # (text_in is -1), the line is text too. But below lazy text, the
+            # parsers read an empty list item, as "+" in "> > b", "> a",
+            # "> +": the block that holds the line holds no paragraph. And
+            # below a paragraph that can be open in a list item, the line can
+            # be lazy text of a quote too. So the state is not known then.
             if MARKER_RE.match(line):
                 block = list_content if list_content is not None else 0
-                in_paragraph = (text_above and text_in <= block) or (lazy and bool(items) and margin >= items[-1])
+                in_paragraph = text_above and text_in <= block
+                if not (text_above and text_in >= 0):
+                    in_paragraph = in_paragraph or (lazy and bool(items) and margin >= items[-1])
+                if in_paragraph and not (text_above and text_in >= 0):
+                    known = False
                 # Below paragraph text of its block, "-" is a setext
                 # underline. In any other place, it is an empty list item.
-                closed_at_end = known and i + 1 == n and (not in_paragraph or line.strip(" \t") == "-")
+                closed_at_end = (
+                    known and not table_above and i + 1 == n and (not in_paragraph or line.strip(" \t") == "-")
+                )
                 if not in_paragraph:
                     open_items(line)
                     lazy = text_above = False
@@ -2967,14 +3862,41 @@ def reflow_lines(
                     # paragraph. No line can continue the paragraph below it.
                     lazy = False
             if (kind == "heading" and not is_text) or RULE_RE.match(line.strip(" \t")):
-                lazy = False
+                lazy = table_above = False
+            # A setext underline cannot be lazy text. So a line of "=" or
+            # "--" that can continue a paragraph (see continues) is lazy text
+            # of it when that paragraph is open for both parsers: directly
+            # below lines at whose end both read a paragraph open, left of
+            # the block of that paragraph (open_paragraph_column), or below
+            # paragraph text of a block right of the line, as "--" below
+            # "- a". The paragraph stays open, and the state stays known. A
+            # line of "=" in that block is a setext underline, as the second
+            # "=" in "- a", "=", "    =".
+            below_open = i == open_paragraph_end and margin < open_paragraph_column
+            is_lazy_rule = kind == "rule" and continues and (below_open or (text_above and 0 <= margin < text_in))
+            if is_lazy_rule:
+                if not below_open:
+                    open_paragraph_column = text_in
+                open_paragraph_end = i + 1
             # A reference definition and an empty list item cannot start
             # below paragraph text: there they are text of that paragraph,
             # and so are the lines below them. In any other place they are
             # not text. So they leave the state as it is.
             if kind not in ("ref", "marker"):
                 text_above, text_in = is_text, holder
-            if not (MARKER_RE.match(line) or (kind == "heading" and not is_text) or RULE_RE.match(line.strip(" \t"))):
+            # A "Key: value" line is paragraph text for the parsers, and
+            # is_text is True for it. So it leaves the state known. So does
+            # a line of "=" or "--" for which is_text is True, as "=" on the
+            # first line: no paragraph of its block is above it, so it is no
+            # setext underline, and it starts a paragraph.
+            if not (
+                MARKER_RE.match(line)
+                or (kind == "heading" and not is_text)
+                or RULE_RE.match(line.strip(" \t"))
+                or kind == "meta"
+                or (kind == "rule" and is_text)
+                or is_lazy_rule
+            ):
                 known = False
             # A line that looks like a reference definition, but starts no
             # valid one, is paragraph text. Below a quote or a list item
@@ -3073,17 +3995,22 @@ def reflow_lines(
             # No closing "$$": the line is prose. It is handled below.
 
         if kind == "html":
-            known = False
             if starts_raw_region(line):
                 # The HTML block does not end at a blank line. When both
-                # parsers read it, no paragraph is open below it.
+                # parsers read it, they end it at the same line, and no
+                # paragraph is open below it. So the state below it is known
+                # when it is known above it, and a table above ends at it.
                 j = raw_region_end(lines, i, item_column, None, finder)
                 frozen = max(frozen, open_element_end(lines, i, j, finder=finder))
                 s = line.strip(" \t")
                 if RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s):
-                    lazy = False
+                    lazy = table_above = False
                     closed_at_end = j == n
+                    raw_end = j
+                else:
+                    known = False
             else:
+                known = False
                 # text_above shows paragraph text that both parsers read in
                 # the block of this line. Directly below a blank line, no
                 # paragraph is open, and neither is it on the first line of
@@ -3118,6 +4045,10 @@ def reflow_lines(
             continue
 
         if kind == "quote":
+            # Both parsers end a table at a quote line that starts a block
+            # below paragraph text.
+            if starts_block_below_text(line):
+                table_above = False
             # The lines of one quote can differ in indent by up to 3 columns.
             # A quote line on the other side of the text column of the list
             # item is not in the same quote: one is in the item, one is not.
@@ -3168,7 +4099,7 @@ def reflow_lines(
             # call for each level of quotes. Below MAX_QUOTE_DEPTH levels the
             # text stays as it is, so the run time stays linear and the calls
             # stay within the recursion limit of Python.
-            inner_end: list[bool] = []
+            inner_end: list[bool | None] = []
             if quote_depth < MAX_QUOTE_DEPTH:
                 body = reflow_lines(
                     source, inner_width, table_max_width, quote_depth=quote_depth + 1, open_at_end=inner_end
@@ -3308,6 +4239,16 @@ def reflow_lines(
             # or is in a fence or an HTML block, as for a quote of one line.
             # The line above the last line must be no list item: the last
             # line can be text of the item, as ">     code" below "> - ***".
+            # A blank line does not end a list item either, so indented code
+            # below a blank quote line can be paragraph text of a list item
+            # in the quote, as ">     y" below ">" in "> - > a", ">",
+            # ">     y". Then the rule does not hold. The reflow above reads
+            # the list items of the quote, and it reads a paragraph at the
+            # end then, or it cannot tell the end, as below "> 100. a" and
+            # ">     > b", where GitHub reads ">      d" below ">" as text of
+            # the list item and markdown-it as indented code (see
+            # ends_in_item_text()). When the quote goes on in a quote above, a
+            # list item of that quote can hold the line too (see quote_runs()).
             # An empty list item as the last line has no paragraph also when
             # it is in another block than the text above it, as "> +" below
             # "> > a" (see empty_item_below()).
@@ -3321,31 +4262,31 @@ def reflow_lines(
             # has no quote marker, as a ">" indented 4 columns that
             # markdown-it reads as a quote line, the first line starts a new
             # quote, below a heading, a list item, or a paragraph too, and
-            # the reflow above reads its text as the parsers do. Then, when
-            # the last line is an empty list item or a setext underline, as
-            # "> +", "> -", or "> --", it has a paragraph at its end only when
-            # the reflow above can read one there: "-" and "--" below a
-            # paragraph of their block make it a heading, "--" below a
-            # paragraph in a quote or a list item in the quote is lazy text
-            # of it, and "+" is an empty list item below a paragraph in a
-            # quote in the quote. The reflow above reads a tab in the start
-            # of a line from column 0, where it can stand for another number
-            # of columns, so a quote with such a tab does not count.
+            # the reflow above reads its text as the parsers do. Then the
+            # quote has a paragraph at its end only when the reflow above can
+            # read one there. For example, "<div>" starts an HTML block, "-"
+            # and "--" below a paragraph of their block make it a heading,
+            # "--" below a paragraph in a quote or a list item in the quote is
+            # lazy text of it, and "+" is an empty list item below a paragraph
+            # in a quote in the quote. The reflow above reads a tab in the
+            # start of a line from column 0, where it can stand for another
+            # number of columns, so a quote with such a tab does not count.
             #
             # But GitHub makes no heading of a paragraph that holds only
             # reference definitions, and reads the underline below it as text
             # of that paragraph, and then an empty list item below it as text
-            # too. Such a paragraph starts with a "[". So these last lines
-            # count only when no line of the quote has a "[", and when the
-            # quote goes on in a quote above it, no line from the blank line
-            # above. A "[" anywhere in a line counts, so that a new wrap,
+            # too. Such a paragraph starts with a "[". So the reading of the
+            # reflow above and a last "-" count only when no line of the
+            # quote has a "[", and when the quote goes on in a quote above
+            # it, no line from the blank line above. A "[" anywhere in a line
+            # counts, so that a new wrap,
             # which can move a "[" to the start of a line or away from it,
             # gives the same result. A "-" with no "[" there counts also when
             # the quote goes on in a quote above it: below a paragraph of its
             # block, it is a setext underline, and below any other line, an
             # empty list item.
             last = lines[j - 1].lstrip(" ")
-            quoted_above, bracket_above = quote_runs()
+            quoted_above, bracket_above, holds_above, nests_above, _, items_above = quote_runs()
             line_above = lines[i - 1] if i > 0 else ""
             goes_on = (
                 i > 0
@@ -3354,34 +4295,141 @@ def reflow_lines(
             )
             rest = without_quote_markers(last).strip(" \t")
             brackets = bracket_above[j - 1] if goes_on else any("[" in text for text in lines[i:j])
-            closed = (
-                not goes_on
-                and not tabs
-                and not brackets
-                and inner_end == [False]
-                and bool(MARKER_RE.match(rest) or UNDERLINE_RE.match(rest))
+
+            # When the quote goes on in a quote above it through lazy text, as
+            # "> c" in "> a", "b", "> c", the reflow above reads its text
+            # without the paragraph above it. When that paragraph is in no
+            # list item and no quote of the quote above, it changes only how
+            # the first line is read. Both readings go on in the same way from
+            # a first line that is blank, that starts a block below paragraph
+            # text (see starts_block_below_text()), or that is paragraph text
+            # (see is_plain_text()), which goes on with the paragraph above or
+            # starts a new one. Then the reflow above reads the end of the
+            # quote as the parsers do.
+            #
+            # In a list item or a quote of the quote above, a line with no
+            # marker of that block is lazy text, and it can start a block that
+            # paragraph text cannot interrupt: in "> - a", "b", "> c", "> 2.",
+            # "2." starts a list left of the list item, and below "c" alone,
+            # it is paragraph text. So there each line up to the first line
+            # with no indent that starts a block below paragraph text must be
+            # paragraph text. From that line on, both readings hold the same
+            # open blocks in the quote. A quote line is no such line: it can go
+            # on in a quote of the quote above, where the next line can be
+            # lazy text again, and the text after its marker can be read in
+            # another way there, as "=" below a paragraph of that quote. But a
+            # quote line can be above such a line, as "> > a" above "> # h" in
+            # "> > a", "b", "> > a", "> # h". The line ends the quote in
+            # both readings, and with it the blocks that the quote line opens.
+            # When no quote in the quote above can be open (see
+            # quote_runs()), the block there is a list item, and a quote line
+            # with no indent ends it: both readings start a quote there. A
+            # quote line with indent can start a quote in that list item, as
+            # ">   > b" in "> - a", "    > a", ">   > b".
+            # A blank line can be in these lines too: it is no lazy text, it
+            # ends each quote in the quote above, also a quote that a quote
+            # line above it opens, and below it, paragraph text is paragraph
+            # text in a list item there too. So can a line
+            # with a "|" that is no delimiter row, as "|a|": it starts no
+            # block, so it is lazy text, and the reflow above reads it as
+            # paragraph text or as a row of a table, after which it reports
+            # that it cannot tell the end (see open_at_end). But below a
+            # blank line, a line indented 4 columns is indented code for the
+            # reflow above, and paragraph text of a list item of the quote
+            # above that holds it, as ">     y" below ">" in "> - a", "b",
+            # ">", ">     y". So when the quote above can hold an open list
+            # item (see quote_runs()), the lines must not end in such code.
+            # A blank line ends each quote in the quote above, so no quote
+            # there holds the line, as in "> > a", "b", ">", ">     y".
+            def lazy_text(text: str) -> bool:
+                return is_plain_text(text, width) or (
+                    line_kind([text], 0, width) == "table" and not is_delimiter_row(text, 0)
+                )
+
+            first = inner[0]
+            first_same = (
+                goes_on
+                and indent_columns(first) < 4
+                and (not first.strip(" \t") or starts_block_below_text(first) or lazy_text(first))
             )
+            if first_same and holds_above[i - 1]:
+                below_quote_line = in_code = blank = False
+                for inner_line in inner:
+                    if not inner_line.strip(" \t"):
+                        below_quote_line = False
+                        blank = True
+                        continue
+                    if inner_line[:1] not in ("", " ", "\t", ">") and starts_block_below_text(inner_line):
+                        below_quote_line = in_code = False
+                        break
+                    if indent_columns(inner_line) < 4 and inner_line.lstrip(" \t")[:1] == ">":
+                        if not nests_above[i - 1] and inner_line[:1] == ">":
+                            below_quote_line = in_code = False
+                            break
+                        below_quote_line = True
+                        in_code = False
+                    elif not lazy_text(inner_line):
+                        first_same = False
+                        break
+                    else:
+                        in_code = indent_columns(inner_line) >= 4 and (in_code or blank)
+                    blank = False
+                first_same = first_same and not below_quote_line and not (in_code and items_above[i - 1])
+            closed = (not goes_on or first_same) and not tabs and not brackets and inner_end == [False]
             lazy = indented or not (
                 quote_ends_with_no_paragraph(last, dash=rest == "-" and not brackets)
                 or closed
                 or (
                     quote_line_has_no_paragraph(last)
                     and (
-                        quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "), False)
+                        (
+                            quote_ends_with_no_paragraph(lines[j - 2].lstrip(" "), False)
+                            and not (
+                                "     " in last[: line_start_end(last)]
+                                and (
+                                    inner_end == [True]
+                                    or (goes_on and items_above[j - 1])
+                                    or (inner_end == [None] and ends_in_item_text(inner))
+                                )
+                            )
+                        )
                         or empty_item_below(lines[j - 2].lstrip(" "), last)
                         if j > i + 1
                         else not goes_on
                     )
                 )
             )
-            closed_at_end = known and not lazy and j == n
+            closed_at_end = known and not table_above and not lazy and j == n
+            # When a paragraph can be open at the end of the quote, and the
+            # reflow above does not read one there as the parsers do, a line
+            # below the quote can be lazy text of that paragraph or start a
+            # block. The two readings put the lines below in other blocks:
+            # below "> a" and "> <div>", "=" is a paragraph, "-" makes it a
+            # heading, and "    b" is indented code, and below a paragraph,
+            # "=" and "    b" are lazy text. So the lines below stay as they
+            # are, up to where both readings read the same blocks again (see
+            # lazy_region_end()). A blank line ends the paragraph and the
+            # quote in both readings, so a line directly below a blank line
+            # is such an end at any indent. The reflow above reads the text of
+            # the quote as the parsers do only when the quote has no tab in
+            # the start of a line, and starts a new quote or goes on from a
+            # first line that reads the same in both readings. It reports that
+            # it cannot tell for a paragraph that starts with a reference
+            # definition: cmark-gfm keeps such a paragraph open below a
+            # definition whose label crosses a line end, as "[a" above
+            # "b]: /u", and markdown-it reads the definition as a block of its
+            # own.
+            sure = (not goes_on or first_same) and not tabs and inner_end == [True]
+            open_paragraph_end = j if lazy and sure else -1
+            open_paragraph_column = sys.maxsize
+            if lazy and not sure:
+                keep_unsure_lines(j, list_content if list_content is not None else 0)
             text_above = False
             quote_lines_end = j
             i = j
             continue
 
         if kind == "table":
-            known = False
             # The rows to format are the lines with a "|". The lines below
             # them, up to a blank line or another block, are rows of the
             # table too in GitHub Flavored Markdown, so they stay as they are.
@@ -3428,12 +4476,29 @@ def reflow_lines(
             # it, such a line starts a list. Text that goes on below paragraph
             # text in a known block (text_above) counts. An underline as the
             # last line makes the text a heading.
+            markdown_it_table = any(is_markdown_it_table_start(lines, k, item_column) for k in range(i, tail))
             text_above = (
-                (text_above or not lazy)
-                and not is_underline(lines[tail - 1], holder)
-                and not any(is_markdown_it_table_start(lines, k, item_column) for k in range(i, tail))
+                (text_above or not lazy) and not is_underline(lines[tail - 1], holder) and not markdown_it_table
             )
             text_in = holder
+            # Lines that are no table for either parser, as "|x|", are
+            # paragraph text and leave table_above as it is.
+            table_above = table_above or table or markdown_it_table
+            # Below a quote or a list item, such text, as "|a|" below "> a",
+            # is lazy text of the paragraph there or a paragraph of its own.
+            # text_above does not count it, but both readings have a
+            # paragraph open at its end, unless its last line is an
+            # underline. An underline above the last line makes the text
+            # above it a heading, and the lines below it start other blocks,
+            # as the indented code "    --" in "|a|", "===", "    --". The
+            # script does not read those blocks, so the state is not known.
+            # When the script cannot tell the block of the text (holder -1),
+            # a line of "=" below it can be a setext underline of a new
+            # paragraph, so no column counts for is_lazy_rule.
+            if not table and any(is_underline(lines[k], holder) for k in range(i + 1, tail - 1)):
+                known = False
+            elif not table and not markdown_it_table and not is_underline(lines[tail - 1], holder):
+                open_paragraph_end, open_paragraph_column = tail, holder if holder >= 0 else 0
             # As an indented paragraph, such text can be in a list item.
             if text_above and lead:
                 lazy = True
@@ -3454,6 +4519,19 @@ def reflow_lines(
             number = bullet[:-1]
             block = list_content if list_content is not None else 0
             is_item = not (text_above and text_in <= block and ((number and int(number) != 1) or not content))
+            # Below lazy text, the parsers read a list item, as "2." in
+            # "> a", "b", "2. x". When its text is paragraph text in any
+            # place (see is_plain_text()), the item holds an open paragraph,
+            # as the paragraph that the line goes on with does. With no
+            # text, or with text that starts another block, as "# h", "~~~",
+            # "***", or ">", no paragraph is open in it. So the state is not
+            # known then.
+            if not is_item and text_in < 0 and not is_plain_text(content, width):
+                known = False
+            # Both parsers end a table at a list item that starts a block
+            # below paragraph text, as "- a" or "1. a", but not "2. a".
+            if is_item and starts_block_below_text(line):
+                table_above = False
             # A fence can open in the last list item that starts on the line,
             # as "```" in "- - ```". The text of that item starts with a space
             # or a tab when it starts with indented code.
@@ -3470,6 +4548,9 @@ def reflow_lines(
                 keep(i, j)
                 s = text.strip(" \t")
                 lazy = not (fence_marker(text) or RAW_START_RE.match(s) or GITHUB_RAW_TAG_RE.match(s))
+                if not lazy:
+                    raw_end = j
+                    closed_at_end = j == n
                 text_above = False
                 i = j
                 continue
@@ -3658,6 +4739,13 @@ def reflow_lines(
                     "heading",
                 )
                 text_in = column
+                # The text of an item on the last line, as "|a|" or "> b", is
+                # paragraph text also when line_kind() reads a table row or a
+                # quote: no delimiter row is below it, and has_text is False
+                # for a quote with no paragraph. text_above does not count it,
+                # but a paragraph is open at its end.
+                if has_text and i + 1 == j == n and line_kind([text], 0, width) in ("table", "quote"):
+                    open_paragraph_end = n
                 if unsure:
                     # See the ref branch above.
                     lazy = text_above = True
@@ -3671,8 +4759,14 @@ def reflow_lines(
         # The block that holds the paragraph is unknown below lazy text of a
         # quote. See text_in.
         j = i + 1
-        while j < n and line_kind(lines, j, width) == "text":
+        while j < n and j != open_item_stop and line_kind(lines, j, width) == "text":
             j += 1
+        # Where keep_open_item() stops at a setext underline or a delimiter
+        # row in the list item, the parsers read the paragraph above it as a
+        # heading or a table header in the item, and the script reads
+        # indented code at the line. So the paragraph stays as it is.
+        if j == open_item_stop and open_item_args[4]:
+            frozen = max(frozen, j)
         keep_indented_text(j, holder if holder >= 0 else None)
         # markdown-it can read a line of the paragraph as a table header,
         # such as "a |" above the setext underline "---".
@@ -3690,7 +4784,13 @@ def reflow_lines(
             heading = holder >= 0 and indent_columns(lines[j]) >= holder
             starts_block = RULE_RE.match(lines[j].strip(" \t")) or MARKER_RE.match(lines[j])
             end = j if holder >= 0 and not heading and starts_block else j + 1
-            closed_at_end = known and heading and end == n
+            # markdown-it can read a line of the paragraph and the underline
+            # as a table, as "-|" above "--", where GitHub reads a heading.
+            # Then the lines below can be rows of that table. Neither parser
+            # reads a lazy line in a table or a heading, so at the end of the
+            # lines, both end the block.
+            table_above = table_above or (end < n and has_markdown_it_table(lines, i, j, item_column))
+            closed_at_end = known and not table_above and heading and end == n
             keep(i, end)
             lazy = not heading
             text_above, text_in = not heading and holder >= 0, holder
@@ -3753,7 +4853,29 @@ def reflow_lines(
         i = j
 
     if open_at_end is not None:
-        open_at_end.append(not closed_at_end)
+        # GitHub can read paragraph text above a delimiter row as a table
+        # where markdown-it reads a paragraph, as "a" above "-|" (see
+        # github_reads_table()). The table rows go on to a blank line or to
+        # a line that starts a block. So with such a row in the text from
+        # the last blank line or the last line that starts a block, the
+        # paragraph at the end can be open for markdown-it only.
+        if known and not table_above and (text_above or open_paragraph_end == n):
+            start = n
+            while start > raw_end and lines[start - 1].strip(" \t"):
+                start -= 1
+                if indent_columns(lines[start]) < 4 and starts_block_below_text(lines[start]):
+                    # Only the text of a list item can be a header row there.
+                    # The line below a quote line is lazy text, which is no
+                    # delimiter row, and a heading, a fence, a thematic
+                    # break, and an HTML block hold no paragraph text.
+                    if not LIST_RE.match(lines[start]):
+                        start += 1
+                    break
+            base = max(items, default=0)
+            known = not any(github_reads_table(lines, k, base) for k in range(start, n - 1))
+        sure = known and not table_above
+        is_open = text_above or open_paragraph_end == n
+        open_at_end.append(False if closed_at_end else True if sure and is_open else None)
     return out
 
 
