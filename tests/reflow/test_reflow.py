@@ -823,13 +823,14 @@ class BlockTests(unittest.TestCase):
 
     def test_end_of_a_quote_that_the_parsers_read_in_two_ways_keeps_the_lines_below(self) -> None:
         # Below the lazy line "a", both parsers read "+" as an empty list
-        # item, and "2. # h", "2. ~~~", "2. ***", and "2. >" as a list item
-        # with a heading, a fence, a thematic break, or a quote, so no
-        # paragraph is open at the end of the quote. markdown-it reads "-|"
-        # above "--" as a table with the row "a", and GitHub reads a heading
-        # and the paragraph "a". So "=" is a paragraph or lazy text, "-" is a
-        # setext underline or a list item, and "    b" is indented code or
-        # text. The lines stay as they are.
+        # item, "2. # h", "2. ~~~", "2. ***", and "2. >" as a list item with
+        # a heading, a fence, a thematic break, or a quote, and "2.     x" as
+        # a list item with indented code, so no paragraph is open at the end
+        # of the quote. markdown-it reads "-|" above "--" as a table with the
+        # row "a", and GitHub reads a heading and the paragraph "a". So "="
+        # is a paragraph or lazy text, "-" is a setext underline or a list
+        # item, and "    b" is indented code or text. The lines stay as they
+        # are.
         for text in (
             "> > b\n> a\n> +\n=\n-\n    b\nc\n",
             "> > b\n> a\n> 2.\n=\n-\n    b\nc\n",
@@ -837,6 +838,10 @@ class BlockTests(unittest.TestCase):
             "> > b\n> a\n> 2. ~~~\n=\n-\n    b\nc\n",
             "> > b\n> a\n> 2. ***\n=\n-\n    b\nc\n",
             "> > b\n> a\n> 2. >\n=\n-\n    b\nc\n",
+            "> > b\n> a\n> 2.     x\n=\n-\n    b\nc\n",
+            "> b\na\n2.\n=\n-\n    b\nc\n",
+            "> b\na\n2.     x\n=\n-\n    b\nc\n",
+            "> b\na\n2. # h\n=\n-\n    b\nc\n",
             "> -|\n> --\n> a\n=\n-\n    b\nc\n",
         ):
             with self.subTest(text=text):
@@ -864,6 +869,127 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(
             reflow("> - a\nb\n> > ~~~\n> > x\n> =\nx\ny\n2. z\n", 80), "> - a\nb\n> > ~~~\n> > x\n> =\nx y\n2. z\n"
         )
+
+    def test_list_item_with_no_paragraph_below_lazy_text_of_a_quote(self) -> None:
+        # Below the lazy line "a", both parsers read "2.", "2. # h", and
+        # "2.     x" as a list item with no paragraph open in it. A blank
+        # line ends the item or the block in it, so the lines below the
+        # blank line are one paragraph in all readings, and they wrap.
+        for head in ("> b\na\n2.\n", "> b\na\n2. # h\n", "> b\na\n2.     x\n"):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + "\n   x\n   y\n", 80), head + "\n   x y\n")
+        self.assertEqual(
+            reflow("> > b\n> a\n> 2.     x\n>\n>    x\n>    y\n", 80), "> > b\n> a\n> 2.     x\n>\n>    x y\n"
+        )
+        # A fence or a raw HTML block in the item goes on past the blank
+        # line, also when it starts below the item line, as "    ~~~" below
+        # "2.", or below "2. - y", where it is in the item "2." and not in the
+        # item "- y". Its lines stay as they are.
+        for text in (
+            "> b\na\n2. ~~~\n\n   x\n   y\n",
+            "> b\na\n2. # h\n    ~~~\n\n   x\n   y\n",
+            "> b\na\n2.\n    ~~~\n   x\n   y\n",
+            "> b\na\n2. - y\n    ~~~\n\n   x\n   y\n",
+            "> b\na\n2. <pre>\n\n   x</pre>\n   y\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # Below its closing line, the lines wrap.
+        self.assertEqual(reflow("> b\na\n2. ~~~\n   ~~~\n\n   x\n   y\n", 80), "> b\na\n2. ~~~\n   ~~~\n\n   x y\n")
+        self.assertEqual(
+            reflow("> b\na\n2.\n    ~~~\n    ~~~\n1. x\n   y\n", 80), "> b\na\n2.\n    ~~~\n    ~~~\n1. x y\n"
+        )
+        # Below a block in the item, the parsers can start another fence in
+        # the item. A fence in the item ends at the end of the item, here at
+        # "x", so the last "~~~" starts a fence for the parsers. The script
+        # reads a fence at "   ~~~" below "    ~~~", which closes the fence
+        # of the parsers. Those lines stay as they are, also below a blank
+        # line.
+        for text in (
+            "> b\na\n2.\n    ~~~\n    ~~~\n    ~~~\n   x\n   y\n",
+            "> b\na\n2.\n   ~~~\n   ~~~\n    ~~~\n   x\n   y\n",
+            "> b\na\n2.\n   ~~~\nx\n~~~\ny\nz\n",
+            "> b\na\n2.\n   ~~~\nx\n~~~\ny\n\nz\nw\n",
+            "> b\na\n2. ~~~\n   ~~~\n   x\n   ~~~\n~~~\ny\n\nz\nw\n",
+            "> b\na\n2.\n    ~~~\n   ~~~\nx\n~~~\ny\nz\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # Below a blank line, the item goes on for the parsers when the line
+        # below is in it, and "    ~~~" starts a fence in the item, where
+        # the script reads indented code. A blank line ends an empty item,
+        # so there "   y" and "   z" are one paragraph in both readings.
+        for text in ("> b\na\n2. # h\n\n    ~~~\n   y\n   z\n", "> b\na\n2.\n   x\n\n    ~~~\n   y\n   z\n"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        self.assertEqual(reflow("> b\na\n2.\n\n    ~~~\n   y\n   z\n", 80), "> b\na\n2.\n\n    ~~~\n   y z\n")
+        # A line left of the text column of an item that starts a block
+        # there ends the item, and a blank line directly below ends the empty
+        # item "-" in "2. -". Then "~~~" starts a fence in the item "2.",
+        # which goes on over "   y" and "   z".
+        for text in (
+            "> b\na\n2. -\n\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. -\n   x\n\n     ~~~\n   y\n   z\n",
+            "> b\na\n2. 1.\n     x\n      ~~~\n   y\n   z\n",
+            "> b\na\n2. -\n   # h\n    ~~~\n   y\n   z\n",
+            "> b\na\n2.\n   ***\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. > - x\ny\n   ~~~\n~~~\nx\ny\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # The paragraph "   x", "   y" in the item is above the fence below
+        # the blank line, so it wraps.
+        for text in (
+            "> b\na\n2. # h\n\n   x\n   y\n\n    ~~~\n    ~~~\n",
+            "> b\na\n2. # h\n\n   x\n   y\n\n    ~~~\n    ~~~\nz\n    ---\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text.replace("   x\n   y", "   x y"))
+        # "x" in ">     x" is indented code in the quote, so "y" ends the
+        # item, and the paragraph "x", "y" below the fence is outside it.
+        self.assertEqual(
+            reflow("> b\na\n2. >     x\ny\n   ~~~\n~~~\nx\ny\n", 80), "> b\na\n2. >     x\ny\n   ~~~\n~~~\nx y\n"
+        )
+        # A block left of the item ends it, and both readings read the same
+        # block there, so the lines below it wrap. They wrap too below a
+        # block in the item that a line left of the item ends, as "-->",
+        # when the parsers read the lines up to the end of the block of the
+        # script as paragraph text. Text left of the empty item ends it too,
+        # as "x" below "2.", so the fence below it is not in the item.
+        self.assertEqual(reflow("> b\na\n2.\n<!-- -->\nx\ny\n", 80), "> b\na\n2.\n<!-- -->\nx y\n")
+        self.assertEqual(reflow("> b\na\n2.\n   <!--\n-->\nx\ny\n", 80), "> b\na\n2.\n   <!--\n-->\nx y\n")
+        self.assertEqual(
+            reflow("> b\na\n2.\nx\n   ~~~\n   x\n~~~\ny\nz\n", 80), "> b\na\n2.\nx\n   ~~~\n   x\n~~~\ny z\n"
+        )
+        # An HTML block in the item ends at the blank line. The script reads
+        # no list item in "   - y" in the block, so it reads "       x" as
+        # indented code, as the parsers do, and "y" and "z" wrap.
+        self.assertEqual(
+            reflow("> b\na\n2. <div>\n   - y\n\n       x\n   y\n   z\n", 80),
+            "> b\na\n2. <div>\n   - y\n\n       x\n   y z\n",
+        )
+
+    def test_list_items_with_no_paragraph_below_lazy_text_of_a_quote_take_linear_time(self) -> None:
+        # Below the lazy line "a" in nested list items "-", each line "2. # h"
+        # is a list item with no paragraph for the parsers, with 2 columns
+        # less indent than the line above. The script reads the lines
+        # "    x" below them for raw regions once, and not once for each
+        # item (see keep_below_lazy_item()).
+        def make(count: int) -> str:
+            stack = "".join("  " * level + "-\n" for level in range(count + 2))
+            top = "  " * (count + 2)
+            items = "".join("  " * level + "2. # h\n" for level in range(count + 2, 1, -1))
+            return stack + top + "> b\n" + top + "a\n" + items + "    x\n" * (count * count)
+
+        self.assertEqual(linear_reflow(self, make, 120), make(120))
+
+        # One item line with many markers above many short comments: the
+        # first comment ends the items right of its indent, so the searches
+        # below it look at few indents.
+        def make_markers(count: int) -> str:
+            return "> b\na\n2. " + "- " * count + "# h\n" + "    <!-- -->\n" * count
+
+        self.assertEqual(linear_reflow(self, make_markers, 3200), make_markers(3200))
 
     def test_line_below_a_quote_of_one_line_with_no_paragraph_is_no_lazy_line(self) -> None:
         # The quote holds no paragraph, so "=" below it is no lazy

@@ -72,6 +72,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import functools
 import html
 import html.entities
 import os
@@ -2579,6 +2580,12 @@ def reflow_lines(
     # reads each such block, so that the state below stays correct. See
     # header_region_end().
     frozen = 0
+    # Ends for frozen that keep_below_lazy_item() found, each with the line
+    # where the script starts the block that the end is for. put() moves
+    # frozen to the end when it writes a block that ends below that line, so
+    # the blocks above the line are read as usual. The lines go up.
+    late_frozen: list[tuple[int, int]] = []
+    late_frozen_done = 0
     # For each base column, the end of the table rows below the last table
     # header that freeze_tables() found and that is no list item.
     table_reach: dict[int, int] = {}
@@ -2665,6 +2672,10 @@ def reflow_lines(
         table_reach[base] = reach
 
     def put(i: int, j: int, new: list[str] | None) -> None:
+        nonlocal frozen, late_frozen_done
+        while late_frozen_done < len(late_frozen) and late_frozen[late_frozen_done][0] < j:
+            frozen = max(frozen, late_frozen[late_frozen_done][1])
+            late_frozen_done += 1
         # A new first line "---" or "+++" at the start of the document would
         # open frontmatter.
         opens = quote_depth == 0 and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
@@ -2863,6 +2874,64 @@ def reflow_lines(
                 line_next_text[k] = k if found[k] >= 0 else line_next_text[k + 1]
         return line_next_text
 
+    # See index_lines().
+    indexed_lines: tuple[list[int], list[dict[int, list[int]]]] | None = None
+    # The end of the lines with 4 columns of indent past its base below the
+    # last list item line that keep_below_lazy_item() read (see there).
+    lazy_item_stop = 0
+
+    def index_lines() -> tuple[list[int], list[dict[int, list[int]]]]:
+        """Return for each line, and for n, the index of the first line
+        from it that is blank or has less than 4 columns of indent, or n.
+        Also return three maps from an indent in columns to the indexes of
+        the lines with that indent, in order: of the lines that are not
+        blank, of the lines that start a raw region (see
+        starts_raw_region()), and of the list item lines and the quote lines.
+        They are found once, when they are needed first, as for indents().
+        """
+        nonlocal indexed_lines
+        if indexed_lines is None:
+            deep = indents()
+            shallow = [n] * (n + 1)
+            for k in range(n - 1, -1, -1):
+                shallow[k] = k if deep[k] < 4 else shallow[k + 1]
+            maps: list[dict[int, list[int]]] = [{}, {}, {}]
+            for k, text in enumerate(lines):
+                if deep[k] >= 0:
+                    maps[0].setdefault(deep[k], []).append(k)
+                    if starts_raw_region(text):
+                        maps[1].setdefault(deep[k], []).append(k)
+                    if LIST_RE.match(text) or MARKER_RE.match(text) or text.lstrip(" \t")[:1] == ">":
+                        maps[2].setdefault(deep[k], []).append(k)
+            indexed_lines = shallow, maps
+        return indexed_lines
+
+    def lines_at(kind: int, k: int, low: int, high: int) -> int:
+        """Return the index of the first line from ``lines[k]`` in the map
+        ``kind`` of index_lines() whose indent is at least ``low`` and less
+        than ``high`` columns, or n. The call reads no line: it takes time in
+        proportion to ``high - low`` and to the logarithm of the number of
+        lines.
+        """
+        found = n
+        lines_by_indent = index_lines()[1][kind]
+        for indent in range(max(low, 0), high):
+            at = lines_by_indent.get(indent)
+            if at:
+                q = bisect.bisect_left(at, k)
+                if q < len(at):
+                    found = min(found, at[q])
+        return found
+
+    def code_lines_end(k: int, base: int) -> int:
+        """Return the index of the first line from ``lines[k]`` that is
+        blank or has less than 4 columns of indent past ``base``, or n. A
+        line left of ``base`` counts with all its indent, as in in_base() of
+        keep_unsure_lines(). The call reads no line (see lines_at()).
+        """
+        end = index_lines()[0][k]
+        return min(end, lines_at(0, k, base, base + 4)) if base else end
+
     # For each line, whether a quote above it can be open, whether a line
     # with a "[" is in the lines from the blank line above it to it, whether
     # a quote above it can hold an open list item or quote, whether it can
@@ -2987,6 +3056,11 @@ def reflow_lines(
     # item whose end the script cannot read, or -1, and the column and the
     # margin of the lines that stay from it (see keep_unsure_lines()).
     item_keep, item_keep_column, item_keep_margin = -1, 0, sys.maxsize
+    # A keep that keep_below_lazy_item() found, with the line where it
+    # starts, or None. The main loop makes the keep when it reaches the
+    # line, so the blocks above the line are read as usual (see
+    # late_frozen).
+    late_keep: tuple[int, Callable[[], object]] | None = None
     # The line below an open list item where the script starts to read the
     # lines in other blocks than the parsers, or -1, and the column, the
     # margin, and the base for the lines that stay from it, whether
@@ -3257,8 +3331,7 @@ def reflow_lines(
             return text if not base or indent < base else " " * (indent - base) + text.lstrip(" \t")
 
         if code_above:
-            while k < n and lines[k].strip(" \t") and indent_columns(in_base(lines[k])) >= 4:
-                k += 1
+            k = code_lines_end(k, base)
         if k >= n:
             return False
         line_below = in_base(lines[k])
@@ -3347,6 +3420,269 @@ def reflow_lines(
                     item_end = end
             item_keep, item_keep_column, item_keep_margin = item_end, column, margin
         return plain_end == n > k
+
+    def keep_below_lazy_item(k: int, base: int) -> int:
+        """Keep the lines below ``lines[k]``, a list item line below lazy
+        text of a quote, in whose item the parsers read no open paragraph,
+        as "2." or "2. # h" below "> b", "a" (see the list branch of the main
+        loop). The script reads the line as paragraph text, and the item is
+        open for the parsers only, so the two readings can put the lines
+        below in other blocks. ``base`` is the first column of the block
+        that holds the line in both readings, or 0. Return the end of the
+        lines from ``lines[k]`` that the caller keeps as they are and does
+        not read, which is ``k + 1`` or more.
+
+        A fence or a raw HTML block (see starts_raw_region()) in the text of
+        the item goes on to its closing line or to the end of the item, also
+        past blank lines. Another HTML block that a parser reads there goes
+        on to a blank line. As for a list item that the script reads in the
+        list branch, those lines stay as they are, and the end of the lines
+        that stay is the end of the block. Below them, the lines stay as
+        keep_unsure_lines() gives, with the text column of the item as the
+        column that holds them in one reading.
+
+        No indent counts there (sys.maxsize), as below a quote. A blank line
+        ends the paragraph that the script reads. For the parsers, it ends
+        an empty item, and in the item a heading, a quote, a paragraph, and
+        an HTML block that is not raw. Indented code in the item goes on
+        below a blank line only at 4 or more columns past the text column of
+        the item, where the script reads indented code too, which stays as
+        it is. So below the blank line, the item is closed, or open for the
+        parsers only with no paragraph in it, as below the item line, where
+        the script reads indented code in the lines with 4 columns of indent
+        past ``base``. A fence or a raw HTML block that the parsers start in
+        such a line in the item goes on below those lines. So when the line
+        below the blank line is in the item, the lines from there are read
+        again as below the item line (see below). A fence or a raw HTML
+        block that starts below the item line goes on past blank lines too.
+
+        The script reads the lines directly below that have 4 columns of
+        indent past ``base`` as lazy text. For the parsers, a fence or a raw
+        HTML block can start in such a line, in the item whose text column
+        is the last one of the item line that is not right of the line,
+        less than 4 columns past it. It goes on to its closing line or to
+        the end of that item, and its lines stay as they are. The script can
+        read a list item or a quote in a line of the block with less than 4
+        columns of indent past ``base``, and that block can still be open
+        below the block of the parsers. Then the lines stay as
+        keep_lazy_region() gives, with that text column. The script can also
+        start a fence or a raw HTML block in such a line, and its block can
+        go on past the block of the parsers: then the lines stay as below a
+        block that ends at other lines in the two readings (see below). Else
+        the lines below the block are read again in the same way: for the
+        parsers, the item is open with no paragraph in it, as below the item
+        line, or a line left of the item ended it.
+
+        For the parsers, a line left of the text column of an item ends
+        that item when it starts a block there. With no paragraph open above
+        it, as below the item line, below a block, or below a blank line,
+        any line does. With a paragraph open, a fence or a raw HTML block
+        does. A blank line directly below the item line ends the empty item
+        of the last marker, as "-" in "2. -", and not the items that hold
+        it. When the item line ends in paragraph text of an item or a quote
+        in it, as "x" in "2. - x", that paragraph is open below the item
+        line. The searches here use only the items that are still open.
+
+        Below those lines, paragraph text is a paragraph in both readings.
+        When no paragraph can be open in the item, as directly below the
+        item line or below a block in the item, text left of the item ends
+        the item for the parsers. Then the lines stay as keep_unsure_lines()
+        gives. Else the first line below that text can start a fence or a
+        raw HTML block in both readings: for the script below paragraph
+        text, which such a block ends, and for the parsers in the item whose
+        text column is the last one of the item line that is not right of
+        the line, or left of all the items. Left of all the items, both
+        readings have the same block there, and no line needs to stay. In an
+        item, when the block ends at the same line in both readings, the
+        lines below it are read again in the same way. Else the block of one
+        reading ends first, and that reading reads the lines below its block
+        as new blocks, where the other reading is still in its block. A
+        fence or a raw HTML block that it starts there can go on past the
+        end of the other block, and so on. The lines stay up to the first
+        line where neither reading is in such a block, and from there as
+        keep_unsure_lines() gives, as a paragraph can be open in one reading
+        only. In these searches, a block goes on to its end in the block
+        that holds the item line (raw_region_end() with ``base``): a block
+        in an item ends there or above. A heading or a thematic break in the
+        item is one block in both readings, and the lines below it are read
+        again in the same way, as below the item line. Below the last block,
+        the lines stay as keep_unsure_lines() gives (see code_above there).
+
+        Below a blank line or a heading, and at a fence or a raw HTML block
+        below text, the script starts a new block. The lines that stay from
+        there stay only from that block on (see late_frozen and late_keep),
+        so the blocks above it wrap as usual, as a paragraph in the item
+        between two such places.
+
+        The function finds those lines with code_lines_end() and lines_at(),
+        which read no line. Below nested list items, the item lines below
+        each other at less and less indent would each read the same lines
+        again. For the same reason, an item line in the lines that the
+        function read for an item line above it, up to the line where it
+        calls keep_unsure_lines(), reads no line: the lines below it stay as
+        keep_lazy_region() gives, which limits its searches (see there).
+        """
+        nonlocal frozen, lazy_item_stop
+        columns, text = item_columns(lines[k])
+        column = columns[-1]
+        start = k + 1
+        if text[:1] not in ("", " ", "\t") and starts_raw_region(text):
+            start = raw_region_end(lines, k, column, text, finder)
+            frozen = max(frozen, open_element_end(lines, k, start, text, finder=finder))
+        elif text[:1] not in ("", " ", "\t") and html_block_starts(text, False, True)[1]:
+            start, open_end = html_block_end(lines, k, text, column, width, False, True, first_item, finder)
+            frozen = max(frozen, open_end)
+        stop = code_lines_end(start, base)
+        if k < lazy_item_stop:
+            keep_lazy_region(start, column, sys.maxsize, quote=True)
+            return start
+        lazy_item_stop = stop
+        # The indents less than 4 columns past a text column of the line, as
+        # ranges. The text columns go up from left to right.
+        spans: list[list[int]] = []
+        for at in columns:
+            if spans and at <= spans[-1][1]:
+                spans[-1][1] = at + 4
+            else:
+                spans.append([at, at + 4])
+
+        # The line where the script starts the block that holds the lines
+        # below, when that block does not hold the item line.
+        at = start
+
+        def freeze(stay: int) -> None:
+            """Keep the blocks that start from ``at`` and above ``stay``.
+            With ``at`` at ``start``, keep the block that holds the item line
+            too."""
+            nonlocal frozen
+            if at == start:
+                frozen = max(frozen, stay)
+            else:
+                late_frozen.append((at, stay))
+
+        def keep_from(k: int, keep: Callable[[], object]) -> None:
+            """Make ``keep``, a keep of the lines from ``lines[k]``: with
+            ``at`` at ``start`` at once, else when the main loop reaches
+            ``lines[k]``."""
+            nonlocal late_keep
+            if at == start:
+                keep()
+            else:
+                late_keep = (k, keep)
+
+        def close_items(indent: int) -> None:
+            """End the items of the line whose text column is right of
+            ``indent``, and remove their indents from ``spans``."""
+            del columns[bisect.bisect_right(columns, indent) :]
+            while spans and (not columns or spans[-1][0] > columns[-1]):
+                spans.pop()
+            if columns:
+                spans[-1][1] = columns[-1] + 4
+
+        # True when the item line ends in paragraph text of an item or a
+        # quote in it, as "x" in "2. - x": the lines directly below can be
+        # lazy text of that paragraph, which ends no item.
+        if text[:1] == ">":
+            lazy_text = not quote_line_has_no_paragraph(text)
+        else:
+            lazy_text = text[:1] not in ("", " ", "\t") and is_plain_text(text, width)
+        end = start
+        while True:
+            if end < stop and indents()[end] >= columns[0] and not (lazy_text and end == start):
+                # No paragraph is open above the line, so it starts a block
+                # and ends the items right of it.
+                close_items(indents()[end])
+            m = min(lines_at(1, end, low, high) for low, high in spans)
+            if m < stop:
+                close_items(indents()[m])
+                held = columns[-1]
+                parsers_end = raw_region_end(lines, m, held, None, finder)
+                freeze(open_element_end(lines, m, parsers_end, finder=finder))
+                if min(lines_at(2, m + 1, 0, 4), lines_at(2, m + 1, base, base + 4)) < parsers_end:
+                    keep_from(end, functools.partial(keep_lazy_region, end, held, sys.maxsize, quote=True))
+                    return start
+                m = lines_at(1, m + 1, 0, base + 4)
+                script_end = raw_region_end(lines, m, base, None, finder) if m < parsers_end else parsers_end
+            else:
+                m = stop
+                # True while the item can hold an open paragraph, which
+                # text left of the item goes on with.
+                paragraph = stop > end or (lazy_text and end == start)
+                while m < n and indents()[m] >= 0:
+                    past = lines[m] if indents()[m] < base else " " * (indents()[m] - base) + lines[m].lstrip(" \t")
+                    if not is_plain_text(past.lstrip(" \t") if indent_columns(past) >= 4 else past, width):
+                        break
+                    if indents()[m] >= columns[0]:
+                        if not paragraph:
+                            close_items(indents()[m])
+                        paragraph = True
+                    elif not paragraph:
+                        # The text ends the item, so no block below it is
+                        # in the item.
+                        m = n
+                        break
+                    m += 1
+                # Below a blank line, the item goes on for the parsers when
+                # the next line is in it. A blank line directly below ends
+                # the empty item of the last marker, and not the items that
+                # hold it.
+                after = next_texts()[m] if m < n and indents()[m] < 0 else n
+                if after < n and m == k + 1 and not text.strip(" \t"):
+                    close_items(columns[-1] - 1)
+                if after < n and columns and indents()[after] >= columns[0]:
+                    close_items(indents()[after])
+                    end = at = after
+                    stop = code_lines_end(end, base)
+                    lazy_item_stop = max(lazy_item_stop, stop)
+                    continue
+                stripped = lines[m].strip(" \t") if m < n else ""
+                if (
+                    m < n
+                    and 0 <= indents()[m] < base + 4
+                    and indents()[m] >= columns[0]
+                    and bool(
+                        HEADING_RE.match(stripped) or (RULE_RE.match(stripped) and not UNDERLINE_RE.match(stripped))
+                    )
+                ):
+                    # A heading or a thematic break in the item is one block
+                    # in both readings, with no paragraph below it.
+                    close_items(indents()[m])
+                    end = at = m + 1
+                    stop = code_lines_end(end, base)
+                    lazy_item_stop = max(lazy_item_stop, stop)
+                    continue
+                if not (m < n and 0 <= indents()[m] < base + 4 and starts_raw_region(lines[m])):
+                    break
+                if indents()[m] < columns[0]:
+                    return start
+                close_items(indents()[m])
+                held = columns[-1]
+                at = m
+                parsers_end = raw_region_end(lines, m, held, None, finder)
+                script_end = raw_region_end(lines, m, base, None, finder)
+            if parsers_end != script_end:
+                while parsers_end != script_end:
+                    low, high = sorted((parsers_end, script_end))
+                    m = min(lines_at(1, low, at, past) for at, past in [[0, base + 4], *spans])
+                    if m >= high:
+                        break
+                    m_end = raw_region_end(lines, m, base, None, finder)
+                    freeze(open_element_end(lines, m, m_end, finder=finder))
+                    if parsers_end < script_end:
+                        parsers_end = m_end
+                    else:
+                        script_end = m_end
+                end = max(parsers_end, script_end)
+                freeze(end)
+                lazy_item_stop = max(lazy_item_stop, end)
+                keep_from(end, functools.partial(keep_unsure_lines, end, held, sys.maxsize, base))
+                return start
+            end = parsers_end
+            stop = code_lines_end(end, base)
+            lazy_item_stop = max(lazy_item_stop, stop)
+        held = columns[-1] if columns else column
+        keep_from(end, functools.partial(keep_unsure_lines, end, held, sys.maxsize, base, True))
+        return start
 
     def keep_open_item(k: int, column: int, margin: int, base: int) -> None:
         """Find the line from which the script reads the lines from
@@ -3539,6 +3875,10 @@ def reflow_lines(
         return False
 
     while i < n:
+        if late_keep and late_keep[0] <= i:
+            keep_lines = late_keep[1]
+            late_keep = None
+            keep_lines()
         if 0 <= item_keep <= i:
             keep_lazy_region(item_keep, item_keep_column, item_keep_margin, quote=True)
             item_keep = -1
@@ -3841,7 +4181,8 @@ def reflow_lines(
             # parsers read an empty list item, as "+" in "> > b", "> a",
             # "> +": the block that holds the line holds no paragraph. And
             # below a paragraph that can be open in a list item, the line can
-            # be lazy text of a quote too. So the state is not known then.
+            # be lazy text of a quote too. So the state is not known then,
+            # and the lines below stay as keep_below_lazy_item() gives.
             if MARKER_RE.match(line):
                 block = list_content if list_content is not None else 0
                 in_paragraph = text_above and text_in <= block
@@ -3849,6 +4190,7 @@ def reflow_lines(
                     in_paragraph = in_paragraph or (lazy and bool(items) and margin >= items[-1])
                 if in_paragraph and not (text_above and text_in >= 0):
                     known = False
+                    keep_below_lazy_item(i, item_column)
                 # Below paragraph text of its block, "-" is a setext
                 # underline. In any other place, it is an empty list item.
                 closed_at_end = (
@@ -4523,11 +4865,30 @@ def reflow_lines(
             # "> a", "b", "2. x". When its text is paragraph text in any
             # place (see is_plain_text()), the item holds an open paragraph,
             # as the paragraph that the line goes on with does. With no
-            # text, or with text that starts another block, as "# h", "~~~",
-            # "***", or ">", no paragraph is open in it. So the state is not
-            # known then.
-            if not is_item and text_in < 0 and not is_plain_text(content, width):
+            # text, with text that starts another block, as "# h", "~~~",
+            # "***", or ">", or with indented code, as "x" in "2.     x",
+            # where item_columns() gives text that starts with a space or a
+            # tab, no paragraph is open in it. So the state is not known
+            # then, and the script, which reads the line as paragraph text,
+            # can read the lines below in other blocks than the parsers.
+            # They stay as keep_below_lazy_item() gives. A fence or an HTML
+            # block in the text of the item stays as it is, up to the end
+            # that keep_below_lazy_item() gives, and the script reads no
+            # block in its lines, as for a list item that it reads below. As
+            # there, a line below can be lazy text of a paragraph that only
+            # one of the parsers reads (see html_block_starts()).
+            if (
+                not is_item
+                and text_in < 0
+                and (not is_plain_text(content, width) or item_columns(line)[1][:1] in (" ", "\t"))
+            ):
                 known = False
+                j = keep_below_lazy_item(i, item_column)
+                if j > i + 1:
+                    keep(i, j)
+                    lazy, text_above = True, False
+                    i = j
+                    continue
             # Both parsers end a table at a list item that starts a block
             # below paragraph text, as "- a" or "1. a", but not "2. a".
             if is_item and starts_block_below_text(line):
