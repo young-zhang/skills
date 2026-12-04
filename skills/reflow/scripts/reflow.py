@@ -4092,6 +4092,9 @@ def reflow_lines(
         # The text column of the list item that the line is left of, while
         # a paragraph in that item can be open, or -1 (see ends_item).
         left_column = items[-1] if lazy and items and margin < items[-1] else -1
+        # True if the line is left of the text of the list item that holds
+        # the line above it (see goes_on in the quote branch).
+        leaves_item = bool(items) and margin < items[-1]
         if not continues:
             while items and margin < items[-1]:
                 items.pop()
@@ -4720,8 +4723,13 @@ def reflow_lines(
             # that paragraph starts, when one can be open there.
             quoted_above, bracket_above, holds_above, nests_above, _, items_above = quote_runs()
             line_above = lines[i - 1] if i > 0 else ""
+            # A quote line left of the text of the list item that holds the
+            # line above ends that item, so in both readings it starts a new
+            # quote, also below a quote in the item or lazy text of it, as
+            # "> [a" below "-" and "  > x".
             goes_on = (
                 i > 0
+                and not leaves_item
                 and quoted_above[i - 1]
                 and (lazy or (text_above and text_in < 0) or ">" in line_above[: line_start_end(line_above)])
             )

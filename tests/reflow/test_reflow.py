@@ -1255,6 +1255,12 @@ class BlockTests(unittest.TestCase):
             ">     [a\nb]: /u\n> [c\nd]: /v\n",
             "> [a\n> ***\nb]: /u\n> [c\nd]: /v\n",
             "> [a\n> ```\n> ```\nb]: /u\n> [c\nd]: /v\n",
+            # "> [a" is left of the list item that holds the quote "> x", also
+            # below lazy text of that quote, so it ends the item and starts a
+            # new quote with a definition of its own.
+            "-\n  > x\n> [a\nb]: /u\n",
+            "- a\n  > x\n  y\n> [a\nb]: /u\n",
+            "-\n  > > x\n > [a\nb]: /u\n",
         ):
             for width in (10, 20, 80):
                 with self.subTest(quote=quote, width=width):
