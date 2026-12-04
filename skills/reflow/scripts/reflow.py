@@ -5519,6 +5519,28 @@ def reflow_lines(
             closed_at_end = known and not table_above and heading and end == n
             keep(i, end)
             lazy = not heading
+            # When the block of the paragraph is not known (holder -1), the
+            # loop does not read the line. A rule with less than 4 columns of
+            # indent past the list item that holds it, as "---" in "- a",
+            # "  > b", "  x", "---", then ends the list items whose text
+            # column is right of it in each reading: a thematic break ends
+            # them, and a setext underline is in the block of the paragraph,
+            # which is not in those items. With more indent, the line is
+            # lazy text, and the items go on. Directly below lines at whose
+            # end both parsers read a paragraph open, left of the block of
+            # that paragraph (see below_open), the paragraph is lazy text,
+            # and no setext underline can be below lazy text. So "-" there is
+            # an empty list item in both readings: it ends the items right of
+            # it, starts an item, and leaves no paragraph open.
+            margin_j = indent_columns(lines[j])
+            if end > j and not heading and starts_block and margin_j < held_column(margin_j) + 4:
+                lazy_above = i == open_paragraph_end and margin < open_paragraph_column
+                empty_item = bool(MARKER_RE.match(lines[j]))
+                while (lazy_above or not empty_item) and items and items[-1] > margin_j:
+                    items.pop()
+                if lazy_above and empty_item:
+                    items.extend(item_columns(lines[j])[0])
+                    lazy, below_empty = False, True
             text_above, text_in = not heading and holder >= 0, holder
             i = end
             continue

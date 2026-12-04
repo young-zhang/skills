@@ -2682,6 +2682,40 @@ class BlockTests(unittest.TestCase):
         for text in ("- - # h\n      b\n-\n      " + LONG, "- - a\n    -\n    b\n-\n      c\nd"):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
+        # "x" is lazy text of the paragraph "b" in the quote, and "---" is a
+        # rule for both parsers. It ends the items right of it, so "    b"
+        # and "      b" are indented code below the list or in the outer
+        # item. "-" in the third text is an empty list item in the outer
+        # item, which the blank line ends, so "      b" is indented code in
+        # the outer item there too.
+        for text in (
+            "- a\n  > b\n  x\n---\n    b\nc\n",
+            "- - a\n    > b\n    x\n  ---\n      b\n  c\n",
+            "- - a\n    > b\n    x\n  -\n\n      b\n      c\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        # With no blank line, "      b" is a paragraph in the empty item, and
+        # "  c" is lazy text of it. With 4 columns of indent past the item,
+        # "      ---" is lazy text of "b", and "y" and "z" are a paragraph
+        # in the item.
+        for text, expected in (
+            ("- - a\n    > b\n    x\n  -\n      b\n  c\n", "- - a\n    > b\n    x\n  -\n      b c\n"),
+            ("- a\n  > b\n  x\n      ---\n  y\n  z\n", "- a\n  > b\n  x\n      ---\n  y z\n"),
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), expected)
+
+        # The rule ends half of the items. The script reads the line once
+        # to find whether it is an empty list item, so the run time stays
+        # linear.
+        def make(count: int) -> str:
+            lazy = " " * (2 * count) + "> [r]: /u\n" + " " * (2 * count) + "x\n"
+            return "- " * count + "a\n" + lazy + " " * count + "---\ny\nz\n"
+
+        linear_reflow(self, make, 12800)
 
     def test_list_item_that_starts_with_another_list_item(self) -> None:
         # "- - a" starts two list items, with their text at columns 2 and 4.
