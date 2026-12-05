@@ -24,6 +24,7 @@ not on the PATH.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import os
 import random
@@ -399,6 +400,326 @@ class WrapTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
+        # "`x" and "y`" are lazy text of a paragraph in the quote in the
+        # list item. markdown-it takes as indent only the indent of the block
+        # in the quote that holds that paragraph, and keeps the rest in the
+        # code span, and GitHub takes the indent of the item. So the line
+        # end stays when the paragraph is directly in the quote, as below
+        # "> b" or below a blank line of the quote, or in a list item of the
+        # quote whose text column, 2 in "> - b", is left of the indent. It
+        # stays below lazy text "--" of the paragraph, below
+        # "<span>a</span>", which only looks like an HTML block and starts a
+        # paragraph directly in the quote, and below a quote in a list item
+        # of the quote, as "c" below "> - > b". Below "> - > b", the lines
+        # "|a|" and "|-|" are lazy text of "b" and no table. After a tab and
+        # ">", "    - b" with 4 columns of indent is lazy text of "b" in
+        # "> > b" too. A quote line left of the text column of the list item
+        # that holds the quote above, as "> c" below "- - > - b", starts a
+        # new quote in the outer item, and the lines below it are lazy text
+        # of "c". Below
+        # "> 10. b", "> <span>a</span>", and "> 2. c" in "10. a", "2. c"
+        # starts an item with text column 3, and markdown-it keeps 1 column
+        # of the indent. A tab and ">       ---" below "- > 10. > - a" is a
+        # thematic break in the list item "10.", so "b" below it starts a
+        # paragraph directly in the quote. Below "|x|", a paragraph in
+        # "10. a" in the quote, "- |a|" starts an item with text column 2.
+        # "      ~~~" is lazy text of "b", 4 columns past the item, and no
+        # fence. Below "10. a" in the quote, "|-|-|" is no table, and
+        # neither is "|-|-|" below it, which is indented 4 columns past the
+        # quote. A blank line of the quote ends "- a", so "b" below it is
+        # directly in the quote. A ">" less than 4 columns past the text
+        # column of "- a" in "- > - - a" starts a quote in that item, which
+        # holds "b", and "`x" and "y`" are lazy text of "b". A tab and
+        # ">        > > b" below "- > - a" in a quote of the item "-" is lazy
+        # text of "a" for GitHub, and markdown-it reads a new quote there.
+        for text in (
+            "- > a\n  >     b\n      ~~~\n  `x\n  y`\n",
+            "- > a\n  >  - > - a\n\t>        > > b\n  `x\n  y`\n",
+            "- >10. a\n  >|-|-|\n  >     |-|-|\n\t>     :-\n  `x\n  y`\n",
+            "- > > a\n  > >     > a\n  >     -\na|b\n-|-\n",
+            "- > - - a\n  >\n  > b\n  `x\n  y`\n",
+            "- > - - a\n  > b\n  >     > b\n  `x\n  y`\n",
+            "- > - - a\n  > b\n  >       > b\n  `x\n  y`\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        for text in (
+            "- a\n  > b\n  `x\n  y`\n",
+            "- - a\n    > b\n    `x\n    y`\n",
+            "1. a\n   > b\n   `x\n   y`\n",
+            "- a\n  > - b\n  >\n  > c\n  `x\n  y`\n",
+            "10. a\n    > - b\n    `x\n    y`\n",
+            "- a\n  > a\n  > |-|\n  `x\n  y`\n",
+            "- a\n  > b\n  --\n  `x\n  y`\n",
+            "- a\n  > <span>a</span>\n  `x\n  y`\n",
+            "- a\n  > - > b\n  > c\n  `x\n  y`\n",
+            "- a\n  > - > b\n  > |a|\n  > |-|\n  `x\n  y`\n",
+            "- > > b\n\t>     - c\n  `x\n  y`\n",
+            "- - > - b\n  > c\n  `x\n  y`\n",
+            "10. - > - b\n\t> c\n    `x\n    y`\n",
+            "10. a\n    > 10. b\n    > <span>a</span>\n    > 2. c\n    `x\n    y`\n",
+            "- > 10. > - a\n\t>       ---\n\t> b\n  `x\n  y`\n",
+            "10. a\n    > 10. a\n    >\n    >     |x|\n    > - |a|\n    `x\n    y`\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        # In a list item of the quote with its text column at the indent, as
+        # in "> - b" and "> > - b", both parsers take all the indent, also
+        # below lazy text of the paragraph, as "c" below "> > - b", "x"
+        # below "- > - b", ": x" below "- > - a", and "--", "=", or
+        # "$$ x $$" below "> - b", and below a line that goes on in the
+        # quote, as "> c" below "- > - b", "> b" and "> > c" below
+        # "- > > - a", also with a tab in front, a tab and "> b" or "> - b"
+        # below "- > - a", and "$$", "> c", "$$" below "> - b". So do they
+        # in a list item of a quote in a list item of the quote, as in
+        # "- > - > - a", with a tab after the quote marker, as in
+        # "- >\t- a", below "|a|" and "|-|", which are lazy text of "b" in
+        # "> > > - b", and in a list item that starts a paragraph in the
+        # quote: "- c" below "<span>a</span>", which is no HTML block, and
+        # below "|a|" and "|-|" there, "2. b" and "    - b" after a tab and
+        # ">" below "- > - a", and "> - c" in a quote in the quote, also
+        # after a tab. Below "<span>a</span>", the table in "> > |a|" and
+        # "> > |-|" leaves no paragraph open. So do a blank line, "# h", and
+        # "---" in the quote after a tab below "- > a", "=" and "--", which
+        # are a setext heading, and indented code below a table in the
+        # quote. A tab and "> - > - b" below "- > a" start a paragraph in
+        # the inner quote. "<span>a</span>" is paragraph text in a list item
+        # of the quote, as "> - <span>a</span>", and lazy text of "b" below
+        # "> - b", and two such lines go on above "> - c". In a list item
+        # whose text starts with a quote, as "- " in "> - > - b", text
+        # indented 4 columns past the text column of that item is lazy text
+        # of the inner quote, as a tab and ">       - c", or ">       ---"
+        # below "> - > 10. a". "<span>a</span>" and "<span>b</span>" go on
+        # with the paragraph above them as lazy text, below "> - > - a", in a
+        # list item of the quote, as "> - <span>a</span>", and below "> a"
+        # on the line of the item, and a list item below them ends that
+        # paragraph and starts a new one: "2. c" left of the item that holds
+        # the paragraph or its quote, and "- c". "=" and "--" below lazy text
+        # of a quote, or left of a list item, are lazy text too. Below
+        # "<span>a</span>" and "Key: v" at the start of the quote, "--" makes
+        # a setext heading. "|a|" and "|-|" left of the list item that holds
+        # the paragraph above are lazy text of it and no table, and below a
+        # paragraph in the quote they are a table, which indented code below
+        # it ends, as "    c" and "    d". Indented code in the quote, as
+        # ">     - a" and ">     b", leaves no paragraph open, and so does a
+        # setext heading of "<i>b</i>" and "|a|". A tab and "> <i>b</i>"
+        # below "- > - a" go on with "a", and so do "--", or "|a|" and "|-|",
+        # below "> <i>b</i>": they are lazy text of "a". So are "=" below
+        # ">   <i>b</i>", and a tab and ">     <i>b</i>". Below "> <i>b</i>",
+        # "a|b" and "--|--" are a table. A tab and ">     - c" below
+        # "> - > - b" start a list item in the list item "- " of the quote.
+        # Lazy text "|a|" and "--" below "<i>b</i>" in a list item of the
+        # quote, also in a quote of that item, is no table and no heading.
+        # Below "> a" and lazy text "b", "|a|" and "|-|" are a table, and
+        # below "> - a" and "b", they are lazy text of "a". "    - a" in the
+        # quote is text of "<i>a</i>", and "    b" below the blank line is
+        # indented code.
+        # Below a blank line, a heading, a setext heading, or a table in the
+        # quote, no paragraph is open, and the lines are a paragraph in the
+        # item, also when the quote starts on the line of the item. A list
+        # item, as "2." below "- > b", ends the quote.
+        # "c" below lazy text "--" of "> - a" is lazy text of "a" too. A
+        # setext heading of "<i>b</i>" leaves no paragraph open above
+        # indented code. Below "- > - a" and lazy text "b", "|-|", and "|a|"
+        # with "|-|", are lazy text of "a", and "- c" below them starts a
+        # list item in the quote. A tab and "> |a|" below "- > a" start a
+        # table with "|-|", also with more rows, and a heading, a blank line,
+        # indented code, or a list item can be below it, as below a heading
+        # or a thematic break there. "a |" and "---" are a table for
+        # markdown-it and a heading for GitHub, and "a" ends in both. A tab
+        # and ">   |a|" below "- > - a" start a table in the list item with
+        # ">   |-|", and are lazy text of "a" with "> |-|".
+        # A table in a new quote ends with that quote, and "<i>b</i>" below
+        # a table is a row of it. Below a blank line of the quote, the list
+        # item "- a" of the quote is still open: "    b" and "  b" are
+        # paragraph text in it, also below lazy text "b" of "a", and so is
+        # "  |-|". "- b" left of its text column starts a list item in the
+        # quote, also below a heading, which ends "- a". Lazy text "--" of
+        # "a" goes on with it. Lazy text "|a|" with a lazy delimiter row
+        # below it is no table, and neither is "|-|" with one ">" below
+        # "> > a". "|-|-|" below "a" has more cells than "a", so it makes no
+        # table either, and "--" below it is a setext underline. "<i>b</i>"
+        # and "|-|" below "- a" in the quote are lazy text of "a".
+        # Below a blank line of the quote, the list items of the quote that
+        # hold the paragraph above are still open, and the lines read the
+        # same as with no paragraph above them in those items: "b" in
+        # "- - a" is paragraph text in the item "- a" of the quote, also
+        # below lazy text "b", and "b" below "1. - a" in "1." of the quote.
+        # The blank line ends a quote in a list item of the quote, as in
+        # "- > - > - a", and that item stays open. A tab and "> " below it
+        # make "      b" indented code in that item. "<i>b</i>" is no HTML
+        # block, so it starts a paragraph in "- a". "2. b" at the text
+        # column of "- a" is text of "a": a list item whose number is not 1
+        # does not end a paragraph. In
+        # "- > - a", "b", ">       > b" is text of "a" 4 columns past the
+        # item. In "- > - > - a", "> b" in the list item of the quote is a
+        # line of the quote in that item and lazy text "b" of "a", "-" there
+        # is a list item that ends the inner quote, and "# h" there is a
+        # heading that ends it. "|a|" with no delimiter row below it is lazy
+        # text of "a", and so is "[r]: /u": no reference definition starts
+        # in a paragraph. In "- > a", ">     b" in a new quote is indented
+        # code, so no paragraph is open at its end, and "`x" starts a
+        # paragraph in "-". In "- > > a", the list item "-" with no text in
+        # the outer quote ends the inner quote, and "b" in that item starts a
+        # paragraph there.
+        for text in (
+            "- > a\n  > >     b\n  `x\n  y`\n",
+            "- > > a\n  > b\n  > -\n  >   b\n  `x\n  y`\n",
+            "- > > - > - a\n  > > |a|\n  `x\n  y`\n",
+            "- > 10. a\n\t>    [r]: /u\n  `x\n  y`\n",
+            "- > - - a\n  >\n  >   b\n  `x\n  y`\n",
+            "- > - - a\n  > b\n  >\n  >   c\n  `x\n  y`\n",
+            "- > 1. - a\n  >\n  >    b\n  `x\n  y`\n",
+            "- > - > - a\n  >\n  >   b\n  `x\n  y`\n",
+            "- > - > - a\n\t>\n  >       b\n  `x\n  y`\n",
+            "- > - a\n  >\n  >   <i>b</i>\n  `x\n  y`\n",
+            "- > - a\n  b\n  >   2. b\n  `x\n  y`\n",
+            "- > - a\n  b\n  >       > b\n  `x\n  y`\n",
+            "- > - > - a\n  >   > b\n  `x\n  y`\n",
+            "- > - > - a\n  >     -\n  `x\n  y`\n",
+            "- > - > - a\n  >      # h\n  `x\n  y`\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text.replace("`x\n  y`", "`x y`"))
+        for text in (
+            "- a\n  > b\n\n  `x\n  y`\n",
+            "- a\n  > # h\n  `x\n  y`\n",
+            "- a\n  > - b\n  `x\n  y`\n",
+            "- a\n  > > - b\n  `x\n  y`\n",
+            "- a\n  > [b]\n  > -\n  `x\n  y`\n",
+            "- a\n  > |a|\n  > |-|\n  `x\n  y`\n",
+            "- a\n  > > - b\n  > c\n  `x\n  y`\n",
+            "- > - b\n  > c\n  `x\n  y`\n",
+            "- > - b\n  x\n  > c\n  `x\n  y`\n",
+            "- > b\n  2.\n  `x\n  y`\n",
+            "- a\n  > |a|\n  > |-|\n  --\n  `x\n  y`\n",
+            "- a\n  > - b\n  --\n  `x\n  y`\n",
+            "- a\n  > - b\n  =\n  `x\n  y`\n",
+            "- a\n  > - b\n  $$ x $$\n  `x\n  y`\n",
+            "- > - b\n  --\n  `x\n  y`\n",
+            "- > > - a\n  > b\n  `x\n  y`\n",
+            "- > - a\n\t> b\n  `x\n  y`\n",
+            "- > - a\n\t> - b\n  `x\n  y`\n",
+            "- > |a|\n  > |-|\n  > c\n  `x\n  y`\n",
+            "- > [b]\n  > -\n  --\n  `x\n  y`\n",
+            "- > - a\n  : x\n  `x\n  y`\n",
+            "- > > - a\n  > > c\n  `x\n  y`\n",
+            "- > - > - a\n  --\n  `x\n  y`\n",
+            "- >\t- a\n  --\n  `x\n  y`\n",
+            "- > > - a\n\t> > c\n  `x\n  y`\n",
+            "- a\n  > - b\n  $$\n  > c\n  $$\n  `x\n  y`\n",
+            "- a\n  > > > - b\n  > > |a|\n  > > |-|\n  `x\n  y`\n",
+            "- a\n  > <span>a</span>\n  > - c\n  `x\n  y`\n",
+            "- > - a\n\t> 2. b\n  `x\n  y`\n",
+            "- > - a\n\t>     - b\n  `x\n  y`\n",
+            "- > - b\n  > |a|\n  > |-|\n  > > - c\n  `x\n  y`\n",
+            "- > - b\n\t> > - c\n  `x\n  y`\n",
+            "- > <span>a</span>\n\t> > - c\n  `x\n  y`\n",
+            "- a\n  > <span>a</span>\n  > > |a|\n  > > |-|\n  `x\n  y`\n",
+            "- > a\n\t>\n  `x\n  y`\n",
+            "- > a\n\t> # h\n  `x\n  y`\n",
+            "- > a\n\t> ---\n  `x\n  y`\n",
+            "- > a\n\t> - > - b\n  `x\n  y`\n",
+            "- a\n  > - <span>a</span>\n  `x\n  y`\n",
+            "- a\n  > - b\n  > <span>a</span>\n  `x\n  y`\n",
+            "- a\n  > <span>a</span>\n  > <span>a</span>\n  > - c\n  `x\n  y`\n",
+            "- a\n  > =\n  > --\n  `x\n  y`\n",
+            "- a\n  > |a|\n  > |-|\n  >     - c\n  `x\n  y`\n",
+            "- a\n  > a\n\t> - > - b\n\t>       - c\n  `x\n  y`\n",
+            "- > - > 10. a\n\t>       ---\n\t> b\n  `x\n  y`\n",
+            "- a\n  > - > - a\n  > <span>a</span>\n  `x\n  y`\n",
+            "- a\n  > - a\n  > <span>a</span>\n  > 2. c\n  `x\n  y`\n",
+            "- > > a\n  > <span>a</span>\n  > 2. c\n  `x\n  y`\n",
+            "- > a\n  > <span>a</span>\n  > <span>b</span>\n  > - c\n  `x\n  y`\n",
+            "- a\n  > - <span>a</span>\n  > <span>a</span>\n  > 2. c\n  `x\n  y`\n",
+            "- a\n  > > - a\n  > b\n  > =\n  > --\n  `x\n  y`\n",
+            "- a\n  > - <span>a</span>\n  > =\n  > --\n  `x\n  y`\n",
+            "- a\n  > <span>a</span>\n  > Key: v\n  > --\n  `x\n  y`\n",
+            "- > <span>a</span>\n  > Key: v\n  > --\n  `x\n  y`\n",
+            "- a\n  > - a\n  > |a|\n  > |-|\n  >     c\n  > d\n  `x\n  y`\n",
+            "- a\n  > - <span>a</span>\n  > |a|\n  > |-|\n  >     c\n  > d\n  `x\n  y`\n",
+            "- a\n  > > - a\n  > |a|\n  > |-|\n  >     - c\n  `x\n  y`\n",
+            "- a\n  > a\n  > | a   |\n  > |-----|\n  >     c\n  >     d\n  `x\n  y`\n",
+            "- > <span>a</span>\n  > |a|\n  > |-|\n  >     - c\n  `x\n  y`\n",
+            "- > 10. a\n  >\n  >     |x|\n  > - |a|\n  `x\n  y`\n",
+            "- a\n  >     - a\n  >     b\n  `x\n  y`\n",
+            "- a\n  > <i>b</i>\n  > |a|\n  > =\n  `x\n  y`\n",
+            "- > - a\n\t> <i>b</i>\n  `x\n  y`\n",
+            "- > - a\n  > <i>b</i>\n  > --\n  `x\n  y`\n",
+            "- > - a\n  > <i>b</i>\n  > |a|\n  > |-|\n  `x\n  y`\n",
+            "- a\n  > - > - b\n\t>     - c\n  `x\n  y`\n",
+            "- > a\n  > <i>b</i>\n  > a|b\n  > --|--\n  `x\n  y`\n",
+            "- > - a\n  >   <i>b</i>\n  > =\n  `x\n  y`\n",
+            "- > - a\n\t>     <i>b</i>\n  `x\n  y`\n",
+            "- a\n  > - a\n  > <i>b</i>\n  > |a|\n  > --\n  `x\n  y`\n",
+            "- a\n  > - > - a\n  > <i>b</i>\n  > |a|\n  > --\n  `x\n  y`\n",
+            "- a\n  > - > - a\n  > <i>b</i>\n  > --\n  `x\n  y`\n",
+            "- > a\n  b\n  > |a|\n  > |-|\n  `x\n  y`\n",
+            "- a\n  > - a\n  b\n  > |a|\n  > |-|\n  `x\n  y`\n",
+            "- > <i>a</i>\n  >     - a\n  >\n  >     b\n  `x\n  y`\n",
+            "- a\n  > - a\n  > --\n  > c\n  `x\n  y`\n",
+            "- a\n  > <i>b</i>\n  > --\n  >     c\n  `x\n  y`\n",
+            "- > - a\n  b\n  > |-|\n  `x\n  y`\n",
+            "- > - a\n  b\n  > |a|\n  > |-|\n  > - c\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  > |b|\n  > c\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  >  |-|\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  > # b\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  >\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  >     b\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  > - b\n  `x\n  y`\n",
+            "- > a\n\t> # h\n  > - b\n  `x\n  y`\n",
+            "- > a\n\t> ---\n  >\n  `x\n  y`\n",
+            "- > a\n\t> ---\n  >     b\n  `x\n  y`\n",
+            "- > a\n\t> a |\n  > ---\n  `x\n  y`\n",
+            "- > - a\n\t>   |a|\n  >   |-|\n  `x\n  y`\n",
+            "- > - a\n\t>   |a|\n  > |-|\n  `x\n  y`\n",
+            "- > a\n\t> > |a|\n  > > |-|\n  `x\n  y`\n",
+            "- > a\n\t> |a|\n  > |-|\n  > <i>b</i>\n  `x\n  y`\n",
+            "- > a\n  > |a|\n  > |-|\n  > <i>b</i>\n  `x\n  y`\n",
+            "- > - a\n\t>\n  >\n  >     b\n  `x\n  y`\n",
+            "- > - a\n  b\n  >\n  >     b\n  `x\n  y`\n",
+            "- > - a\n  >\n  >   b\n  `x\n  y`\n",
+            "- > - a\n\t>\n  >   |-|\n  `x\n  y`\n",
+            "- > - a\n\t>\n  > - b\n  `x\n  y`\n",
+            "- > - a\n\t> # h\n  > - b\n  `x\n  y`\n",
+            "- > - a\n\t> --\n  > b\n  `x\n  y`\n",
+            "- > - a\n\t>     b\n  > |a|\n  > |-|\n  `x\n  y`\n",
+            "- > > a\n\t> |-|\n  > - b\n  `x\n  y`\n",
+            "- > a\n\t> |-|-|\n  > - b\n  `x\n  y`\n",
+            "- > a\n  b\n  > --\n  `x\n  y`\n",
+            "- a\n  > a\n  > |-|-|\n  > --\n  `x\n  y`\n",
+            "- a\n  > - a\n  > <i>b</i>\n  > |-|\n  `x\n  y`\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text.replace("`x\n  y`", "`x y`"))
+        # "a|b" and "--|--" at the text column of "- a" in the quote are a
+        # table in that list item, below lazy text "b" of "a".
+        text = "- a\n  > - a\n  b\n  >   a|b\n  >   --|--\n  `x\n  y`\n"
+        for width in (10, 80):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(
+                    reflow(text, width), "- a\n  > - a\n  b\n  >   | a   | b   |\n  >   |-----|-----|\n  `x y`\n"
+                )
+        # Below a blank line of the quote, "|a|" and "|-|" are a table
+        # directly in the quote, and the lines below the quote are a
+        # paragraph in the item.
+        text = "- > - a\n  b\n  >\n  > |a|\n  > |-|\n  `x\n  y`\n"
+        for width in (10, 80):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width), "- > - a\n  b\n  >\n  > | a   |\n  > |-----|\n  `x y`\n")
+        # "2." ends the quote also when its indent is the text column of the
+        # list item that holds it. A tab and ">" left of the text column of
+        # "- > > b" start a new quote in "10.", and "    - c" there is
+        # indented code, so no paragraph is open.
+        for text in ("10. a\n    > b\n    2.\n    `x\n    y`\n", "10. - > > b\n\t>     - c\n    `x\n    y`\n"):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text.replace("`x\n    y`", "`x y`"))
         # For each line with a backtick, the script finds the list item
         # that holds the line, out of all the items that are open. The
         # search reads no item right of the indent of the line, so the run
@@ -650,6 +971,28 @@ class WrapTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
 
+    def test_tag_after_a_backtick_in_a_link_destination_keeps_its_line_ends(self) -> None:
+        # The parsers read "[x](`)" as a link, so its "`" starts no code
+        # span, and the tag after it goes on past "Key: v", which the script
+        # reads as a block of its own. The line ends in the quoted value of
+        # the tag stay, also after a title, an image, or a line end in the
+        # link, and with more lines of the tag below "Key: v".
+        for text in (
+            '[x](`) <i title="`d\nb\nKey: v">z</i>\n',
+            '[x](` "t") <i title="`d\nb\nKey: v">z</i>\n',
+            '![x](`) <i title="`d\nb\nKey: v">z</i>\n',
+            '[x](\n`) <i title="`d\nb\nKey: v">z</i>\n',
+            '[x](`) <i title="`d\nb\nKey: v\nc d">z</i>\ne\n',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # A code span that starts before the "]" holds "](u`)", which is
+        # then no link, so the paragraph wraps.
+        self.assertEqual(
+            reflow("prefix `[x](u`) tail words words words words", 20),
+            "prefix `[x](u`) tail\nwords words words\nwords",
+        )
+
     def test_wide_characters_count_as_two_columns(self) -> None:
         cell = CJK_HELLO[:2]  # 4 columns
         text = " ".join([cell] * 30)
@@ -851,6 +1194,21 @@ class BlockTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
+        # With 2 ">" fewer than the quotes of the paragraph, markdown-it
+        # reads "    +" as indented code, and GitHub as lazy text of "a". Below
+        # lazy text "|b|" of a quote in a list item, GitHub starts an HTML
+        # block at "    <span>" in the item, and markdown-it reads lazy text.
+        # Below "   - d" in a quote, markdown-it reads "    ---" as indented
+        # code and GitHub as lazy text of "d", so "===" below "|-|" makes a
+        # heading only for GitHub, and "a|b" is lazy text for markdown-it.
+        for text in (
+            "> > > a\n    x\n>     +\n=\n-\n    b\nc\n",
+            "> - > a\n> |b|\n>     <span>\n=\n-\n    b\nc\n",
+            ">    - d\n>     ---\n> |-|\n>      ===\na|b\n-|-\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
         # The text of the list item wraps, and the lines below stay.
         self.assertEqual(reflow("> - b\n> a\n> +\n=\n-\n    b\nc\n", 80), "> - b a\n> +\n=\n-\n    b\nc\n")
         # Text below the quote wraps above a list item that starts a list
@@ -1018,6 +1376,33 @@ class BlockTests(unittest.TestCase):
             text = "> foo\nbar\n" + line + "\na|b\n-|-\n"
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
+
+    def test_code_span_below_a_quote_in_a_list_item_wraps(self) -> None:
+        # Both parsers read "`x" and "y`" as text of one paragraph, so the
+        # code span joins to "`x y`". In the quote of the list item "-":
+        # - ">     " is a blank line of the quote, so "`x" is no lazy text;
+        # - the empty item "-" ends the quote "> a", and "    b" left of its
+        #   text column is indented code;
+        # - "\t> > - b" starts a new quote left of the item "- > - a" and
+        #   ends that item;
+        # - a quote line with less than 2 columns of indent in the quote, as
+        #   "\t> - > - b" or "\t> <i>b</i>" below "  > - > - a", is in no
+        #   list item of the quote, also where the script does not know
+        #   those items.
+        for text in (
+            "-\n  > a\n  >     \n  `x\n  y`\n",
+            "- > > a\n  >    -\n  >     b\n  `x\n  y`",
+            "- > - >  - b\n\t> > - c\n  `x\n  y`\n",
+            "- > - > - a\n\t> > - b\n  `x\n  y`\n",
+            "- > - > - a\n\t> > - b\n\t>     - c\n  `x\n  y`\n",
+            "- a\n  > - > - a\n\t> - > - b\n  `x\n  y`\n",
+            "- a\n  > - > - a\n\t> <i>b</i>\n  `x\n  y`\n",
+            "- a\n  > - > - b\n\t> 2. c\n  `x\n  y`\n",
+            "- a\n  > - > - a\n\t> - > - b\n\t>   ===\n  `x\n  y`\n",
+            "10. a\n    > - > - a\n\t> - > - b\n\t>     - c\n    `x\n    y`\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), re.sub("`x\n *y`", "`x y`", text))
 
     def test_line_below_a_quote_with_no_paragraph_at_its_end_is_no_lazy_line(self) -> None:
         # A quote of more lines has no paragraph at its end when its last
@@ -1668,8 +2053,10 @@ class BlockTests(unittest.TestCase):
     def test_open_at_end_of_a_heading_and_of_an_empty_list_item(self) -> None:
         # "===" makes "|a|" a heading, and the script does not read the
         # block of "    --" below it, indented code. "+" is an empty list
-        # item left of the text of "- z": no paragraph is open.
-        for text, expected in (("|a|\n===\n    --", [None]), ("-\n  - z\n  +", [False])):
+        # item left of the text of "- z": no paragraph is open. "    b" is
+        # left of the text column of the empty item "   -", so it ends the
+        # item and is indented code.
+        for text, expected in (("|a|\n===\n    --", [None]), ("-\n  - z\n  +", [False]), ("   -\n    b", [False])):
             with self.subTest(text=text):
                 open_at_end: list[bool | None] = []
                 script.reflow_lines(text.split("\n"), 80, None, None, 1, open_at_end)
@@ -2524,8 +2911,15 @@ class BlockTests(unittest.TestCase):
         # Indented 4 columns below paragraph text, "```" opens no fence, "-"
         # starts no list item, and "<pre>" starts no HTML block. The code span
         # goes on to the last line, and "c" and "d" keep the spaces in front
-        # of them. The paragraph and the lines below it stay as they are.
+        # of them. The lines below the paragraph stay as they are, and so
+        # does the paragraph when a code span, a link title, or a tag can go
+        # on into those lines, also past "    ```", where the script reads a
+        # fence. In "[x](`)", the parsers read a link, and the tag after it
+        # goes on to the last line.
         for text in (
+            "- a\n  ===\n    b `x\n    y\n      ``` z`\n",
+            'text [ab](c "d\n e\n    ```")',
+            '[x](`) <i a="`d\n e\n    # h">',
             "a `b\n    ```\n   c\n   d\n    ```\ne` f\n",
             "text\n    - not a list\n",
             "a\n    <pre>b\n    c</pre>",
@@ -2533,13 +2927,19 @@ class BlockTests(unittest.TestCase):
             "a |\n--\n$$x$$\n2) text\n    # title",
             "| a\n===\n    code\n2) text\n    # title",
             "- >a\n\n  |a|\n      --\na\n    -",
-            "$$\n> a\n$$\n-\n  a\nb\n    --",
             "    ---\n```\n---\na\n    # h",
             # A line with "|" that starts no table is paragraph text too.
             "| a | b |\n    ```\nx t\n2. " + LONG + "\n</pre>\n    ```",
         ):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
+        # With no span that goes on into them, the paragraph above wraps.
+        for text, expected in (
+            ("- a\n  ===\n    b |\n       code\n      ```\n", "- a\n  ===\n    b | code\n      ```\n"),
+            ("$$\n> a\n$$\n-\n  a\nb\n    --", "$$\n> a\n$$\n-\n  a b\n    --"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), expected)
 
     def test_list_item_below_a_paragraph_of_another_block_starts_a_list(self) -> None:
         # "2)" ends the list item or the quote that holds the paragraph above,
@@ -2816,14 +3216,35 @@ class BlockTests(unittest.TestCase):
             ("<!-- --><pre>", 7, ""),
         ):
             with self.subTest(markup=markup, end=end):
-                self.assertEqual(script.open_element(markup, 0, end), expected)
+                self.assertEqual(script.open_element(markup[:end]), expected)
+
+    def test_quote_or_end_tag_in_html_reads_on_in_later_lines(self) -> None:
+        # A quote that a quote of the same kind closes in a later line
+        # starts an attribute value, and "</pre" with a ">" in a later line
+        # and no "<" before it is an end tag. Else the tag ends at the quote,
+        # and "</pre" is text.
+        for markup, expected in (
+            ('<pre><a b="\n</pre>', ""),
+            ('<pre><a b="\n</pre>"', "pre"),
+            ("<pre><a b='\n</pre>\n'>", "pre"),
+            ('<pre><a b=\'\n"</pre>"', ""),
+            ("<pre></pre\nx", "pre"),
+            ("<pre></pre\nx>", ""),
+            ("<pre></pre\n<x>", "pre"),
+            ("<pre></pre <a b='\n</pre>", ""),
+            ("<pre></pre <a b='\n>'", "pre"),
+        ):
+            with self.subTest(markup=markup):
+                self.assertEqual(script.open_element(markup), expected)
+                lines = markup.split("\n")
+                self.assertEqual(script.LineFinder(lines).open_element(0, len(lines), lines[0]), expected)
 
     def test_open_element_of_a_finder_gives_the_result_of_a_scan_without_it(self) -> None:
-        # The finder keeps the results of earlier scans. A scan that stops at
-        # a tag of an earlier scan must give the result of a full scan. Before
-        # the script tag, an earlier scan can have the pre element open, or
-        # no element. A scan from the textarea tag reads it as a tag, and a
-        # scan from above it reads it as text in a comment.
+        # The finder keeps the steps of earlier reads. A read that takes a
+        # step of an earlier read must give the result of a full scan. Before
+        # the script tag, an earlier read can have the pre element open, or
+        # no element. A read from the textarea tag reads it as a tag, and a
+        # read from above it reads it as text in a comment.
         lines = [
             "<pre>",
             "<!-- </pre> -->",
@@ -2841,7 +3262,21 @@ class BlockTests(unittest.TestCase):
                 for j in range(i + 1, len(lines) + 1):
                     markup = "\n".join(lines[i:j])
                     with self.subTest(order=order.__name__, i=i, j=j):
-                        self.assertEqual(finder.open_element(i, j), script.open_element(markup, 0, len(markup)))
+                        self.assertEqual(finder.open_element(i, j, lines[i]), script.open_element(markup))
+        # The same holds for reads with other ends and code ranges: '<a b="'
+        # opens a quote that '">' closes, and "</pre>" is in the quote.
+        # Without the line of '">', the quote is never closed and ends the
+        # tag, and "</pre>" closes the element.
+        finder = script.LineFinder(["<pre>", '<a b="', "</pre>", '">'])
+        for j, code, expected in (
+            (4, (), "pre"),
+            (3, (), ""),
+            (4, (range(3, 4),), ""),
+            (4, (range(2, 3),), "pre"),
+            (4, (), "pre"),
+        ):
+            with self.subTest(j=j, code=code):
+                self.assertEqual(finder.open_element(0, j, "<pre>", code), expected)
 
     def test_line_start_end_skips_the_markers_before_the_text(self) -> None:
         # A list marker counts only with a space or a tab after it, and a
@@ -2967,6 +3402,140 @@ class BlockTests(unittest.TestCase):
         # quote above. The script reads the lines below the first quote for
         # a reference definition once.
         self.assertEqual(linear_reflow(self, lambda count: "> alpha\nbeta\n" * count, 2000), "> alpha\nbeta\n" * 2000)
+
+    def test_many_tag_lines_above_headings_take_linear_time(self) -> None:
+        # "<span>a</span>" starts no HTML block, and the heading below it
+        # ends its paragraph. The script finds the end of the lines below
+        # the first tag once, and the loop reads each heading in them.
+        self.assertEqual(
+            linear_reflow(self, lambda count: "<span>a</span>\n# h\n" * count, 2000), "<span>a</span>\n# h\n" * 2000
+        )
+        # The script keeps that end for each column of a list item, so a tag
+        # in a list item between such tags does not make it find the end of
+        # the lines below each tag again.
+        unit = "- a\n  <span>a</span>\n  # h\n<span>a</span>\n# h\n"
+        self.assertEqual(linear_reflow(self, lambda count: unit * count, 1000), unit * 1000)
+
+        # Each tag is in a list item one level deeper than the tag above
+        # it. The script keeps the facts of each line that it reads to find
+        # the end of the lines below a tag (see LineFinder), so it does not
+        # read the lines of the deeper items again for each tag.
+        def nested(count: int) -> str:
+            return "".join(
+                "  " * k + "<span>a</span>\n" + "  " * k + "# h\n" + "  " * k + "- a\n" for k in range(count)
+            )
+
+        self.assertEqual(linear_reflow(self, nested, 320), nested(320))
+
+        # A fence in the deepest item holds many blank lines. For the tag of
+        # each item, the script looks for the end of the fence at the column
+        # of that item. It reads the lines of the fence once for all those
+        # columns (see LineFinder.region_end()).
+        def fence(count: int) -> str:
+            return "\n".join(
+                [
+                    line
+                    for k in range(count)
+                    for line in ("  " * k + "<span>a</span>", "  " * k + "# h", "  " * k + "- a")
+                ]
+                + ["  " * count + "```"]
+                + [""] * (count * count)
+                + ["  " * count + "```", ""]
+            )
+
+        self.assertEqual(linear_reflow(self, fence, 160), fence(160))
+
+        # A "'" in a fence makes the script read the HTML in the lines below
+        # a tag without the lines of the fences (see open_element_end()).
+        # With no "<pre" or other start of a pre, script, style, or textarea
+        # element in the lines, it reads none of them, below one fence and
+        # below many, also with a long line of tags in the deepest item.
+        def quoted(count: int) -> str:
+            return "<span>a</span>\n" + "```\n'\n```\n# h\n" * count + "\nx y\n"
+
+        self.assertEqual(linear_reflow(self, quoted, 2000), quoted(2000))
+
+        def quoted_fence(count: int) -> str:
+            indent = "  " * count
+            return nested(count) + indent + "```\n" + indent + "'\n" + "\n" * (count * count) + "```\n\nx y\n"
+
+        self.assertEqual(linear_reflow(self, quoted_fence, 160), quoted_fence(160))
+
+        # With "<pre></pre>" in the deepest item, the HTML of the tag of each
+        # item holds the long line. The script reads that line once for each
+        # tuple of readings at its start (see LineFinder.open_element()),
+        # also when the lines of each tag end at another line below it.
+        def tags(count: int, pre: str = "") -> str:
+            indent = "  " * count
+            return (
+                nested(count)
+                + indent
+                + "<i></i>" * (count * count)
+                + pre
+                + "\n"
+                + indent
+                + "```\n"
+                + indent
+                + "'\n```\n\nx y\n"
+            )
+
+        self.assertEqual(linear_reflow(self, tags, 160), tags(160))
+        self.assertEqual(linear_reflow(self, lambda count: tags(count, "<pre></pre>"), 160), tags(160, "<pre></pre>"))
+
+        def falling(count: int, pre: str = "") -> str:
+            lines = "".join(" " * (2 * count - 1 - 2 * k) + "x\n" for k in range(count))
+            return nested(count) + "  " * count + "<i></i>" * (count * count) + pre + "\n" + lines + "\nx y\n"
+
+        for pre in ("", "<pre></pre>"):
+            with self.subTest(pre=pre):
+                self.assertEqual(linear_reflow(self, functools.partial(falling, pre=pre), 160), falling(160, pre))
+
+        # The lines of each tag end at another line, and all of them hold a
+        # comment with many blank lines. The finder goes over those lines in
+        # steps that the reads for all tags share (see
+        # LineFinder.html_state()).
+        def comment(count: int) -> str:
+            indent = "  " * count
+            lines = "".join(" " * (2 * count - 1 - 2 * k) + "x\n" for k in range(count))
+            return (
+                nested(count)
+                + indent
+                + "<pre></pre>\n"
+                + indent
+                + "<!--\n"
+                + "\n" * (count * count)
+                + indent
+                + "-->\n"
+                + lines
+                + "\nx y\n"
+            )
+
+        self.assertEqual(linear_reflow(self, comment, 160), comment(160))
+
+    def test_reading_of_html_does_not_change_on_a_second_run(self) -> None:
+        # The table above grows on the first run. The HTML of the tags below
+        # it gives the same result on both runs, and the paragraph at the
+        # end wraps on the first run.
+        text = (
+            "|a|bbbb|\n|-|-|\n|c|d|\n\n"
+            + "".join(
+                " " * (2 * k) + "<span>a</span>\n" + " " * (2 * k) + "# h\n" + " " * (2 * k) + "- a\n"
+                for k in range(34)
+            )
+            + " " * 68
+            + "<span>"
+            + "".join(f"{k:03d}" for k in range(100))[:299]
+            + "</span><pre></pre>\n"
+            + " " * 68
+            + "```\n"
+            + " " * 68
+            + "'\n  ```\n\n"
+            + "alpha beta gamma delta " * 8
+            + "\n"
+        )
+        once = reflow(text, width=40)
+        self.assertEqual(reflow(once, width=40), once)
+        self.assertIn("```\n\nalpha beta gamma delta alpha beta gamma\ndelta", once)
 
     def test_deeply_nested_quotes_take_linear_time(self) -> None:
         # The script reads the text of each quote as a document of its own,
@@ -3263,9 +3832,10 @@ class BlockTests(unittest.TestCase):
         # the line ends in it stay.
         self.assert_unchanged("[\xa0]: <pre>\na\n[ ]: </pre>")
         # The line below text that looks like a definition, or below a
-        # definition with no space after the colon, is paragraph text.
+        # definition with no space after the colon, is paragraph text. The
+        # lines from "    --" on stay, and the paragraph above them wraps.
+        self.assertEqual(reflow("a\n[ ]: /u\n    --\n2. x\n\n    a\n    b"), "a [ ]: /u\n    --\n2. x\n\n    a\n    b")
         for text in (
-            "a\n[ ]: /u\n    --\n2. x\n\n    a\n    b",
             "a\n[a]:\nt\n    --\n2. x\n\n    a\n    b",
             "- [a]:/u\n\t=\n  2. x\n\n      a\n      b",
         ):
@@ -4354,6 +4924,33 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
 
+    def test_delimiter_row_in_a_quote_below_lazy_text_starts_no_table(self) -> None:
+        # Below lazy text "a" of the paragraph in a list item or a quote of
+        # the quote, the quote goes on, and "a|b" and "--|--" are lazy text
+        # of that paragraph: neither parser starts a table at a delimiter
+        # row left of the block of the paragraph. So the rows stay. At the
+        # text column of the list item, the rows are a table in the item,
+        # and below a blank line of the quote, they are a table in the quote.
+        for text in (
+            "> - x\na\n> a|b\n> --|--\n",
+            "> > x\na\n> a|b\n> --|--\n",
+            "> 1. x\na\n> a|b\n> --|--\n",
+            "> - x\na\n> b\n> a|b\n> --|--\n",
+            "- > - x\n  a\n  > a|b\n  > --|--\n",
+            "> - <i>x</i>\na\n> a|b\n> --|--\n",
+            "> - <i>x</i>\n\ta\n> a|b\n> --|--\n",
+        ):
+            for width in (10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width), text)
+        self.assertEqual(reflow("> - x\na\n>   a|b\n>   --|--\n"), "> - x\na\n>   | a   | b   |\n>   |-----|-----|\n")
+        self.assertEqual(
+            reflow("> - x\na\n>\n> b\n> c\n> a|b\n> --|--\n"), "> - x\na\n>\n> b c\n> | a   | b   |\n> |-----|-----|\n"
+        )
+        # "- c" below the rows starts a list item in both readings, so the
+        # lines from it on wrap, and the lines above it stay.
+        self.assertEqual(reflow("> - a\nb\n> b\n> :-\n> - c\n>   d\n"), "> - a\nb\n> b\n> :-\n> - c d\n")
+
     def test_table_with_a_row_of_only_a_pipe_stays(self) -> None:
         # markdown-it reads "|" as a row of the table, and GitHub as a
         # paragraph below it. Formatted, it would be a row for both.
@@ -4489,6 +5086,15 @@ class TableTests(unittest.TestCase):
             reflow("| a | b |\n|---|---|\n$$\nSetext\n--\nlast"),
             "| a   | b   |\n|-----|-----|\n$$\nSetext\n--\nlast",
         )
+
+    def test_comment_line_ends_the_rows_of_a_table(self) -> None:
+        # GitHub reads "a" and ":-" as a table. A comment starts an HTML
+        # block in both parsers, so it ends the rows of that table, and the
+        # paragraph below it wraps. The same holds where ":-" is lazy text
+        # of a quote.
+        for text in ("a\n:-\n<!-- c -->\nb\nc\n", "> a\n  :-\n<!-- c -->\nb\nc\n"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text.replace("b\nc", "b c"))
 
     def test_table_below_a_setext_line_under_an_indented_paragraph_is_unchanged(self) -> None:
         # "===" is text of the paragraph in the list item, and so is the table.
