@@ -841,6 +841,35 @@ class WrapTests(unittest.TestCase):
         text = "\\[x](url \"<a title='a\") b  c'>text</a>"
         self.assertEqual(reflow(text, width=25), "\\[x](url\n\"<a title='a\") b  c'>text</a>")
 
+    def test_indent_of_a_line_in_a_link_title_stays_where_it_is_text(self) -> None:
+        # The script can break a title with a "<" or a backtick at its line
+        # end, and then the line below takes the indent of the block. But
+        # markdown-it keeps the indent right of the text column of the block
+        # in the title: the 3 spaces right of "aaaa", and the space after
+        # "> ". GitHub keeps the indent of a lazy line in it: the space in
+        # front of "r" below "- aaaa", "- b", and "> b". In lazy text of a
+        # quote in a list item, markdown-it keeps the indent of the item in
+        # the title too, so "r" with no indent below "aaaa" keeps none.
+        for text, width in (
+            ('- aaaa [a](u "< q\n     r")\n', 20),
+            ('- aaaa [a](u "< q\n r")\n', 20),
+            ('> aaaa [a](u "< q\n>  r")\n', 20),
+            ('- a\n    - b\n[a](u "< q\n r")\n', 10),
+            ('- a\n    - b\n[a](u "< q\n r")\n', 20),
+            ('> b\n[a](u "< q\n r")\n', 10),
+            ('- a\n  > b\n  aaaa [a](u "< q\nr")\n', 20),
+        ):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width=width), text)
+        # The indent that the list item "- a" takes, or no indent, is no text
+        # of the title, so the line below can take the indent of the block.
+        for line in ("r", "  r"):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    reflow('- a\n    - [a](u "< q\n' + line + '") b c d e\n', width=10),
+                    '- a\n    - [a](u\n      "< q\n      r")\n      b c\n      d e\n',
+                )
+
     def test_image_alt_text_stays_as_it_is(self) -> None:
         # markdown-it puts each space and each line end of an alt text in the
         # alt attribute of the image, so an image moves down as one word.

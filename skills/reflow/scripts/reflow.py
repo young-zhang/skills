@@ -690,14 +690,22 @@ def without_link_targets(text: str) -> str:
     return TARGET_SCAN_RE.sub(blank, text)
 
 
-def link_titles(lines: list[str]) -> list[str]:
+def link_titles(lines: list[str], indent: int = 0, outer: Iterable[int] = ()) -> list[str]:
     """Return the text of each link title in ``lines``.
 
-    Each space and each line end in a title is text of the title. The
-    indent of a line is not.
+    Each space and each line end in a title is text of the title, and so is
+    the indent of a line in it: markdown-it keeps the indent right of the
+    text column of the block, and GitHub keeps the indent of a lazy line.
+    As in a code span (see ``keeps_line_ends``), an indent of 0 columns, of
+    ``indent`` columns, or of the first column of a list item in ``outer``
+    left of ``indent`` is no text, and the function leaves it out.
     """
-    text = "\n".join(line.lstrip(" \t") for line in lines)
-    return [title.group(1) for title in LINK_TITLE_RE.finditer(text)]
+    taken = {0, indent} | {column for column in outer if column < indent}
+
+    def text(line_end: re.Match[str]) -> str:
+        return "\n" if len(line_end.group(1).expandtabs(4)) in taken else line_end.group(0)
+
+    return [LINE_END_RE.sub(text, title.group(1)) for title in LINK_TITLE_RE.finditer("\n".join(lines))]
 
 
 def image_alt_spans(text: str) -> list[tuple[int, int]]:
@@ -2909,7 +2917,7 @@ def wrap_block(
     # the hard break of the source, or the end of the block.
     if any(ends_with_backslash(out[k]) for k in range(len(out)) if k not in chunk_ends):
         return None
-    if link_titles([out[0][len(first) :]] + out[1:]) != link_titles(parts):
+    if link_titles([out[0][len(first) :]] + out[1:], container, outer) != link_titles(parts, container, outer):
         return None
     if image_alts([out[0][len(first) :]] + out[1:]) != image_alts(parts):
         return None
@@ -7309,18 +7317,20 @@ def reflow_lines(
         # takes the indent of the item as the indent of the block there, and
         # markdown-it takes only the indent of the block in the quote that
         # holds the paragraph (see quote_paragraph_column). It keeps the rest
-        # in a code span over a line end. So there an indent right of that
-        # column is text of the code span, also the indent of the item. A
-        # paragraph that does not start where lazy text of that paragraph
-        # can start is lazy text of no quote when markdown-it reads no
-        # paragraph open in the quote, or when a line that ends the quote in
-        # both readings is between them. Else the script cannot tell the
-        # column.
+        # in a code span and in a link title over a line end. So there an
+        # indent right of that column is text of the code span or the
+        # title, also the indent of the item. A paragraph that does not
+        # start where lazy text of that paragraph can start is lazy text of
+        # no quote when markdown-it reads no paragraph open in the quote, or
+        # when a line that ends the quote in both readings is between them.
+        # Else the script cannot tell the column.
         if paragraph is not None and holder < 0 and quote_runs()[0][i]:
             known_column = i == quote_paragraph_end or quote_paragraph_column == sys.maxsize
             limit = min(quote_paragraph_column if known_column else 0, item_column)
             dropped = [column for column in (0, item_column, *items) if column <= limit]
-            if keeps_line_ends(lines[i:j], max(dropped), dropped):
+            if keeps_line_ends(lines[i:j], max(dropped), dropped) or link_titles(
+                paragraph, max(dropped), dropped
+            ) != link_titles(lines[i:j], max(dropped), dropped):
                 paragraph = None
         # Lazy text of a quote above a quote line with a delimiter row, as
         # "a|b" above "> |-|-|": GitHub reads the last line of the paragraph
