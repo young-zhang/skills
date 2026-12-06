@@ -435,6 +435,12 @@ for _ in range(32):
 GITHUB_REF_DESTINATION_RE = re.compile(
     r"""[ \t]*(?:<(?:\\.|[^<>\\\n])*>|(?!<)(?:""" + GITHUB_DESTINATION + r"""|\()+)"""
 )
+# GitHub reads a backslash at the end of a line in angle brackets as text
+# of the destination, which then goes on in the next line. These match the
+# first line of such a destination, a line in it, and its last line.
+GITHUB_ANGLE_START_RE = re.compile(r"[ \t]*<(?:\\.|[^<>\\\n])*\\")
+GITHUB_ANGLE_LINE_RE = re.compile(r"(?:\\.|[^<>\\\n])*\\")
+GITHUB_ANGLE_END_RE = re.compile(r"(?:\\.|[^<>\\\n])*>")
 # The link schemes that markdown-it rejects, and the images as data that it
 # accepts. See markdown_it_rejects().
 BAD_SCHEME_RE = re.compile(r"(?:vbscript|javascript|file|data):")
@@ -2984,6 +2990,13 @@ def ref_def_read(
             return None, i, i
         line, start = lines[k], 0
     destination = (GITHUB_REF_DESTINATION_RE if md_base is None else REF_DESTINATION_RE).match(line, start)
+    if md_base is None and not destination and GITHUB_ANGLE_START_RE.fullmatch(line, start):
+        while continues_definition(lines, k + 1, width):
+            k += 1
+            line, start = lines[k], 0
+            destination = GITHUB_ANGLE_END_RE.match(line)
+            if destination or not GITHUB_ANGLE_LINE_RE.fullmatch(line):
+                break
     if not destination or (md_base is not None and markdown_it_rejects(destination.group())):
         return None, k, k
     rest = line[destination.end() :]
@@ -3155,7 +3168,7 @@ def stray_title(lines: list[str], i: int, width: int) -> str | None:
     that the title can take.
     """
     end, first, _ = ref_def_read(lines, i, width)
-    if end is None or end != first:
+    if end is None or end != first or first == len(lines):
         return None
     start = len(indent_of(lines[first]))
     if lines[first][start : start + 1] not in TITLE_BODY_RE:

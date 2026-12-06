@@ -4101,6 +4101,27 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
 
+    def test_definition_with_an_escaped_line_end_in_angle_brackets_stays(self) -> None:
+        # GitHub reads a backslash at the end of a line in angle brackets as
+        # text of the destination, which goes on in the next line, also over
+        # more lines, in a quote, before a title, and at the end of the
+        # text. markdown-it reads no definition there. The lines stay as
+        # they are, and so do the lines below them up to a blank line.
+        for text in (
+            "[r]:<\\\nx\nx>",
+            "[r]:<\\\nx>\na b c d\n\n[a][r]\n",
+            "[r]: <\\\nx>\na b c d\n\n[a][r]\n",
+            "[r]:\n<\\\nx>\na b c d\n\n[a][r]\n",
+            "[r]: <x\\\ny\\\nz>\na b c d\n\n[a][r]\n",
+            "> [r]: <\\\n> y>\n> a b c d\n\n[a][r]\n",
+            "[r]: <\\\ny> 't'\na b c d\n\n[a][r]\n",
+            "[r]: <\\\ny>\n't'\na b c d\n\n[a][r]\n",
+            "[r]:<\\\n`>\na<code>`\n\nalpha beta gamma `c`\n",
+        ):
+            for width in (6, 10, 80):
+                with self.subTest(text=text, width=width):
+                    self.assertEqual(reflow(text, width=width), text)
+
     def test_line_that_github_reads_as_text_below_a_definition_stays(self) -> None:
         # GitHub reads a definition as text of a paragraph that goes on in
         # the line below it. So there "2." and "---" are text, and so is
