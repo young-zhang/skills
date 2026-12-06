@@ -350,8 +350,238 @@ class WrapTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
 
+    def test_html_code_element_that_goes_on_below_its_paragraph_keeps_the_blocks(self) -> None:
+        # A "code" or a "pre" element in HTML that does not end in its
+        # paragraph goes on in the HTML of the parsers up to the next
+        # "</code>" or "</pre>": here in a list item, a paragraph, a quote, a
+        # code span, or a code block below it. Its text there keeps each
+        # space and each line end. Only these exact tags count. An end tag
+        # in an alt text, a link title, or a reference definition is no tag,
+        # also when a line with a ">" after 4 spaces is in it. A code span
+        # goes on over such a ">" after a quote marker, which is text, and
+        # a line with more quote markers than the line above ends it, and
+        # so does a line with only quote markers. A backtick in an indented
+        # code block starts no code span in the paragraph below it. A
+        # code span in an HTML block or a comment is no code span, and
+        # neither is one
+        # in a table cell that a "|" ends, in a URL that cmark-gfm makes a
+        # link of, also after a backslash, in a link label after a "][", with
+        # 81 backticks, or after an HTML tag that the parsers
+        # do not read. Neither is a code span over the end of a heading, a
+        # list item, a quote, a thematic break, a table row (also after a
+        # form feed or a vertical tab), or an HTML block. A backtick after an
+        # escaped backslash starts a code span, so "`b" opens none. Then the
+        # backticks after it can start a code span that holds an end tag. A
+        # link title after a vertical tab, or in a reference definition, can
+        # hold a backtick, also after the box of a task list item, a
+        # destination of only a backslash, or a vertical tab, and so can a
+        # destination with a vertical tab or a form feed (cmark-gfm), or a
+        # destination of a link or a definition with an escaped tab
+        # (markdown-it) or an escaped line end in angle brackets. A fence in
+        # frontmatter or in an HTML block, also after "<pre" and a vertical
+        # tab, is no fence, and neither is a fence line with 4 spaces in a
+        # paragraph: a backtick above it can start a code span below it. A
+        # fence with 1 to 3 spaces is a fence, and a line that closes a fence
+        # opens none. A renderer that does not leave out frontmatter reads a
+        # start tag in it.
+        for text in (
+            "- a\n    - <code>x\ny\n- alpha beta</code>\n",
+            "<code>x\n\nalpha beta</code>\n",
+            "> <code>x\n\nalpha beta</code>\n",
+            "a <code>x ![b](u)\n\nalpha beta</code>\n",
+            "a <code>x\n\nalpha beta gamma `c`\n",
+            "a <pre>x\n\nalpha beta gamma\n\n```\ny\n```\n",
+            "<code>x </code >\n\nalpha beta gamma `c`\n",
+            'a <code>x\n\n[a](u "t\n</code>")\n\nalpha beta gamma `c`\n',
+            "a <code>x\n---\n[r]: </code>\n\nalpha beta gamma `c`\n",
+            'a <code>x\n\n[r]: u\n"</code>"\n\nalpha beta gamma `c`\n',
+            "<div>\n\\<code>x\n\nalpha beta gamma `c`\n",
+            "<div>\n<code>x `y` z\n\nalpha beta gamma `c`\n",
+            "a <!-- `<code>` -->\n\nalpha beta gamma `c`\n",
+            "\\\\`a` <code>x `b\n\nalpha beta gamma `c`\n",
+            "a <b! `x> y` <code>z `\n\nalpha beta gamma `c`\n",
+            "# a `x\na <code>y ` z\n\nalpha beta gamma `c`\n",
+            "<code>a\n\nb </code>\n\n<code>c\n\nalpha beta gamma `c`\n",
+            "a <pre>x\n\n`a\n    >\nb </pre>\nc`\n\nalpha beta gamma\n\n</pre>\n",
+            "a <code>x\n\n![a\n    >\nb </code>\nc](u)\n\nalpha beta gamma\n\n</code>\n",
+            "a <code>x https://x.y/`z`\n\nalpha beta gamma `c`\n",
+            "a <code>x www.x.y/`z`\n\nalpha beta gamma `c`\n",
+            "https://x.y/\\<code>\n\nalpha beta gamma `c`\n",
+            "a <code>x " + "`" * 81 + "y" + "`" * 81 + "\n\nalpha beta gamma `c`\n",
+            "1. a `<code>\n2. b`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n===\nb`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n***\nb`\n\nalpha beta gamma `c`\n",
+            "> a `<code>\n> > b`\n\nalpha beta gamma `c`\n",
+            "- a `<code>\n  - b`\n\nalpha beta gamma `c`\n",
+            "# a `<code>\nb`\n\nalpha beta gamma `c`\n",
+            "---\n```\n---\n<code>x\n\nalpha beta gamma `c`\n",
+            "<div>\n```\n<code>\n```\n\nalpha beta gamma `c`\n",
+            "`\n    ```\n`a <pre>b` c </pre>`d`\n\nalpha beta gamma\n\n</pre>\n",
+            "`\n    ```\n`a <code>b`\n\nalpha beta gamma `c`\n",
+            "> x `\n>     ```\n> `a <code>b`\n\nalpha beta gamma `c`\n",
+            "> `\n>     # a\n> `a <code>b`\n\nalpha beta gamma `c`\n",
+            " ```\nx\n```\n<code>x\n\nalpha beta gamma `c`\n",
+            "a `\n---\na <pre>`</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "a `\n* * *\n<pre>`</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "a `\n2) b <pre>`</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "a `<code>\n\f---\nb`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n\v---\nb`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n<div>\nb`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n<search>\nb`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n<source>\nb`\n\nalpha beta gamma `c`\n",
+            '[b](<u>\v"`x") <code>x `\n\nalpha beta gamma `c`\n',
+            "[r]: u '`'\n<pre>a `x</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "[a](u '`') <pre>a `x</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "<!-- ` --> <pre>a `x</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "https://x.y/` <pre>a `x</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "- ```\n  x\n```\n<code>\n```\n<code>y\n\nalpha beta gamma `c`\n",
+            "<pre>\n```\n</pre>\n<code>x\n\nalpha beta gamma `c`\n",
+            "  ~~~\n~~~\n<code>x\n\nalpha beta gamma `c`\n",
+            "<pre\v>\n\n```\n<code>\n```\n</pre>\n\nalpha beta gamma `c`\n",
+            "- [ ] [r]: u '`'\n  a <pre>x`</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "[r]: a\\\t`\na <code>x`\n\nalpha beta gamma `c`\n",
+            "[r]: <\\\n`> \na <code>x`\n\nalpha beta gamma `c`\n",
+            "[r]: \\ '`'\na <pre>x`</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "[r]:\vu '`'\na <pre>x`</pre>`\n\nalpha beta gamma\n\n</pre>\n",
+            "[a](<\\\n`>) <code>x`\n\nalpha beta gamma `c`\n",
+            "[a](u\\\t`) <code>x`\n\nalpha beta gamma `c`\n",
+            "---\n<code>x\n---\n\nalpha beta gamma `c`\n",
+            "[r]:u\v`\n<code>`\n\nalpha beta gamma `c`\n",
+            "[r]:u\f`\n<code>`\n\nalpha beta gamma `c`\n",
+            "[a][`] <code>`\n\nalpha beta gamma `c`\n\n[`]: u\n",
+            "\\https://x\\<code>\n\nalpha beta gamma `c`\n",
+            "> `\n>     ># `<code>`\n\nalpha beta gamma `c`\n",
+            "> a `x\n> > b <code>y`\n\nalpha beta gamma `c`\n",
+            "> `\n    >\n> <code>`\n\nalpha beta gamma `c`\n",
+            "    `\n<code>`\n\nalpha beta gamma `c`\n",
+            "    >`\n<code>`\n\nalpha beta gamma `c`\n",
+            "[a](< `x>) <code>y\n\nalpha beta gamma `c`\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), text)
+        # In the table, the "|" ends the code span from the first backtick,
+        # so "``x</pre>``" is a code span that holds the end tag.
+        self.assertEqual(
+            reflow("| a | b |\n|-|-|\n| ` | <pre> ``x</pre>`` ` |\n\nalpha beta gamma\n\n</pre>\n", width=10),
+            "| a   | b                   |\n|-----|---------------------|\n| `   | <pre> ``x</pre>`` ` |\n\n"
+            "alpha beta gamma\n\n</pre>\n",
+        )
+        # The two table rows cut the code span from "`<code>".
+        self.assertEqual(
+            reflow("x | y\n--|--\na `<code>\nb`\n\nalpha beta gamma `c`\n", width=10),
+            "| x   | y   |\n|-----|-----|\na `<code>\nb`\n\nalpha beta gamma `c`\n",
+        )
+        # In the table, the "|" ends the code span from "a`", and "`<code>`"
+        # is no code span.
+        self.assertEqual(
+            reflow("| a | b |\n| - | - |\n| a` | b` `<code>` |\n\nalpha beta gamma `c`\n", width=10),
+            "| a   | b           |\n|-----|-------------|\n| a`  | b` `<code>` |\n\nalpha beta gamma `c`\n",
+        )
+        # An element that ends in its paragraph leaves the blocks below free,
+        # also when a code span in it ends it, and so does an element that
+        # an end tag below surely ends. A start tag in a code span is no
+        # tag, also in a code span over a line end, after a link, or after a
+        # "]:" that starts no reference definition, as after a "1", before
+        # text that is no title, before a ")" that closes no "(", or before
+        # a form feed after a destination in angle brackets, or in a code
+        # span over a lazy line with fewer quote markers. A line
+        # in such a code span that starts with
+        # a digit, a "-", a "#", an Arabic-Indic digit, or an HTML tag of no
+        # HTML block starts no block, and neither does a line above it with
+        # a tag name that only starts with "pre" or "scr" and a dotless "i".
+        # A line that starts with "1#" is no heading. An escaped start tag in
+        # a paragraph is no tag, and neither is a start tag in a fenced code
+        # block, also in one with 1 space at the start of the document, in
+        # frontmatter, or below a "pre" element in HTML that ends on its
+        # line. A URL with no backtick holds no code span, and 80 backticks
+        # start one. An element that no line below can end leaves them free
+        # too: a code span ends no "pre" element, an escaped backtick starts
+        # no code span, and "~~~" in text starts no fence.
+        for text in (
+            "<code>x</code>\n\nalpha beta gamma `c`\n",
+            "<code>x `y` z</code>\n\nalpha beta gamma `c`\n",
+            "a <code>x `y` z\n\nalpha beta gamma `c`\n",
+            "`<code>`\n\nalpha beta gamma `c`\n",
+            "[x](u)\n`<pre>`\n\nalpha beta gamma\n\n```\ny\n```\n",
+            "a <code>x\n\ny</code>\n\nalpha beta gamma `c`\n",
+            "<pre>\ntext `x`\n</pre>\n\nalpha beta gamma\n\n```\ny\n```\n",
+            "a <pre>x\n\nalpha beta gamma `c`\n",
+            "<code>x\n\nalpha beta gamma\n",
+            "a <code>x\n\nalpha beta gamma\n\n\\`x\n",
+            "a <code>x\n\nalpha beta gamma\n\n~~a~~~b~~\n",
+            "a \\<code>x\n\nalpha beta gamma `c`\n",
+            "a `<code>\nx`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n1x`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n-x`\n\nalpha beta gamma `c`\n",
+            "#x `<code>\nx`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n<b>x`\n\nalpha beta gamma `c`\n",
+            "<pretty>x\n`<code>`\n\nalpha beta gamma `c`\n",
+            "[x]\na `<code>\nx`]:q\n\nalpha beta gamma `c`\n",
+            "1[r]: u\n`<code>`\n\nalpha beta gamma `c`\n",
+            "[r]: u invalid\n`<code>`\n\nalpha beta gamma `c`\n",
+            "1# a `<code>\nx`\n\nalpha beta gamma `c`\n",
+            "a `<code>\n١. x`\n\nalpha beta gamma `c`\n",
+            "<scrıpt>\n`<code>`\n\nalpha beta gamma `c`\n",
+            " ```\n<code>\n ```\n\nalpha beta gamma `c`\n",
+            "---\n```\n<code>\n```\n---\n\nalpha beta gamma `c`\n",
+            "<pre>x</pre>\n```\n<code>\n```\n\nalpha beta gamma `c`\n",
+            "[r]: u)\n`<code>`\n\nalpha beta gamma `c`\n",
+            "[r]: <u>\f\n`<code>`\n\nalpha beta gamma `c`\n",
+            "> > a `x\n> b <code>y`\n\nalpha beta gamma `c`\n",
+            "[x](u)`<code>`\n\nalpha beta gamma `c`\n",
+            "x]:`<code>`\n\nalpha beta gamma `c`\n",
+            "```\n<code>\n```\n\nalpha beta gamma `c`\n",
+            "a <code>x https://x.y/z `c`\n\nalpha beta gamma `c`\n",
+            "a <code>x " + "`" * 80 + "y" + "`" * 80 + "\n\nalpha beta gamma `c`\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), text.replace("beta gamma", "beta\ngamma"))
+        # An empty label starts no reference definition, so the first line
+        # takes the next word, and a second run changes nothing.
+        result = "[]: u a\n`<code>`\n\nalpha beta\ngamma `c`\n"
+        self.assertEqual(reflow("[]: u\na `<code>`\n\nalpha beta gamma `c`\n", width=10), result)
+        self.assertEqual(reflow(result, width=10), result)
+        # A form feed after a destination in angle brackets ends no
+        # reference definition, so the lines join, and a second run reads
+        # the same code span.
+        result = "[r]:<\\\n`>\f a<code>`\n\nalpha beta\ngamma `c`\n"
+        self.assertEqual(reflow("[r]:<\\\n`>\f\na<code>`\n\nalpha beta gamma `c`\n", width=10), result)
+        self.assertEqual(reflow(result, width=10), result)
+        # A quote line with as many markers as the line above goes on with
+        # its paragraph, so the code span holds the start tag before and
+        # after the join.
+        result = "> `a x <code>b`\n\nalpha beta\ngamma `c`\n"
+        self.assertEqual(reflow("> `a\n> x <code>b`\n\nalpha beta gamma `c`\n", width=10), result)
+        self.assertEqual(reflow(result, width=10), result)
+        # A destination in angle brackets can hold a backtick also over a
+        # line end, which the first run puts in its space, so a second run
+        # changes nothing.
+        result = reflow("](< `<code>`\n\nalpha beta gamma `c`\n", width=10)
+        self.assertTrue(result.endswith("\n\nalpha beta gamma `c`\n"))
+        self.assertEqual(reflow(result, width=10), result)
+
     def test_many_html_code_start_tags_take_linear_time(self) -> None:
         result = linear_reflow(self, lambda count: "x <code>" * count, 5000)
+        self.assertEqual(reflow(result), result)
+
+    def test_html_code_element_over_many_links_and_lines_takes_linear_time(self) -> None:
+        # Each "](" has a destination and a title to read, each URL its
+        # text, and each line below the element can end it.
+        for unit in ('](<](x "`', "<!-- `<code>` ", "a <code>x [b](u) z</code>\n\n", "https://", "`\n    ```\n"):
+
+            def make(count: int, unit: str = unit) -> str:
+                return "<code>x " + unit * count
+
+            with self.subTest(unit=unit):
+                result = linear_reflow(self, make, 3000)
+                self.assertEqual(reflow(result), result)
+
+        # Each run of backticks has another length, so no run starts a code
+        # span.
+        def ticks(count: int) -> str:
+            return "<code> " + "".join("`" * k + "x" for k in range(1, count + 1))
+
+        result = linear_reflow(self, ticks, 800)
         self.assertEqual(reflow(result), result)
 
     def test_code_span_with_a_space_at_a_line_end_keeps_the_paragraph(self) -> None:
