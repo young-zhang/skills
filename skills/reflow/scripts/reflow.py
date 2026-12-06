@@ -457,6 +457,16 @@ LINK_TITLE_RE = re.compile(
     + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
     re.S,
 )
+# Patterns for github_link_titles(): text that is not space for GitHub
+# around a destination and a title, the end of a destination that is not in
+# angle brackets, a parenthesis, a destination in angle brackets, and, for
+# each kind of title, a character with no backslash before it that ends the
+# title or makes it no title.
+GITHUB_NOT_SPACE_RE = re.compile(r"[^ \t\n\v\f\r]")
+GITHUB_DESTINATION_END_RE = re.compile(r"[ \t\n\r]")
+GITHUB_PAREN_RE = re.compile(r"[()]")
+GITHUB_ANGLE_DESTINATION_RE = re.compile(r"<(?:\\[\s\S]|[^<>\n\\])*>")
+GITHUB_TITLE_STOP_RES = {'"': re.compile(r'(?<!\\)"'), "'": re.compile(r"(?<!\\)'"), "(": re.compile(r"(?<!\\)[()]")}
 # The destination of an inline link or image, with its title if it has one,
 # from the "]" to the ")".
 LINK_TARGET_RE = re.compile(
@@ -830,7 +840,123 @@ def link_titles(lines: list[str], indent: int = 0, outer: Iterable[int] = ()) ->
     def text(line_end: re.Match[str]) -> str:
         return "\n" if len(line_end.group(1).expandtabs(4)) in taken else line_end.group(0)
 
-    return [LINE_END_RE.sub(text, title.group(1)) for title in LINK_TITLE_RE.finditer("\n".join(lines))]
+    joined = "\n".join(lines)
+    titles = [title.group(1) for title in LINK_TITLE_RE.finditer(joined)]
+    titles += [joined[first:end] for _, first, end in github_link_titles(joined)]
+    return [LINE_END_RE.sub(text, title) for title in titles]
+
+
+def github_link_titles(text: str) -> list[tuple[int, int, int]]:
+    """Return the titles of the inline links in ``text`` as GitHub reads them.
+
+    Each item has the offset of the "]" before the "(" of the link, of the
+    first character of the title, and of the character after the title.
+    GitHub reads a link in other ways than markdown-it (see LINK_TITLE_RE):
+
+    - A backslash escapes only ASCII punctuation, so "u\\ " ends at the
+      space.
+    - A vertical tab and a form feed are space before the destination and
+      before the title, but a destination that is not in angle brackets
+      includes them. Such a destination ends at a space, a tab, or a line
+      end, or at a ")" that closes no "(" of the destination. A "(" that no
+      ")" closes is text of the destination.
+    - A destination with more than 32 open parentheses is no destination.
+    - In a title in quotes, each quote of that kind has a backslash right
+      before it, and in a title in parentheses, each "(" and ")" does. The
+      title ends at the first closing character with no backslash before
+      it, or else at the last closing character: GitHub reads the longest
+      title that it can.
+    - Only space comes between the title and the ")" of the link.
+
+    ``text`` can be a part of a paragraph, so a title counts up to the end
+    of ``text`` when no character with no backslash before it ends it
+    there, and a title that has only space after it counts too.
+    The function reads each "](" on its own, so a false title of an outer
+    link does not hide the title of a link in it. It returns each title
+    once, with the first link that has it. It does not check the "[" of a
+    link, so it can return a title that GitHub does not read; then lines
+    only stay as they are. The run time is linear: the text of a title
+    holds no opening character of another title of the same kind, as that
+    character has a space before it, and the links whose destinations end
+    at the same space share the work after it.
+    """
+    found: list[tuple[int, int, int]] = []
+    size = len(text)
+    # The end of the destination, and the first "(" or ")", after the last
+    # offset that the function looked at, the ends of the destinations
+    # that start in the text that it looked at, the title after the last
+    # end, and the first characters of the titles that it found.
+    space = paren = -1
+    stops: dict[int, int] = {}
+    last: tuple[int, tuple[int, int] | None] = (-1, None)
+    seen: set[int] = set()
+
+    def read_stops(begin: int, end: int) -> None:
+        # The depth of the open parentheses before each offset. For each
+        # offset, the first ")" that takes the depth below its own ends
+        # the destination, or -1 if the depth goes more than 32 above its
+        # own before that.
+        depth = [0]
+        escaped = False
+        for char in text[begin:end]:
+            depth.append(depth[-1] + (0 if escaped else (char == "(") - (char == ")")))
+            escaped = char == "\\" and not escaped
+        lower: list[int] = []
+        highest = depth[:]
+        for k in range(end - begin, -1, -1):
+            while lower and depth[lower[-1]] >= depth[k]:
+                highest[k] = max(highest[k], highest[lower.pop()])
+            if k < end - begin:
+                stop = begin + lower[-1] - 1 if lower else end
+                stops[begin + k] = -1 if highest[k] - depth[k] > 32 else stop
+            lower.append(k)
+
+    def title_after(end: int) -> tuple[int, int] | None:
+        found_start = GITHUB_NOT_SPACE_RE.search(text, end)
+        if found_start is None or found_start.start() == end or text[found_start.start()] not in "\"'(":
+            return None
+        opening = found_start.start()
+        closing = ")" if text[opening] == "(" else text[opening]
+        stop = GITHUB_TITLE_STOP_RES[text[opening]].search(text, opening + 1)
+        if stop is None:
+            return opening, size
+        if stop.group() == closing:
+            last_char = stop.start()
+        else:
+            last_char = text.rfind(closing, opening + 1, stop.start())
+            if last_char < 0:
+                return None
+        after = GITHUB_NOT_SPACE_RE.search(text, last_char + 1)
+        return (opening, last_char + 1) if after is None or after.group() == ")" else None
+
+    link = text.find("](")
+    while link >= 0:
+        found_start = GITHUB_NOT_SPACE_RE.search(text, link + 2)
+        if found_start is None:
+            break
+        first = found_start.start()
+        title = None
+        if text[first] == "<":
+            angle = GITHUB_ANGLE_DESTINATION_RE.match(text, first)
+            title = title_after(angle.end()) if angle is not None else None
+        else:
+            if space < first:
+                found_space = GITHUB_DESTINATION_END_RE.search(text, first)
+                space = size if found_space is None else found_space.start()
+            if paren < first:
+                found_paren = GITHUB_PAREN_RE.search(text, first)
+                paren = size if found_paren is None else found_paren.start()
+            if paren < space and first not in stops:
+                read_stops(first, space)
+            if space < size and (paren >= space or stops[first] == space):
+                if last[0] != space:
+                    last = (space, title_after(space))
+                title = last[1]
+        if title is not None and title[0] not in seen:
+            seen.add(title[0])
+            found.append((link, *title))
+        link = text.find("](", link + 2)
+    return found
 
 
 def image_alt_spans(text: str) -> list[tuple[int, int]]:
@@ -1450,9 +1576,11 @@ def inside_spans(
             if end - start < 2 or raw_only:
                 continue
             # The spans of the text without the destinations and titles of
-            # links count too (see without_link_targets()).
+            # links count too (see without_link_targets()), and so do the
+            # link titles as GitHub reads them (see github_link_titles()).
             versions = {text, without_link_targets(text)}
             spans = [match.span() for version in versions for match in INLINE_RE.finditer(version)]
+            spans += [(link, end) for link, _, end in github_link_titles(text)]
             for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
                 above = bisect.bisect_right(starts, first) - 1
                 below = bisect.bisect_right(starts, last - 1) - 1

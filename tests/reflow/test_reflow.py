@@ -1058,8 +1058,43 @@ class WrapTests(unittest.TestCase):
             '[x](a(b(c(d(e)))) "a\nb")',
             # The script keeps the "Key: value" line in the title.
             '[x](url "a\nb\nKey: value\nc")',
+            # GitHub ends the destination "u\" at the space, as a backslash
+            # before a space escapes nothing, and reads the title after it.
+            '[x](u\\ "a\nb")',
+            '[x](u\\ "a\nb") c d e f g h',
+            '[x](u\\ "a (b) c\nd")',
+            # GitHub reads a vertical tab or a form feed before a title as
+            # space.
+            '[x](u\\ \v"a\nb")',
+            '[x](u \f"a\nb")',
+            # The title of the inner link stays, though the outer link has
+            # no title that ends.
+            '[x](u\\ "[y](v "a\nb")',
+            '![x](u\\ "![y](v "a\nb")',
+            '[x](u\\ "[y](v\\ "a\nb")',
+            '[[a](b)](u\\ "[y](v\\ ")\na")',
+            # For GitHub, a "(" that no ")" closes is text of the
+            # destination, and a title ends at its last quote when each
+            # quote in it has a backslash before it.
+            '[x](u( "a\nb")',
+            '[x](u\\ "a\nb\\")\\',
+            # The script reads "<c" as the start of an HTML block, so it
+            # checks the lines above it with no end of the title.
+            '[x](u\\ "a\nb\n<c")',
+            '[x](u\\ "a\\"\nb\n<c")',
+            '[x](u\\ "a\\")\nb\n<c")',
         ):
             self.assertEqual(reflow(text), text)
+        # A destination that is not in angle brackets includes a vertical
+        # tab, "<u>\" is no destination, a destination has at most 32 open
+        # parentheses, and a link ends with a ")", so these have no title.
+        for text in (
+            '[x](u\v"a\nb")',
+            '[x](u\\ "a\nb" junk)',
+            '[x](<u>\\ "a\nb")',
+            "[x](u" + "(" * 33 + ' "a\nb")',
+        ):
+            self.assertEqual(reflow(text), text.replace("\n", " "))
         for text in ('[x]( url "a  b")', '[x](a>b "a  b")', '[x](a(b(c)) "a  b")'):
             self.assertEqual(reflow(text, width=12), text)
         # A line end between the destination and the title is not text.
