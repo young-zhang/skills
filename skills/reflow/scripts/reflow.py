@@ -940,9 +940,10 @@ def url_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | No
 
 def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> int:
     """Return the start of the first destination or title of a link, or
-    label of a full reference link, that holds a "`" (see LINK_TARGET_RE and
-    LINK_LABEL_RE) and starts in no code span of ``spans`` (see
-    code_span_ends()), or -1 if there is none.
+    label of a full reference link, that holds a "`" (see LINK_TARGET_RE,
+    LINK_LABEL_RE, and github_link_titles(), since GitHub can read a longer
+    title) and starts in no code span of ``spans`` (see code_span_ends()),
+    or -1 if there is none.
 
     The parsers read such a target as raw text when it is a link, so its
     "`" opens no code span, as in "[x](`) `a  b`", and as in
@@ -969,6 +970,19 @@ def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] |
                 first = match.start()
                 break
             position = match.start() + 1
+    # Links can share a title, and a link whose "]" is in a code span can
+    # come before one whose "]" is not, as in '`](u`[x](u "a\\"`")', so
+    # each link counts. Each title is read for a "`" once.
+    end_of = code_span_ends(text, spans)
+    ticks: dict[int, bool] = {}
+    for link, title, end in github_link_titles(text, every=True):
+        if link >= first:
+            break
+        if title not in ticks:
+            ticks[title] = "`" in text[title:end]
+        if ticks[title] and end_of(link) < 0:
+            first = link
+            break
     return first if first < len(text) else -1
 
 
@@ -1260,7 +1274,7 @@ def plain_destinations(
     return found
 
 
-def github_link_titles(text: str) -> list[tuple[int, int, int]]:
+def github_link_titles(text: str, every: bool = False) -> list[tuple[int, int, int]]:
     """Return the titles of the inline links in ``text`` as GitHub reads them.
 
     Each item has the offset of the "]" before the "(" of the link, of the
@@ -1287,7 +1301,8 @@ def github_link_titles(text: str) -> list[tuple[int, int, int]]:
     there, and a title that has only space after it counts too.
     The function reads each "](" on its own, so a false title of an outer
     link does not hide the title of a link in it. It returns each title
-    once, with the first link that has it. It does not check the "[" of a
+    once, with the first link that has it, or with ``every``, with each
+    link that has it, from left to right. It does not check the "[" of a
     link, so it can return a title that GitHub does not read; then lines
     only stay as they are. The run time is linear: the text of a title
     holds no opening character of another title of the same kind, as that
@@ -1366,7 +1381,7 @@ def github_link_titles(text: str) -> list[tuple[int, int, int]]:
                 if last[0] != space:
                     last = (space, title_after(space))
                 title = last[1]
-        if title is not None and title[0] not in seen:
+        if title is not None and (every or title[0] not in seen):
             seen.add(title[0])
             found.append((link, *title))
         link = text.find("](", link + 2)

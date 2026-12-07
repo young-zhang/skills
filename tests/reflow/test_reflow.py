@@ -720,6 +720,13 @@ class WrapTests(unittest.TestCase):
             ("`](u`[x](`)) `a  bb` [x](`)", 6),
             # A label with a backslash in front of a line end.
             ("[x][a\\\n`b] `a  bb` [x](`)\n\n[a\\\n`b]: /v", 6),
+            # GitHub reads the longest title that it can, here up to the
+            # last quote, with the "`" in it.
+            ('[x](u "a\\\\"`") `a  bb` [x](`)', 6),
+            # Two links share that title, and the "]" of the first is in a
+            # code span.
+            ('`](u`[x](u "a\\\\"`") `a  bb` [x](`)', 6),
+            ("`](u`[x](u 'a\\\\'`') `a  bb` [x](`)", 6),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
