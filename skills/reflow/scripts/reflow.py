@@ -414,6 +414,24 @@ WORD_PART_RE = re.compile(
 )
 # An HTML tag with its quoted attribute values. It can cross a line end.
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
+# The start and the end of an HTML comment, processing instruction, and
+# CDATA section (see html_holds_backtick()).
+HTML_MARKERS = (("<!--", "-->"), ("<?", "?>"), ("<![CDATA[", "]]>"))
+# From each "<" on, as a group in a lookahead, so that the matches can
+# overlap: text that can be an HTML tag, with its quoted attribute values,
+# and text that can be an autolink, with no space in it (see
+# html_holds_backtick()).
+HTML_SCAN_RES = (
+    re.compile(r"""<(?=([A-Za-z/!?][^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>))"""),
+    re.compile(r"<(?=([^<> \t\n\v\f\r]*>))"),
+)
+# The start of an HTML declaration, which goes to the next ">".
+DECLARATION_START_RE = re.compile(r"<![A-Za-z]")
+# The start of a URL that cmark-gfm makes a link of with no angle brackets,
+# up to the first backtick, space, tab, line end, or "<" (see
+# url_holds_backtick()). cmark-gfm reads the scheme in upper or lower case,
+# and a vertical tab or a form feed does not end the URL.
+BARE_URL_RE = re.compile(r"(?i:https?://|ftp://|www\.)[^ \t\n\r<`]*")
 # The destination of an inline link or image: in angle brackets, or with
 # parentheses in balanced pairs up to 32 deep, as markdown-it reads it. A
 # backslash at the end of the text is a character of the destination.
@@ -779,7 +797,7 @@ def is_underline(line: str, block: int) -> bool:
 def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) -> bool:
     """True if joining the lines ``parts`` with one space would change text.
 
-    That is so in three cases:
+    That is so in four cases:
 
     - A code span crosses a line end that has a space or a tab next to it.
       Those spaces are text of the code span. Or a backslash is in front of
@@ -796,11 +814,15 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
     - The lines open a code span or an HTML tag and do not close it, or they
       close one that they do not open. The rest of it is in another block,
       for example below a "Key: value" line.
+    - HTML or a URL that starts in no code span holds a backtick (see
+      ``html_holds_backtick`` and ``url_holds_backtick``).
     """
     text = "\n".join(parts)
     taken = {0, indent} | {column for column in outer if column < indent}
     for reading in {text, without_link_targets(text)}:
         spans = inline_spans(reading)
+        if html_holds_backtick(reading, spans) or url_holds_backtick(reading, spans):
+            return True
         for first, last, _ in spans:
             # Each line end, with the spaces and tabs after it. The spaces and
             # tabs in front of it are those that the line end above did not
@@ -826,6 +848,100 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
         if re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest):
             return True
     return False
+
+
+def code_span_ends(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> Callable[[int], int]:
+    """Return a function that gives the end of the code span of ``spans``
+    that holds a position after its start, or -1 if no code span holds it.
+
+    ``spans`` are the spans of inline_spans() in ``text``, from left to
+    right. The parsers read text from left to right, so HTML or a URL that
+    starts in a code span is text of the code span for them too, where the
+    script reads the same code spans up to that point. A code span that
+    starts with more than MAX_CODE_SPAN_TICKS backticks does not count,
+    since cmark-gfm reads no code span there. The positions of the calls
+    must not go down, so the calls take linear time together.
+    """
+    index = 0
+
+    def end_of(position: int) -> int:
+        nonlocal index
+        while index < len(spans) and spans[index][1] <= position:
+            index += 1
+        if index < len(spans) and spans[index][0] < position:
+            start, end, _ = spans[index]
+            if not text.startswith("`" * (MAX_CODE_SPAN_TICKS + 1), start):
+                return end
+        return -1
+
+    return end_of
+
+
+def html_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> bool:
+    """True if a backtick can be in inline HTML or in an autolink that
+    starts in no code span of ``spans`` (see code_span_ends()).
+
+    The parsers read such a backtick as text of the HTML or as the start or
+    the end of a code span, as their HTML rules decide: a tag that starts
+    first holds its backticks, as in '<i a="`"> `a`', but '<i a=`>' is no
+    tag, since an attribute value with no quotes holds no backtick. The two
+    parsers also follow these rules in a different way for some comments.
+    The script does not model these rules, so where a backtick can be in
+    such text, it cannot tell which code spans the parsers read, and the
+    lines stay.
+
+    The function reads more text as HTML than the parsers do, so that it
+    misses none: from each "<" on, as a tag with quoted attribute values
+    and as an autolink (see HTML_SCAN_RES), from each start of a
+    declaration to the next ">", and from the first start of a comment, a
+    processing instruction, or a CDATA section to the last text that can
+    end one. Each search for a quoted value or for the end of a tag stops
+    at the next quote of its kind, "<", or ">", and the next ">" and the
+    next backtick after the start of a declaration only move forward, so
+    the function takes linear time.
+    """
+    if "`" not in text:
+        return False
+    for start, end in HTML_MARKERS:
+        end_of = code_span_ends(text, spans)
+        first = text.find(start)
+        while first >= 0 and end_of(first) >= 0:
+            first = text.find(start, end_of(first))
+        if first >= 0 and first < text.find("`", first) < text.rfind(end):
+            return True
+    for pattern in HTML_SCAN_RES:
+        end_of = code_span_ends(text, spans)
+        if any("`" in found.group(1) and end_of(found.start()) < 0 for found in pattern.finditer(text)):
+            return True
+    end_of = code_span_ends(text, spans)
+    close = tick = -1
+    for declaration in DECLARATION_START_RE.finditer(text):
+        if end_of(declaration.start()) >= 0:
+            continue
+        if close < declaration.start():
+            close = text.find(">", declaration.start())
+        if tick < declaration.start():
+            tick = text.find("`", declaration.start())
+        if close < 0 or tick < 0:
+            break
+        if tick < close:
+            return True
+    return False
+
+
+def url_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> bool:
+    """True if a URL that cmark-gfm makes a link of (see BARE_URL_RE) holds
+    a backtick, and starts in no code span of ``spans`` (see
+    code_span_ends()).
+
+    Such a backtick is text of the link for cmark-gfm, as in
+    "https://example.com/` `a`", but the script can read it as the start or
+    the end of a code span. Each match of BARE_URL_RE ends at the first
+    backtick, so a match that starts in a code span ends in it and hides no
+    start of a URL after the code span. The function takes linear time.
+    """
+    end_of = code_span_ends(text, spans)
+    return any(text[url.end() : url.end() + 1] == "`" and end_of(url.start()) < 0 for url in BARE_URL_RE.finditer(text))
 
 
 def without_link_targets(text: str) -> str:

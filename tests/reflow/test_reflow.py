@@ -613,6 +613,69 @@ class WrapTests(unittest.TestCase):
                 for width in (6, 12):
                     self.assertEqual(reflow(text, width=width), text)
 
+    def test_lines_with_a_backtick_in_html_stay(self) -> None:
+        # A tag that starts first holds its "`", as in the first two texts,
+        # and so do a comment, a processing instruction, an autolink, and a
+        # URL that cmark-gfm makes a link of. But "<i a=`>" and "<a`>" are no
+        # tags, and their "`" opens a code span. The script cannot tell all
+        # of these apart, so the lines stay.
+        for text in (
+            'x <i a="`"> `a  b\\\nz` <i a="`">',
+            "x <i a='`'> `a \nb` <i a='`'>",
+            'a <i a="`"> <i a=`> \nb <i a="`"> <i a=`>',
+            "x <!-- ` --> `a  b\\\nz` <!-- ` -->",
+            "x <!-- ---> ` --> `a  b\\\nz` <!-- ---> ` -->",
+            "x <?a ` ?> `a  b\\\nz` <?a ` ?>",
+            "x \\<!-- <?a --> ` ?> `a  b\\\nz` \\<!-- <?a --> ` ?>",
+            'x <a "<b x="> ` " z> `a  b\\\nz` <a "<b x="> ` " z>',
+            "x <1`@x.com> `a  b\\\nz` <1`@x.com>",
+            "x https://example.com/` `a  b\\\nz` https://example.com/`",
+            "x HTTP://example.com/` `a  b\\\nz` HTTP://example.com/`",
+            "\\`https://example.com/` `a  b\\\nz` \\`https://example.com/`",
+            # A URL that starts in a code span, and one after it that holds
+            # a "`".
+            "x `http://a`http://b/` `a  b` x`",
+            # cmark-gfm reads no code span from a run of 81 backticks.
+            "x " + "`" * 81 + "http://a/" + "`" * 81 + "/` `a  b` x`",
+            "x " + "`" * 81 + '<i a="' + "`" * 81 + '"> `a  b\\\nz` <i a="`">',
+            # A comment that starts in a code span, and one after it.
+            "x `<!--` <!-- ` --> `a  b\\\nz` <!-- ` -->",
+            "x https://example.com/\v` `a  b\\\nz` https://example.com/\v`",
+            "x https://example.com/\f` `a  b\\\nz` https://example.com/\f`",
+            "x <i a=`> a  b <i a=`>",
+            "a<a`> \nKey: x`",
+        ):
+            with self.subTest(text=text):
+                for width in (5, 12, 16, 25, 80):
+                    self.assertEqual(reflow(text, width=width), text)
+        # A "<" that starts no HTML, and HTML with no "`", do not count.
+        text = "Press <kbd>Ctrl</kbd> + `C` and then <kbd>V</kbd> and more words."
+        self.assertEqual(reflow(text, width=30), "Press <kbd>Ctrl</kbd> + `C`\nand then <kbd>V</kbd> and more\nwords.")
+        # HTML or a URL that starts in a code span is text of the code span.
+        text = "Put `<!-- a:start -->` and `<!-- a:end -->` around the part, and `<`/`>` too."
+        self.assertEqual(
+            reflow(text, width=30), "Put `<!-- a:start -->` and\n`<!-- a:end -->` around the\npart, and `<`/`>` too."
+        )
+        text = "Read `https://example.com/` and `www.example.com` for more words."
+        self.assertEqual(reflow(text, width=30), "Read `https://example.com/`\nand `www.example.com` for more\nwords.")
+
+        # Many starts of HTML with no end take linear time.
+        for unit, end in (
+            ('<!X "', ""),
+            ('<a "<b ', ""),
+            ("<!-- ` ", ""),
+            ("<1@", ""),
+            ('<a "x" ', ">"),
+            ("<!X ", ">"),
+            ("`http://a`x", ""),
+        ):
+
+            def make(count: int, unit: str = unit, end: str = end) -> str:
+                return "x " + unit * count + "`" + end
+
+            with self.subTest(unit=unit):
+                linear_reflow(self, make, 20000)
+
     def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
         # The script looks for the spaces next to each line end in the code
         # span once, not once for each space of the run.
