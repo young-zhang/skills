@@ -733,6 +733,11 @@ class WrapTests(unittest.TestCase):
             ("[x](a(`(b) ) `a  bb` [x](`)", 6),
             ('[x](a(`\n"t") `a  bb` [x](`)', 6),
             ("`](u`[x](a(` ) `a  bb` [x](`)", 6),
+            # With no "[", "](` ()" is no link, and its "`" opens a code
+            # span that goes on below "Key: value".
+            ("](` ()\nKey: value\na  bb` [x](`)", 12),
+            ('](a "`"\nKey: value\na  bb` [x](`)', 12),
+            ("](` ()\nKey: value\n" + "a" * 73 + "  bb` [x](`)", 80),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)

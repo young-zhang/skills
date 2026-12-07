@@ -2161,10 +2161,15 @@ def inside_spans(
                 continue
             # The link titles as GitHub reads them count too (see
             # github_link_titles()), and so does the text from a link target
-            # with a "`" on (see first_backtick_target()).
+            # with a "`" on (see first_backtick_target()). A match of
+            # LINK_TITLE_RE with no "[" before it is no link, but it can hide
+            # the start of a code span, as in "](` ()" with a "`" below it,
+            # so the code spans without the links count too.
+            code_spans = inline_spans(text)
             spans = [(first, last) for first, last, _ in inline_spans(text, INLINE_RE)]
+            spans += [(first, last) for first, last, _ in code_spans]
             spans += [(link, end) for link, _, end in github_link_titles(text)]
-            target = first_backtick_target(text, inline_spans(text))
+            target = first_backtick_target(text, code_spans)
             if target >= 0:
                 spans.append((target, len(text)))
             for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
