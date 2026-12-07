@@ -1144,6 +1144,67 @@ class WrapTests(unittest.TestCase):
         self.assertEqual(out, "a \v b c d\ne\n> <1 2 3 4\n> 5>")
         self.assertEqual(reflow(out, width=10), out)
 
+    def test_indent_after_an_escaped_line_end_in_a_destination_stays(self) -> None:
+        # markdown-it reads a backslash before a line end as an escape in a
+        # link destination, and the indent of the next line as text there,
+        # which ends the destination. Without the indent, "v)" would go on
+        # with the destination and make a link.
+        for text in (
+            "[x](\\\n a)",
+            "[x](u\\\n v)",
+            "[x](u\\\n\tv)",
+            "[x](\\<1\\\n 2>)",
+            "a [x](u\\\n v) b c d e",
+            "- [x](u\\\n   v)",
+            "> [x](u\\\n>  v)",
+            "[x](a(b\\\n c)d)",
+            "[a](u)[x]( u\\\n v)",
+            "> [!NOTE] [x](u\\\n>  v)",
+            "[x](u\x00\\\n v)",
+            "[`x]`](u\\\n v)",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text), text)
+        # The destination can start in a line above the block, as in a
+        # quote above lazy lines, also when the "](" ends that line, and
+        # in a list item where markdown-it removes the indent of the item.
+        for text in (
+            "> [x](u\\\nv\\\n w)",
+            "> [x](u\\\nv\\\n w) a",
+            "> [x](\nu\\\n v)",
+            "> - [x](u\\\n m\\\n   v)",
+            "> [x](\na\\\n\v)",
+            "> [x](\n> u\\\nv\\\n w)",
+            "> - [x\n y](u\\\n   v)",
+            "> - [x\n    y\n z](u\\\n   v)",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=8), text)
+        # Lazy text of a quote with no list item in it takes no indent from
+        # the quote, and a vertical tab after a "](" is no space for
+        # markdown-it, so these lines wrap.
+        self.assertEqual(reflow("> a\n[x](u\\\n v w) a b c d", width=8), "> a\n[x](u\\\nv w) a b\nc d")
+        self.assertEqual(reflow("> [x](\v\n> u\\\n v) [a](b)", width=8), "> [x](\v\n> u\\\n v)\n [a](b)")
+        # The indent before a destination at the start of a line is no text
+        # of it, and a wrap keeps the indent of the first line.
+        self.assertEqual(reflow("> [x](\n   u) a b", width=7), "> [x](\n   u) a\n   b")
+        # An indent that the block takes is no text, and the lines wrap.
+        self.assertEqual(reflow("[x](u\\\nv) a b c d e f", width=10), "[x](u\\\nv) a b c d\ne f")
+        self.assertEqual(reflow("- [x](u\\\n  v) a b c d e f", width=10), "- [x](u\\\n  v) a b c\n  d e f")
+        # Where no destination goes on over the line end, the indent is no
+        # text of one, and the lines wrap: the ")" ends the destination, the
+        # "[" is escaped, no ")" or title follows the destination, or the
+        # document ends.
+        for text, out in (
+            ("[x](u)\\\n v a b c d e f", "[x](u)\\\nv a b c d\ne f"),
+            ("\\[x](u\\\n v) a b c d e f", "\\[x](u\\\nv) a b c d\ne f"),
+            ("[x](u\\\n v w) a b c d e f", "[x](u\\\nv w) a b c\nd e f"),
+            ("a b c d e [x](u\\\n v", "a b c d e\n[x](u\\\nv"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), out)
+        self.assertEqual(reflow("> [x\\](u\\\nv\\\n w)"), "> [x\\](u\\\nv\\\nw)")
+
     def test_link_title_stays_as_it_is(self) -> None:
         # Each space and each line end in a link title is text of the title.
         # A link with a simple title moves down as one word.

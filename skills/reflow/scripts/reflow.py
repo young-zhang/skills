@@ -876,6 +876,174 @@ def without_taken_indents(texts: list[str], indent: int, outer: Iterable[int]) -
     return [LINE_END_RE.sub(kept, text) for text in texts]
 
 
+def without_block_indent(text: str, indent: int) -> str:
+    """Return ``text`` with the indent of each line after the first that is
+    at most ``indent`` columns wide removed.
+
+    markdown-it removes up to ``indent`` columns, the indent of the block,
+    from the start of each line of a paragraph, also from a lazy line with
+    less indent, and keeps the rest of the indent as text.
+    """
+
+    def kept(line_end: re.Match[str]) -> str:
+        return "\n" if len(line_end.group(1).expandtabs(4)) <= indent else line_end.group(0)
+
+    return LINE_END_RE.sub(kept, text)
+
+
+def after_link_space(text: str, start: int) -> int:
+    """Return the offset after the spaces, tabs, and line ends at ``start``
+    in ``text``, which markdown-it skips before and after a link
+    destination.
+    """
+    while start < len(text) and text[start] in " \t\n":
+        start += 1
+    return start
+
+
+def first_unescaped(text: str, character: str) -> int:
+    """Return the offset of the first ``character`` in ``text`` that no
+    backslash escapes, or -1 for none.
+    """
+    found = text.find(character)
+    while found >= 0:
+        before = found
+        while before > 0 and text[before - 1] == "\\":
+            before -= 1
+        if (found - before) % 2 == 0:
+            return found
+        found = text.find(character, found + 1)
+    return -1
+
+
+def plain_destination_end(text: str, start: int, parens: bool = True) -> int:
+    """Return the offset after the link destination that is not in angle
+    brackets and starts at ``start`` in ``text``, as markdown-it reads it,
+    or -1 when it reads no destination there.
+
+    A backslash escapes each character but a space, also a line end, and a
+    space or another control character ends the destination, but not NUL,
+    which the parsers read as U+FFFD. With ``parens``, a ")" that closes no
+    "(" of the destination ends it too, and markdown-it reads no
+    destination with more than 32 open parentheses, or with an open one
+    where it ends before the end of ``text``. A destination with an open
+    one at the end of ``text`` counts up to there, as it can go on below
+    ``text``, and so does an empty one. Without ``parens``, the destination
+    starts above ``text``, where its parentheses are not known, so a ")"
+    does not end it.
+
+    Where k scans with ``parens`` read one character, the first of them
+    counts the "(" of each "](" of the others as open there, and it stops
+    at more than 32 open ones, so k is at most 33: the scans of each "]("
+    of a text take linear time.
+    """
+    size = len(text)
+    end = start
+    level = 0
+    while end < size:
+        character = text[end]
+        if character == "\\" and end + 1 < size:
+            if text[end + 1] == " ":
+                break
+            end += 2
+            continue
+        if "\x00" < character <= " " or character == "\x7f":
+            break
+        if parens and character == "(":
+            level += 1
+            if level > 32:
+                return -1
+        elif parens and character == ")":
+            if level == 0:
+                break
+            level -= 1
+        end += 1
+    return -1 if level and end < size else end
+
+
+def plain_destinations(
+    lines: list[str],
+    indent: int = 0,
+    above: str = "",
+    state: tuple[bool, bool, bool] = (False, False, False),
+    open_end: bool = True,
+    lazy: bool = False,
+) -> list[tuple[int, str]]:
+    """Return each link destination that is not in angle brackets in
+    ``lines``, as markdown-it reads it (see plain_destination_end()): the
+    number of "](" up to it, and its text.
+
+    A backslash before a line end escapes the line end there. markdown-it
+    removes up to ``indent`` columns, the indent of the block, from the
+    start of the next line (see ``without_block_indent``), and a space or a
+    tab that is left ends the destination. So a wrap that changes whether a
+    line has an indent wider than ``indent`` can change the destination.
+    GitHub ends such a destination at the line end. A destination counts
+    only where markdown-it can read a link: space and a ")", or space and
+    the start of a title, follows it, or, with ``open_end``, the end of
+    the text, where the link can go on below. As in angle_destinations(), a
+    "](" counts only when no backslash escapes the "]", and only with a "["
+    before it that no backslash escapes, or below a line ``above`` that is
+    not blank.
+
+    ``state`` is the link state at the end of the line above (see
+    ``link_state``). With its third part, a destination is open at the
+    start of the text, or can start there. Then the "[" is above the
+    lines, which can be lazy text of a
+    block whose indent the function does not know, so the rest of that
+    destination counts with the indent of each line in it. With ``lazy``,
+    the lines can be lazy text of a list item or a quote in a quote above
+    them, where markdown-it can remove more than ``indent`` columns from
+    each line, so a destination
+    that ends at the indent after an escaped line end counts with that
+    indent, also where no link follows.
+
+    The function does not check whether the "[" starts a link or is in a
+    code span, so the lines can stay where no link changes.
+    """
+    joined = "\n".join(lines)
+    text = without_block_indent(joined, indent)
+
+    def link_goes_on(end: int) -> bool:
+        after = after_link_space(text, end)
+        if after == len(text):
+            return open_end
+        return text[after] == ")" or (after > end and text[after] in "\"'(")
+
+    found: list[tuple[int, str]] = []
+    if state[2]:
+        lead = end = len(joined) - len(joined.lstrip(" \t"))
+        while True:
+            while end < len(joined) and joined[end] in " \t":
+                end += 1
+            stop = plain_destination_end(joined, end, False)
+            if stop == end or stop == len(joined) or not joined.endswith("\n", 0, stop):
+                break
+            end = stop
+        found.append((0, joined[lead:stop]))
+    opening = first_unescaped(text, "[")
+    open_text = bool(above.strip(" \t"))
+    count = 0
+    start = text.find("](")
+    while start >= 0:
+        count += 1
+        before = start
+        while before > 0 and text[before - 1] == "\\":
+            before -= 1
+        first = after_link_space(text, start + 2)
+        if (start - before) % 2 == 0 and (open_text or 0 <= opening < start) and not text.startswith("<", first):
+            end = plain_destination_end(text, first)
+            if end >= 0 and lazy and text.endswith("\n", first, end):
+                stop = end
+                while stop < len(text) and text[stop] in " \t":
+                    stop += 1
+                found.append((count, text[first:stop]))
+            elif end >= 0 and link_goes_on(end):
+                found.append((count, text[first:end]))
+        start = text.find("](", start + 2)
+    return found
+
+
 def github_link_titles(text: str) -> list[tuple[int, int, int]]:
     """Return the titles of the inline links in ``text`` as GitHub reads them.
 
@@ -1010,11 +1178,11 @@ def image_alt_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
-def link_state(state: tuple[bool, bool], line: str) -> tuple[bool, bool]:
+def link_state(state: tuple[bool, bool, bool], line: str) -> tuple[bool, bool, bool]:
     """Return the link state at the end of ``line``, from ``state``, the
     link state at the end of the line above it.
 
-    The state has two parts. The first tells whether a link destination in
+    The state has three parts. The first tells whether a link destination in
     angle brackets can be open at the end of the line and go on in the next
     line: the line ends with a backslash that escapes the line end, and
     past its quote markers it holds a "<" with no ">" after it, or it holds
@@ -1024,9 +1192,17 @@ def link_state(state: tuple[bool, bool], line: str) -> tuple[bool, bool]:
     with a "](" that no backslash escapes and space, or it holds only
     space, quote markers, and a vertical tab or a form feed, which GitHub
     reads as space after a "](", and the second part is True for the line
-    above. See angle_destinations().
+    above. See angle_destinations(). The third part tells whether a link
+    destination that is not in angle brackets can be open at the end of
+    the line, or start at the start of the next line, as markdown-it reads
+    it: the line ends with a "](" that no backslash escapes and spaces or
+    tabs, or it ends with a backslash that escapes the line end, and a
+    destination after a "](" in it that no backslash escapes, or the rest
+    of a destination for which the third part is True for the line above,
+    reaches that backslash (see plain_destination_end()). See
+    plain_destinations().
     """
-    open_now, start_now = state
+    open_now, start_now, plain_now = state
     past_markers = line.lstrip(" \t>")
     plain = ESCAPED_CHARACTER_RE.sub("", past_markers)
     if not ends_with_backslash(line):
@@ -1040,7 +1216,29 @@ def link_state(state: tuple[bool, bool], line: str) -> tuple[bool, bool]:
         start_now = (len(end) - 2 - len(end[:-2].rstrip("\\"))) % 2 == 0
     elif end or not ("\v" in past_markers or "\f" in past_markers):
         start_now = False
-    return open_now, start_now
+    size = len(past_markers)
+    escaped_end = ends_with_backslash(line)
+    plain_now = escaped_end and plain_now and plain_destination_end(past_markers, 0, False) == size
+    opening = past_markers.find("](") if escaped_end else -1
+    while opening >= 0 and not plain_now:
+        first = after_link_space(past_markers, opening + 2)
+        before = opening
+        while before > 0 and past_markers[before - 1] == "\\":
+            before -= 1
+        escaped = (opening - before) % 2
+        plain_now = (
+            not escaped
+            and not past_markers.startswith("<", first)
+            and plain_destination_end(past_markers, first) == size
+        )
+        opening = past_markers.find("](", opening + 2)
+    tail = past_markers.rstrip(" \t")
+    if not plain_now and tail.endswith("]("):
+        before = len(tail) - 2
+        while before > 0 and tail[before - 1] == "\\":
+            before -= 1
+        plain_now = (len(tail) - 2 - before) % 2 == 0
+    return open_now, start_now, plain_now
 
 
 def angle_destinations(
@@ -1049,7 +1247,7 @@ def angle_destinations(
     indent: int = 0,
     outer: Iterable[int] = (),
     open_end: bool = True,
-    state: tuple[bool, bool] = (False, False),
+    state: tuple[bool, bool, bool] = (False, False, False),
 ) -> list[tuple[int, str]]:
     """Return each link destination in angle brackets in ``lines`` (see
     ANGLE_DESTINATION_RE): the number of "](" before it, and its text.
@@ -1077,7 +1275,7 @@ def angle_destinations(
     """
     text = without_taken_indents(["\n".join(lines)], indent, outer)[0]
     open_above = bool(above.strip(" \t"))
-    in_destination, at_start = state
+    in_destination, at_start = state[0], state[1]
     found: list[tuple[int, str]] = []
     if in_destination:
         rest = ANGLE_DESTINATION_REST_RE.match(text)
@@ -1085,14 +1283,7 @@ def angle_destinations(
         closed = text.endswith(">", 0, end) and (end - 1 - len(text[: end - 1].rstrip("\\"))) % 2 == 0
         if (closed or end == len(text)) and (open_end or not SPACE_TO_END_RE.match(text, end)):
             found.append((-1, text[:end]))
-    opening = text.find("[")
-    while opening >= 0:
-        before = opening
-        while before > 0 and text[before - 1] == "\\":
-            before -= 1
-        if (opening - before) % 2 == 0:
-            break
-        opening = text.find("[", opening + 1)
+    opening = first_unescaped(text, "[")
     count = start = 0
     for match in ANGLE_DESTINATION_RE.finditer(text):
         count += text.count("](", start, match.start())
@@ -3692,7 +3883,8 @@ def wrap_block(
     container: int,
     outer: Iterable[int] = (),
     above: str = "",
-    state: tuple[bool, bool] = (False, False),
+    state: tuple[bool, bool, bool] = (False, False, False),
+    lazy: bool = False,
 ) -> list[str] | None:
     """Wrap the source lines of one paragraph or one list item.
 
@@ -3718,7 +3910,9 @@ def wrap_block(
     quote there, and a link can start in that line (see
     ``angle_destinations``). ``state`` is the link state at the end of
     that line (see ``link_state``). A blank line in ``below`` tells that no
-    line of the paragraph goes on below the block.
+    line of the paragraph goes on below the block. ``lazy`` tells that the
+    block can be lazy text of a list item or a quote in a quote above it
+    (see ``plain_destinations``).
     """
     if keeps_line_ends(parts, container, outer):
         return None
@@ -3811,6 +4005,9 @@ def wrap_block(
     )
     if wrapped_destinations != angle_destinations(parts, above, container, outer, open_end, state):
         return None
+    wrapped_plain = plain_destinations([out[0][len(first) :]] + out[1:], container, above, state, open_end, lazy)
+    if wrapped_plain != plain_destinations(parts, container, above, state, open_end, lazy):
+        return None
     if image_alts([out[0][len(first) :]] + out[1:]) != image_alts(parts):
         return None
     if raw_code_texts([out[0][len(first) :]] + out[1:]) != raw_code_texts(parts):
@@ -3897,7 +4094,7 @@ def reflow_lines(
     paragraph_at_end: list[int] | None = None,
     paragraph_block_at_end: list[tuple[int, int, int, bool, int]] | None = None,
     above_first: str = "",
-    state_first: tuple[bool, bool] = (False, False),
+    state_first: tuple[bool, bool, bool] = (False, False, False),
     lines_below: bool = False,
 ) -> list[tuple[str, int]]:
     """Reflow ``lines`` and return (text, source index) pairs.
@@ -3976,13 +4173,13 @@ def reflow_lines(
     output_state = state_first
     state_read = 0
 
-    def state_above(i: int) -> tuple[bool, bool]:
+    def state_above(i: int) -> tuple[bool, bool, bool]:
         """Return the link state at the end of the line above ``lines[i]``."""
         nonlocal output_state, state_read
         if i == 0:
             return state_first
         if not out or out[-1][1] != i - 1:
-            return link_state((False, False), lines[i - 1])
+            return link_state((False, False, False), lines[i - 1])
         for text, _ in out[state_read:]:
             output_state = link_state(output_state, text)
         state_read = len(out)
@@ -7035,7 +7232,8 @@ def reflow_lines(
             # on below it, as "[x](" above "<1", "2>)", or a link title that
             # goes on below it. So the quote stays as it is when the link
             # destinations in angle brackets or the link titles of the
-            # paragraph that starts with the title change. The paragraph
+            # paragraph that starts with the title change, also those not
+            # in angle brackets (see plain_destinations()). The paragraph
             # ends at a blank line or at a line where both parsers start a
             # block (see starts_block_below_text()).
             elif head:
@@ -7048,9 +7246,13 @@ def reflow_lines(
                 old_paragraph = [alert_title] + inner[1:old_end]
                 new_paragraph = [alert_title] + texts[1:new_end]
                 paragraph_open = old_end == len(inner) and (bool(lines[j].strip(" \t")) if j < n else lines_below)
-                if angle_destinations(old_paragraph, open_end=paragraph_open) != angle_destinations(
-                    new_paragraph, open_end=paragraph_open
-                ) or link_titles(old_paragraph) != link_titles(new_paragraph):
+                if (
+                    angle_destinations(old_paragraph, open_end=paragraph_open)
+                    != angle_destinations(new_paragraph, open_end=paragraph_open)
+                    or link_titles(old_paragraph) != link_titles(new_paragraph)
+                    or plain_destinations(old_paragraph, open_end=paragraph_open)
+                    != plain_destinations(new_paragraph, open_end=paragraph_open)
+                ):
                     new = lines[i:j]
             if opener and split_quote_markers(body[0][0]) != split_quote_markers(opener[0]):
                 new = lines[i:j]
@@ -8290,15 +8492,18 @@ def reflow_lines(
             items,
             lines[i - 1] if i > 0 else above_first,
             state_above(i),
+            quote_runs()[2][i],
         )
         # The lines can be lazy text of a paragraph in a quote in a list
         # item, as "`x" and "y`" in "- a", "  > b", "  `x", "  y`". GitHub
         # takes the indent of the item as the indent of the block there, and
         # markdown-it takes only the indent of the block in the quote that
         # holds the paragraph (see quote_paragraph_column). It keeps the rest
-        # in a code span and in a link title over a line end. So there an
-        # indent right of that column is text of the code span or the
-        # title, also the indent of the item. A paragraph that does not
+        # in a code span and in a link title over a line end, and after a
+        # backslash line end in a link destination, where it ends the
+        # destination. So there an indent right of that column is text of
+        # the code span or the title, or ends the destination, also the
+        # indent of the item. A paragraph that does not
         # start where lazy text of that paragraph can start is lazy text of
         # no quote when markdown-it reads no paragraph open in the quote, or
         # when a line that ends the quote in both readings is between them.
@@ -8307,9 +8512,14 @@ def reflow_lines(
             known_column = i == quote_paragraph_end or quote_paragraph_column == sys.maxsize
             limit = min(quote_paragraph_column if known_column else 0, item_column)
             dropped = [column for column in (0, item_column, *items) if column <= limit]
-            if keeps_line_ends(lines[i:j], max(dropped), dropped) or link_titles(
-                paragraph, max(dropped), dropped
-            ) != link_titles(lines[i:j], max(dropped), dropped):
+            line_above = lines[i - 1] if i > 0 else above_first
+            plain_above = state_above(i)
+            if (
+                keeps_line_ends(lines[i:j], max(dropped), dropped)
+                or link_titles(paragraph, max(dropped), dropped) != link_titles(lines[i:j], max(dropped), dropped)
+                or plain_destinations(paragraph, max(dropped), line_above, plain_above)
+                != plain_destinations(lines[i:j], max(dropped), line_above, plain_above)
+            ):
                 paragraph = None
         # Lazy text of a quote above a quote line with a delimiter row, as
         # "a|b" above "> |-|-|": GitHub reads the last line of the paragraph
