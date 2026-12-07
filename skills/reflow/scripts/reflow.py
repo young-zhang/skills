@@ -788,7 +788,10 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
     That is so in three cases:
 
     - A code span crosses a line end that has a space or a tab next to it.
-      Those spaces are text of the code span. Indent of ``indent`` columns
+      Those spaces are text of the code span. Or a backslash is in front of
+      the line end: the script wraps the lines on each side of such a line
+      end apart (see ``wrap_block``), but in a code span the backslash is
+      text, and the line end is a space. Indent of ``indent`` columns
       on the next line is not text: ``indent`` is the first column of the
       list item that holds the lines, or 0. A line with less indent is a
       lazy continuation line, and GitHub keeps its indent in the code span.
@@ -811,7 +814,7 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
             body, end = span.group(0), 0
             for line_end in LINE_END_RE.finditer(body):
                 start = line_end.start()
-                if (start > end and body[start - 1] in " \t") or len(line_end.group(1).expandtabs(4)) not in taken:
+                if (start > end and body[start - 1] in " \t\\") or len(line_end.group(1).expandtabs(4)) not in taken:
                     return True
                 end = line_end.end()
         if any(

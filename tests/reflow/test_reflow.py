@@ -596,6 +596,23 @@ class WrapTests(unittest.TestCase):
             with self.subTest(text=text[:8]):
                 self.assertEqual(reflow(text), text)
 
+    def test_code_span_over_a_line_end_after_a_backslash_keeps_the_paragraph(self) -> None:
+        # In a code span the backslash is text and the line end is a space,
+        # so the line end is no hard break. Wrapped apart there, the lines
+        # would get a line end in place of the two spaces in the code span.
+        # In the last text, the "`" in the destinations opens no code span,
+        # so the span is "`aaaa  bbbb\", "z`".
+        for text in (
+            "`aaaa  bbbb\\\nz`",
+            "x `aa  bb cc dd\\\nz` y",
+            "- x `aa  bb cc dd\\\n  z` y",
+            "`a\\ a\\  a\\ b\\\nz`",
+            "[x](`) `aaaa  bbbb\\\nz` [x](`)",
+        ):
+            with self.subTest(text=text):
+                for width in (6, 12):
+                    self.assertEqual(reflow(text, width=width), text)
+
     def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
         # The script looks for the spaces next to each line end in the code
         # span once, not once for each space of the run.
