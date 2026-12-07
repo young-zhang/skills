@@ -82,9 +82,14 @@ def words(text: str) -> list[str]:
     return text.split()
 
 
-def linear_reflow(test: unittest.TestCase, make: Callable[[int], str], count: int, width: int = 80) -> str:
+def linear_reflow(
+    test: unittest.TestCase, make: Callable[[int], str], count: int, width: int | Callable[[int], int] = 80
+) -> str:
     """Return the reflow of ``make(count)``, and fail when its run time does
     not grow in a linear way with the length of the text.
+
+    ``width`` is the width, or a function that gives the width for a count,
+    for a run time that can grow with the width.
 
     ``make(count // 2)`` gives a shorter text. The run time may grow by at
     most 1.5 times the factor by which the length grows: for a text twice
@@ -97,12 +102,13 @@ def linear_reflow(test: unittest.TestCase, make: Callable[[int], str], count: in
     computer.
     """
     small, large = make(count // 2), make(count)
+    small_width, large_width = (width(count // 2), width(count)) if callable(width) else (width, width)
     limit = 1.5 * len(large) / len(small)
     for _ in range(2):
         start = time.process_time()
-        reflow(small, width=width)
+        reflow(small, width=small_width)
         middle = time.process_time()
-        result = reflow(large, width=width)
+        result = reflow(large, width=large_width)
         end = time.process_time()
         if end - middle < limit * (middle - start) + 0.05:
             return result
@@ -3847,6 +3853,18 @@ class BlockTests(unittest.TestCase):
         # The rows of that table are left of the item.
         rows = "Key: a |\n  :---\nKey: v\nsee " + long + "\n"
         self.assertTrue(reflow("- x\nend\n" + rows).endswith("\n" + rows))
+
+    def test_long_line_of_words_that_start_blocks_takes_linear_time(self) -> None:
+        # Each break of the line would start a block: "-" makes a list item
+        # or a rule. The search for an earlier break tries a bounded number
+        # of breaks, so the run time grows in a linear way also when the
+        # width grows with the line. No break helps, so the lines stay.
+        make = lambda count: "a" + " -" * count + "\n"  # noqa: E731
+        self.assertEqual(linear_reflow(self, make, 2000, lambda count: 2 * count), make(2000))
+        # A break up to 32 words back still helps. One more word back, the
+        # lines stay.
+        self.assertEqual(reflow("a b" + " -" * 32 + " c", width=66), "a\nb" + " -" * 32 + "\nc")
+        self.assertEqual(reflow("a b" + " -" * 33 + " c", width=68), "a b" + " -" * 33 + " c")
 
     def test_many_lazy_lines_take_linear_time(self) -> None:
         # Each line is a lazy continuation line, and the lines below it stay

@@ -163,6 +163,11 @@ ASCII_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 # more levels stays as it is. markdown-it in CommonMark mode shows no text
 # below 20 levels of nesting.
 MAX_QUOTE_DEPTH = 32
+# The number of earlier breaks that wrap_once() tries when a line would
+# start a block. Each try builds a whole line, so without a limit a long
+# line of words that each start a block, as "a - - - -", takes time that
+# grows with the square of its length.
+MAX_EARLIER_BREAKS = 32
 # The kinds of lines that start no block in a reference definition for
 # markdown-it. See continues_definition().
 TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
@@ -3787,8 +3792,8 @@ def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
     ``first`` is the prefix of the first line and ``rest`` the prefix of
     every other line. A line after the first must not start a block: when
     the next word would start one, words move down from the line above. If
-    no earlier break helps, the line stays as it is, and ``wrap_block``
-    rejects the result.
+    none of the ``MAX_EARLIER_BREAKS`` breaks before it helps, the line
+    stays as it is, and ``wrap_block`` rejects the result.
     """
     words: list[tuple[int, str]] = []  # spaces before the word, the word
     position = 0
@@ -3839,7 +3844,7 @@ def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
         if rows and unsafe(line):
             above = rows[-1][0]
             above_prefix = rest if len(rows) > 1 else first
-            for earlier in range(start - 1, above, -1):
+            for earlier in range(start - 1, max(above, start - 1 - MAX_EARLIER_BREAKS), -1):
                 new_end, candidate = fill(earlier, rest)
                 above_end, above_line = fill(above, above_prefix, stop=earlier)
                 if above_end == earlier and not unsafe(candidate):
