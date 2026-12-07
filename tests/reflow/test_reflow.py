@@ -727,11 +727,17 @@ class WrapTests(unittest.TestCase):
             # code span.
             ('`](u`[x](u "a\\\\"`") `a  bb` [x](`)', 6),
             ("`](u`[x](u 'a\\\\'`') `a  bb` [x](`)", 6),
+            # GitHub reads a destination with a "(" that no ")" closes up to
+            # the space after it, here with the "`" in it.
+            ("[x](a(` ) `a  bb` [x](`)", 6),
+            ("[x](a(`(b) ) `a  bb` [x](`)", 6),
+            ('[x](a(`\n"t") `a  bb` [x](`)', 6),
+            ("`](u`[x](a(` ) `a  bb` [x](`)", 6),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), text)
         # Many starts of link targets take linear time.
-        for unit in ("](", "`](u`[x](", "](<", '](u "', "]["):
+        for unit in ("](", "`](u`[x](", "](<", '](u "', "][", "](a(` "):
 
             def make(count: int, unit: str = unit) -> str:
                 return "x " + unit * count + "`"

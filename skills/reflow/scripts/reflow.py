@@ -474,7 +474,7 @@ LINK_TITLE_RE = re.compile(
     + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
     re.S,
 )
-# Patterns for github_link_titles(): text that is not space for GitHub
+# Patterns for github_links(): text that is not space for GitHub
 # around a destination and a title, the end of a destination that is not in
 # angle brackets, a parenthesis, a destination in angle brackets, and, for
 # each kind of title, a character with no backslash before it that ends the
@@ -941,9 +941,9 @@ def url_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | No
 def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> int:
     """Return the start of the first destination or title of a link, or
     label of a full reference link, that holds a "`" (see LINK_TARGET_RE,
-    LINK_LABEL_RE, and github_link_titles(), since GitHub can read a longer
-    title) and starts in no code span of ``spans`` (see code_span_ends()),
-    or -1 if there is none.
+    LINK_LABEL_RE, and github_links(), since GitHub can read a longer title
+    and a destination with a "(" that no ")" closes) and starts in no code
+    span of ``spans`` (see code_span_ends()), or -1 if there is none.
 
     The parsers read such a target as raw text when it is a link, so its
     "`" opens no code span, as in "[x](`) `a  b`", and as in
@@ -972,15 +972,23 @@ def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] |
             position = match.start() + 1
     # Links can share a title, and a link whose "]" is in a code span can
     # come before one whose "]" is not, as in '`](u`[x](u "a\\"`")', so
-    # each link counts. Each title is read for a "`" once.
+    # each link counts. Each title is read for a "`" once. The destinations
+    # start in order, so the search for the next "`" goes only forward.
     end_of = code_span_ends(text, spans)
     ticks: dict[int, bool] = {}
-    for link, title, end in github_link_titles(text, every=True):
+    tick = -1  # the first "`" from the start of the last destination on
+    for link, start, end, title in github_links(text):
         if link >= first:
             break
-        if title not in ticks:
-            ticks[title] = "`" in text[title:end]
-        if ticks[title] and end_of(link) < 0:
+        if tick < start:
+            tick = text.find("`", start)
+            tick = len(text) if tick < 0 else tick
+        holds = tick < end
+        if title is not None:
+            if title[0] not in ticks:
+                ticks[title[0]] = "`" in text[title[0] : title[1]]
+            holds = holds or ticks[title[0]]
+        if holds and end_of(link) < 0:
             first = link
             break
     return first if first < len(text) else -1
@@ -1274,12 +1282,32 @@ def plain_destinations(
     return found
 
 
-def github_link_titles(text: str, every: bool = False) -> list[tuple[int, int, int]]:
-    """Return the titles of the inline links in ``text`` as GitHub reads them.
+def github_link_titles(text: str) -> list[tuple[int, int, int]]:
+    """Return the titles of the inline links in ``text`` as GitHub reads them
+    (see github_links()), each once, with the first link that has it, from
+    left to right.
 
     Each item has the offset of the "]" before the "(" of the link, of the
     first character of the title, and of the character after the title.
-    GitHub reads a link in other ways than markdown-it (see LINK_TITLE_RE):
+    """
+    found: list[tuple[int, int, int]] = []
+    seen: set[int] = set()
+    for link, _, _, title in github_links(text):
+        if title is not None and title[0] not in seen:
+            seen.add(title[0])
+            found.append((link, *title))
+    return found
+
+
+def github_links(text: str) -> list[tuple[int, int, int, tuple[int, int] | None]]:
+    """Return the inline links in ``text`` as GitHub reads them, from left
+    to right.
+
+    Each item has the offset of the "]" before the "(" of the link, of the
+    first character of the destination, and of the character after the
+    destination, and the offsets of the first character of the title and
+    of the character after it, or None if the link has no title. GitHub
+    reads a link in other ways than markdown-it (see LINK_TITLE_RE):
 
     - A backslash escapes only ASCII punctuation, so "u\\ " ends at the
       space.
@@ -1298,27 +1326,24 @@ def github_link_titles(text: str, every: bool = False) -> list[tuple[int, int, i
 
     ``text`` can be a part of a paragraph, so a title counts up to the end
     of ``text`` when no character with no backslash before it ends it
-    there, and a title that has only space after it counts too.
-    The function reads each "](" on its own, so a false title of an outer
-    link does not hide the title of a link in it. It returns each title
-    once, with the first link that has it, or with ``every``, with each
-    link that has it, from left to right. It does not check the "[" of a
-    link, so it can return a title that GitHub does not read; then lines
-    only stay as they are. The run time is linear: the text of a title
-    holds no opening character of another title of the same kind, as that
-    character has a space before it, and the links whose destinations end
-    at the same space share the work after it.
+    there, and a link with only space after its destination or its title
+    counts too. The function reads each "](" on its own, so a false title
+    of an outer link does not hide a link in it. It does not check the "["
+    of a link, so it can return a link that GitHub does not read; then
+    lines only stay as they are. The run time is linear: the text of a
+    title holds no opening character of another title of the same kind,
+    as that character has a space before it, and the links whose
+    destinations end at the same space share the work after it.
     """
-    found: list[tuple[int, int, int]] = []
+    found: list[tuple[int, int, int, tuple[int, int] | None]] = []
     size = len(text)
     # The end of the destination, and the first "(" or ")", after the last
     # offset that the function looked at, the ends of the destinations
-    # that start in the text that it looked at, the title after the last
-    # end, and the first characters of the titles that it found.
+    # that start in the text that it looked at, and the text after the
+    # last end of a destination that it looked at.
     space = paren = -1
     stops: dict[int, int] = {}
-    last: tuple[int, tuple[int, int] | None] = (-1, None)
-    seen: set[int] = set()
+    last: tuple[int, tuple[bool, tuple[int, int] | None]] = (-1, (False, None))
 
     def read_stops(begin: int, end: int) -> None:
         # The depth of the open parentheses before each offset. For each
@@ -1340,23 +1365,27 @@ def github_link_titles(text: str, every: bool = False) -> list[tuple[int, int, i
                 stops[begin + k] = -1 if highest[k] - depth[k] > 32 else stop
             lower.append(k)
 
-    def title_after(end: int) -> tuple[int, int] | None:
+    def after_destination(end: int) -> tuple[bool, tuple[int, int] | None]:
+        # Whether a link can have the destination that ends at ``end``, and
+        # its title.
         found_start = GITHUB_NOT_SPACE_RE.search(text, end)
-        if found_start is None or found_start.start() == end or text[found_start.start()] not in "\"'(":
-            return None
+        if found_start is None or found_start.group() == ")":
+            return True, None
+        if found_start.start() == end or found_start.group() not in "\"'(":
+            return False, None
         opening = found_start.start()
         closing = ")" if text[opening] == "(" else text[opening]
         stop = GITHUB_TITLE_STOP_RES[text[opening]].search(text, opening + 1)
         if stop is None:
-            return opening, size
+            return True, (opening, size)
         if stop.group() == closing:
             last_char = stop.start()
         else:
             last_char = text.rfind(closing, opening + 1, stop.start())
             if last_char < 0:
-                return None
+                return False, None
         after = GITHUB_NOT_SPACE_RE.search(text, last_char + 1)
-        return (opening, last_char + 1) if after is None or after.group() == ")" else None
+        return (True, (opening, last_char + 1)) if after is None or after.group() == ")" else (False, None)
 
     link = text.find("](")
     while link >= 0:
@@ -1364,10 +1393,10 @@ def github_link_titles(text: str, every: bool = False) -> list[tuple[int, int, i
         if found_start is None:
             break
         first = found_start.start()
-        title = None
+        end = -1  # the end of the destination, or -1 if there is none
         if text[first] == "<":
             angle = GITHUB_ANGLE_DESTINATION_RE.match(text, first)
-            title = title_after(angle.end()) if angle is not None else None
+            end = angle.end() if angle is not None else -1
         else:
             if space < first:
                 found_space = GITHUB_DESTINATION_END_RE.search(text, first)
@@ -1377,13 +1406,16 @@ def github_link_titles(text: str, every: bool = False) -> list[tuple[int, int, i
                 paren = size if found_paren is None else found_paren.start()
             if paren < space and first not in stops:
                 read_stops(first, space)
-            if space < size and (paren >= space or stops[first] == space):
-                if last[0] != space:
-                    last = (space, title_after(space))
-                title = last[1]
-        if title is not None and (every or title[0] not in seen):
-            seen.add(title[0])
-            found.append((link, *title))
+            if paren < space and 0 <= stops[first] < space:
+                # A ")" ends the destination and the link.
+                found.append((link, first, stops[first], None))
+            elif paren >= space or stops[first] == space:
+                end = space
+        if end >= 0:
+            if last[0] != end:
+                last = (end, after_destination(end))
+            if last[1][0]:
+                found.append((link, first, end, last[1][1]))
         link = text.find("](", link + 2)
     return found
 
