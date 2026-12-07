@@ -509,6 +509,9 @@ LINK_TARGET_RE = re.compile(
     + r"""+)(?:[ \t\n]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?[ \t\n]*\)""",
     re.S,
 )
+# The label of a full reference link, from the "]" after the text of the
+# link to the "]" of the label.
+LINK_LABEL_RE = re.compile(r"\]\[(?:\\.|[^\[\]\\])*\]", re.S)
 # The alt text of an image, in group 1: the text in the brackets of
 # "![alt](src)" or "![alt][ref]", with brackets in balanced pairs (see
 # ALT_CHARACTER). markdown-it puts each space and each line end of it in
@@ -526,11 +529,6 @@ SPAN_START_RE = re.compile(r"[`<]|\]\(|!\[")
 # adds the code spans. Of two that overlap, markdown-it reads the one that
 # starts first.
 INLINE_RE = re.compile("|".join((TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
-# An HTML tag, or a link target (see LINK_TARGET_RE) in the group "target".
-# inline_spans() adds the code spans. Of two that overlap, the parsers read
-# the one that starts first, so a code span that starts before a "](" holds
-# it.
-TARGET_SCAN_RE = re.compile("|".join((TAG_RE.pattern, "(?P<target>" + LINK_TARGET_RE.pattern + ")")), re.S)
 # What open_raw_code() reads: a run of backticks, which can start a code
 # span ("ticks"); a backslash escape ("escaped"); a start tag or an end tag
 # of a "code" or a "pre" element in HTML as the tests compare them
@@ -815,39 +813,39 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
       close one that they do not open. The rest of it is in another block,
       for example below a "Key: value" line.
     - HTML or a URL that starts in no code span holds a backtick (see
-      ``html_holds_backtick`` and ``url_holds_backtick``).
+      ``html_holds_backtick`` and ``url_holds_backtick``), or a link target
+      does (see ``first_backtick_target``).
     """
     text = "\n".join(parts)
     taken = {0, indent} | {column for column in outer if column < indent}
-    for reading in {text, without_link_targets(text)}:
-        spans = inline_spans(reading)
-        if html_holds_backtick(reading, spans) or url_holds_backtick(reading, spans):
-            return True
-        for first, last, _ in spans:
-            # Each line end, with the spaces and tabs after it. The spaces and
-            # tabs in front of it are those that the line end above did not
-            # take. A search for "[ \t]*\n" would start again at each space of
-            # a long run of spaces, which takes quadratic time.
-            body, end = reading[first:last], 0
-            for line_end in LINE_END_RE.finditer(body):
-                start = line_end.start()
-                if (start > end and body[start - 1] in " \t\\") or len(line_end.group(1).expandtabs(4)) not in taken:
-                    return True
-                end = line_end.end()
-        if any(
-            "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
-            for tag in TAG_RE.finditer(reading)
-        ):
-            return True
-        outside, at = [], 0
-        for first, last, _ in spans:
-            outside.append(reading[at:first])
-            at = last
-        outside.append(reading[at:])
-        rest = TAG_RE.sub("", "".join(outside))
-        if re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest):
-            return True
-    return False
+    spans = inline_spans(text)
+    if first_backtick_target(text, spans) >= 0:
+        return True
+    if html_holds_backtick(text, spans) or url_holds_backtick(text, spans):
+        return True
+    for first, last, _ in spans:
+        # Each line end, with the spaces and tabs after it. The spaces and
+        # tabs in front of it are those that the line end above did not
+        # take. A search for "[ \t]*\n" would start again at each space of
+        # a long run of spaces, which takes quadratic time.
+        body, end = text[first:last], 0
+        for line_end in LINE_END_RE.finditer(body):
+            start = line_end.start()
+            if (start > end and body[start - 1] in " \t\\") or len(line_end.group(1).expandtabs(4)) not in taken:
+                return True
+            end = line_end.end()
+    if any(
+        "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
+        for tag in TAG_RE.finditer(text)
+    ):
+        return True
+    outside, at = [], 0
+    for first, last, _ in spans:
+        outside.append(text[at:first])
+        at = last
+    outside.append(text[at:])
+    rest = TAG_RE.sub("", "".join(outside))
+    return bool(re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest))
 
 
 def code_span_ends(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> Callable[[int], int]:
@@ -940,28 +938,38 @@ def url_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | No
     return any(text[url.end() : url.end() + 1] == "`" and end_of(url.start()) < 0 for url in BARE_URL_RE.finditer(text))
 
 
-def without_link_targets(text: str) -> str:
-    """Return ``text`` with spaces in place of each destination and title
-    of a link (see LINK_TARGET_RE) that holds a "`", and the same line
-    ends.
+def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> int:
+    """Return the start of the first destination or title of a link, or
+    label of a full reference link, that holds a "`" (see LINK_TARGET_RE and
+    LINK_LABEL_RE) and starts in no code span of ``spans`` (see
+    code_span_ends()), or -1 if there is none.
 
-    A "`" in the destination or the title of a link starts no code span
-    for the parsers, as in "[x](`) <i a="`". inline_spans() can read a
-    code span from it, which can hide a tag, a link title, or a
-    code span that crosses a line end. The script reads the spans of both
-    texts. A code span or a tag that starts before the "]" holds the
-    target, as "](u`)" in "`[x](u`)" (see TARGET_SCAN_RE). And "]" and "("
-    are not always a link, as in "\\[x](u)", so the script keeps the text
-    of a destination with no "`".
+    The parsers read such a target as raw text when it is a link, so its
+    "`" opens no code span, as in "[x](`) `a  b`", and as in
+    "[x][`] `a  b`" with a definition "[`]: /v". But "](" is not a link in
+    "\\[x](`)", and a label is not one when no definition has it, and then
+    the "`" can open a code span. The script cannot tell these apart, and a
+    text can mix them, so from such a target on it cannot tell which code
+    spans the parsers read. Before it, the parsers read the code spans that
+    the script reads. A target that starts in a code span is text of the
+    code span, as in "`[x](u`)`".
     """
-
-    pieces, at = [], 0
-    for start, end, match in inline_spans(text, TARGET_SCAN_RE):
-        if match and match.group("target") and "`" in match.group(0):
-            pieces += [text[at:start], re.sub(r"[^\n]", " ", match.group(0))]
-            at = end
-    pieces.append(text[at:])
-    return "".join(pieces)
+    first = len(text)
+    for pattern in (LINK_TARGET_RE, LINK_LABEL_RE):
+        end_of = code_span_ends(text, spans)
+        position = 0
+        # A match that does not count can hide one that starts in it, as
+        # "](`)" in "`](u`[x](`))", so the search goes on from the next
+        # character. A title ends at the next quote of its kind, a label at
+        # the next bracket, and a destination holds parentheses only up to
+        # 32 deep, so the matches overlap only so far, and the search takes
+        # linear time.
+        while (match := pattern.search(text, position)) and match.start() < first:
+            if "`" in match.group(0) and end_of(match.start()) < 0:
+                first = match.start()
+                break
+            position = match.start() + 1
+    return first if first < len(text) else -1
 
 
 def inline_spans(text: str, other: re.Pattern[str] | None = None) -> list[tuple[int, int, re.Match[str] | None]]:
@@ -2104,12 +2112,14 @@ def inside_spans(
                             open_elements[name].add(start + row)
             if end - start < 2 or raw_only:
                 continue
-            # The spans of the text without the destinations and titles of
-            # links count too (see without_link_targets()), and so do the
-            # link titles as GitHub reads them (see github_link_titles()).
-            versions = {text, without_link_targets(text)}
-            spans = [(first, last) for version in versions for first, last, _ in inline_spans(version, INLINE_RE)]
+            # The link titles as GitHub reads them count too (see
+            # github_link_titles()), and so does the text from a link target
+            # with a "`" on (see first_backtick_target()).
+            spans = [(first, last) for first, last, _ in inline_spans(text, INLINE_RE)]
             spans += [(link, end) for link, _, end in github_link_titles(text)]
+            target = first_backtick_target(text, inline_spans(text))
+            if target >= 0:
+                spans.append((target, len(text)))
             for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
                 above = bisect.bisect_right(starts, first) - 1
                 below = bisect.bisect_right(starts, last - 1) - 1

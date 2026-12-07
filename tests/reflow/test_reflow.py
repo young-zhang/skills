@@ -699,6 +699,42 @@ class WrapTests(unittest.TestCase):
         text = "Some words " + code + " and more words here."
         self.assertEqual(reflow(text, width=30), "Some words\n" + code + "\nand more words here.")
 
+    def test_lines_from_a_link_target_with_a_backtick_on_stay(self) -> None:
+        # The "`" in a link destination, title, or reference label opens no
+        # code span when the target is a link, as in the first two texts,
+        # where the parsers read the code span "`aaaa  bbbb z`". But
+        # "\\[x](`)" is no link, and neither is a label that no definition
+        # has, as "fake`". The script cannot tell these apart, so the lines
+        # stay from such a target on, also below a "Key: value" line.
+        for text, width in (
+            ("[x](`) `aaaa  bbbb z` [x](`)", 6),
+            ("[x](`) `aaaa  bbbb\nz` [x](`)", 6),
+            ('[x](u "`") `aaaa  bbbb z`', 6),
+            ("[x][`] `a  bb` [x][`]\n\n[`]: /v", 6),
+            ("[x][a`b] y `a  bb` z `w\n\n[a`b]: /v", 6),
+            ("[x](`) [x][fake`] a \nbb` [x](`)", 6),
+            ("[x](`) [x][fake`] a\nKey: value\naaaaaaaa  bbbbbbbb\ncc` [x](`)", 15),
+            ("[x](`) \\[x](`) a  bb` [x](`)", 6),
+            ("[x][r`] [x][q`] a  bb` [x][r`]\n\n[r`]: /v", 6),
+            # A match that starts in a code span holds a target after it.
+            ("`](u`[x](`)) `a  bb` [x](`)", 6),
+            # A label with a backslash in front of a line end.
+            ("[x][a\\\n`b] `a  bb` [x](`)\n\n[a\\\n`b]: /v", 6),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # Many starts of link targets take linear time.
+        for unit in ("](", "`](u`[x](", "](<", '](u "', "]["):
+
+            def make(count: int, unit: str = unit) -> str:
+                return "x " + unit * count + "`"
+
+            with self.subTest(unit=unit):
+                linear_reflow(self, make, 4000)
+        # The lines above such a target wrap.
+        text = "Some words here and\nmore words.\nKey: value\n[x](`) `a  b`"
+        self.assertEqual(reflow(text, width=12), "Some words\nhere and\nmore words.\nKey: value\n[x](`) `a  b`")
+
     def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
         # The script looks for the spaces next to each line end in the code
         # span once, not once for each space of the run.
