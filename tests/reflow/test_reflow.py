@@ -621,6 +621,29 @@ class WrapTests(unittest.TestCase):
 
         self.assertEqual(linear_reflow(self, make, 16000, width=20), "a\n`x" + " " * 16000 + "y`")
 
+    def test_runs_of_backticks_of_distinct_lengths_take_linear_time(self) -> None:
+        # No later run of as many backticks ends a code span from any of the
+        # runs. The script finds that with an index into the runs of each
+        # length, not with a search of the rest of the text from each run.
+        def ticks(count: int) -> str:
+            return "".join("`" * k + "x " for k in range(1, count + 1))
+
+        for width in (6, 80):
+            with self.subTest(width=width):
+                result = linear_reflow(self, ticks, 400, width=width)
+                self.assertEqual(words(result), words(ticks(400)))
+
+    def test_words_hold_code_spans_and_the_parts_that_contain_spaces(self) -> None:
+        # The tag starts first and holds the "`" in it. The code span after
+        # it starts first and holds the link title and the "<b>" in it.
+        text = 'a `b c`\td <i x="`"> `e](u "f g") <b>` [[h i]] `j k'
+        words = [text[start:end] for start, end in script.word_spans(text)]
+        self.assertEqual(words, ["a", "`b c`", "d", '<i x="`">', '`e](u "f g") <b>`', "[[h i]]", "`j", "k"])
+        spans = [
+            (start, end, match is None) for start, end, match in script.inline_spans("`<i>` <b> `c", script.INLINE_RE)
+        ]
+        self.assertEqual(spans, [(0, 5, True), (6, 9, False)])
+
     def test_spaces_that_are_the_indent_of_one_line_are_not_text_before_the_next_line_end(self) -> None:
         # The second line holds only its indent, so the line end below it
         # has no text in front of it. A tab goes to column 4, which is not

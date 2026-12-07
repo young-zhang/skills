@@ -379,7 +379,7 @@ def container_lines(depth: int, items: tuple[int, ...]) -> list[str]:
 # to the "]" that balances the "[" of the image, so a character is a
 # backslash escape, a character other than a bracket, or a pair of brackets
 # around alt text, up to 32 deep. ALT_WORD_CHARACTER also is no backtick and
-# no "<" (see WORD_RE).
+# no "<" (see WORD_PART_RE).
 ALT_CHARACTER = r"""(?:\\.|[^\[\]\\])"""
 ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\])"""
 for _ in range(32):
@@ -401,24 +401,18 @@ RAW_CODE_RE = re.compile(
 )
 # The start of the start tag of a "code" or a "pre" element in HTML.
 RAW_CODE_START_RE = re.compile(r"<(?i:code|pre)(?=[\s>])")
-# One word: characters other than a space or a tab. A code span, a wikilink,
-# the start of an image up to the end of its alt text with no backtick or
-# "<", a link destination in angle brackets, an inline link or image from
-# its destination to the end of a title with no backtick and no "<", a
-# "code" or a "pre" element in HTML, and an HTML tag count as one character
-# even when they contain spaces. Every other space character, such as a
-# non-breaking space, is part of a word, so the text keeps it. A backtick
-# can open a code span and a "<" an HTML tag, so a link title or an alt text
-# with one is not one character; ``link_titles`` and ``image_alts`` find a
-# change in such a text.
-WORD_RE = re.compile(
-    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
+# The parts of a word other than a code span that count as one character
+# even when they contain spaces (see word_spans()): a wikilink, the start of
+# an image up to the end of its alt text with no backtick or "<", an inline
+# link or image from its destination to the end of a title with no backtick
+# and no "<", a link destination in angle brackets, a "code" or a "pre"
+# element in HTML, and an HTML tag.
+WORD_PART_RE = re.compile(
+    r"""!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
     r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
-    r"""|\]\(<[^<>]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
+    r"""|\]\(<[^<>]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>"""
 )
-# A code span, and an HTML tag with its quoted attribute values. Both can
-# cross a line end. A backtick after a backslash does not open a code span.
-CODE_SPAN_RE = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
+# An HTML tag with its quoted attribute values. It can cross a line end.
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
 # The destination of an inline link or image: in angle brackets, or with
 # parentheses in balanced pairs up to 32 deep, as markdown-it reads it. A
@@ -510,15 +504,15 @@ ALT_TOKEN_RE = re.compile(r"[`<]|\]\(")
 # "code" or a "pre" element, a link title (from its destination on), or the
 # alt text of an image.
 SPAN_START_RE = re.compile(r"[`<]|\]\(|!\[")
-# A code span, an HTML tag, or the destination and the title of a link.
-# Of two that overlap, markdown-it reads the one that starts first.
-INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
-# A code span, an HTML tag, or a link target (see LINK_TARGET_RE) in the
-# group "target". Of two that overlap, the parsers read the one that starts
-# first, so a code span that starts before a "](" holds it.
-TARGET_SCAN_RE = re.compile(
-    "|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, "(?P<target>" + LINK_TARGET_RE.pattern + ")")), re.S
-)
+# An HTML tag, or the destination and the title of a link. inline_spans()
+# adds the code spans. Of two that overlap, markdown-it reads the one that
+# starts first.
+INLINE_RE = re.compile("|".join((TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
+# An HTML tag, or a link target (see LINK_TARGET_RE) in the group "target".
+# inline_spans() adds the code spans. Of two that overlap, the parsers read
+# the one that starts first, so a code span that starts before a "](" holds
+# it.
+TARGET_SCAN_RE = re.compile("|".join((TAG_RE.pattern, "(?P<target>" + LINK_TARGET_RE.pattern + ")")), re.S)
 # What open_raw_code() reads: a run of backticks, which can start a code
 # span ("ticks"); a backslash escape ("escaped"); a start tag or an end tag
 # of a "code" or a "pre" element in HTML as the tests compare them
@@ -806,12 +800,13 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
     text = "\n".join(parts)
     taken = {0, indent} | {column for column in outer if column < indent}
     for reading in {text, without_link_targets(text)}:
-        for span in CODE_SPAN_RE.finditer(reading):
+        spans = inline_spans(reading)
+        for first, last, _ in spans:
             # Each line end, with the spaces and tabs after it. The spaces and
             # tabs in front of it are those that the line end above did not
             # take. A search for "[ \t]*\n" would start again at each space of
             # a long run of spaces, which takes quadratic time.
-            body, end = span.group(0), 0
+            body, end = reading[first:last], 0
             for line_end in LINE_END_RE.finditer(body):
                 start = line_end.start()
                 if (start > end and body[start - 1] in " \t\\") or len(line_end.group(1).expandtabs(4)) not in taken:
@@ -822,7 +817,12 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
             for tag in TAG_RE.finditer(reading)
         ):
             return True
-        rest = TAG_RE.sub("", CODE_SPAN_RE.sub("", reading))
+        outside, at = [], 0
+        for first, last, _ in spans:
+            outside.append(reading[at:first])
+            at = last
+        outside.append(reading[at:])
+        rest = TAG_RE.sub("", "".join(outside))
         if re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest):
             return True
     return False
@@ -834,8 +834,8 @@ def without_link_targets(text: str) -> str:
     ends.
 
     A "`" in the destination or the title of a link starts no code span
-    for the parsers, as in "[x](`) <i a="`". CODE_SPAN_RE and INLINE_RE
-    can read a code span from it, which can hide a tag, a link title, or a
+    for the parsers, as in "[x](`) <i a="`". inline_spans() can read a
+    code span from it, which can hide a tag, a link title, or a
     code span that crosses a line end. The script reads the spans of both
     texts. A code span or a tag that starts before the "]" holds the
     target, as "](u`)" in "`[x](u`)" (see TARGET_SCAN_RE). And "]" and "("
@@ -843,11 +843,99 @@ def without_link_targets(text: str) -> str:
     of a destination with no "`".
     """
 
-    def blank(match: re.Match[str]) -> str:
-        found = match.group(0)
-        return re.sub(r"[^\n]", " ", found) if match.group("target") and "`" in found else found
+    pieces, at = [], 0
+    for start, end, match in inline_spans(text, TARGET_SCAN_RE):
+        if match and match.group("target") and "`" in match.group(0):
+            pieces += [text[at:start], re.sub(r"[^\n]", " ", match.group(0))]
+            at = end
+    pieces.append(text[at:])
+    return "".join(pieces)
 
-    return TARGET_SCAN_RE.sub(blank, text)
+
+def inline_spans(text: str, other: re.Pattern[str] | None = None) -> list[tuple[int, int, re.Match[str] | None]]:
+    """Return the code spans in ``text`` and the matches of ``other`` that
+    no code span holds, from left to right, as (start, end, match), where
+    ``match`` is None for a code span.
+
+    A code span starts at a run of backticks with no backslash in front of
+    it and ends at the next run of as many backticks. It can cross a line
+    end. Of a code span and a match of ``other`` that overlap, the one that
+    starts first counts, as the parsers read them. A regex that reads code
+    spans searches the rest of the text from each run that no later run of
+    as many backticks ends, and with many runs of distinct lengths, as in
+    "`x``x```x", that takes more than linear time. So the function finds
+    the end of each code span with a forward index into the starts of the
+    runs of each length, as raw_code_spans() does, and reads ``text`` in
+    linear time, apart from the time that ``other`` takes.
+    """
+
+    def next_match(at: int) -> re.Match[str] | None:
+        return other.search(text, at) if other else None
+
+    runs = [(run.start(), run.end()) for run in re.finditer("`+", text)]
+    starts: dict[int, list[int]] = {}  # the starts of the runs of each length
+    for start, end in runs:
+        starts.setdefault(end - start, []).append(start)
+    # For each length, the index in ``starts`` of the first run that can end
+    # a code span from the last run that the loop read on.
+    cursors: dict[int, int] = {}
+    found: list[tuple[int, int, re.Match[str] | None]] = []
+    position = k = 0  # the end of the last span, and the index of the next run
+    match = next_match(0)
+    while True:
+        span: tuple[int, int] | None = None
+        while k < len(runs) and not (match and runs[k][0] > match.start()):
+            start, end = runs[k]
+            k += 1
+            if start < position or text[start - 1 : start] == "\\":
+                continue
+            size = end - start
+            ends = starts[size]
+            index = cursors.get(size, 0)
+            while index < len(ends) and ends[index] <= start:
+                index += 1
+            cursors[size] = index
+            if index < len(ends):
+                span = (start, ends[index] + size)
+                break
+        if span:
+            found.append((span[0], span[1], None))
+            position = span[1]
+            if match and match.start() < position:
+                match = next_match(position)
+        elif match:
+            found.append((match.start(), match.end(), match))
+            position = match.end()
+            match = next_match(position)
+        else:
+            return found
+
+
+def word_spans(text: str) -> list[tuple[int, int]]:
+    """Return the start and the end of each word in ``text``.
+
+    A word is a run of characters other than a space or a tab. A code span
+    (see inline_spans()) and each part of WORD_PART_RE count as one
+    character even when they contain spaces. Every other space character,
+    such as a non-breaking space, is part of a word, so the text keeps it.
+    A backtick can open a code span and a "<" an HTML tag, so a link title
+    or an alt text with one is not one character; ``link_titles`` and
+    ``image_alts`` find a change in such a text.
+    """
+    held = [(start, end) for start, end, _ in inline_spans(text, WORD_PART_RE)]
+    spans: list[tuple[int, int]] = []
+    start = index = 0
+    for gap in re.finditer(r"[ \t]+", text):
+        while index < len(held) and held[index][1] <= gap.start():
+            index += 1
+        if index < len(held) and held[index][0] < gap.start():
+            continue  # the gap is in a span of ``held``
+        if gap.start() > start:
+            spans.append((start, gap.start()))
+        start = gap.end()
+    if len(text) > start:
+        spans.append((start, len(text)))
+    return spans
 
 
 def link_titles(lines: list[str], indent: int = 0, outer: Iterable[int] = ()) -> list[str]:
@@ -1908,7 +1996,7 @@ def inside_spans(
             # links count too (see without_link_targets()), and so do the
             # link titles as GitHub reads them (see github_link_titles()).
             versions = {text, without_link_targets(text)}
-            spans = [match.span() for version in versions for match in INLINE_RE.finditer(version)]
+            spans = [(first, last) for version in versions for first, last, _ in inline_spans(version, INLINE_RE)]
             spans += [(link, end) for link, _, end in github_link_titles(text)]
             for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
                 above = bisect.bisect_right(starts, first) - 1
@@ -3800,9 +3888,9 @@ def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
     """
     words: list[tuple[int, str]] = []  # spaces before the word, the word
     position = 0
-    for match in WORD_RE.finditer(text):
-        words.append((match.start() - position, match.group(0)))
-        position = match.end()
+    for start, end in word_spans(text):
+        words.append((start - position, text[start:end]))
+        position = end
     if not words:
         return [first.rstrip()]
 
@@ -8427,7 +8515,7 @@ def reflow_lines(
         # at one that is text of the paragraph, as "    ```" here. Such a
         # span starts with "`", "<", "](", or "![" in the paragraph (see
         # SPAN_START_RE). The script does not look for the spans themselves
-        # there: INLINE_RE can read a code span where the parsers read a
+        # there: inline_spans() can read a code span where the parsers read a
         # link and a tag, as in "[x](`) <i a="`d".
         if j >= text_end:
             indented_end = indented_text_end(lines, j, holder if holder >= 0 else None)
