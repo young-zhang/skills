@@ -1043,6 +1043,107 @@ class WrapTests(unittest.TestCase):
         result = reflow("aaaa " * 12 + "see " + link + " for details.")
         self.assertIn(link, result)
 
+    def test_angle_destination_over_a_line_end_stays(self) -> None:
+        # A line end in angle brackets makes them no destination. Joined
+        # with a space, the lines would make a link.
+        for text in ("[x](<a\nb>)", "a b c [x](<a\nb>) d e f", "![x](<a\nb\nc>) d", "[x](\n<a\nb>)"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), text)
+        # A wrap does not put a line end in a destination, as that would
+        # make it no destination.
+        for text, width in (("[x]( <1 2>)", 8), ("[x](<1\\> 2>)", 10), ("[x](\v<1 2>)", 8)):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # The script checks the lazy lines apart from the quote, and the
+        # "](" or the "[" is in the quote.
+        for text in ("> [x](\n<1\n2>)", "> [x\ny](<1\n2>)"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=20), text)
+        # The script reflows the text of a quote and a list item apart from
+        # the line above it, and the "[" or the "](" is in that line.
+        for text, width in (
+            ("> a\n[x](\n> <1 2>)", 7),
+            ("> a\n[x](\n> <1\n> 2>)", 20),
+            ("- > [x](\n  > <1 2>)", 8),
+            ("> > a\n[x](\n> > <1 2>)", 9),
+            ("a [x\n2. y](<1\n2>)", 20),
+            ("#\v[x](\n<1\n2>)", 20),
+            ("> [x](\n> \v\n<1 2>)", 3),
+            ("> [!NOTE] [x](\n> <1\n> 2>)", 80),
+            ("> [!NOTE] ][x\n> y](<1\n> 2>)", 80),
+            ("> [!NOTE] [x\\]\n> y](<1\n> 2>)", 80),
+            ("> [!NOTE] ![x\n> y](<1\n> 2>)", 80),
+            ('> [!NOTE] [x](u "a)\n> b c d e f")', 10),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # The destination starts in a line above, or it ends in a line
+        # below that the script keeps.
+        for text, width in (
+            ("> [x](<1\\\n2 3>)", 3),
+            ("> [x](<1\\\n> 2\\\n3 4>)", 3),
+            ("> [x](<1\\>\\\n2 3>)", 3),
+            ("[x]( <1 2 3 4 5\\\nKey: 3>)", 10),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # With no "<" open above it, a hard break does not keep the lines
+        # below it. The script reads the "<" in the output, so a wrap that
+        # moves it gives the same output in a second run.
+        self.assertEqual(reflow("> a\\\nb c d e f g h", width=10), "> a\\\nb c d e f\ng h")
+        out = reflow("`<b` c d e f\\\n* g h i j k l", width=8)
+        self.assertEqual(out, "`<b` c d\ne f\\\n* g h i\n  j k l")
+        self.assertEqual(reflow(out, width=8), out)
+        # One link must not take the place of another.
+        self.assertEqual(reflow("[x]( <1 2>) [y](<1\n2>)", width=8), "[x]( <1 2>) [y](<1\n2>)")
+        # In these inputs no "](" is above the brackets, so they start no
+        # destination.
+        for text in ("x\n\n<1 2 3 4 5 6>", "\t\n<1 2 3 4 5 6>", "# h\n<1 2 3 4 5 6>", "> a\n<1 2 3 4 5 6>"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), text.replace(" 6>", "\n6>"))
+        # An escaped "[" or "]", text after the brackets, or a title with no
+        # space before it makes no link.
+        self.assertEqual(reflow("\\[x](<1\n2>)"), "\\[x](<1 2>)")
+        self.assertEqual(reflow("[x\\](<1\n2>)"), "[x\\](<1 2>)")
+        self.assertEqual(reflow("> [x\\](\n<1\n2>)"), "> [x\\](\n<1 2>)")
+        self.assertEqual(reflow("[x]( <1 2> z)", width=8), "[x]( <1\n2> z)")
+        self.assertEqual(reflow('[x](<1\n2>"t")'), '[x](<1 2>"t")')
+        # A backslash escapes the line end, and the lines can wrap. The
+        # indent of a list item is no text of the destination, but GitHub
+        # keeps the indent of a lazy line.
+        self.assertEqual(reflow("[x](<u\\\nv>) a b c d e f", width=10), "[x](<u\\\nv>) a b c\nd e f")
+        self.assertEqual(reflow("- [x](<u\\\nv>) a b c d e f", width=10), "- [x](<u\\\n  v>) a b\n  c d e f")
+        self.assertEqual(reflow("- [x](<u\\\n v>)"), "- [x](<u\\\n v>)")
+        # With no "[" before it, it is no link.
+        self.assertEqual(reflow("a ](<1\n2>)"), "a ](<1 2>)")
+        # At the end of the document, no ")" can follow the brackets.
+        self.assertEqual(reflow("[x](<1\n2>"), "[x](<1 2>")
+        self.assertEqual(reflow("> [x](<1\n> 2>"), "> [x](<1 2>")
+        self.assertEqual(reflow("[x]( <1 2 3 4 5", width=8), "[x]( <1\n2 3 4 5")
+        # The same holds for the rest of a destination that starts above.
+        self.assertEqual(reflow("> [x](<a\\\nb c d e f", width=8), "> [x](<a\\\nb c d e\nf")
+        self.assertEqual(reflow("a <b\\\n* c d e f g h", width=10), "a <b\\\n* c d e f\n  g h")
+        # A title of an alert with a link that ends in it, a vertical tab
+        # with no "](" above it, and a vertical tab that a wrap moves do not
+        # keep the lines.
+        for text in (
+            "> [!NOTE] [optional]\n> a b c d e f",
+            "> [!NOTE] [docs](https://example.com)\n> a b c d e f",
+            "> [!NOTE] [docs](https://example.com).\n> a b c d e f",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), text.replace(" e f", "\n> e f"))
+        # The paragraph of the title ends above a list item, so the indent
+        # that a wrap gives to a line of the item does not keep the lines.
+        self.assertEqual(
+            reflow("> [!NOTE] t\n> - [x](<a\\\n> b>) a b c d e f", width=12),
+            "> [!NOTE] t\n> - [x](<a\\\n>   b>) a b\n>   c d e f",
+        )
+        self.assertEqual(reflow("> \v\n<1 2 3 4 5 6>)", width=10), "> \v\n<1 2 3 4 5\n6>)")
+        out = reflow("a \v b c d e\n> <1 2 3 4 5>", width=10)
+        self.assertEqual(out, "a \v b c d\ne\n> <1 2 3 4\n> 5>")
+        self.assertEqual(reflow(out, width=10), out)
+
     def test_link_title_stays_as_it_is(self) -> None:
         # Each space and each line end in a link title is text of the title.
         # A link with a simple title moves down as one word.
