@@ -857,10 +857,8 @@ def code_span_ends(text: str, spans: list[tuple[int, int, re.Match[str] | None]]
     ``spans`` are the spans of inline_spans() in ``text``, from left to
     right. The parsers read text from left to right, so HTML or a URL that
     starts in a code span is text of the code span for them too, where the
-    script reads the same code spans up to that point. A code span that
-    starts with more than MAX_CODE_SPAN_TICKS backticks does not count,
-    since cmark-gfm reads no code span there. The positions of the calls
-    must not go down, so the calls take linear time together.
+    script reads the same code spans up to that point. The positions of the
+    calls must not go down, so the calls take linear time together.
     """
     index = 0
 
@@ -869,9 +867,7 @@ def code_span_ends(text: str, spans: list[tuple[int, int, re.Match[str] | None]]
         while index < len(spans) and spans[index][1] <= position:
             index += 1
         if index < len(spans) and spans[index][0] < position:
-            start, end, _ = spans[index]
-            if not text.startswith("`" * (MAX_CODE_SPAN_TICKS + 1), start):
-                return end
+            return spans[index][1]
         return -1
 
     return end_of
@@ -8865,7 +8861,15 @@ def reflow(
     1-based line numbers. A block is rewritten when it contains a line of a
     range, or, when ``both`` is true, when it contains both lines. None
     selects every block.
+
+    A text with a run of more than MAX_CODE_SPAN_TICKS backticks stays as it
+    is. markdown-it can read a code span from such a run, but cmark-gfm reads
+    it as text and pairs the backticks after it in another way, also across
+    blocks, which the script does not model. Real text almost never has such
+    a run.
     """
+    if "`" * (MAX_CODE_SPAN_TICKS + 1) in text:
+        return text
     mark = BOM if text.startswith(BOM) else ""
     # The split gives line, ending, line, ending, ..., line.
     parts = re.split(r"(\r\n|\r|\n)", text[len(mark) :])

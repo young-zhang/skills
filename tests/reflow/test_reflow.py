@@ -676,6 +676,29 @@ class WrapTests(unittest.TestCase):
             with self.subTest(unit=unit):
                 linear_reflow(self, make, 20000)
 
+    def test_text_with_a_run_of_more_than_80_backticks_stays(self) -> None:
+        # cmark-gfm reads a run of more than 80 backticks as text, not as the
+        # start of a code span, and then pairs the backticks after it in
+        # another way than markdown-it. In the first two texts, it reads
+        # "`<!-- ` ` -->`" as text and a code span, and "`a  b`" as a code
+        # span. In the next two, the backticks pair across blocks: for
+        # cmark-gfm, a code span crosses "Key: value"; for markdown-it,
+        # "<code>" starts an element that holds the paragraph below.
+        ticks = "`" * 81
+        for text, width in (
+            ("x " + ticks + "a`b" + ticks + "c`<!-- ` ` --> `a  b`d`", 12),
+            ("x " + ticks + "a`b" + ticks + "c`<!-- ` ` --> `" + "a" * 70 + "  b`d`", 80),
+            ("x " + ticks + "a`b" + ticks + "\nKey: value\naaaaaaaaaa  b` c ` end words", 12),
+            ("x " + ticks + "a`b" + ticks + "<code>c`\n\nalpha beta gamma delta epsilon\n\n</code>", 12),
+            ("Some words " + ticks + "a" + ticks + " and more words here.", 30),
+        ):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width=width), text)
+        # A run of 80 backticks opens a code span for both parsers.
+        code = "`" * 80 + "a" + "`" * 80
+        text = "Some words " + code + " and more words here."
+        self.assertEqual(reflow(text, width=30), "Some words\n" + code + "\nand more words here.")
+
     def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
         # The script looks for the spaces next to each line end in the code
         # span once, not once for each space of the run.
