@@ -262,6 +262,23 @@ class WrapTests(unittest.TestCase):
         link = "[[Some Page Name With Spaces|alias text]]"
         result = reflow("aaaa " * 12 + "see " + link + " for details.")
         self.assertIn(link, result)
+        # The parsers read no wikilinks, so a "`" in one can open a code
+        # span, here "`x]] a  bb`", which keeps its two spaces.
+        for text in (
+            "[[`x]] a  bb`",
+            "[[`x]] " + "w " * 40 + "a  bb`",
+            # After "\", the second "`" opens the code span, and after "\\",
+            # the first.
+            "[[\\``x]] a  bb`",
+            "[[\\\\`x]] a  bb`",
+            "[[\\\\`x]] " + "a" * 67 + "  bb`",
+            # "](<" with no "[" is no link either.
+            "](< `> a  bb`",
+            "](< `> " + "a" * 69 + "  bb`",
+        ):
+            with self.subTest(text=text):
+                for width in (3, 6, 12, 80):
+                    self.assertIn("a  bb`", reflow(text, width=width))
 
     def test_non_ascii_spaces_are_kept(self) -> None:
         self.assertEqual(reflow("one" + NBSP + "two\nthree"), "one" + NBSP + "two three")

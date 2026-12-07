@@ -402,15 +402,17 @@ RAW_CODE_RE = re.compile(
 # The start of the start tag of a "code" or a "pre" element in HTML.
 RAW_CODE_START_RE = re.compile(r"<(?i:code|pre)(?=[\s>])")
 # The parts of a word other than a code span that count as one character
-# even when they contain spaces (see word_spans()): a wikilink, the start of
-# an image up to the end of its alt text with no backtick or "<", an inline
-# link or image from its destination to the end of a title with no backtick
-# and no "<", a link destination in angle brackets, a "code" or a "pre"
-# element in HTML, and an HTML tag.
+# even when they contain spaces (see word_spans()): a wikilink with no
+# backtick, the start of an image up to the end of its alt text with no
+# backtick or "<", an inline link or image from its destination to the end
+# of a title with no backtick and no "<", a link destination in angle
+# brackets with no backtick, a "code" or a "pre" element in HTML, and an
+# HTML tag. The parsers read no wikilinks, and "](<" is no link without a
+# "[", so a backtick in such a part can open a code span.
 WORD_PART_RE = re.compile(
-    r"""!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
+    r"""!?\[\[[^\[\]`]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
     r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
-    r"""|\]\(<[^<>]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>"""
+    r"""|\]\(<[^<>`]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>"""
 )
 # An HTML tag with its quoted attribute values. It can cross a line end.
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
