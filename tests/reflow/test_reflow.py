@@ -770,6 +770,61 @@ class WrapTests(unittest.TestCase):
         text = "Some words here and\nmore words.\nKey: value\n[x](`) `a  b`"
         self.assertEqual(reflow(text, width=12), "Some words\nhere and\nmore words.\nKey: value\n[x](`) `a  b`")
 
+    def test_backslash_escapes_only_the_first_backtick_of_a_run(self) -> None:
+        # "\\" is an escaped backslash, so the backtick after it opens a
+        # code span, and the two spaces in the span are text. After an odd
+        # number of backslashes, the first backtick is text, and the rest of
+        # the run can open a code span, as the second backtick in "\``a". In
+        # a tag, such a backtick opens no code span.
+        for text in (
+            "\\\\`aaaa  bbbb\\\nz\\`",
+            "> \\\\`aaaa  bbbb\\\nz`",
+            "> \\``a\nbb  cc\\`",
+            "\\\\\\`aa  bb` c",
+            'x <i a="\\\\`"> `a  b\\\nz` <i a="`">',
+            'x <i a="\\``"> `a  b\\\nz` <i a="`">',
+            # A label of a full reference link is raw text, also with "\``".
+            "[x][\\``] `a  bb` [x][`]\n\n[\\``]: /u\n[`]: /v",
+            '[x][\\``] <i a="`b`"> `a  bb` [x][`]\n\n[\\``]: /u\n[`]: /v',
+            "[x][\\``] http://a/`b` `a  bb` [x][`]\n\n[\\``]: /u\n[`]: /v",
+            # The "`" after "\\" opens a code span.
+            "\\\\`x` `a  bb` [x](`)",
+            # A GitHub title, HTML, or a URL holds the "`" after "\`", also
+            # when the code span goes on below a "Key: value" line.
+            '[x](u "a\\\\"\\``") `a  bb` [x](`)',
+            '[x](u "a\\\\"\\``") <i a="`b`"> `a  bb` [x](`)',
+            "http://a/\\`` `a\nKey: value\naa  bbbb  cc\\`",
+            "x <!-- \\`` --> `a\nKey: value\naa  bbbb  cc\\`",
+            "x <?a \\`` ?> `a\nKey: value\naa  bbbb  cc\\`",
+            # A tag that holds a "`" before a false tag or link title.
+            'x <a b="`"> <a`>\nKey: value\na  bb` [x](`)',
+            'x <a b="`"> ](` ()\nKey: value\na  bb` [x](`)',
+            # GitHub reads a destination with a "(" that no ")" closes, with
+            # the "`" after "\`" or "\\" in it.
+            "[x](a(\\`` ) `a  bb` [x](`)",
+            "[x](a(\\\\` ) `aa  bbbb` [x](`)",
+        ):
+            with self.subTest(text=text):
+                for width in (3, 6, 12, 16):
+                    self.assertEqual(reflow(text, width=width), text)
+        self.assertEqual(reflow("a b c \\\\`aa  bb` cc dd ee", width=6), "a b c\n\\\\`aa  bb`\ncc dd\nee")
+
+        # Runs of up to 80 backticks after backslashes, and long runs of
+        # backslashes, take linear time too. The script counts each run of
+        # backslashes once.
+        for slashes in ("\\", "\\\\"):
+
+            def ticks(count: int, slashes: str = slashes) -> str:
+                return "".join(slashes + "`" * (k % 80 + 1) + "x " for k in range(count))
+
+            with self.subTest(slashes=slashes):
+                linear_reflow(self, ticks, 2000, width=6)
+
+        def escaped_runs(count: int) -> str:
+            return ("\\" * count + "`a  b` ") * 20
+
+        linear_reflow(self, escaped_runs, 2000, width=6)
+
     def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
         # The script looks for the spaces next to each line end in the code
         # span once, not once for each space of the run.

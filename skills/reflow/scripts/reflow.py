@@ -847,7 +847,7 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
         at = last
     outside.append(text[at:])
     rest = TAG_RE.sub("", "".join(outside))
-    return bool(re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest))
+    return bool(re.search(r"""(?<!\\)(?:\\\\)*`|</?[A-Za-z]|["']\s*/?>""", rest))
 
 
 def code_span_ends(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> Callable[[int], int]:
@@ -1001,16 +1001,21 @@ def inline_spans(text: str, other: re.Pattern[str] | None = None) -> list[tuple[
     no code span holds, from left to right, as (start, end, match), where
     ``match`` is None for a code span.
 
-    A code span starts at a run of backticks with no backslash in front of
-    it and ends at the next run of as many backticks. It can cross a line
-    end. Of a code span and a match of ``other`` that overlap, the one that
-    starts first counts, as the parsers read them. A regex that reads code
-    spans searches the rest of the text from each run that no later run of
-    as many backticks ends, and with many runs of distinct lengths, as in
-    "`x``x```x", that takes more than linear time. So the function finds
-    the end of each code span with a forward index into the starts of the
-    runs of each length, as raw_code_spans() does, and reads ``text`` in
-    linear time, apart from the time that ``other`` takes.
+    A code span starts at a run of backticks and ends at the next run of as
+    many backticks. It can cross a line end. A backslash escapes the
+    character after it, so after an odd number of backslashes the first
+    backtick of the run is text, and the rest of the run can start a code
+    span, as in "\\``a`". After an even number, as in "\\\\`a`", the
+    whole run can. Of a code span and a match of ``other`` that overlap,
+    the one that starts first counts, as the parsers read them.
+
+    A regex that reads code spans searches the rest of the text from each
+    run that no later run of as many backticks ends, and with many runs of
+    distinct lengths, as in "`x``x```x", that takes more than linear time.
+    So the function finds the end of each code span with a forward index
+    into the starts of the runs of each length, as raw_code_spans() does,
+    and reads ``text`` in linear time, apart from the time that ``other``
+    takes.
     """
 
     def next_match(at: int) -> re.Match[str] | None:
@@ -1031,10 +1036,14 @@ def inline_spans(text: str, other: re.Pattern[str] | None = None) -> list[tuple[
         while k < len(runs) and not (match and runs[k][0] > match.start()):
             start, end = runs[k]
             k += 1
-            if start < position or text[start - 1 : start] == "\\":
+            if start < position:
                 continue
+            escape = start
+            while escape > 0 and text[escape - 1] == "\\":
+                escape -= 1
+            start += (start - escape) % 2
             size = end - start
-            ends = starts[size]
+            ends = starts.get(size, [])
             index = cursors.get(size, 0)
             while index < len(ends) and ends[index] <= start:
                 index += 1
@@ -2166,12 +2175,19 @@ def inside_spans(
             # with a "`" on (see first_backtick_target()). A match of
             # LINK_TITLE_RE with no "[" before it is no link, but it can hide
             # the start of a code span, as in "](` ()" with a "`" below it,
-            # so the code spans without the links count too.
+            # so the code spans without the links count too. Where HTML or a
+            # URL holds a "`" (see html_holds_backtick() and
+            # url_holds_backtick()), the whole region counts:
+            # keeps_line_ends() keeps only the block with the HTML or the
+            # URL, and a code span that the parsers read can go on into the
+            # blocks below it.
             code_spans = inline_spans(text)
             spans = [(first, last) for first, last, _ in inline_spans(text, INLINE_RE)]
             spans += [(first, last) for first, last, _ in code_spans]
             spans += [(link, end) for link, _, end in github_link_titles(text)]
             target = first_backtick_target(text, code_spans)
+            if html_holds_backtick(text, code_spans) or url_holds_backtick(text, code_spans):
+                target = 0
             if target >= 0:
                 spans.append((target, len(text)))
             for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
