@@ -236,18 +236,88 @@ HTML_BLOCK_NAMES = (
 )
 
 
-def html_block_patterns(names: str, space: str, unquoted: str, end: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
-    """Return the patterns of a line that starts an HTML block that a blank
-    line ends, for one parser: a tag from ``names`` (type 6 in CommonMark),
-    and a whole open or closing tag with only ``end`` characters after it on
-    the line (type 7). A tag name has only ASCII letters, digits, and
-    hyphens, so "<a_b>" starts no block. ``space`` matches one white space
-    character in a tag, and ``unquoted`` one character of an attribute
-    value without quotes."""
-    attribute = rf"""{space}+[A-Za-z_:][A-Za-z0-9_.:-]*(?:{space}*={space}*(?:{unquoted}+|'[^']*'|"[^"]*"))?"""
-    tag = rf"<[A-Za-z][A-Za-z0-9-]*(?:{attribute})*{space}*/?>|</[A-Za-z][A-Za-z0-9-]*{space}*>"
+def html_block_patterns(
+    names: str, space: str, unquoted: str, end: str
+) -> tuple[re.Pattern[str], Callable[[str], bool]]:
+    """Return the tests of a line that starts an HTML block that a blank
+    line ends, for one parser: a pattern for a tag from ``names`` (type 6 in
+    CommonMark), and a function that is True for a whole open or closing tag
+    with only ``end`` characters after it on the line (type 7). A tag name
+    has only ASCII letters, digits, and hyphens, so "<a_b>" starts no block.
+    ``space`` matches one white space character in a tag, and ``unquoted``
+    one character of an attribute value without quotes.
+
+    The open tag is "<", the name, attributes, white space, an optional
+    "/", and ">". Each attribute is white space, a name, and an optional
+    value after "=". A character such as a non-breaking space can be both
+    white space and a character of a value without quotes for markdown-it,
+    so a regular expression can try many ways to split a run of them, in
+    time that grows exponentially with the length of the line. So the
+    function reads the open tag with a set of states, one for each place in
+    the tag where the text read so far can end, in linear time.
+    """
     # Without the ASCII flag, re.I also matches the dotless "i" to "i".
-    return re.compile(rf"</?(?a:{names})(?={space}|/?>|$)", re.I), re.compile(rf"(?:{tag}){end}*$")
+    start = re.compile(rf"</?(?a:{names})(?={space}|/?>|$)", re.I)
+    closing = re.compile(rf"</[A-Za-z][A-Za-z0-9-]*{space}*>{end}*$")
+    is_space, is_unquoted, is_end = re.compile(space).match, re.compile(unquoted).match, re.compile(end).match
+    name_start, name_char = re.compile("[A-Za-z_:]").match, re.compile("[A-Za-z0-9_.:-]").match
+    tag_char = re.compile("[A-Za-z0-9-]").match
+    # The states: in the tag name, after a quoted value, in white space
+    # after the name or an attribute, in an attribute name, in white space
+    # after an attribute name, after "=", in a value without quotes, in a
+    # value in single or double quotes, after "/", and after ">".
+    name, quoted, spaced, key, key_spaced, equals, bare, single, double, slash, closed = range(11)
+
+    def matches(text: str) -> bool:
+        if text.startswith("</"):
+            return bool(closing.match(text))
+        if len(text) < 2 or text[0] != "<" or not ("A" <= text[1] <= "Z" or "a" <= text[1] <= "z"):
+            return False
+        states = {name}
+        for char in text[2:]:
+            after: set[int] = set()
+            space_char = bool(is_space(char))
+            for state in states:
+                if state in (single, double):
+                    after.add(quoted if char == ("'" if state == single else '"') else state)
+                elif state == closed:
+                    if is_end(char):
+                        after.add(closed)
+                elif state == slash:
+                    if char == ">":
+                        after.add(closed)
+                elif state == equals:
+                    if space_char:
+                        after.add(equals)
+                    if is_unquoted(char):
+                        after.add(bare)
+                    if char in "'\"":
+                        after.add(single if char == "'" else double)
+                else:
+                    # In the name, after a value, in white space, or in an
+                    # attribute name: the tag can end here.
+                    if char == "/":
+                        after.add(slash)
+                    elif char == ">":
+                        after.add(closed)
+                    if state == name and tag_char(char):
+                        after.add(name)
+                    elif state == key and name_char(char):
+                        after.add(key)
+                    elif state == bare and is_unquoted(char):
+                        after.add(bare)
+                    if space_char:
+                        after.add(key_spaced if state in (key, key_spaced) else spaced)
+                    if state in (spaced, key_spaced) and name_start(char):
+                        after.add(key)
+                    if state in (key, key_spaced) and char == "=":
+                        after.add(equals)
+            if not after:
+                return False
+            states = after
+        return closed in states
+
+    return start, matches
 
 
 # markdown-it reads any Unicode white space as space in a tag, and it allows
@@ -273,8 +343,8 @@ def html_block_starts(text: str, open_both: bool, closed_both: bool) -> tuple[bo
     s = text.replace(chr(0), chr(0xFFFD))
     md6, md7 = MARKDOWN_IT_HTML
     gh6, gh7 = GITHUB_HTML
-    both = (md6.match(s) or (closed_both and md7.match(s))) and (gh6.match(s) or (closed_both and gh7.match(s)))
-    one = md6.match(s) or gh6.match(s) or (not open_both and (md7.match(s) or gh7.match(s)))
+    both = (md6.match(s) or (closed_both and md7(s))) and (gh6.match(s) or (closed_both and gh7(s)))
+    one = md6.match(s) or gh6.match(s) or (not open_both and (md7(s) or gh7(s)))
     return bool(both), bool(one)
 
 

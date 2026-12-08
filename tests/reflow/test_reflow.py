@@ -4185,6 +4185,23 @@ class BlockTests(unittest.TestCase):
         # read once.
         linear_reflow(self, lambda count: "> " + " " * count + "x\n" + "y\n" * count, 6000)
 
+    def test_tag_with_many_non_breaking_spaces_takes_linear_time(self) -> None:
+        # For markdown-it, a non-breaking space in a tag can be white space
+        # or a character of an attribute value without quotes. The test for
+        # a tag of type 7 reads each character once, with no search through
+        # the ways to split a run of such spaces.
+        linear_reflow(self, lambda count: "<x a=x" + " b" * count + "!\n\ny\n", 4000)
+        tag = script.MARKDOWN_IT_HTML[1]
+        for text, expected in (
+            ("<x a=x !>", True),
+            ("<x a= x>", True),
+            ("<x a=x b a=x/>", True),
+            ("<x a=x b a=x`>", False),
+            ("<x a='b'c>", False),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(tag(text), expected)
+
     def test_many_tag_lines_above_headings_take_linear_time(self) -> None:
         # "<span>a</span>" starts no HTML block, and the heading below it
         # ends its paragraph. The script finds the end of the lines below
