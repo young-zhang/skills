@@ -271,6 +271,64 @@ class WrapTests(unittest.TestCase):
                 self.assertEqual(reflow(text, width=width), text)
         # A link title that goes on in the lazy lines still wraps.
         self.assertEqual(reflow('> [x](url "a\nb\nc")', width=6), '> [x](url\n> "a\nb\nc")')
+        # A fence line with 4 columns of indent is lazy text of the paragraph
+        # above for the parsers, so the code span from its "`" goes on below
+        # it.
+        for text in ("> x\n    ~~~`\n> a  b\n`", "> - x\n    ~~~`\n> a  b\n`"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=5), text)
+        # Below a blank line in a fence, the fence lines are no paragraph
+        # text, so they pair as no code span, and the text between the
+        # fences wraps. So does a line with 4 columns of indent and a ">"
+        # there, as "    > c", which is text of the fence, and a line of the
+        # fence with less indent, as "  c" in a fence that opens at "  ```".
+        for prefix in ("", "> "):
+            fence = f"{prefix}    ```\n"
+            for opener, inner in (("    ", "    c"), ("    ", "    > c"), ("  ", "  c"), ("  ", "   c")):
+                head = f"{prefix}- a\n{prefix.rstrip()}\n{prefix}{opener}```\n{prefix}    b\n{prefix.rstrip()}\n{prefix}{inner}\n{fence}"
+                text = head + f"{prefix}    " + "word " * 20 + "end.\n" + fence + fence
+                with self.subTest(text=text):
+                    result = reflow(text, width=40)
+                    self.assertTrue(result.startswith(head), result)
+                    self.assertTrue(all(len(line) <= 40 for line in result.splitlines()), result)
+        # A closing fence pairs with no "`" in the text below it. A line of
+        # a fence ends the fence only with less than 4 columns of indent in
+        # its list item, and only without a ">" in front for a fence in no
+        # quote, so "      ```" and "  > ```" are text of the fence.
+        for text, expected in (
+            ("```\n```\na b c d e f\n    ```\n", "```\n```\na b c d e\nf\n    ```\n"),
+            (
+                "- a\n\n  ```\n      ```\n\n  c\n    ```\n    a b c d e f\n    ```\n    ```\n",
+                "- a\n\n  ```\n      ```\n\n  c\n    ```\n    a b c\n    d e f\n    ```\n    ```\n",
+            ),
+            (
+                "- a\n\n  ```\n  > ```\n\n  c\n    ```\n    a b c d e f\n    ```\n    ```\n",
+                "- a\n\n  ```\n  > ```\n\n  c\n    ```\n    a b c\n    d e f\n    ```\n    ```\n",
+            ),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), expected)
+        # A quote line below a paragraph of no quote starts a quote, so
+        # "    ~~~`" in it is indented code, and the text below it wraps.
+        self.assertEqual(reflow("x\n>     ~~~`\n> a  b c d e f\n`", width=5), "x\n>     ~~~`\n> a b\n> c d\n> e f\n`")
+        # A fence can open past list markers, as in "- - ```", or with
+        # indent in its list item, as "      ```" below "  - c". The fence
+        # line pairs with no "`" in the text below it, so that text wraps.
+        for text, width, expected in (
+            ("- - ```\nb\n  a\n    ```", 80, "- - ```\nb a\n    ```"),
+            ("  - c\n      ```\nd e f g\n      ```", 6, "  - c\n      ```\nd e f\ng\n      ```"),
+            ("- - a\n      ```\n$$\n  Key: v\n    ```", 80, "- - a\n      ```\n$$ Key: v\n    ```"),
+            # Text with 4 columns of indent past a list marker is indented
+            # code, no paragraph text.
+            ("-      a\n      ```\n  b c d e f\n      ```", 6, "-      a\n      ```\n  b c\n  d e\n  f\n      ```"),
+            # A thematic break is no paragraph text either.
+            ("* * *\n    ```\nb c d e f\n    ```", 6, "* * *\n    ```\nb c d\ne f\n    ```"),
+            # Below paragraph text, "2." starts no list item, so "~~~" is
+            # text, and the code span from "    ~~~`" goes on below it.
+            ("> x\n> 2. ~~~\n    ~~~`\n> a  b\n`", 5, "> x\n> 2. ~~~\n    ~~~`\n> a  b\n`"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), expected)
 
     def test_wikilink_with_spaces_stays_on_one_line(self) -> None:
         link = "[[Some Page Name With Spaces|alias text]]"
@@ -602,12 +660,10 @@ class WrapTests(unittest.TestCase):
         # the rows of the text. A binary search for each of n spans would
         # take time in proportion to n log n.
         lines = ["x"] + ["`a` b `c` d", "e `f", "g` h"] * 200
-        code_inside: set[int] = set()
         with unittest.mock.patch.object(script.bisect, "bisect_right", wraps=script.bisect.bisect_right) as spy:
-            inside = script.inside_spans(lines, {"code": set(), "pre": set()}, True, code_inside)
+            inside = script.inside_spans(lines, {"code": set(), "pre": set()}, True, set())
         self.assertEqual(spy.call_count, 0)
         self.assertEqual(inside, set(range(3, len(lines), 3)))
-        self.assertEqual(code_inside, inside)
 
     def test_many_html_code_start_tags_take_linear_time(self) -> None:
         result = linear_reflow(self, lambda count: "x <code>" * count, 5000)

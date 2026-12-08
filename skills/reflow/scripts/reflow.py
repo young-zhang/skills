@@ -2183,17 +2183,31 @@ def inside_spans(
     # start a code span that ends below it, and the code spans below pair
     # other backticks. So for the start tags of "code" and "pre" elements,
     # the regions of readings where such text ends no paragraph count too,
-    # in ``raw_regions``.
+    # in ``raw_regions``. For the code spans, the regions of readings where
+    # such text ends no paragraph only directly below paragraph text count
+    # too: below a blank line, or below an indented code block or the text
+    # of a fence, the text is no paragraph text, and the fence lines there
+    # pair as false code spans.
     # A ">" with 4 columns of indent or more in the text of a quote is text
     # too, though the script reads it as a quote marker.
-    merges = [False]
+    merges = [""]
     if open_elements is not None and any(
         indent_columns(text) >= 4 and text.lstrip(" \t")[:1] in ("`", "~", "#", ">")
         for text in lines + texts + openers
         if text is not None
     ):
-        merges.append(True)
+        merges += ["raw", "text"]
     raw_regions: set[tuple[int, int]] = set()
+    # The text of each line past its quote markers, and the list items that
+    # start on that text (see item_columns()), for the "text" readings. Below
+    # paragraph text, the first list item starts only if it has text, and an
+    # ordered one only if its number is 1.
+    owns = [line if quoted is None else quoted for line, quoted in zip(lines, texts)]
+    owned_items = [item_columns(own) if "text" in merges else ([], "") for own in owns]
+    interrupts = [
+        bool(item and own[item.end() :].strip(" \t") and (item.group(2) in "-*+" or int(item.group(2)[:-1]) == 1))
+        for own, item in zip(owns, (ITEM_START_RE.match(own) for own in owns))
+    ]
 
     def is_fence(text: str, merge: bool) -> bool:
         return bool(fence_marker(text)) and not (merge and indent_columns(text) >= 4)
@@ -2216,20 +2230,99 @@ def inside_spans(
         bounds: list[int] = []
         # The text of the quote line above can stay the same for many lazy
         # lines, so the checks of that text run once, when it changes.
+        quoted_above: str | None = None  # the text of the quote line above
         opens = False  # the quote line above is text, no fence or heading
         filled = False  # the quote line above holds text
+        in_text = False  # the line above is paragraph text
+        fence: str | None = None  # the characters of the open fence
+        fence_in_quote = False  # the open fence is in a quote
+        fence_indent = 0  # the text column of the block that holds the fence
+        fence_above = False  # the line above is a fence line
+        items: list[int] = []  # the text columns of the open list items
+        items_in_quote = False  # the open list items are in a quote
         for k, line in enumerate(lines):
             quoted = texts[k]
-            if ends(line, strict, merge) and not (opens and quoted is not None and not ends(quoted, strict, merge)):
+            # A quote line below a line of no quote starts a quote, which
+            # holds no paragraph text yet.
+            in_text = in_text and not (quoted is not None and quoted_above is None)
+            merged = merge == "raw" or (merge == "text" and in_text)
+            if (
+                ends(line, strict, merged) and not (opens and quoted is not None and not ends(quoted, strict, merged))
+            ) or fence_above:
                 bounds.append(k)
-            lazy = quoted is None and filled and not ends(line, strict, merge)
+            lazy = quoted is None and filled and not ends(line, strict, merged)
             if not (through_lazy_lines and opens and lazy):
                 quoted_above = above_texts[k]
                 opens = quoted_above is not None and not (
-                    is_fence(quoted_above, merge) or is_heading(quoted_above, strict, merge)
+                    is_fence(quoted_above, merged) or is_heading(quoted_above, strict, merged)
                 )
                 filled = bool((quoted_above or "").strip(" \t"))
-        (raw_regions if merge else regions).update(zip([0] + bounds, bounds + [len(lines)]))
+            # A line with 4 columns of indent past the text column of its
+            # list item, also before a ">", starts no paragraph text: it can
+            # be indented code, or text of a fence in a list item, as
+            # "    > c". The text of a fence with less indent is no paragraph
+            # text either, as "  c" in a fence of a list item, and neither is
+            # a thematic break. A fence can open past list markers, as in
+            # "- - ```", or with indent in a list item, as "      ```" below
+            # "  - a". The fence ends at a line of its fence characters with
+            # less than 4 columns of indent past the text column of its list
+            # item, read with its quote markers for a fence in no quote.
+            # It also ends where its list item or quote ends: at a line with
+            # less indent than the text column of the list item, or with no
+            # ">" for a fence in a quote. A line of text keeps the list items
+            # open, as a lazy line does, unless it can start a block. The
+            # script can end a fence too late, but not too early: then the
+            # reading only finds fewer code spans.
+            own = owns[k]
+            stripped = own.strip(" \t")
+            column = indent_columns(own)
+            fence_line = False  # the line opens or closes a fence
+            if fence and (
+                (fence_in_quote and quoted is None)
+                or (stripped and (column if fence_in_quote else indent_columns(line)) < fence_indent)
+            ):
+                fence = None
+            if fence:
+                close = own if fence_in_quote else line
+                close_text = close.strip(" \t")
+                if (
+                    indent_columns(close) - fence_indent < 4
+                    and len(close_text) >= len(fence)
+                    and close_text == fence[0] * len(close_text)
+                ):
+                    fence = None
+                    fence_line = True
+                in_text = False
+            elif not stripped:
+                in_text = False
+            else:
+                columns, body = owned_items[k] if interrupts[k] or not in_text else ([], own)
+                if not (in_text and not columns and not fence_marker(stripped) and not is_heading(own, strict, False)):
+                    if items_in_quote != (quoted is not None):
+                        items, items_in_quote = [], quoted is not None
+                    while items and column < items[-1]:
+                        items.pop()
+                base = items[-1] if items else 0
+                if column - base < 4 and (quoted is None or indent_columns(line) < 4):
+                    indent = column - base
+                    if columns:
+                        items += columns
+                        base, own, indent = columns[-1], body, indent_columns(body)
+                    fence = fence_marker(own) if indent < 4 else None
+                    fence_in_quote, fence_indent, fence_line = quoted is not None, base, bool(fence)
+                    in_text = (
+                        indent < 4
+                        and bool(own.strip(" \t"))
+                        and not (fence or is_heading(own, strict, False) or RULE_RE.match(own.strip(" \t")))
+                    )
+            if merge == "text" and fence_line and not (bounds and bounds[-1] == k):
+                bounds.append(k)
+            # In these readings, a region also ends below a fence line, so
+            # its fence does not pair with a "`" in the text below it.
+            fence_above = merge == "text" and (
+                fence_line or is_fence(line, merged) or (quoted is not None and is_fence(quoted, merged))
+            )
+        (raw_regions if merge == "raw" else regions).update(zip([0] + bounds, bounds + [len(lines)]))
     # Lines with 4 columns of indent or more at the start of a region, after
     # blank lines, can be an indented code block, which holds no code span
     # of the paragraph below it. So for the start tags, the region below
