@@ -4179,6 +4179,12 @@ class BlockTests(unittest.TestCase):
         # a reference definition once.
         self.assertEqual(linear_reflow(self, lambda count: "> alpha\nbeta\n" * count, 2000), "> alpha\nbeta\n" * 2000)
 
+    def test_long_quote_line_above_many_lazy_lines_takes_linear_time(self) -> None:
+        # inside_spans() reads the text of the quote line above each lazy
+        # line. That text stays the same for all the lazy lines, so it is
+        # read once.
+        linear_reflow(self, lambda count: "> " + " " * count + "x\n" + "y\n" * count, 6000)
+
     def test_many_tag_lines_above_headings_take_linear_time(self) -> None:
         # "<span>a</span>" starts no HTML block, and the heading below it
         # ends its paragraph. The script finds the end of the lines below

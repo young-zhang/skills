@@ -2144,16 +2144,21 @@ def inside_spans(
     ]
     for above_texts, through_lazy_lines, strict, merge in readings:
         bounds: list[int] = []
-        quoted_above: str | None = None  # the text of the quote line above
+        # The text of the quote line above can stay the same for many lazy
+        # lines, so the checks of that text run once, when it changes.
+        opens = False  # the quote line above is text, no fence or heading
+        filled = False  # the quote line above holds text
         for k, line in enumerate(lines):
             quoted = texts[k]
-            opens = quoted_above is not None and not (
-                is_fence(quoted_above, merge) or is_heading(quoted_above, strict, merge)
-            )
             if ends(line, strict, merge) and not (opens and quoted is not None and not ends(quoted, strict, merge)):
                 bounds.append(k)
-            lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends(line, strict, merge)
-            quoted_above = quoted_above if through_lazy_lines and opens and lazy else above_texts[k]
+            lazy = quoted is None and filled and not ends(line, strict, merge)
+            if not (through_lazy_lines and opens and lazy):
+                quoted_above = above_texts[k]
+                opens = quoted_above is not None and not (
+                    is_fence(quoted_above, merge) or is_heading(quoted_above, strict, merge)
+                )
+                filled = bool((quoted_above or "").strip(" \t"))
         (raw_regions if merge else regions).update(zip([0] + bounds, bounds + [len(lines)]))
     # Lines with 4 columns of indent or more at the start of a region, after
     # blank lines, can be an indented code block, which holds no code span
