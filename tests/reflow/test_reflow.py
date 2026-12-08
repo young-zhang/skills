@@ -3201,6 +3201,19 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
         self.assertEqual(reflow("> # h\n    >a\nb\nc\n\nd\ne\n", 80), "> # h\n    >a\nb\nc\n\nd e\n")
+        # markdown-it reads "~~~" in "    > ~~~" as a fence in the quote, so
+        # "> > " below it is code text "> " with its trailing space.
+        # The same holds for a fence past a list marker, and for a fence on
+        # a second such line.
+        for text in (
+            ">     x\n    > ~~~\n> > ",
+            "> x\n    > ~~~\n> > \n",
+            ">     x\n    > <pre>\n> > ",
+            "> x\n    > - ~~~\n>   > ",
+            "> x\n    > a\n    > ~~~\n> > ",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 8), text)
         # Through the lazy line "b", the quote goes on for markdown-it, so it
         # reads "    > # x" as a heading in the quote, where GitHub reads
         # text of the paragraph "a b".

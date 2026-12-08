@@ -5299,6 +5299,9 @@ def reflow_lines(
     # indented code).
     quote_lines_end = -1
     quote_code_end = 0
+    # The end of the run of quote lines below the last quote line indented
+    # 4 columns whose text opens a raw region.
+    quote_run_end = 0
 
     def open_items(line: str) -> str:
         """Add the list items that start on ``line`` to ``items``, after the
@@ -6953,6 +6956,21 @@ def reflow_lines(
                 if i >= quote_code_end:
                     column = list_content if list_content is not None else 0
                     quote_code_end = lazy_region_end(lines, i, column, finder, indents(), None, region_ends())
+                    frozen = max(frozen, quote_code_end)
+                # When the text of the quote line opens a fence or a raw
+                # region for markdown-it, as "~~~" in "    > ~~~" or in
+                # "    > - ~~~", that region goes on in the quote lines below,
+                # also in a line with only quote markers, as "> > ", whose
+                # trailing space is code text there. So these lines stay as
+                # they are. The run of quote lines below a line in such a run
+                # ends where the run ends, so each line is read once.
+                quote_body = item_columns(without_quote_markers(line))[1]
+                if indent_columns(quote_body) < 4 and starts_raw_region(quote_body):
+                    if quote_run_end <= i:
+                        quote_run_end = i + 1
+                        while quote_run_end < n and lines[quote_run_end].lstrip(" \t")[:1] == ">":
+                            quote_run_end += 1
+                    quote_code_end = max(quote_code_end, quote_run_end)
                     frozen = max(frozen, quote_code_end)
             # markdown-it marks a lazy line of a quote with an indent of -1.
             # A quote in that quote checks such a line for a block start with
