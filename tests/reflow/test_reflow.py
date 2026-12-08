@@ -656,6 +656,15 @@ class WrapTests(unittest.TestCase):
             'a <i a="`"> <i a=`> \nb <i a="`"> <i a=`>',
             "x <!-- ` --> `a  b\\\nz` <!-- ` -->",
             "x <!-- ---> ` --> `a  b\\\nz` <!-- ---> ` -->",
+            "x <!-- a -- ` --> `a  b\\\nz` <!-- a -- ` -->",
+            "x <!-- a --> <!-- ` --> `a  b\\\nz` <!-- ` -->",
+            # The parsers read the longest HTML that they can, so a comment
+            # can end at "-->" with a "-" before it, and for cmark-gfm a
+            # processing instruction can hold "??>", and a CDATA section
+            # "]]]>".
+            "x <!-- > ` -----> `a  b` <!-- > ` ----->",
+            "x <?a ??> ` ?> `a  b` <?a ??> ` ?>",
+            "x <![CDATA[a ]]]> ` ]]> `a  b` <![CDATA[a ]]]> ` ]]>",
             "x <?a ` ?> `a  b\\\nz` <?a ` ?>",
             "x \\<!-- <?a --> ` ?> `a  b\\\nz` \\<!-- <?a --> ` ?>",
             'x <a "<b x="> ` " z> `a  b\\\nz` <a "<b x="> ` " z>',
@@ -682,6 +691,16 @@ class WrapTests(unittest.TestCase):
         # A "<" that starts no HTML, and HTML with no "`", do not count.
         text = "Press <kbd>Ctrl</kbd> + `C` and then <kbd>V</kbd> and more words."
         self.assertEqual(reflow(text, width=30), "Press <kbd>Ctrl</kbd> + `C`\nand then <kbd>V</kbd> and more\nwords.")
+        # A comment and a processing instruction end at the first "-->" with
+        # no "-" before it and at the first "?>", so a "`" after them counts
+        # only for a later one.
+        text = "x <!-- a --> `code` <!-- b --> and more words."
+        self.assertEqual(reflow(text, width=20), "x <!-- a -->\n`code` <!-- b -->\nand more words.")
+        text = "x <?a b ?> `code` <?a b ?> and more words."
+        self.assertEqual(reflow(text, width=20), "x <?a b ?>\n`code` <?a b ?> and\nmore words.")
+        # The "`" after "\\" opens a code span between the comments.
+        text = "x <!-- a --> \\\\`a  bb\\` <!-- b --> end words"
+        self.assertEqual(reflow(text, width=20), "x <!-- a -->\n\\\\`a  bb\\` <!-- b\n--> end words")
         # HTML or a URL that starts in a code span is text of the code span.
         text = "Put `<!-- a:start -->` and `<!-- a:end -->` around the part, and `<`/`>` too."
         self.assertEqual(
@@ -695,6 +714,11 @@ class WrapTests(unittest.TestCase):
             ('<!X "', ""),
             ('<a "<b ', ""),
             ("<!-- ` ", ""),
+            ("<!-- a --> ", ""),
+            ("<!-- --->", ""),
+            ("<?a ?> ", ""),
+            ("<!-- ---> ", "-->"),
+            ("<?a ??> ", "?>"),
             ("<1@", ""),
             ('<a "x" ', ">"),
             ("<!X ", ">"),

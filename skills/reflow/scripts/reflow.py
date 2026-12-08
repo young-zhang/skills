@@ -416,9 +416,18 @@ WORD_PART_RE = re.compile(
 )
 # An HTML tag with its quoted attribute values. It can cross a line end.
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
-# The start and the end of an HTML comment, processing instruction, and
-# CDATA section (see html_holds_backtick()).
-HTML_MARKERS = (("<!--", "-->"), ("<?", "?>"), ("<![CDATA[", "]]>"))
+# The start of an HTML comment, processing instruction, and CDATA section,
+# its end, and an end that such HTML cannot hold, so that it ends at the
+# first such end after its start or before it (see html_holds_backtick()).
+# The parsers read the longest HTML that they can: a comment can hold
+# "-->" with a "-" before it, as in "<!-- ---> -->", and for cmark-gfm a
+# processing instruction can hold "?>" with a "?" before it, and a CDATA
+# section "]]>" with a "]" before it.
+HTML_MARKERS = (
+    ("<!--", "-->", re.compile(r"(?<!-)-->")),
+    ("<?", "?>", re.compile(r"(?<!\?)\?>")),
+    ("<![CDATA[", "]]>", re.compile(r"(?<!\])\]\]>")),
+)
 # From each "<" on, as a group in a lookahead, so that the matches can
 # overlap: text that can be an HTML tag, with its quoted attribute values,
 # and text that can be an autolink, with no space in it (see
@@ -889,22 +898,37 @@ def html_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | N
     The function reads more text as HTML than the parsers do, so that it
     misses none: from each "<" on, as a tag with quoted attribute values
     and as an autolink (see HTML_SCAN_RES), from each start of a
-    declaration to the next ">", and from the first start of a comment, a
-    processing instruction, or a CDATA section to the last text that can
-    end one. Each search for a quoted value or for the end of a tag stops
-    at the next quote of its kind, "<", or ">", and the next ">" and the
-    next backtick after the start of a declaration only move forward, so
-    the function takes linear time.
+    declaration to the next ">", and from each start of a comment, a
+    processing instruction, or a CDATA section to the first end after its
+    opener that it cannot hold, or else to the last end (see
+    HTML_MARKERS). The parsers end such HTML there or before, as "<!-->",
+    or read no HTML there. Each search for a quoted value or for the end
+    of a tag stops at the next quote of its kind, "<", or ">", and the
+    searches for the next end and the next backtick after a start only
+    move forward, so the function takes linear time.
     """
     if "`" not in text:
         return False
-    for start, end in HTML_MARKERS:
+    for start, end, stop_re in HTML_MARKERS:
         end_of = code_span_ends(text, spans)
+        last = text.rfind(end)
+        close = tick = -1
         first = text.find(start)
-        while first >= 0 and end_of(first) >= 0:
-            first = text.find(start, end_of(first))
-        if first >= 0 and first < text.find("`", first) < text.rfind(end):
-            return True
+        while first >= 0:
+            if end_of(first) < 0:
+                if close < first + len(start):
+                    # With no end that the HTML cannot hold, it can end at
+                    # the last end.
+                    stop = stop_re.search(text, first + len(start))
+                    close = last if stop is None else stop.start()
+                if tick < first:
+                    tick = text.find("`", first)
+                    tick = len(text) if tick < 0 else tick
+                if close < first + len(start) or tick == len(text):
+                    break
+                if tick < close:
+                    return True
+            first = text.find(start, first + 1)
     for pattern in HTML_SCAN_RES:
         end_of = code_span_ends(text, spans)
         if any("`" in found.group(1) and end_of(found.start()) < 0 for found in pattern.finditer(text)):
