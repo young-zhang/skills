@@ -329,6 +329,21 @@ class WrapTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=width), expected)
+        # "> > x" starts a quote in the quote, which ends the paragraph "`"
+        # above it, so the "`" of "Key: a`" opens the code span that ends
+        # in the lazy line. A lazy line with fewer ">" stays in the inner
+        # quote, so a line with two ">" below it starts no new quote. Below
+        # an empty quote in the quote, "> `" starts a paragraph in the outer
+        # quote, and "> > Key: a`" starts a quote in it again.
+        for text in (
+            "> `\n> > x\n> > Key: a`\n> > text a  b\n`",
+            "> `\n> > > x\n> > > Key: a`\n> > text a  b\n`",
+            "> `\n> > x\n> Key: a`\n> > text a  b\n`",
+            "> >\n> `\n> > Key: a`\n> > text a  b\n`",
+        ):
+            with self.subTest(text=text):
+                for width in (5, 12, 13, 20):
+                    self.assertEqual(reflow(text, width=width), text)
 
     def test_wikilink_with_spaces_stays_on_one_line(self) -> None:
         link = "[[Some Page Name With Spaces|alias text]]"

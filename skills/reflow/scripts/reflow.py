@@ -2220,13 +2220,30 @@ def inside_spans(
             return False
         return ends_paragraph(line, strict) and not (merge and fence_marker(line) and not is_fence(line, merge))
 
+    # quote_text() reads the text after all the quote markers of a line. But
+    # a line with more quote markers than the quotes that hold the paragraph
+    # above starts a quote in the innermost one, which ends the paragraph, as
+    # "> > x" below "> `". A lazy line with fewer markers stays in all those
+    # quotes, so "> > c" below "> > a" and "> b" goes on with the paragraph.
+    # So the regions of readings that count the quotes that hold the
+    # paragraph count too.
+
+    def depths_of(quote_texts: list[str | None]) -> list[int]:
+        return [
+            0 if text is None else line[: len(line) - len(text)].count(">") for line, text in zip(lines, quote_texts)
+        ]
+
+    depths = depths_of(texts)
+    opener_depths = depths_of(openers)
+    nests = [False, True] if max(depths, default=0) > 1 else [False]
     readings = [
-        (above, through, strict, merge)
+        (above, through, strict, merge, nest)
         for above in ([texts] if openers == texts else [texts, openers])
         for through, strict in ((False, False), (True, False), (False, True), (True, True))
         for merge in merges
+        for nest in nests
     ]
-    for above_texts, through_lazy_lines, strict, merge in readings:
+    for above_texts, through_lazy_lines, strict, merge, nest in readings:
         bounds: list[int] = []
         # The text of the quote line above can stay the same for many lazy
         # lines, so the checks of that text run once, when it changes.
@@ -2238,6 +2255,9 @@ def inside_spans(
         fence_in_quote = False  # the open fence is in a quote
         fence_indent = 0  # the text column of the block that holds the fence
         fence_above = False  # the line above is a fence line
+        above_depths = depths if above_texts is texts else opener_depths
+        held = 0  # the number of quotes that hold the paragraph above
+        text_above = False  # the line above can be text of a paragraph
         items: list[int] = []  # the text columns of the open list items
         items_in_quote = False  # the open list items are in a quote
         for k, line in enumerate(lines):
@@ -2247,9 +2267,16 @@ def inside_spans(
             in_text = in_text and not (quoted is not None and quoted_above is None)
             merged = merge == "raw" or (merge == "text" and in_text)
             if (
-                ends(line, strict, merged) and not (opens and quoted is not None and not ends(quoted, strict, merged))
-            ) or fence_above:
+                (ends(line, strict, merged) and not (opens and quoted is not None and not ends(quoted, strict, merged)))
+                or fence_above
+                or (nest and depths[k] > held)
+            ):
                 bounds.append(k)
+                held = above_depths[k]
+            elif not text_above:
+                # No paragraph is open, so the line holds no lazy text, and
+                # its quotes hold the paragraph that it starts.
+                held = above_depths[k]
             lazy = quoted is None and filled and not ends(line, strict, merged)
             if not (through_lazy_lines and opens and lazy):
                 quoted_above = above_texts[k]
@@ -2276,6 +2303,7 @@ def inside_spans(
             own = owns[k]
             stripped = own.strip(" \t")
             column = indent_columns(own)
+            text_above = bool(stripped) and not (is_fence(own, False) or is_heading(own, strict, False))
             fence_line = False  # the line opens or closes a fence
             if fence and (
                 (fence_in_quote and quoted is None)
