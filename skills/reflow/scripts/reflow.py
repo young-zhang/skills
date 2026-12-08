@@ -163,6 +163,11 @@ ASCII_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 # more levels stays as it is. markdown-it in CommonMark mode shows no text
 # below 20 levels of nesting.
 MAX_QUOTE_DEPTH = 32
+# The number of earlier breaks that wrap_once() tries when a line would
+# start a block. Each try builds a whole line, so without a limit a long
+# line of words that each start a block, as "a - - - -", takes time that
+# grows with the square of its length.
+MAX_EARLIER_BREAKS = 32
 # The kinds of lines that start no block in a reference definition for
 # markdown-it. See continues_definition().
 TITLE_KINDS = ("text", "meta", "ref", "shell", "definition", "math")
@@ -231,18 +236,88 @@ HTML_BLOCK_NAMES = (
 )
 
 
-def html_block_patterns(names: str, space: str, unquoted: str, end: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
-    """Return the patterns of a line that starts an HTML block that a blank
-    line ends, for one parser: a tag from ``names`` (type 6 in CommonMark),
-    and a whole open or closing tag with only ``end`` characters after it on
-    the line (type 7). A tag name has only ASCII letters, digits, and
-    hyphens, so "<a_b>" starts no block. ``space`` matches one white space
-    character in a tag, and ``unquoted`` one character of an attribute
-    value without quotes."""
-    attribute = rf"""{space}+[A-Za-z_:][A-Za-z0-9_.:-]*(?:{space}*={space}*(?:{unquoted}+|'[^']*'|"[^"]*"))?"""
-    tag = rf"<[A-Za-z][A-Za-z0-9-]*(?:{attribute})*{space}*/?>|</[A-Za-z][A-Za-z0-9-]*{space}*>"
+def html_block_patterns(
+    names: str, space: str, unquoted: str, end: str
+) -> tuple[re.Pattern[str], Callable[[str], bool]]:
+    """Return the tests of a line that starts an HTML block that a blank
+    line ends, for one parser: a pattern for a tag from ``names`` (type 6 in
+    CommonMark), and a function that is True for a whole open or closing tag
+    with only ``end`` characters after it on the line (type 7). A tag name
+    has only ASCII letters, digits, and hyphens, so "<a_b>" starts no block.
+    ``space`` matches one white space character in a tag, and ``unquoted``
+    one character of an attribute value without quotes.
+
+    The open tag is "<", the name, attributes, white space, an optional
+    "/", and ">". Each attribute is white space, a name, and an optional
+    value after "=". A character such as a non-breaking space can be both
+    white space and a character of a value without quotes for markdown-it,
+    so a regular expression can try many ways to split a run of them, in
+    time that grows exponentially with the length of the line. So the
+    function reads the open tag with a set of states, one for each place in
+    the tag where the text read so far can end, in linear time.
+    """
     # Without the ASCII flag, re.I also matches the dotless "i" to "i".
-    return re.compile(rf"</?(?a:{names})(?={space}|/?>|$)", re.I), re.compile(rf"(?:{tag}){end}*$")
+    start = re.compile(rf"</?(?a:{names})(?={space}|/?>|$)", re.I)
+    closing = re.compile(rf"</[A-Za-z][A-Za-z0-9-]*{space}*>{end}*$")
+    is_space, is_unquoted, is_end = re.compile(space).match, re.compile(unquoted).match, re.compile(end).match
+    name_start, name_char = re.compile("[A-Za-z_:]").match, re.compile("[A-Za-z0-9_.:-]").match
+    tag_char = re.compile("[A-Za-z0-9-]").match
+    # The states: in the tag name, after a quoted value, in white space
+    # after the name or an attribute, in an attribute name, in white space
+    # after an attribute name, after "=", in a value without quotes, in a
+    # value in single or double quotes, after "/", and after ">".
+    name, quoted, spaced, key, key_spaced, equals, bare, single, double, slash, closed = range(11)
+
+    def matches(text: str) -> bool:
+        if text.startswith("</"):
+            return bool(closing.match(text))
+        if len(text) < 2 or text[0] != "<" or not ("A" <= text[1] <= "Z" or "a" <= text[1] <= "z"):
+            return False
+        states = {name}
+        for char in text[2:]:
+            after: set[int] = set()
+            space_char = bool(is_space(char))
+            for state in states:
+                if state in (single, double):
+                    after.add(quoted if char == ("'" if state == single else '"') else state)
+                elif state == closed:
+                    if is_end(char):
+                        after.add(closed)
+                elif state == slash:
+                    if char == ">":
+                        after.add(closed)
+                elif state == equals:
+                    if space_char:
+                        after.add(equals)
+                    if is_unquoted(char):
+                        after.add(bare)
+                    if char in "'\"":
+                        after.add(single if char == "'" else double)
+                else:
+                    # In the name, after a value, in white space, or in an
+                    # attribute name: the tag can end here.
+                    if char == "/":
+                        after.add(slash)
+                    elif char == ">":
+                        after.add(closed)
+                    if state == name and tag_char(char):
+                        after.add(name)
+                    elif state == key and name_char(char):
+                        after.add(key)
+                    elif state == bare and is_unquoted(char):
+                        after.add(bare)
+                    if space_char:
+                        after.add(key_spaced if state in (key, key_spaced) else spaced)
+                    if state in (spaced, key_spaced) and name_start(char):
+                        after.add(key)
+                    if state in (key, key_spaced) and char == "=":
+                        after.add(equals)
+            if not after:
+                return False
+            states = after
+        return closed in states
+
+    return start, matches
 
 
 # markdown-it reads any Unicode white space as space in a tag, and it allows
@@ -268,8 +343,8 @@ def html_block_starts(text: str, open_both: bool, closed_both: bool) -> tuple[bo
     s = text.replace(chr(0), chr(0xFFFD))
     md6, md7 = MARKDOWN_IT_HTML
     gh6, gh7 = GITHUB_HTML
-    both = (md6.match(s) or (closed_both and md7.match(s))) and (gh6.match(s) or (closed_both and gh7.match(s)))
-    one = md6.match(s) or gh6.match(s) or (not open_both and (md7.match(s) or gh7.match(s)))
+    both = (md6.match(s) or (closed_both and md7(s))) and (gh6.match(s) or (closed_both and gh7(s)))
+    one = md6.match(s) or gh6.match(s) or (not open_both and (md7(s) or gh7(s)))
     return bool(both), bool(one)
 
 
@@ -374,7 +449,7 @@ def container_lines(depth: int, items: tuple[int, ...]) -> list[str]:
 # to the "]" that balances the "[" of the image, so a character is a
 # backslash escape, a character other than a bracket, or a pair of brackets
 # around alt text, up to 32 deep. ALT_WORD_CHARACTER also is no backtick and
-# no "<" (see WORD_RE).
+# no "<" (see WORD_PART_RE).
 ALT_CHARACTER = r"""(?:\\.|[^\[\]\\])"""
 ALT_WORD_CHARACTER = r"""(?:\\.|[^\[\]`<\\])"""
 for _ in range(32):
@@ -396,25 +471,48 @@ RAW_CODE_RE = re.compile(
 )
 # The start of the start tag of a "code" or a "pre" element in HTML.
 RAW_CODE_START_RE = re.compile(r"<(?i:code|pre)(?=[\s>])")
-# One word: characters other than a space or a tab. A code span, a wikilink,
-# the start of an image up to the end of its alt text with no backtick or
-# "<", a link destination in angle brackets, an inline link or image from
-# its destination to the end of a title with no backtick and no "<", a
-# "code" or a "pre" element in HTML, and an HTML tag count as one character
-# even when they contain spaces. Every other space character, such as a
-# non-breaking space, is part of a word, so the text keeps it. A backtick
-# can open a code span and a "<" an HTML tag, so a link title or an alt text
-# with one is not one character; ``link_titles`` and ``image_alts`` find a
-# change in such a text.
-WORD_RE = re.compile(
-    r"""(?:(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)|!?\[\[[^\[\]]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
+# The parts of a word other than a code span that count as one character
+# even when they contain spaces (see word_spans()): a wikilink with no
+# backtick, the start of an image up to the end of its alt text with no
+# backtick or "<", an inline link or image from its destination to the end
+# of a title with no backtick and no "<", a link destination in angle
+# brackets with no backtick, a "code" or a "pre" element in HTML, and an
+# HTML tag. The parsers read no wikilinks, and "](<" is no link without a
+# "[", so a backtick in such a part can open a code span.
+WORD_PART_RE = re.compile(
+    r"""!?\[\[[^\[\]`]+\]\]|!\[""" + ALT_WORD_CHARACTER + r"""*(?=\])"""
     r"""|\]\([ \t]*(?:<[^<>`]*>|[^ \t<`\]]+)[ \t]+(?:"[^"`<]*"|'[^'`<]*'|\([^()`<]*\))[ \t]*\)"""
-    r"""|\]\(<[^<>]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>|[^ \t])+"""
+    r"""|\]\(<[^<>`]*>|""" + RAW_CODE_RE.pattern + r"""|</?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>"""
 )
-# A code span, and an HTML tag with its quoted attribute values. Both can
-# cross a line end. A backtick after a backslash does not open a code span.
-CODE_SPAN_RE = re.compile(r"(?<![`\\])(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
+# An HTML tag with its quoted attribute values. It can cross a line end.
 TAG_RE = re.compile(r"""</?[A-Za-z](?:("[^"]*"|'[^']*')|[^<>"'])*>""")
+# The start of an HTML comment, processing instruction, and CDATA section,
+# its end, and an end that such HTML cannot hold, so that it ends at the
+# first such end after its start or before it (see html_holds_backtick()).
+# The parsers read the longest HTML that they can: a comment can hold
+# "-->" with a "-" before it, as in "<!-- ---> -->", and for cmark-gfm a
+# processing instruction can hold "?>" with a "?" before it, and a CDATA
+# section "]]>" with a "]" before it.
+HTML_MARKERS = (
+    ("<!--", "-->", re.compile(r"(?<!-)-->")),
+    ("<?", "?>", re.compile(r"(?<!\?)\?>")),
+    ("<![CDATA[", "]]>", re.compile(r"(?<!\])\]\]>")),
+)
+# From each "<" on, as a group in a lookahead, so that the matches can
+# overlap: text that can be an HTML tag, with its quoted attribute values,
+# and text that can be an autolink, with no space in it (see
+# html_holds_backtick()).
+HTML_SCAN_RES = (
+    re.compile(r"""<(?=([A-Za-z/!?][^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>))"""),
+    re.compile(r"<(?=([^<> \t\n\v\f\r]*>))"),
+)
+# The start of an HTML declaration, which goes to the next ">".
+DECLARATION_START_RE = re.compile(r"<![A-Za-z]")
+# The start of a URL that cmark-gfm makes a link of with no angle brackets,
+# up to the first backtick, space, tab, line end, or "<" (see
+# url_holds_backtick()). cmark-gfm reads the scheme in upper or lower case,
+# and a vertical tab or a form feed does not end the URL.
+BARE_URL_RE = re.compile(r"(?i:https?://|ftp://|www\.)[^ \t\n\r<`]*")
 # The destination of an inline link or image: in angle brackets, or with
 # parentheses in balanced pairs up to 32 deep, as markdown-it reads it. A
 # backslash at the end of the text is a character of the destination.
@@ -457,7 +555,7 @@ LINK_TITLE_RE = re.compile(
     + r"""+)[ \t\n]+("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\((?:\\.|[^()\\])*\)?)""",
     re.S,
 )
-# Patterns for github_link_titles(): text that is not space for GitHub
+# Patterns for github_links(): text that is not space for GitHub
 # around a destination and a title, the end of a destination that is not in
 # angle brackets, a parenthesis, a destination in angle brackets, and, for
 # each kind of title, a character with no backslash before it that ends the
@@ -492,6 +590,9 @@ LINK_TARGET_RE = re.compile(
     + r"""+)(?:[ \t\n]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?[ \t\n]*\)""",
     re.S,
 )
+# The label of a full reference link, from the "]" after the text of the
+# link to the "]" of the label.
+LINK_LABEL_RE = re.compile(r"\]\[(?:\\.|[^\[\]\\])*\]", re.S)
 # The alt text of an image, in group 1: the text in the brackets of
 # "![alt](src)" or "![alt][ref]", with brackets in balanced pairs (see
 # ALT_CHARACTER). markdown-it puts each space and each line end of it in
@@ -505,15 +606,10 @@ ALT_TOKEN_RE = re.compile(r"[`<]|\]\(")
 # "code" or a "pre" element, a link title (from its destination on), or the
 # alt text of an image.
 SPAN_START_RE = re.compile(r"[`<]|\]\(|!\[")
-# A code span, an HTML tag, or the destination and the title of a link.
-# Of two that overlap, markdown-it reads the one that starts first.
-INLINE_RE = re.compile("|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
-# A code span, an HTML tag, or a link target (see LINK_TARGET_RE) in the
-# group "target". Of two that overlap, the parsers read the one that starts
-# first, so a code span that starts before a "](" holds it.
-TARGET_SCAN_RE = re.compile(
-    "|".join((CODE_SPAN_RE.pattern, TAG_RE.pattern, "(?P<target>" + LINK_TARGET_RE.pattern + ")")), re.S
-)
+# An HTML tag, or the destination and the title of a link. inline_spans()
+# adds the code spans. Of two that overlap, markdown-it reads the one that
+# starts first.
+INLINE_RE = re.compile("|".join((TAG_RE.pattern, LINK_TITLE_RE.pattern)), re.S)
 # What open_raw_code() reads: a run of backticks, which can start a code
 # span ("ticks"); a backslash escape ("escaped"); a start tag or an end tag
 # of a "code" or a "pre" element in HTML as the tests compare them
@@ -780,10 +876,13 @@ def is_underline(line: str, block: int) -> bool:
 def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) -> bool:
     """True if joining the lines ``parts`` with one space would change text.
 
-    That is so in three cases:
+    That is so in four cases:
 
     - A code span crosses a line end that has a space or a tab next to it.
-      Those spaces are text of the code span. Indent of ``indent`` columns
+      Those spaces are text of the code span. Or a backslash is in front of
+      the line end: the script wraps the lines on each side of such a line
+      end apart (see ``wrap_block``), but in a code span the backslash is
+      text, and the line end is a space. Indent of ``indent`` columns
       on the next line is not text: ``indent`` is the first column of the
       list item that holds the lines, or 0. A line with less indent is a
       lazy continuation line, and GitHub keeps its indent in the code span.
@@ -794,52 +893,296 @@ def keeps_line_ends(parts: list[str], indent: int, outer: Iterable[int] = ()) ->
     - The lines open a code span or an HTML tag and do not close it, or they
       close one that they do not open. The rest of it is in another block,
       for example below a "Key: value" line.
+    - HTML or a URL that starts in no code span holds a backtick (see
+      ``html_holds_backtick`` and ``url_holds_backtick``), or a link target
+      does (see ``first_backtick_target``).
     """
     text = "\n".join(parts)
     taken = {0, indent} | {column for column in outer if column < indent}
-    for reading in {text, without_link_targets(text)}:
-        for span in CODE_SPAN_RE.finditer(reading):
-            # Each line end, with the spaces and tabs after it. The spaces and
-            # tabs in front of it are those that the line end above did not
-            # take. A search for "[ \t]*\n" would start again at each space of
-            # a long run of spaces, which takes quadratic time.
-            body, end = span.group(0), 0
-            for line_end in LINE_END_RE.finditer(body):
-                start = line_end.start()
-                if (start > end and body[start - 1] in " \t") or len(line_end.group(1).expandtabs(4)) not in taken:
+    spans = inline_spans(text)
+    if first_backtick_target(text, spans) >= 0:
+        return True
+    if html_holds_backtick(text, spans) or url_holds_backtick(text, spans):
+        return True
+    for first, last, _ in spans:
+        # Each line end, with the spaces and tabs after it. The spaces and
+        # tabs in front of it are those that the line end above did not
+        # take. A search for "[ \t]*\n" would start again at each space of
+        # a long run of spaces, which takes quadratic time.
+        body, end = text[first:last], 0
+        for line_end in LINE_END_RE.finditer(body):
+            start = line_end.start()
+            if (start > end and body[start - 1] in " \t\\") or len(line_end.group(1).expandtabs(4)) not in taken:
+                return True
+            end = line_end.end()
+    if any(
+        "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
+        for tag in TAG_RE.finditer(text)
+    ):
+        return True
+    outside, at = [], 0
+    for first, last, _ in spans:
+        outside.append(text[at:first])
+        at = last
+    outside.append(text[at:])
+    rest = TAG_RE.sub("", "".join(outside))
+    return bool(re.search(r"""(?<!\\)(?:\\\\)*`|</?[A-Za-z]|["']\s*/?>""", rest))
+
+
+def code_span_ends(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> Callable[[int], int]:
+    """Return a function that gives the end of the code span of ``spans``
+    that holds a position after its start, or -1 if no code span holds it.
+
+    ``spans`` are the spans of inline_spans() in ``text``, from left to
+    right. The parsers read text from left to right, so HTML or a URL that
+    starts in a code span is text of the code span for them too, where the
+    script reads the same code spans up to that point. The positions of the
+    calls must not go down, so the calls take linear time together.
+    """
+    index = 0
+
+    def end_of(position: int) -> int:
+        nonlocal index
+        while index < len(spans) and spans[index][1] <= position:
+            index += 1
+        if index < len(spans) and spans[index][0] < position:
+            return spans[index][1]
+        return -1
+
+    return end_of
+
+
+def html_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> bool:
+    """True if a backtick can be in inline HTML or in an autolink that
+    starts in no code span of ``spans`` (see code_span_ends()).
+
+    The parsers read such a backtick as text of the HTML or as the start or
+    the end of a code span, as their HTML rules decide: a tag that starts
+    first holds its backticks, as in '<i a="`"> `a`', but '<i a=`>' is no
+    tag, since an attribute value with no quotes holds no backtick. The two
+    parsers also follow these rules in a different way for some comments.
+    The script does not model these rules, so where a backtick can be in
+    such text, it cannot tell which code spans the parsers read, and the
+    lines stay.
+
+    The function reads more text as HTML than the parsers do, so that it
+    misses none: from each "<" on, as a tag with quoted attribute values
+    and as an autolink (see HTML_SCAN_RES), from each start of a
+    declaration to the next ">", and from each start of a comment, a
+    processing instruction, or a CDATA section to the first end after its
+    opener that it cannot hold, or else to the last end (see
+    HTML_MARKERS). The parsers end such HTML there or before, as "<!-->",
+    or read no HTML there. Each search for a quoted value or for the end
+    of a tag stops at the next quote of its kind, "<", or ">", and the
+    searches for the next end and the next backtick after a start only
+    move forward, so the function takes linear time.
+    """
+    if "`" not in text:
+        return False
+    for start, end, stop_re in HTML_MARKERS:
+        end_of = code_span_ends(text, spans)
+        last = text.rfind(end)
+        close = tick = -1
+        first = text.find(start)
+        while first >= 0:
+            if end_of(first) < 0:
+                if close < first + len(start):
+                    # With no end that the HTML cannot hold, it can end at
+                    # the last end.
+                    stop = stop_re.search(text, first + len(start))
+                    close = last if stop is None else stop.start()
+                if tick < first:
+                    tick = text.find("`", first)
+                    tick = len(text) if tick < 0 else tick
+                if close < first + len(start) or tick == len(text):
+                    break
+                if tick < close:
                     return True
-                end = line_end.end()
-        if any(
-            "\n" in tag.group(0) and "\n" in "".join(re.findall(r""""[^"]*"|'[^']*'""", tag.group(0)))
-            for tag in TAG_RE.finditer(reading)
-        ):
+            first = text.find(start, first + 1)
+    for pattern in HTML_SCAN_RES:
+        end_of = code_span_ends(text, spans)
+        if any("`" in found.group(1) and end_of(found.start()) < 0 for found in pattern.finditer(text)):
             return True
-        rest = TAG_RE.sub("", CODE_SPAN_RE.sub("", reading))
-        if re.search(r"""(?<!\\)`|</?[A-Za-z]|["']\s*/?>""", rest):
+    end_of = code_span_ends(text, spans)
+    close = tick = -1
+    for declaration in DECLARATION_START_RE.finditer(text):
+        if end_of(declaration.start()) >= 0:
+            continue
+        if close < declaration.start():
+            close = text.find(">", declaration.start())
+        if tick < declaration.start():
+            tick = text.find("`", declaration.start())
+        if close < 0 or tick < 0:
+            break
+        if tick < close:
             return True
     return False
 
 
-def without_link_targets(text: str) -> str:
-    """Return ``text`` with spaces in place of each destination and title
-    of a link (see LINK_TARGET_RE) that holds a "`", and the same line
-    ends.
+def url_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> bool:
+    """True if a URL that cmark-gfm makes a link of (see BARE_URL_RE) holds
+    a backtick, and starts in no code span of ``spans`` (see
+    code_span_ends()).
 
-    A "`" in the destination or the title of a link starts no code span
-    for the parsers, as in "[x](`) <i a="`". CODE_SPAN_RE and INLINE_RE
-    can read a code span from it, which can hide a tag, a link title, or a
-    code span that crosses a line end. The script reads the spans of both
-    texts. A code span or a tag that starts before the "]" holds the
-    target, as "](u`)" in "`[x](u`)" (see TARGET_SCAN_RE). And "]" and "("
-    are not always a link, as in "\\[x](u)", so the script keeps the text
-    of a destination with no "`".
+    Such a backtick is text of the link for cmark-gfm, as in
+    "https://example.com/` `a`", but the script can read it as the start or
+    the end of a code span. Each match of BARE_URL_RE ends at the first
+    backtick, so a match that starts in a code span ends in it and hides no
+    start of a URL after the code span. The function takes linear time.
+    """
+    end_of = code_span_ends(text, spans)
+    return any(text[url.end() : url.end() + 1] == "`" and end_of(url.start()) < 0 for url in BARE_URL_RE.finditer(text))
+
+
+def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> int:
+    """Return the start of the first destination or title of a link, or
+    label of a full reference link, that holds a "`" (see LINK_TARGET_RE,
+    LINK_LABEL_RE, and github_links(), since GitHub can read a longer title
+    and a destination with a "(" that no ")" closes) and starts in no code
+    span of ``spans`` (see code_span_ends()), or -1 if there is none.
+
+    The parsers read such a target as raw text when it is a link, so its
+    "`" opens no code span, as in "[x](`) `a  b`", and as in
+    "[x][`] `a  b`" with a definition "[`]: /v". But "](" is not a link in
+    "\\[x](`)", and a label is not one when no definition has it, and then
+    the "`" can open a code span. The script cannot tell these apart, and a
+    text can mix them, so from such a target on it cannot tell which code
+    spans the parsers read. Before it, the parsers read the code spans that
+    the script reads. A target that starts in a code span is text of the
+    code span, as in "`[x](u`)`".
+    """
+    first = len(text)
+    for pattern in (LINK_TARGET_RE, LINK_LABEL_RE):
+        end_of = code_span_ends(text, spans)
+        position = 0
+        # A match that does not count can hide one that starts in it, as
+        # "](`)" in "`](u`[x](`))", so the search goes on from the next
+        # character. A title ends at the next quote of its kind, a label at
+        # the next bracket, and a destination holds parentheses only up to
+        # 32 deep, so the matches overlap only so far, and the search takes
+        # linear time.
+        while (match := pattern.search(text, position)) and match.start() < first:
+            if "`" in match.group(0) and end_of(match.start()) < 0:
+                first = match.start()
+                break
+            position = match.start() + 1
+    # Links can share a title, and a link whose "]" is in a code span can
+    # come before one whose "]" is not, as in '`](u`[x](u "a\\"`")', so
+    # each link counts. Each title is read for a "`" once. The destinations
+    # start in order, so the search for the next "`" goes only forward.
+    end_of = code_span_ends(text, spans)
+    ticks: dict[int, bool] = {}
+    tick = -1  # the first "`" from the start of the last destination on
+    for link, start, end, title in github_links(text):
+        if link >= first:
+            break
+        if tick < start:
+            tick = text.find("`", start)
+            tick = len(text) if tick < 0 else tick
+        holds = tick < end
+        if title is not None:
+            if title[0] not in ticks:
+                ticks[title[0]] = "`" in text[title[0] : title[1]]
+            holds = holds or ticks[title[0]]
+        if holds and end_of(link) < 0:
+            first = link
+            break
+    return first if first < len(text) else -1
+
+
+def inline_spans(text: str, other: re.Pattern[str] | None = None) -> list[tuple[int, int, re.Match[str] | None]]:
+    """Return the code spans in ``text`` and the matches of ``other`` that
+    no code span holds, from left to right, as (start, end, match), where
+    ``match`` is None for a code span.
+
+    A code span starts at a run of backticks and ends at the next run of as
+    many backticks. It can cross a line end. A backslash escapes the
+    character after it, so after an odd number of backslashes the first
+    backtick of the run is text, and the rest of the run can start a code
+    span, as in "\\``a`". After an even number, as in "\\\\`a`", the
+    whole run can. Of a code span and a match of ``other`` that overlap,
+    the one that starts first counts, as the parsers read them.
+
+    A regex that reads code spans searches the rest of the text from each
+    run that no later run of as many backticks ends, and with many runs of
+    distinct lengths, as in "`x``x```x", that takes more than linear time.
+    So the function finds the end of each code span with a forward index
+    into the starts of the runs of each length, as raw_code_spans() does,
+    and reads ``text`` in linear time, apart from the time that ``other``
+    takes.
     """
 
-    def blank(match: re.Match[str]) -> str:
-        found = match.group(0)
-        return re.sub(r"[^\n]", " ", found) if match.group("target") and "`" in found else found
+    def next_match(at: int) -> re.Match[str] | None:
+        return other.search(text, at) if other else None
 
-    return TARGET_SCAN_RE.sub(blank, text)
+    runs = [(run.start(), run.end()) for run in re.finditer("`+", text)]
+    starts: dict[int, list[int]] = {}  # the starts of the runs of each length
+    for start, end in runs:
+        starts.setdefault(end - start, []).append(start)
+    # For each length, the index in ``starts`` of the first run that can end
+    # a code span from the last run that the loop read on.
+    cursors: dict[int, int] = {}
+    found: list[tuple[int, int, re.Match[str] | None]] = []
+    position = k = 0  # the end of the last span, and the index of the next run
+    match = next_match(0)
+    while True:
+        span: tuple[int, int] | None = None
+        while k < len(runs) and not (match and runs[k][0] > match.start()):
+            start, end = runs[k]
+            k += 1
+            if start < position:
+                continue
+            escape = start
+            while escape > 0 and text[escape - 1] == "\\":
+                escape -= 1
+            start += (start - escape) % 2
+            size = end - start
+            ends = starts.get(size, [])
+            index = cursors.get(size, 0)
+            while index < len(ends) and ends[index] <= start:
+                index += 1
+            cursors[size] = index
+            if index < len(ends):
+                span = (start, ends[index] + size)
+                break
+        if span:
+            found.append((span[0], span[1], None))
+            position = span[1]
+            if match and match.start() < position:
+                match = next_match(position)
+        elif match:
+            found.append((match.start(), match.end(), match))
+            position = match.end()
+            match = next_match(position)
+        else:
+            return found
+
+
+def word_spans(text: str) -> list[tuple[int, int]]:
+    """Return the start and the end of each word in ``text``.
+
+    A word is a run of characters other than a space or a tab. A code span
+    (see inline_spans()) and each part of WORD_PART_RE count as one
+    character even when they contain spaces. Every other space character,
+    such as a non-breaking space, is part of a word, so the text keeps it.
+    A backtick can open a code span and a "<" an HTML tag, so a link title
+    or an alt text with one is not one character; ``link_titles`` and
+    ``image_alts`` find a change in such a text.
+    """
+    held = [(start, end) for start, end, _ in inline_spans(text, WORD_PART_RE)]
+    spans: list[tuple[int, int]] = []
+    start = index = 0
+    for gap in re.finditer(r"[ \t]+", text):
+        while index < len(held) and held[index][1] <= gap.start():
+            index += 1
+        if index < len(held) and held[index][0] < gap.start():
+            continue  # the gap is in a span of ``held``
+        if gap.start() > start:
+            spans.append((start, gap.start()))
+        start = gap.end()
+    if len(text) > start:
+        spans.append((start, len(text)))
+    return spans
 
 
 def link_titles(lines: list[str], indent: int = 0, outer: Iterable[int] = ()) -> list[str]:
@@ -1045,11 +1388,31 @@ def plain_destinations(
 
 
 def github_link_titles(text: str) -> list[tuple[int, int, int]]:
-    """Return the titles of the inline links in ``text`` as GitHub reads them.
+    """Return the titles of the inline links in ``text`` as GitHub reads them
+    (see github_links()), each once, with the first link that has it, from
+    left to right.
 
     Each item has the offset of the "]" before the "(" of the link, of the
     first character of the title, and of the character after the title.
-    GitHub reads a link in other ways than markdown-it (see LINK_TITLE_RE):
+    """
+    found: list[tuple[int, int, int]] = []
+    seen: set[int] = set()
+    for link, _, _, title in github_links(text):
+        if title is not None and title[0] not in seen:
+            seen.add(title[0])
+            found.append((link, *title))
+    return found
+
+
+def github_links(text: str) -> list[tuple[int, int, int, tuple[int, int] | None]]:
+    """Return the inline links in ``text`` as GitHub reads them, from left
+    to right.
+
+    Each item has the offset of the "]" before the "(" of the link, of the
+    first character of the destination, and of the character after the
+    destination, and the offsets of the first character of the title and
+    of the character after it, or None if the link has no title. GitHub
+    reads a link in other ways than markdown-it (see LINK_TITLE_RE):
 
     - A backslash escapes only ASCII punctuation, so "u\\ " ends at the
       space.
@@ -1068,26 +1431,24 @@ def github_link_titles(text: str) -> list[tuple[int, int, int]]:
 
     ``text`` can be a part of a paragraph, so a title counts up to the end
     of ``text`` when no character with no backslash before it ends it
-    there, and a title that has only space after it counts too.
-    The function reads each "](" on its own, so a false title of an outer
-    link does not hide the title of a link in it. It returns each title
-    once, with the first link that has it. It does not check the "[" of a
-    link, so it can return a title that GitHub does not read; then lines
-    only stay as they are. The run time is linear: the text of a title
-    holds no opening character of another title of the same kind, as that
-    character has a space before it, and the links whose destinations end
-    at the same space share the work after it.
+    there, and a link with only space after its destination or its title
+    counts too. The function reads each "](" on its own, so a false title
+    of an outer link does not hide a link in it. It does not check the "["
+    of a link, so it can return a link that GitHub does not read; then
+    lines only stay as they are. The run time is linear: the text of a
+    title holds no opening character of another title of the same kind,
+    as that character has a space before it, and the links whose
+    destinations end at the same space share the work after it.
     """
-    found: list[tuple[int, int, int]] = []
+    found: list[tuple[int, int, int, tuple[int, int] | None]] = []
     size = len(text)
     # The end of the destination, and the first "(" or ")", after the last
     # offset that the function looked at, the ends of the destinations
-    # that start in the text that it looked at, the title after the last
-    # end, and the first characters of the titles that it found.
+    # that start in the text that it looked at, and the text after the
+    # last end of a destination that it looked at.
     space = paren = -1
     stops: dict[int, int] = {}
-    last: tuple[int, tuple[int, int] | None] = (-1, None)
-    seen: set[int] = set()
+    last: tuple[int, tuple[bool, tuple[int, int] | None]] = (-1, (False, None))
 
     def read_stops(begin: int, end: int) -> None:
         # The depth of the open parentheses before each offset. For each
@@ -1109,23 +1470,27 @@ def github_link_titles(text: str) -> list[tuple[int, int, int]]:
                 stops[begin + k] = -1 if highest[k] - depth[k] > 32 else stop
             lower.append(k)
 
-    def title_after(end: int) -> tuple[int, int] | None:
+    def after_destination(end: int) -> tuple[bool, tuple[int, int] | None]:
+        # Whether a link can have the destination that ends at ``end``, and
+        # its title.
         found_start = GITHUB_NOT_SPACE_RE.search(text, end)
-        if found_start is None or found_start.start() == end or text[found_start.start()] not in "\"'(":
-            return None
+        if found_start is None or found_start.group() == ")":
+            return True, None
+        if found_start.start() == end or found_start.group() not in "\"'(":
+            return False, None
         opening = found_start.start()
         closing = ")" if text[opening] == "(" else text[opening]
         stop = GITHUB_TITLE_STOP_RES[text[opening]].search(text, opening + 1)
         if stop is None:
-            return opening, size
+            return True, (opening, size)
         if stop.group() == closing:
             last_char = stop.start()
         else:
             last_char = text.rfind(closing, opening + 1, stop.start())
             if last_char < 0:
-                return None
+                return False, None
         after = GITHUB_NOT_SPACE_RE.search(text, last_char + 1)
-        return (opening, last_char + 1) if after is None or after.group() == ")" else None
+        return (True, (opening, last_char + 1)) if after is None or after.group() == ")" else (False, None)
 
     link = text.find("](")
     while link >= 0:
@@ -1133,10 +1498,10 @@ def github_link_titles(text: str) -> list[tuple[int, int, int]]:
         if found_start is None:
             break
         first = found_start.start()
-        title = None
+        end = -1  # the end of the destination, or -1 if there is none
         if text[first] == "<":
             angle = GITHUB_ANGLE_DESTINATION_RE.match(text, first)
-            title = title_after(angle.end()) if angle is not None else None
+            end = angle.end() if angle is not None else -1
         else:
             if space < first:
                 found_space = GITHUB_DESTINATION_END_RE.search(text, first)
@@ -1146,13 +1511,16 @@ def github_link_titles(text: str) -> list[tuple[int, int, int]]:
                 paren = size if found_paren is None else found_paren.start()
             if paren < space and first not in stops:
                 read_stops(first, space)
-            if space < size and (paren >= space or stops[first] == space):
-                if last[0] != space:
-                    last = (space, title_after(space))
-                title = last[1]
-        if title is not None and title[0] not in seen:
-            seen.add(title[0])
-            found.append((link, *title))
+            if paren < space and 0 <= stops[first] < space:
+                # A ")" ends the destination and the link.
+                found.append((link, first, stops[first], None))
+            elif paren >= space or stops[first] == space:
+                end = space
+        if end >= 0:
+            if last[0] != end:
+                last = (end, after_destination(end))
+            if last[1][0]:
+                found.append((link, first, end, last[1][1]))
         link = text.find("](", link + 2)
     return found
 
@@ -1752,7 +2120,10 @@ def fenced_code_lines(lines: list[str], marked: list[bool]) -> set[int]:
 
 
 def inside_spans(
-    lines: list[str], open_elements: dict[str, set[int]] | None = None, document: bool = False
+    lines: list[str],
+    open_elements: dict[str, set[int]] | None = None,
+    document: bool = False,
+    code_inside: set[int] | None = None,
 ) -> set[int]:
     """Return the indexes of the lines below the first line of a code span,
     an HTML tag, a link title (from its destination on), a "code" or a "pre"
@@ -1772,6 +2143,12 @@ def inside_spans(
     With ``document``, ``lines`` are the lines of a whole document, and a
     line of a fenced code block that both parsers read (see
     fenced_code_lines()) holds no such start tag.
+
+    When ``code_inside`` is a set, the function adds to it the indexes of
+    the lines below the first line of a code span, or of the text from a
+    link target with a "`" on, or of a region where HTML or a URL holds a
+    "`" (see first_backtick_target(), html_holds_backtick(), and
+    url_holds_backtick()).
     """
     inside: set[int] = set()
     # The lines of one paragraph in a quote stay together: a code span can
@@ -1806,17 +2183,31 @@ def inside_spans(
     # start a code span that ends below it, and the code spans below pair
     # other backticks. So for the start tags of "code" and "pre" elements,
     # the regions of readings where such text ends no paragraph count too,
-    # in ``raw_regions``.
+    # in ``raw_regions``. For the code spans, the regions of readings where
+    # such text ends no paragraph only directly below paragraph text count
+    # too: below a blank line, or below an indented code block or the text
+    # of a fence, the text is no paragraph text, and the fence lines there
+    # pair as false code spans.
     # A ">" with 4 columns of indent or more in the text of a quote is text
     # too, though the script reads it as a quote marker.
-    merges = [False]
+    merges = [""]
     if open_elements is not None and any(
         indent_columns(text) >= 4 and text.lstrip(" \t")[:1] in ("`", "~", "#", ">")
         for text in lines + texts + openers
         if text is not None
     ):
-        merges.append(True)
+        merges += ["raw", "text"]
     raw_regions: set[tuple[int, int]] = set()
+    # The text of each line past its quote markers, and the list items that
+    # start on that text (see item_columns()), for the "text" readings. Below
+    # paragraph text, the first list item starts only if it has text, and an
+    # ordered one only if its number is 1.
+    owns = [line if quoted is None else quoted for line, quoted in zip(lines, texts)]
+    owned_items = [item_columns(own) if "text" in merges else ([], "") for own in owns]
+    interrupts = [
+        bool(item and own[item.end() :].strip(" \t") and (item.group(2) in "-*+" or int(item.group(2)[:-1]) == 1))
+        for own, item in zip(owns, (ITEM_START_RE.match(own) for own in owns))
+    ]
 
     def is_fence(text: str, merge: bool) -> bool:
         return bool(fence_marker(text)) and not (merge and indent_columns(text) >= 4)
@@ -1829,25 +2220,137 @@ def inside_spans(
             return False
         return ends_paragraph(line, strict) and not (merge and fence_marker(line) and not is_fence(line, merge))
 
+    # quote_text() reads the text after all the quote markers of a line. But
+    # a line with more quote markers than the quotes that hold the paragraph
+    # above starts a quote in the innermost one, which ends the paragraph, as
+    # "> > x" below "> `". A lazy line with fewer markers stays in all those
+    # quotes, so "> > c" below "> > a" and "> b" goes on with the paragraph.
+    # So the regions of readings that count the quotes that hold the
+    # paragraph count too.
+
+    def depths_of(quote_texts: list[str | None]) -> list[int]:
+        return [
+            0 if text is None else line[: len(line) - len(text)].count(">") for line, text in zip(lines, quote_texts)
+        ]
+
+    depths = depths_of(texts)
+    opener_depths = depths_of(openers)
+    nests = [False, True] if max(depths, default=0) > 1 else [False]
     readings = [
-        (above, through, strict, merge)
+        (above, through, strict, merge, nest)
         for above in ([texts] if openers == texts else [texts, openers])
         for through, strict in ((False, False), (True, False), (False, True), (True, True))
         for merge in merges
+        for nest in nests
     ]
-    for above_texts, through_lazy_lines, strict, merge in readings:
+    for above_texts, through_lazy_lines, strict, merge, nest in readings:
         bounds: list[int] = []
+        # The text of the quote line above can stay the same for many lazy
+        # lines, so the checks of that text run once, when it changes.
         quoted_above: str | None = None  # the text of the quote line above
+        opens = False  # the quote line above is text, no fence or heading
+        filled = False  # the quote line above holds text
+        in_text = False  # the line above is paragraph text
+        fence: str | None = None  # the characters of the open fence
+        fence_in_quote = False  # the open fence is in a quote
+        fence_indent = 0  # the text column of the block that holds the fence
+        fence_above = False  # the line above is a fence line
+        above_depths = depths if above_texts is texts else opener_depths
+        held = 0  # the number of quotes that hold the paragraph above
+        text_above = False  # the line above can be text of a paragraph
+        items: list[int] = []  # the text columns of the open list items
+        items_in_quote = False  # the open list items are in a quote
         for k, line in enumerate(lines):
             quoted = texts[k]
-            opens = quoted_above is not None and not (
-                is_fence(quoted_above, merge) or is_heading(quoted_above, strict, merge)
-            )
-            if ends(line, strict, merge) and not (opens and quoted is not None and not ends(quoted, strict, merge)):
+            # A quote line below a line of no quote starts a quote, which
+            # holds no paragraph text yet.
+            in_text = in_text and not (quoted is not None and quoted_above is None)
+            merged = merge == "raw" or (merge == "text" and in_text)
+            if (
+                (ends(line, strict, merged) and not (opens and quoted is not None and not ends(quoted, strict, merged)))
+                or fence_above
+                or (nest and depths[k] > held)
+            ):
                 bounds.append(k)
-            lazy = quoted is None and bool((quoted_above or "").strip(" \t")) and not ends(line, strict, merge)
-            quoted_above = quoted_above if through_lazy_lines and opens and lazy else above_texts[k]
-        (raw_regions if merge else regions).update(zip([0] + bounds, bounds + [len(lines)]))
+                held = above_depths[k]
+            elif not text_above:
+                # No paragraph is open, so the line holds no lazy text, and
+                # its quotes hold the paragraph that it starts.
+                held = above_depths[k]
+            lazy = quoted is None and filled and not ends(line, strict, merged)
+            if not (through_lazy_lines and opens and lazy):
+                quoted_above = above_texts[k]
+                opens = quoted_above is not None and not (
+                    is_fence(quoted_above, merged) or is_heading(quoted_above, strict, merged)
+                )
+                filled = bool((quoted_above or "").strip(" \t"))
+            # A line with 4 columns of indent past the text column of its
+            # list item, also before a ">", starts no paragraph text: it can
+            # be indented code, or text of a fence in a list item, as
+            # "    > c". The text of a fence with less indent is no paragraph
+            # text either, as "  c" in a fence of a list item, and neither is
+            # a thematic break. A fence can open past list markers, as in
+            # "- - ```", or with indent in a list item, as "      ```" below
+            # "  - a". The fence ends at a line of its fence characters with
+            # less than 4 columns of indent past the text column of its list
+            # item, read with its quote markers for a fence in no quote.
+            # It also ends where its list item or quote ends: at a line with
+            # less indent than the text column of the list item, or with no
+            # ">" for a fence in a quote. A line of text keeps the list items
+            # open, as a lazy line does, unless it can start a block. The
+            # script can end a fence too late, but not too early: then the
+            # reading only finds fewer code spans.
+            own = owns[k]
+            stripped = own.strip(" \t")
+            column = indent_columns(own)
+            text_above = bool(stripped) and not (is_fence(own, False) or is_heading(own, strict, False))
+            fence_line = False  # the line opens or closes a fence
+            if fence and (
+                (fence_in_quote and quoted is None)
+                or (stripped and (column if fence_in_quote else indent_columns(line)) < fence_indent)
+            ):
+                fence = None
+            if fence:
+                close = own if fence_in_quote else line
+                close_text = close.strip(" \t")
+                if (
+                    indent_columns(close) - fence_indent < 4
+                    and len(close_text) >= len(fence)
+                    and close_text == fence[0] * len(close_text)
+                ):
+                    fence = None
+                    fence_line = True
+                in_text = False
+            elif not stripped:
+                in_text = False
+            else:
+                columns, body = owned_items[k] if interrupts[k] or not in_text else ([], own)
+                if not (in_text and not columns and not fence_marker(stripped) and not is_heading(own, strict, False)):
+                    if items_in_quote != (quoted is not None):
+                        items, items_in_quote = [], quoted is not None
+                    while items and column < items[-1]:
+                        items.pop()
+                base = items[-1] if items else 0
+                if column - base < 4 and (quoted is None or indent_columns(line) < 4):
+                    indent = column - base
+                    if columns:
+                        items += columns
+                        base, own, indent = columns[-1], body, indent_columns(body)
+                    fence = fence_marker(own) if indent < 4 else None
+                    fence_in_quote, fence_indent, fence_line = quoted is not None, base, bool(fence)
+                    in_text = (
+                        indent < 4
+                        and bool(own.strip(" \t"))
+                        and not (fence or is_heading(own, strict, False) or RULE_RE.match(own.strip(" \t")))
+                    )
+            if merge == "text" and fence_line and not (bounds and bounds[-1] == k):
+                bounds.append(k)
+            # In these readings, a region also ends below a fence line, so
+            # its fence does not pair with a "`" in the text below it.
+            fence_above = merge == "text" and (
+                fence_line or is_fence(line, merged) or (quoted is not None and is_fence(quoted, merged))
+            )
+        (raw_regions if merge == "raw" else regions).update(zip([0] + bounds, bounds + [len(lines)]))
     # Lines with 4 columns of indent or more at the start of a region, after
     # blank lines, can be an indented code block, which holds no code span
     # of the paragraph below it. So for the start tags, the region below
@@ -1896,16 +2399,40 @@ def inside_spans(
                             open_elements[name].add(start + row)
             if end - start < 2 or raw_only:
                 continue
-            # The spans of the text without the destinations and titles of
-            # links count too (see without_link_targets()), and so do the
-            # link titles as GitHub reads them (see github_link_titles()).
-            versions = {text, without_link_targets(text)}
-            spans = [match.span() for version in versions for match in INLINE_RE.finditer(version)]
+            # The link titles as GitHub reads them count too (see
+            # github_link_titles()), and so does the text from a link target
+            # with a "`" on (see first_backtick_target()). A match of
+            # LINK_TITLE_RE with no "[" before it is no link, but it can hide
+            # the start of a code span, as in "](` ()" with a "`" below it,
+            # so the code spans without the links count too. Where HTML or a
+            # URL holds a "`" (see html_holds_backtick() and
+            # url_holds_backtick()), the whole region counts:
+            # keeps_line_ends() keeps only the block with the HTML or the
+            # URL, and a code span that the parsers read can go on into the
+            # blocks below it.
+            code_spans = inline_spans(text)
+            spans = [(first, last) for first, last, _ in inline_spans(text, INLINE_RE)]
+            spans += [(first, last) for first, last, _ in code_spans]
             spans += [(link, end) for link, _, end in github_link_titles(text)]
-            for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
-                above = bisect.bisect_right(starts, first) - 1
-                below = bisect.bisect_right(starts, last - 1) - 1
-                inside.update(range(start + above + 1, start + below + 1))
+            target = first_backtick_target(text, code_spans)
+            if html_holds_backtick(text, code_spans) or url_holds_backtick(text, code_spans):
+                target = 0
+            if target >= 0:
+                spans.append((target, len(text)))
+            spans += raw_code_spans(text) + image_alt_spans(text)
+            if not spans:
+                continue
+            # The row of each offset in ``text``. A search in ``starts`` for
+            # each span would take more than linear time for many spans.
+            rows: list[int] = []
+            for row, line in enumerate(part):
+                rows += [row] * (len(line) + 1)
+            for first, last in spans:
+                inside.update(range(start + rows[first] + 1, start + rows[max(last - 1, first)] + 1))
+            if code_inside is not None:
+                code_marks = [(first, last) for first, last, _ in code_spans]
+                for first, last in code_marks + ([(target, len(text))] if target >= 0 else []):
+                    code_inside.update(range(start + rows[first] + 1, start + rows[max(last - 1, first)] + 1))
     return inside
 
 
@@ -3787,14 +4314,14 @@ def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
     ``first`` is the prefix of the first line and ``rest`` the prefix of
     every other line. A line after the first must not start a block: when
     the next word would start one, words move down from the line above. If
-    no earlier break helps, the line stays as it is, and ``wrap_block``
-    rejects the result.
+    none of the ``MAX_EARLIER_BREAKS`` breaks before it helps, the line
+    stays as it is, and ``wrap_block`` rejects the result.
     """
     words: list[tuple[int, str]] = []  # spaces before the word, the word
     position = 0
-    for match in WORD_RE.finditer(text):
-        words.append((match.start() - position, match.group(0)))
-        position = match.end()
+    for start, end in word_spans(text):
+        words.append((start - position, text[start:end]))
+        position = end
     if not words:
         return [first.rstrip()]
 
@@ -3839,7 +4366,7 @@ def wrap_once(text: str, first: str, rest: str, width: int) -> list[str]:
         if rows and unsafe(line):
             above = rows[-1][0]
             above_prefix = rest if len(rows) > 1 else first
-            for earlier in range(start - 1, above, -1):
+            for earlier in range(start - 1, max(above, start - 1 - MAX_EARLIER_BREAKS), -1):
                 new_end, candidate = fill(earlier, rest)
                 above_end, above_line = fill(above, above_prefix, stop=earlier)
                 if above_end == earlier and not unsafe(candidate):
@@ -4200,7 +4727,12 @@ def reflow_lines(
     table_reach: dict[int, int] = {}
     finder = LineFinder(lines)
     open_elements: dict[str, set[int]] = {"code": set(), "pre": set()}
-    spanned = inside_spans(lines, open_elements, quote_depth == 0)
+    # A block stays as it is when a code span crosses its end too: the
+    # reflow of a quote reads the text of the quote without the lazy lines
+    # below it, so it does not see the end of a code span there, as in
+    # "> Key: a`", "> text a  b", "end `".
+    code_spanned: set[int] = set()
+    spanned = inside_spans(lines, open_elements, quote_depth == 0, code_spanned)
     # A block with a line that can be text of a "code" or a "pre" element in
     # HTML that starts in a block above stays as it is (see
     # raw_code_reach()). The block of the start tag keeps the text of the
@@ -4294,7 +4826,14 @@ def reflow_lines(
         # A new first line "---" or "+++" at the start of the document would
         # open frontmatter.
         opens = quote_depth == 0 and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
-        stays = i < frozen or j > markdown_it_only or i in spanned or opens or raw_reach[j] > raw_reach[i]
+        stays = (
+            i < frozen
+            or j > markdown_it_only
+            or i in spanned
+            or j in code_spanned
+            or opens
+            or raw_reach[j] > raw_reach[i]
+        )
         if new is None or new == lines[i:j] or stays or (selected and not selected(i, j)):
             keep(i, j)
         else:
@@ -4760,6 +5299,9 @@ def reflow_lines(
     # indented code).
     quote_lines_end = -1
     quote_code_end = 0
+    # The end of the run of quote lines below the last quote line indented
+    # 4 columns whose text opens a raw region.
+    quote_run_end = 0
 
     def open_items(line: str) -> str:
         """Add the list items that start on ``line`` to ``items``, after the
@@ -6414,6 +6956,21 @@ def reflow_lines(
                 if i >= quote_code_end:
                     column = list_content if list_content is not None else 0
                     quote_code_end = lazy_region_end(lines, i, column, finder, indents(), None, region_ends())
+                    frozen = max(frozen, quote_code_end)
+                # When the text of the quote line opens a fence or a raw
+                # region for markdown-it, as "~~~" in "    > ~~~" or in
+                # "    > - ~~~", that region goes on in the quote lines below,
+                # also in a line with only quote markers, as "> > ", whose
+                # trailing space is code text there. So these lines stay as
+                # they are. The run of quote lines below a line in such a run
+                # ends where the run ends, so each line is read once.
+                quote_body = item_columns(without_quote_markers(line))[1]
+                if indent_columns(quote_body) < 4 and starts_raw_region(quote_body):
+                    if quote_run_end <= i:
+                        quote_run_end = i + 1
+                        while quote_run_end < n and lines[quote_run_end].lstrip(" \t")[:1] == ">":
+                            quote_run_end += 1
+                    quote_code_end = max(quote_code_end, quote_run_end)
                     frozen = max(frozen, quote_code_end)
             # markdown-it marks a lazy line of a quote with an indent of -1.
             # A quote in that quote checks such a line for a block start with
@@ -8419,7 +8976,7 @@ def reflow_lines(
         # at one that is text of the paragraph, as "    ```" here. Such a
         # span starts with "`", "<", "](", or "![" in the paragraph (see
         # SPAN_START_RE). The script does not look for the spans themselves
-        # there: INLINE_RE can read a code span where the parsers read a
+        # there: inline_spans() can read a code span where the parsers read a
         # link and a tag, as in "[x](`) <i a="`d".
         if j >= text_end:
             indented_end = indented_text_end(lines, j, holder if holder >= 0 else None)
@@ -8653,7 +9210,15 @@ def reflow(
     1-based line numbers. A block is rewritten when it contains a line of a
     range, or, when ``both`` is true, when it contains both lines. None
     selects every block.
+
+    A text with a run of more than MAX_CODE_SPAN_TICKS backticks stays as it
+    is. markdown-it can read a code span from such a run, but cmark-gfm reads
+    it as text and pairs the backticks after it in another way, also across
+    blocks, which the script does not model. Real text almost never has such
+    a run.
     """
+    if "`" * (MAX_CODE_SPAN_TICKS + 1) in text:
+        return text
     mark = BOM if text.startswith(BOM) else ""
     # The split gives line, ending, line, ending, ..., line.
     parts = re.split(r"(\r\n|\r|\n)", text[len(mark) :])

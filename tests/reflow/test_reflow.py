@@ -82,9 +82,14 @@ def words(text: str) -> list[str]:
     return text.split()
 
 
-def linear_reflow(test: unittest.TestCase, make: Callable[[int], str], count: int, width: int = 80) -> str:
+def linear_reflow(
+    test: unittest.TestCase, make: Callable[[int], str], count: int, width: int | Callable[[int], int] = 80
+) -> str:
     """Return the reflow of ``make(count)``, and fail when its run time does
     not grow in a linear way with the length of the text.
+
+    ``width`` is the width, or a function that gives the width for a count,
+    for a run time that can grow with the width.
 
     ``make(count // 2)`` gives a shorter text. The run time may grow by at
     most 1.5 times the factor by which the length grows: for a text twice
@@ -97,12 +102,13 @@ def linear_reflow(test: unittest.TestCase, make: Callable[[int], str], count: in
     computer.
     """
     small, large = make(count // 2), make(count)
+    small_width, large_width = (width(count // 2), width(count)) if callable(width) else (width, width)
     limit = 1.5 * len(large) / len(small)
     for _ in range(2):
         start = time.process_time()
-        reflow(small, width=width)
+        reflow(small, width=small_width)
         middle = time.process_time()
-        result = reflow(large, width=width)
+        result = reflow(large, width=large_width)
         end = time.process_time()
         if end - middle < limit * (middle - start) + 0.05:
             return result
@@ -252,10 +258,114 @@ class WrapTests(unittest.TestCase):
         self.assertIn(span, result)
         self.assertEqual(words(result), words(text))
 
+    def test_code_span_across_the_end_of_a_quote_stays(self) -> None:
+        # The code span "`" ... "`" goes from the quote into the lazy line
+        # below it, "end `", so its two spaces stay.
+        for text, width in (
+            ("> x\n> Key: a`\n> text a  b\nend ` end", 10),
+            ("> x\n> Key: a`\n> text a  b c d e f\nend ` end", 10),
+            ("- > x\n  > Key: a`\n  >   test a  b\n end ` end", 13),
+            ("- > x <!-- a -->\n  > Key: a`\n  >   test a  b\n end ` <!-- b --> end", 13),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # A link title that goes on in the lazy lines still wraps.
+        self.assertEqual(reflow('> [x](url "a\nb\nc")', width=6), '> [x](url\n> "a\nb\nc")')
+        # A fence line with 4 columns of indent is lazy text of the paragraph
+        # above for the parsers, so the code span from its "`" goes on below
+        # it.
+        for text in ("> x\n    ~~~`\n> a  b\n`", "> - x\n    ~~~`\n> a  b\n`"):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=5), text)
+        # Below a blank line in a fence, the fence lines are no paragraph
+        # text, so they pair as no code span, and the text between the
+        # fences wraps. So does a line with 4 columns of indent and a ">"
+        # there, as "    > c", which is text of the fence, and a line of the
+        # fence with less indent, as "  c" in a fence that opens at "  ```".
+        for prefix in ("", "> "):
+            fence = f"{prefix}    ```\n"
+            for opener, inner in (("    ", "    c"), ("    ", "    > c"), ("  ", "  c"), ("  ", "   c")):
+                head = f"{prefix}- a\n{prefix.rstrip()}\n{prefix}{opener}```\n{prefix}    b\n{prefix.rstrip()}\n{prefix}{inner}\n{fence}"
+                text = head + f"{prefix}    " + "word " * 20 + "end.\n" + fence + fence
+                with self.subTest(text=text):
+                    result = reflow(text, width=40)
+                    self.assertTrue(result.startswith(head), result)
+                    self.assertTrue(all(len(line) <= 40 for line in result.splitlines()), result)
+        # A closing fence pairs with no "`" in the text below it. A line of
+        # a fence ends the fence only with less than 4 columns of indent in
+        # its list item, and only without a ">" in front for a fence in no
+        # quote, so "      ```" and "  > ```" are text of the fence.
+        for text, expected in (
+            ("```\n```\na b c d e f\n    ```\n", "```\n```\na b c d e\nf\n    ```\n"),
+            (
+                "- a\n\n  ```\n      ```\n\n  c\n    ```\n    a b c d e f\n    ```\n    ```\n",
+                "- a\n\n  ```\n      ```\n\n  c\n    ```\n    a b c\n    d e f\n    ```\n    ```\n",
+            ),
+            (
+                "- a\n\n  ```\n  > ```\n\n  c\n    ```\n    a b c d e f\n    ```\n    ```\n",
+                "- a\n\n  ```\n  > ```\n\n  c\n    ```\n    a b c\n    d e f\n    ```\n    ```\n",
+            ),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=10), expected)
+        # A quote line below a paragraph of no quote starts a quote, so
+        # "    ~~~`" in it is indented code, and the text below it wraps.
+        self.assertEqual(reflow("x\n>     ~~~`\n> a  b c d e f\n`", width=5), "x\n>     ~~~`\n> a b\n> c d\n> e f\n`")
+        # A fence can open past list markers, as in "- - ```", or with
+        # indent in its list item, as "      ```" below "  - c". The fence
+        # line pairs with no "`" in the text below it, so that text wraps.
+        for text, width, expected in (
+            ("- - ```\nb\n  a\n    ```", 80, "- - ```\nb a\n    ```"),
+            ("  - c\n      ```\nd e f g\n      ```", 6, "  - c\n      ```\nd e f\ng\n      ```"),
+            ("- - a\n      ```\n$$\n  Key: v\n    ```", 80, "- - a\n      ```\n$$ Key: v\n    ```"),
+            # Text with 4 columns of indent past a list marker is indented
+            # code, no paragraph text.
+            ("-      a\n      ```\n  b c d e f\n      ```", 6, "-      a\n      ```\n  b c\n  d e\n  f\n      ```"),
+            # A thematic break is no paragraph text either.
+            ("* * *\n    ```\nb c d e f\n    ```", 6, "* * *\n    ```\nb c d\ne f\n    ```"),
+            # Below paragraph text, "2." starts no list item, so "~~~" is
+            # text, and the code span from "    ~~~`" goes on below it.
+            ("> x\n> 2. ~~~\n    ~~~`\n> a  b\n`", 5, "> x\n> 2. ~~~\n    ~~~`\n> a  b\n`"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), expected)
+        # "> > x" starts a quote in the quote, which ends the paragraph "`"
+        # above it, so the "`" of "Key: a`" opens the code span that ends
+        # in the lazy line. A lazy line with fewer ">" stays in the inner
+        # quote, so a line with two ">" below it starts no new quote. Below
+        # an empty quote in the quote, "> `" starts a paragraph in the outer
+        # quote, and "> > Key: a`" starts a quote in it again.
+        for text in (
+            "> `\n> > x\n> > Key: a`\n> > text a  b\n`",
+            "> `\n> > > x\n> > > Key: a`\n> > text a  b\n`",
+            "> `\n> > x\n> Key: a`\n> > text a  b\n`",
+            "> >\n> `\n> > Key: a`\n> > text a  b\n`",
+        ):
+            with self.subTest(text=text):
+                for width in (5, 12, 13, 20):
+                    self.assertEqual(reflow(text, width=width), text)
+
     def test_wikilink_with_spaces_stays_on_one_line(self) -> None:
         link = "[[Some Page Name With Spaces|alias text]]"
         result = reflow("aaaa " * 12 + "see " + link + " for details.")
         self.assertIn(link, result)
+        # The parsers read no wikilinks, so a "`" in one can open a code
+        # span, here "`x]] a  bb`", which keeps its two spaces.
+        for text in (
+            "[[`x]] a  bb`",
+            "[[`x]] " + "w " * 40 + "a  bb`",
+            # After "\", the second "`" opens the code span, and after "\\",
+            # the first.
+            "[[\\``x]] a  bb`",
+            "[[\\\\`x]] a  bb`",
+            "[[\\\\`x]] " + "a" * 67 + "  bb`",
+            # "](<" with no "[" is no link either.
+            "](< `> a  bb`",
+            "](< `> " + "a" * 69 + "  bb`",
+        ):
+            with self.subTest(text=text):
+                for width in (3, 6, 12, 80):
+                    self.assertIn("a  bb`", reflow(text, width=width))
 
     def test_non_ascii_spaces_are_kept(self) -> None:
         self.assertEqual(reflow("one" + NBSP + "two\nthree"), "one" + NBSP + "two three")
@@ -560,6 +670,16 @@ class WrapTests(unittest.TestCase):
         self.assertTrue(result.endswith("\n\nalpha beta gamma `c`\n"))
         self.assertEqual(reflow(result, width=10), result)
 
+    def test_spans_over_many_lines_find_their_lines_in_linear_time(self) -> None:
+        # inside_spans() finds the line of each end of a span in a table of
+        # the rows of the text. A binary search for each of n spans would
+        # take time in proportion to n log n.
+        lines = ["x"] + ["`a` b `c` d", "e `f", "g` h"] * 200
+        with unittest.mock.patch.object(script.bisect, "bisect_right", wraps=script.bisect.bisect_right) as spy:
+            inside = script.inside_spans(lines, {"code": set(), "pre": set()}, True, set())
+        self.assertEqual(spy.call_count, 0)
+        self.assertEqual(inside, set(range(3, len(lines), 3)))
+
     def test_many_html_code_start_tags_take_linear_time(self) -> None:
         result = linear_reflow(self, lambda count: "x <code>" * count, 5000)
         self.assertEqual(reflow(result), result)
@@ -590,6 +710,242 @@ class WrapTests(unittest.TestCase):
             with self.subTest(text=text[:8]):
                 self.assertEqual(reflow(text), text)
 
+    def test_code_span_over_a_line_end_after_a_backslash_keeps_the_paragraph(self) -> None:
+        # In a code span the backslash is text and the line end is a space,
+        # so the line end is no hard break. Wrapped apart there, the lines
+        # would get a line end in place of the two spaces in the code span.
+        # In the last text, the "`" in the destinations opens no code span,
+        # so the span is "`aaaa  bbbb\", "z`".
+        for text in (
+            "`aaaa  bbbb\\\nz`",
+            "x `aa  bb cc dd\\\nz` y",
+            "- x `aa  bb cc dd\\\n  z` y",
+            "`a\\ a\\  a\\ b\\\nz`",
+            "[x](`) `aaaa  bbbb\\\nz` [x](`)",
+        ):
+            with self.subTest(text=text):
+                for width in (6, 12):
+                    self.assertEqual(reflow(text, width=width), text)
+
+    def test_lines_with_a_backtick_in_html_stay(self) -> None:
+        # A tag that starts first holds its "`", as in the first two texts,
+        # and so do a comment, a processing instruction, an autolink, and a
+        # URL that cmark-gfm makes a link of. But "<i a=`>" and "<a`>" are no
+        # tags, and their "`" opens a code span. The script cannot tell all
+        # of these apart, so the lines stay.
+        for text in (
+            'x <i a="`"> `a  b\\\nz` <i a="`">',
+            "x <i a='`'> `a \nb` <i a='`'>",
+            'a <i a="`"> <i a=`> \nb <i a="`"> <i a=`>',
+            "x <!-- ` --> `a  b\\\nz` <!-- ` -->",
+            "x <!-- ---> ` --> `a  b\\\nz` <!-- ---> ` -->",
+            "x <!-- a -- ` --> `a  b\\\nz` <!-- a -- ` -->",
+            "x <!-- a --> <!-- ` --> `a  b\\\nz` <!-- ` -->",
+            # The parsers read the longest HTML that they can, so a comment
+            # can end at "-->" with a "-" before it, and for cmark-gfm a
+            # processing instruction can hold "??>", and a CDATA section
+            # "]]]>".
+            "x <!-- > ` -----> `a  b` <!-- > ` ----->",
+            "x <?a ??> ` ?> `a  b` <?a ??> ` ?>",
+            "x <![CDATA[a ]]]> ` ]]> `a  b` <![CDATA[a ]]]> ` ]]>",
+            "x <?a ` ?> `a  b\\\nz` <?a ` ?>",
+            "x \\<!-- <?a --> ` ?> `a  b\\\nz` \\<!-- <?a --> ` ?>",
+            'x <a "<b x="> ` " z> `a  b\\\nz` <a "<b x="> ` " z>',
+            "x <1`@x.com> `a  b\\\nz` <1`@x.com>",
+            "x https://example.com/` `a  b\\\nz` https://example.com/`",
+            "x HTTP://example.com/` `a  b\\\nz` HTTP://example.com/`",
+            "\\`https://example.com/` `a  b\\\nz` \\`https://example.com/`",
+            # A URL that starts in a code span, and one after it that holds
+            # a "`".
+            "x `http://a`http://b/` `a  b` x`",
+            # cmark-gfm reads no code span from a run of 81 backticks.
+            "x " + "`" * 81 + "http://a/" + "`" * 81 + "/` `a  b` x`",
+            "x " + "`" * 81 + '<i a="' + "`" * 81 + '"> `a  b\\\nz` <i a="`">',
+            # A comment that starts in a code span, and one after it.
+            "x `<!--` <!-- ` --> `a  b\\\nz` <!-- ` -->",
+            "x https://example.com/\v` `a  b\\\nz` https://example.com/\v`",
+            "x https://example.com/\f` `a  b\\\nz` https://example.com/\f`",
+            "x <i a=`> a  b <i a=`>",
+            "a<a`> \nKey: x`",
+        ):
+            with self.subTest(text=text):
+                for width in (5, 12, 16, 25, 80):
+                    self.assertEqual(reflow(text, width=width), text)
+        # A "<" that starts no HTML, and HTML with no "`", do not count.
+        text = "Press <kbd>Ctrl</kbd> + `C` and then <kbd>V</kbd> and more words."
+        self.assertEqual(reflow(text, width=30), "Press <kbd>Ctrl</kbd> + `C`\nand then <kbd>V</kbd> and more\nwords.")
+        # A comment and a processing instruction end at the first "-->" with
+        # no "-" before it and at the first "?>", so a "`" after them counts
+        # only for a later one.
+        text = "x <!-- a --> `code` <!-- b --> and more words."
+        self.assertEqual(reflow(text, width=20), "x <!-- a -->\n`code` <!-- b -->\nand more words.")
+        text = "x <?a b ?> `code` <?a b ?> and more words."
+        self.assertEqual(reflow(text, width=20), "x <?a b ?>\n`code` <?a b ?> and\nmore words.")
+        # The "`" after "\\" opens a code span between the comments.
+        text = "x <!-- a --> \\\\`a  bb\\` <!-- b --> end words"
+        self.assertEqual(reflow(text, width=20), "x <!-- a -->\n\\\\`a  bb\\` <!-- b\n--> end words")
+        # HTML or a URL that starts in a code span is text of the code span.
+        text = "Put `<!-- a:start -->` and `<!-- a:end -->` around the part, and `<`/`>` too."
+        self.assertEqual(
+            reflow(text, width=30), "Put `<!-- a:start -->` and\n`<!-- a:end -->` around the\npart, and `<`/`>` too."
+        )
+        text = "Read `https://example.com/` and `www.example.com` for more words."
+        self.assertEqual(reflow(text, width=30), "Read `https://example.com/`\nand `www.example.com` for more\nwords.")
+
+        # Many starts of HTML with no end take linear time.
+        for unit, end in (
+            ('<!X "', ""),
+            ('<a "<b ', ""),
+            ("<!-- ` ", ""),
+            ("<!-- a --> ", ""),
+            ("<!-- --->", ""),
+            ("<?a ?> ", ""),
+            ("<!-- ---> ", "-->"),
+            ("<?a ??> ", "?>"),
+            ("<1@", ""),
+            ('<a "x" ', ">"),
+            ("<!X ", ">"),
+            ("`http://a`x", ""),
+        ):
+
+            def make(count: int, unit: str = unit, end: str = end) -> str:
+                return "x " + unit * count + "`" + end
+
+            with self.subTest(unit=unit):
+                linear_reflow(self, make, 20000)
+
+    def test_text_with_a_run_of_more_than_80_backticks_stays(self) -> None:
+        # cmark-gfm reads a run of more than 80 backticks as text, not as the
+        # start of a code span, and then pairs the backticks after it in
+        # another way than markdown-it. In the first two texts, it reads
+        # "`<!-- ` ` -->`" as text and a code span, and "`a  b`" as a code
+        # span. In the next two, the backticks pair across blocks: for
+        # cmark-gfm, a code span crosses "Key: value"; for markdown-it,
+        # "<code>" starts an element that holds the paragraph below.
+        ticks = "`" * 81
+        for text, width in (
+            ("x " + ticks + "a`b" + ticks + "c`<!-- ` ` --> `a  b`d`", 12),
+            ("x " + ticks + "a`b" + ticks + "c`<!-- ` ` --> `" + "a" * 70 + "  b`d`", 80),
+            ("x " + ticks + "a`b" + ticks + "\nKey: value\naaaaaaaaaa  b` c ` end words", 12),
+            ("x " + ticks + "a`b" + ticks + "<code>c`\n\nalpha beta gamma delta epsilon\n\n</code>", 12),
+            ("Some words " + ticks + "a" + ticks + " and more words here.", 30),
+        ):
+            with self.subTest(text=text, width=width):
+                self.assertEqual(reflow(text, width=width), text)
+        # A run of 80 backticks opens a code span for both parsers.
+        code = "`" * 80 + "a" + "`" * 80
+        text = "Some words " + code + " and more words here."
+        self.assertEqual(reflow(text, width=30), "Some words\n" + code + "\nand more words here.")
+
+    def test_lines_from_a_link_target_with_a_backtick_on_stay(self) -> None:
+        # The "`" in a link destination, title, or reference label opens no
+        # code span when the target is a link, as in the first two texts,
+        # where the parsers read the code span "`aaaa  bbbb z`". But
+        # "\\[x](`)" is no link, and neither is a label that no definition
+        # has, as "fake`". The script cannot tell these apart, so the lines
+        # stay from such a target on, also below a "Key: value" line.
+        for text, width in (
+            ("[x](`) `aaaa  bbbb z` [x](`)", 6),
+            ("[x](`) `aaaa  bbbb\nz` [x](`)", 6),
+            ('[x](u "`") `aaaa  bbbb z`', 6),
+            ("[x][`] `a  bb` [x][`]\n\n[`]: /v", 6),
+            ("[x][a`b] y `a  bb` z `w\n\n[a`b]: /v", 6),
+            ("[x](`) [x][fake`] a \nbb` [x](`)", 6),
+            ("[x](`) [x][fake`] a\nKey: value\naaaaaaaa  bbbbbbbb\ncc` [x](`)", 15),
+            ("[x](`) \\[x](`) a  bb` [x](`)", 6),
+            ("[x][r`] [x][q`] a  bb` [x][r`]\n\n[r`]: /v", 6),
+            # A match that starts in a code span holds a target after it.
+            ("`](u`[x](`)) `a  bb` [x](`)", 6),
+            # A label with a backslash in front of a line end.
+            ("[x][a\\\n`b] `a  bb` [x](`)\n\n[a\\\n`b]: /v", 6),
+            # GitHub reads the longest title that it can, here up to the
+            # last quote, with the "`" in it.
+            ('[x](u "a\\\\"`") `a  bb` [x](`)', 6),
+            # Two links share that title, and the "]" of the first is in a
+            # code span.
+            ('`](u`[x](u "a\\\\"`") `a  bb` [x](`)', 6),
+            ("`](u`[x](u 'a\\\\'`') `a  bb` [x](`)", 6),
+            # GitHub reads a destination with a "(" that no ")" closes up to
+            # the space after it, here with the "`" in it.
+            ("[x](a(` ) `a  bb` [x](`)", 6),
+            ("[x](a(`(b) ) `a  bb` [x](`)", 6),
+            ('[x](a(`\n"t") `a  bb` [x](`)', 6),
+            ("`](u`[x](a(` ) `a  bb` [x](`)", 6),
+            # With no "[", "](` ()" is no link, and its "`" opens a code
+            # span that goes on below "Key: value".
+            ("](` ()\nKey: value\na  bb` [x](`)", 12),
+            ('](a "`"\nKey: value\na  bb` [x](`)', 12),
+            ("](` ()\nKey: value\n" + "a" * 73 + "  bb` [x](`)", 80),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # Many starts of link targets take linear time.
+        for unit in ("](", "`](u`[x](", "](<", '](u "', "][", "](a(` "):
+
+            def make(count: int, unit: str = unit) -> str:
+                return "x " + unit * count + "`"
+
+            with self.subTest(unit=unit):
+                linear_reflow(self, make, 4000)
+        # The lines above such a target wrap.
+        text = "Some words here and\nmore words.\nKey: value\n[x](`) `a  b`"
+        self.assertEqual(reflow(text, width=12), "Some words\nhere and\nmore words.\nKey: value\n[x](`) `a  b`")
+
+    def test_backslash_escapes_only_the_first_backtick_of_a_run(self) -> None:
+        # "\\" is an escaped backslash, so the backtick after it opens a
+        # code span, and the two spaces in the span are text. After an odd
+        # number of backslashes, the first backtick is text, and the rest of
+        # the run can open a code span, as the second backtick in "\``a". In
+        # a tag, such a backtick opens no code span.
+        for text in (
+            "\\\\`aaaa  bbbb\\\nz\\`",
+            "> \\\\`aaaa  bbbb\\\nz`",
+            "> \\``a\nbb  cc\\`",
+            "\\\\\\`aa  bb` c",
+            'x <i a="\\\\`"> `a  b\\\nz` <i a="`">',
+            'x <i a="\\``"> `a  b\\\nz` <i a="`">',
+            # A label of a full reference link is raw text, also with "\``".
+            "[x][\\``] `a  bb` [x][`]\n\n[\\``]: /u\n[`]: /v",
+            '[x][\\``] <i a="`b`"> `a  bb` [x][`]\n\n[\\``]: /u\n[`]: /v',
+            "[x][\\``] http://a/`b` `a  bb` [x][`]\n\n[\\``]: /u\n[`]: /v",
+            # The "`" after "\\" opens a code span.
+            "\\\\`x` `a  bb` [x](`)",
+            # A GitHub title, HTML, or a URL holds the "`" after "\`", also
+            # when the code span goes on below a "Key: value" line.
+            '[x](u "a\\\\"\\``") `a  bb` [x](`)',
+            '[x](u "a\\\\"\\``") <i a="`b`"> `a  bb` [x](`)',
+            "http://a/\\`` `a\nKey: value\naa  bbbb  cc\\`",
+            "x <!-- \\`` --> `a\nKey: value\naa  bbbb  cc\\`",
+            "x <?a \\`` ?> `a\nKey: value\naa  bbbb  cc\\`",
+            # A tag that holds a "`" before a false tag or link title.
+            'x <a b="`"> <a`>\nKey: value\na  bb` [x](`)',
+            'x <a b="`"> ](` ()\nKey: value\na  bb` [x](`)',
+            # GitHub reads a destination with a "(" that no ")" closes, with
+            # the "`" after "\`" or "\\" in it.
+            "[x](a(\\`` ) `a  bb` [x](`)",
+            "[x](a(\\\\` ) `aa  bbbb` [x](`)",
+        ):
+            with self.subTest(text=text):
+                for width in (3, 6, 12, 16):
+                    self.assertEqual(reflow(text, width=width), text)
+        self.assertEqual(reflow("a b c \\\\`aa  bb` cc dd ee", width=6), "a b c\n\\\\`aa  bb`\ncc dd\nee")
+
+        # Runs of up to 80 backticks after backslashes, and long runs of
+        # backslashes, take linear time too. The script counts each run of
+        # backslashes once.
+        for slashes in ("\\", "\\\\"):
+
+            def ticks(count: int, slashes: str = slashes) -> str:
+                return "".join(slashes + "`" * (k % 80 + 1) + "x " for k in range(count))
+
+            with self.subTest(slashes=slashes):
+                linear_reflow(self, ticks, 2000, width=6)
+
+        def escaped_runs(count: int) -> str:
+            return ("\\" * count + "`a  b` ") * 20
+
+        linear_reflow(self, escaped_runs, 2000, width=6)
+
     def test_code_span_with_a_long_run_of_spaces_takes_linear_time(self) -> None:
         # The script looks for the spaces next to each line end in the code
         # span once, not once for each space of the run.
@@ -597,6 +953,29 @@ class WrapTests(unittest.TestCase):
             return "a `x" + " " * count + "y`"
 
         self.assertEqual(linear_reflow(self, make, 16000, width=20), "a\n`x" + " " * 16000 + "y`")
+
+    def test_runs_of_backticks_of_distinct_lengths_take_linear_time(self) -> None:
+        # No later run of as many backticks ends a code span from any of the
+        # runs. The script finds that with an index into the runs of each
+        # length, not with a search of the rest of the text from each run.
+        def ticks(count: int) -> str:
+            return "".join("`" * k + "x " for k in range(1, count + 1))
+
+        for width in (6, 80):
+            with self.subTest(width=width):
+                result = linear_reflow(self, ticks, 400, width=width)
+                self.assertEqual(words(result), words(ticks(400)))
+
+    def test_words_hold_code_spans_and_the_parts_that_contain_spaces(self) -> None:
+        # The tag starts first and holds the "`" in it. The code span after
+        # it starts first and holds the link title and the "<b>" in it.
+        text = 'a `b c`\td <i x="`"> `e](u "f g") <b>` [[h i]] `j k'
+        words = [text[start:end] for start, end in script.word_spans(text)]
+        self.assertEqual(words, ["a", "`b c`", "d", '<i x="`">', '`e](u "f g") <b>`', "[[h i]]", "`j", "k"])
+        spans = [
+            (start, end, match is None) for start, end, match in script.inline_spans("`<i>` <b> `c", script.INLINE_RE)
+        ]
+        self.assertEqual(spans, [(0, 5, True), (6, 9, False)])
 
     def test_spaces_that_are_the_indent_of_one_line_are_not_text_before_the_next_line_end(self) -> None:
         # The second line holds only its indent, so the line end below it
@@ -2822,6 +3201,19 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, 80), text)
         self.assertEqual(reflow("> # h\n    >a\nb\nc\n\nd\ne\n", 80), "> # h\n    >a\nb\nc\n\nd e\n")
+        # markdown-it reads "~~~" in "    > ~~~" as a fence in the quote, so
+        # "> > " below it is code text "> " with its trailing space.
+        # The same holds for a fence past a list marker, and for a fence on
+        # a second such line.
+        for text in (
+            ">     x\n    > ~~~\n> > ",
+            "> x\n    > ~~~\n> > \n",
+            ">     x\n    > <pre>\n> > ",
+            "> x\n    > - ~~~\n>   > ",
+            "> x\n    > a\n    > ~~~\n> > ",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 8), text)
         # Through the lazy line "b", the quote goes on for markdown-it, so it
         # reads "    > # x" as a heading in the quote, where GitHub reads
         # text of the paragraph "a b".
@@ -3848,6 +4240,18 @@ class BlockTests(unittest.TestCase):
         rows = "Key: a |\n  :---\nKey: v\nsee " + long + "\n"
         self.assertTrue(reflow("- x\nend\n" + rows).endswith("\n" + rows))
 
+    def test_long_line_of_words_that_start_blocks_takes_linear_time(self) -> None:
+        # Each break of the line would start a block: "-" makes a list item
+        # or a rule. The search for an earlier break tries a bounded number
+        # of breaks, so the run time grows in a linear way also when the
+        # width grows with the line. No break helps, so the lines stay.
+        make = lambda count: "a" + " -" * count + "\n"  # noqa: E731
+        self.assertEqual(linear_reflow(self, make, 2000, lambda count: 2 * count), make(2000))
+        # A break up to 32 words back still helps. One more word back, the
+        # lines stay.
+        self.assertEqual(reflow("a b" + " -" * 32 + " c", width=66), "a\nb" + " -" * 32 + "\nc")
+        self.assertEqual(reflow("a b" + " -" * 33 + " c", width=68), "a b" + " -" * 33 + " c")
+
     def test_many_lazy_lines_take_linear_time(self) -> None:
         # Each line is a lazy continuation line, and the lines below it stay
         # as they are. The script finds the end of those lines once.
@@ -3858,6 +4262,29 @@ class BlockTests(unittest.TestCase):
         # quote above. The script reads the lines below the first quote for
         # a reference definition once.
         self.assertEqual(linear_reflow(self, lambda count: "> alpha\nbeta\n" * count, 2000), "> alpha\nbeta\n" * 2000)
+
+    def test_long_quote_line_above_many_lazy_lines_takes_linear_time(self) -> None:
+        # inside_spans() reads the text of the quote line above each lazy
+        # line. That text stays the same for all the lazy lines, so it is
+        # read once.
+        linear_reflow(self, lambda count: "> " + " " * count + "x\n" + "y\n" * count, 6000)
+
+    def test_tag_with_many_non_breaking_spaces_takes_linear_time(self) -> None:
+        # For markdown-it, a non-breaking space in a tag can be white space
+        # or a character of an attribute value without quotes. The test for
+        # a tag of type 7 reads each character once, with no search through
+        # the ways to split a run of such spaces.
+        linear_reflow(self, lambda count: "<x a=x" + " b" * count + "!\n\ny\n", 4000)
+        tag = script.MARKDOWN_IT_HTML[1]
+        for text, expected in (
+            ("<x a=x !>", True),
+            ("<x a= x>", True),
+            ("<x a=x b a=x/>", True),
+            ("<x a=x b a=x`>", False),
+            ("<x a='b'c>", False),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(tag(text), expected)
 
     def test_many_tag_lines_above_headings_take_linear_time(self) -> None:
         # "<span>a</span>" starts no HTML block, and the heading below it
