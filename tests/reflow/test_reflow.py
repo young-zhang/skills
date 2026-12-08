@@ -258,6 +258,20 @@ class WrapTests(unittest.TestCase):
         self.assertIn(span, result)
         self.assertEqual(words(result), words(text))
 
+    def test_code_span_across_the_end_of_a_quote_stays(self) -> None:
+        # The code span "`" ... "`" goes from the quote into the lazy line
+        # below it, "end `", so its two spaces stay.
+        for text, width in (
+            ("> x\n> Key: a`\n> text a  b\nend ` end", 10),
+            ("> x\n> Key: a`\n> text a  b c d e f\nend ` end", 10),
+            ("- > x\n  > Key: a`\n  >   test a  b\n end ` end", 13),
+            ("- > x <!-- a -->\n  > Key: a`\n  >   test a  b\n end ` <!-- b --> end", 13),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, width=width), text)
+        # A link title that goes on in the lazy lines still wraps.
+        self.assertEqual(reflow('> [x](url "a\nb\nc")', width=6), '> [x](url\n> "a\nb\nc")')
+
     def test_wikilink_with_spaces_stays_on_one_line(self) -> None:
         link = "[[Some Page Name With Spaces|alias text]]"
         result = reflow("aaaa " * 12 + "see " + link + " for details.")

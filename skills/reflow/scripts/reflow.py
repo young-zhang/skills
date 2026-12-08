@@ -2026,7 +2026,10 @@ def fenced_code_lines(lines: list[str], marked: list[bool]) -> set[int]:
 
 
 def inside_spans(
-    lines: list[str], open_elements: dict[str, set[int]] | None = None, document: bool = False
+    lines: list[str],
+    open_elements: dict[str, set[int]] | None = None,
+    document: bool = False,
+    code_inside: set[int] | None = None,
 ) -> set[int]:
     """Return the indexes of the lines below the first line of a code span,
     an HTML tag, a link title (from its destination on), a "code" or a "pre"
@@ -2046,6 +2049,12 @@ def inside_spans(
     With ``document``, ``lines`` are the lines of a whole document, and a
     line of a fenced code block that both parsers read (see
     fenced_code_lines()) holds no such start tag.
+
+    When ``code_inside`` is a set, the function adds to it the indexes of
+    the lines below the first line of a code span, or of the text from a
+    link target with a "`" on, or of a region where HTML or a URL holds a
+    "`" (see first_backtick_target(), html_holds_backtick(), and
+    url_holds_backtick()).
     """
     inside: set[int] = set()
     # The lines of one paragraph in a quote stay together: a code span can
@@ -2194,6 +2203,12 @@ def inside_spans(
                 above = bisect.bisect_right(starts, first) - 1
                 below = bisect.bisect_right(starts, last - 1) - 1
                 inside.update(range(start + above + 1, start + below + 1))
+            if code_inside is not None:
+                code_marks = [(first, last) for first, last, _ in code_spans]
+                for first, last in code_marks + ([(target, len(text))] if target >= 0 else []):
+                    above = bisect.bisect_right(starts, first) - 1
+                    below = bisect.bisect_right(starts, last - 1) - 1
+                    code_inside.update(range(start + above + 1, start + below + 1))
     return inside
 
 
@@ -4488,7 +4503,12 @@ def reflow_lines(
     table_reach: dict[int, int] = {}
     finder = LineFinder(lines)
     open_elements: dict[str, set[int]] = {"code": set(), "pre": set()}
-    spanned = inside_spans(lines, open_elements, quote_depth == 0)
+    # A block stays as it is when a code span crosses its end too: the
+    # reflow of a quote reads the text of the quote without the lazy lines
+    # below it, so it does not see the end of a code span there, as in
+    # "> Key: a`", "> text a  b", "end `".
+    code_spanned: set[int] = set()
+    spanned = inside_spans(lines, open_elements, quote_depth == 0, code_spanned)
     # A block with a line that can be text of a "code" or a "pre" element in
     # HTML that starts in a block above stays as it is (see
     # raw_code_reach()). The block of the start tag keeps the text of the
@@ -4582,7 +4602,14 @@ def reflow_lines(
         # A new first line "---" or "+++" at the start of the document would
         # open frontmatter.
         opens = quote_depth == 0 and i == 0 and new is not None and bool(new) and new[0].strip() in ("---", "+++")
-        stays = i < frozen or j > markdown_it_only or i in spanned or opens or raw_reach[j] > raw_reach[i]
+        stays = (
+            i < frozen
+            or j > markdown_it_only
+            or i in spanned
+            or j in code_spanned
+            or opens
+            or raw_reach[j] > raw_reach[i]
+        )
         if new is None or new == lines[i:j] or stays or (selected and not selected(i, j)):
             keep(i, j)
         else:
