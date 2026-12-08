@@ -2223,16 +2223,20 @@ def inside_spans(
                 target = 0
             if target >= 0:
                 spans.append((target, len(text)))
-            for first, last in spans + raw_code_spans(text) + image_alt_spans(text):
-                above = bisect.bisect_right(starts, first) - 1
-                below = bisect.bisect_right(starts, last - 1) - 1
-                inside.update(range(start + above + 1, start + below + 1))
+            spans += raw_code_spans(text) + image_alt_spans(text)
+            if not spans:
+                continue
+            # The row of each offset in ``text``. A search in ``starts`` for
+            # each span would take more than linear time for many spans.
+            rows: list[int] = []
+            for row, line in enumerate(part):
+                rows += [row] * (len(line) + 1)
+            for first, last in spans:
+                inside.update(range(start + rows[first] + 1, start + rows[max(last - 1, first)] + 1))
             if code_inside is not None:
                 code_marks = [(first, last) for first, last, _ in code_spans]
                 for first, last in code_marks + ([(target, len(text))] if target >= 0 else []):
-                    above = bisect.bisect_right(starts, first) - 1
-                    below = bisect.bisect_right(starts, last - 1) - 1
-                    code_inside.update(range(start + above + 1, start + below + 1))
+                    code_inside.update(range(start + rows[first] + 1, start + rows[max(last - 1, first)] + 1))
     return inside
 
 

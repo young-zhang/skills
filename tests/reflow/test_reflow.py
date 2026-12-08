@@ -597,6 +597,18 @@ class WrapTests(unittest.TestCase):
         self.assertTrue(result.endswith("\n\nalpha beta gamma `c`\n"))
         self.assertEqual(reflow(result, width=10), result)
 
+    def test_spans_over_many_lines_find_their_lines_in_linear_time(self) -> None:
+        # inside_spans() finds the line of each end of a span in a table of
+        # the rows of the text. A binary search for each of n spans would
+        # take time in proportion to n log n.
+        lines = ["x"] + ["`a` b `c` d", "e `f", "g` h"] * 200
+        code_inside: set[int] = set()
+        with unittest.mock.patch.object(script.bisect, "bisect_right", wraps=script.bisect.bisect_right) as spy:
+            inside = script.inside_spans(lines, {"code": set(), "pre": set()}, True, code_inside)
+        self.assertEqual(spy.call_count, 0)
+        self.assertEqual(inside, set(range(3, len(lines), 3)))
+        self.assertEqual(code_inside, inside)
+
     def test_many_html_code_start_tags_take_linear_time(self) -> None:
         result = linear_reflow(self, lambda count: "x <code>" * count, 5000)
         self.assertEqual(reflow(result), result)
