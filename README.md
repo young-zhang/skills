@@ -14,6 +14,7 @@
   - [Planning and prompts](#planning-and-prompts)
   - [Coding workflow and review](#coding-workflow-and-review)
   - [Utilities and setup](#utilities-and-setup)
+  - [Learning](#learning)
   - [ponytail skills](#ponytail-skills)
   - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
@@ -285,6 +286,12 @@ does not start on its own. You must invoke it by name.
 | `reflow`           | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `setup-playwright` | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `update-global`    | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
+
+### Learning
+
+| Skill            | What it does                                                            | Source                                                                             | License |
+| ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
+| `socratic-tutor` | Teaches a topic by asking questions, with a skill map and a final test. | Jane Street, [janestreet/agent_skills](https://github.com/janestreet/agent_skills) | MIT     |
 
 ### ponytail skills
 
