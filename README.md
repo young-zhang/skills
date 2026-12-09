@@ -15,6 +15,7 @@
   - [Coding workflow and review](#coding-workflow-and-review)
   - [Utilities and setup](#utilities-and-setup)
   - [Learning](#learning)
+  - [Writing](#writing)
   - [ponytail skills](#ponytail-skills)
   - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
@@ -292,6 +293,12 @@ does not start on its own. You must invoke it by name.
 | Skill            | What it does                                                            | Source                                                                             | License |
 | ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
 | `socratic-tutor` | Teaches a topic by asking questions, with a skill map and a final test. | Jane Street, [janestreet/agent_skills](https://github.com/janestreet/agent_skills) | MIT     |
+
+### Writing
+
+| Skill    | What it does                                                         | Source                                                          | License |
+| -------- | -------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
+| `unslop` | Removes AI writing patterns from text. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
 
 ### ponytail skills
 

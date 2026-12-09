@@ -95,11 +95,16 @@ If several match, list them and ask the user to pick.
    `AGENTS.md`), `<target>` is `skills/<group>/<skill-name>`. Otherwise it is
    `skills/<skill-name>`. Do not create a group folder unless the user asks
    for one: a new group folder needs a change in two plugin manifests.
-5. Find the license: first in `<dir>`, then at the repository root
-   (`LICENSE*`, `COPYING*`). If there is no such file, look for the license in
-   the repository README. Name the SPDX identifier of the license. If it does
-   not allow redistribution and modification, say so and stop. Two cases have
-   no license text to copy in step 6:
+5. Find the license file (`LICENSE*`, `COPYING*`): first in `<dir>`, then in
+   each parent directory of `<dir>`, up to and including the repository root.
+   Use the first directory that has one. In a repository that holds several
+   plugins, the license file is often in the plugin directory, for example
+   `pstack/LICENSE` for the skill `pstack/skills/unslop/`. If the file is not in
+   `<dir>`, add its upstream path to the `License:` entry of `UPSTREAM.md` in
+   step 6. If there is no such file, look for the license in the repository
+   README. Name the SPDX identifier of the license. If it does not allow
+   redistribution and modification, say so and stop. Two cases have no license
+   text to copy in step 6:
    - The README states the license but does not hold its text. Write
      `<SPDX> (see UPSTREAM.md)` in place of `<SPDX> (see LICENSE)` in step 4.
      In `UPSTREAM.md`, the `License:` entry is `<SPDX>. The upstream README
@@ -110,8 +115,9 @@ If several match, list them and ask the user to pick.
      `none stated upstream, treated as MIT`: write it in place of
      `<SPDX> (see LICENSE)` in step 4, and as the whole `License:` entry of
      `UPSTREAM.md` in step 6.
-6. Find required notices: `NOTICE*` files in `<dir>` and at the repository
-   root, and copyright or attribution lines in the skill files.
+6. Find required notices: `NOTICE*` files in `<dir>` and in each parent
+   directory of `<dir>` up to the repository root, and copyright or attribution
+   lines in the skill files.
 7. Find what a portable copy needs. Report each item:
    - `disable-model-invocation: true` in the frontmatter: Claude Code,
      Antigravity, and Copilot CLI honor it. Codex CLI ignores it, so the
