@@ -7,7 +7,7 @@ If this task was already swept in this thread or its plan, reuse that ledger and
 ## Sources, in order
 
 1. **The request and every message it links.** Read each linked message in full: a Slack permalink means the whole thread, an email means the whole conversation, a call means its transcript. Count the separate asks into an **ask ledger** (below).
-2. **The task record.** Read the task in the tracker that the user works with, such as Linear or Asana: description, decisions, notes, and attachments.
+2. **The task record.** Read the task in the tracker that the user works with, such as Linear or Asana: description, decisions, notes, attachments, the resources of its organization and project, and people's contact preferences.
 3. **Client threads and transcripts the task links**, including earlier feedback rounds and answers the client already gave.
 4. **Earlier agent threads on the same work.** Find them by the task's linked handoffs first, then by ticket ID, branch, or PR in thread titles and messages, most recent first. Read what they decided, tried, and left open.
 5. **The code as it is now.** Fetch, then compare the checkout with the branch the work targets (`git status`, `git log HEAD..origin/<base>`), and read that revision (`git show origin/<base>:<path>`) when the checkout is behind; do not discard local changes to catch up. A checkout that is behind gives wrong answers. When repo docs and live configuration disagree, live configuration wins.
