@@ -10,7 +10,7 @@ Reach enough shared understanding to choose and execute the next useful step. Op
 
 ## Start from available context
 
-Read the request, relevant prior answers, and supplied evidence before asking questions. Investigate factual questions through available code, documents, measurements, or research when proportionate; reserve human questions for intent, priorities, trade-offs, or facts you cannot establish. An inaccessible source remains unavailable, not evidence for a convenient default.
+Read the request, relevant prior answers, and supplied evidence before asking questions. The [context sweep](references/context-sweep.md) lists where to look, how to keep an ask ledger, and which choices to confirm before building. Investigate factual questions through available code, documents, measurements, or research when proportionate; reserve human questions for intent, priorities, trade-offs, or facts you cannot establish. An inaccessible source remains unavailable, not evidence for a convenient default.
 
 Choose the starting point that fits the context:
 
