@@ -15,6 +15,7 @@
   - [Coding workflow and review](#coding-workflow-and-review)
   - [Utilities and setup](#utilities-and-setup)
   - [Learning](#learning)
+  - [Writing](#writing)
   - [ponytail skills](#ponytail-skills)
   - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
@@ -272,6 +273,7 @@ does not start on its own. You must invoke it by name.
 
 | Skill           | What it does                                                                  | Source                                                                   | License |
 | --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| `blast-radius`  | Finds what a change can break outside its diff. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
 | `codex-consult` | Asks the Codex CLI for a read-only second opinion on one question.            | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
 | `commit-often`  | Does a task as small commits that Codex checks. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 | `duel-review`   | Claude and the Codex CLI each review a PR or GitLab MR, then debate.          | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
@@ -292,6 +294,12 @@ does not start on its own. You must invoke it by name.
 | Skill            | What it does                                                            | Source                                                                             | License |
 | ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
 | `socratic-tutor` | Teaches a topic by asking questions, with a skill map and a final test. | Jane Street, [janestreet/agent_skills](https://github.com/janestreet/agent_skills) | MIT     |
+
+### Writing
+
+| Skill    | What it does                                                         | Source                                                          | License |
+| -------- | -------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
+| `unslop` | Removes AI writing patterns from text. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
 
 ### ponytail skills
 

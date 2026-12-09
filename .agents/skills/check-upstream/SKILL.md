@@ -113,17 +113,21 @@ For each skill, with `<dir>` as the upstream skill directory:
    `git -C <up> log --format="%h %ad %s" --date=short --diff-filter=DR -1 <ref> -- <dir>`.
    Report whether it was moved or deleted.
 4. Read the full change: `git -C <up> diff <commit> <ref> -- <dir>`.
-5. Find the upstream license file: first in `<dir>`, then at the repository
-   root (`LICENSE*`, `COPYING*`, `NOTICE*`). Compare it at `<ref>` with the
-   copy in `skills/<skill-name>/`. A changed or removed license is always
-   reported first, because it decides whether the skill may stay here. A
-   skill can have no license file on either side: the `License:` line of its
-   `UPSTREAM.md` then says so, and that state is not a change. A license file
-   that upstream added since the recorded commit is a changed license. When
-   the skill has no local license file, also read the upstream README at
-   `<ref>`. Compare the license that it states, or the fact that it states
-   none, with the `License:` line. A license that was added, changed, or
-   removed there is a changed license.
+5. Find the upstream license file (`LICENSE*`, `COPYING*`): first in `<dir>`,
+   then in each parent directory of `<dir>`, up to and including the repository
+   root. Use the first directory that has one. In a repository that holds
+   several plugins, the license file is often in the plugin directory, for
+   example `pstack/LICENSE` for the skill `pstack/skills/unslop/`. Also find the
+   `NOTICE*` files in `<dir>` and in each of these parent directories. Compare
+   each file at `<ref>` with the copy in `skills/<skill-name>/`. A changed or
+   removed license is always reported first, because it decides whether the
+   skill may stay here. A skill can have no license file on either side: the
+   `License:` line of its `UPSTREAM.md` then says so, and that state is not a
+   change. A license file that upstream added since the recorded commit is a
+   changed license. When the skill has no local license file, also read the
+   upstream README at `<ref>`. Compare the license that it states, or the fact
+   that it states none, with the `License:` line. A license that was added,
+   changed, or removed there is a changed license.
 6. Compare each upstream file at the recorded commit
    (`git -C <up> show <commit>:<path>`) with the local file. Every difference
    must appear in the `## Changes` list of `UPSTREAM.md`. Report any
