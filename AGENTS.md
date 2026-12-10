@@ -254,6 +254,13 @@ by hand:
    not meet that rule.
 8. Set the `license` frontmatter field in `SKILL.md`, for example
    `license: Apache-2.0 (see LICENSE)`.
+9. Find the other skills that the skill depends on: each skill that its files
+   refer to by name, and each skill that those skills refer to. For each one
+   that this repository does not have, decide whether to import it with these
+   steps. Under "Not copied" in `UPSTREAM.md`, list each one that you do not
+   import, with the file that refers to it. If the `UPSTREAM.md` of a skill in
+   this repository says that the new skill is missing, update that text.
+   `/import-skill` finds these dependencies and asks which ones to import.
 
 ## Versions and releases
 

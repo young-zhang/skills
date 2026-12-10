@@ -1,6 +1,6 @@
 ---
 name: import-skill
-description: Imports a skill from another project into skills/ with its license, required notices, UPSTREAM.md, checkout key, and .env.example line, following the adapted-skill rules in AGENTS.md. Use when asked to import, copy, adopt, or port a third-party skill into this repository. Works only in the Young's Skills repository.
+description: Imports a skill from another project into skills/ with its license, required notices, UPSTREAM.md, checkout key, and .env.example line, following the adapted-skill rules in AGENTS.md. Lists the skills that it depends on and that this repository does not have, and offers to import them. Use when asked to import, copy, adopt, or port a third-party skill into this repository. Works only in the Young's Skills repository.
 argument-hint: "[skill description, with the local checkout path if you have one]"
 disable-model-invocation: true
 ---
@@ -131,6 +131,42 @@ If several match, list them and ask the user to pick.
      copy.
    - Rules in the license about changed files, such as section 4(b) of the
      Apache License 2.0.
+8. Find the skills that this skill depends on. A skill depends on another
+   skill when one of its files tells the agent to run, read, or follow that
+   skill, or only mentions it.
+   1. List the other skills in the upstream repository: the directories of
+      the `SKILL.md` files at `<ref>`.
+   2. Search all the files of `<dir>`, the frontmatter included, for each of
+      those names in any form: as plain words, in backticks, in bold, after a
+      `/`, or before the word "skill". A name with a prefix, such as
+      `principle-prove-it-works`, can also appear without the prefix
+      (`prove-it-works`), or as the words of a title ("the Laziness
+      Protocol" for `principle-laziness-protocol`). Read each match in its
+      sentence. "Use why for motivation" refers to the skill `why`. "how" in
+      "how it works" is an ordinary word, not a reference.
+   3. For each skill found, check whether this repository already has it: a
+      skill in `skills/`, in a group folder, or in `.agents/skills/`, whose
+      `UPSTREAM.md` has the same repository and source path.
+   4. Do steps 2 and 3 again for each skill found, also for a skill that
+      this repository already has, until no new skill appears. A skill that
+      this repository has can depend on a skill that it does not have.
+      Search each skill once, so that skills that refer to each other do not
+      make a loop. A dependency of a dependency is also a dependency.
+   5. Find each file outside `<dir>` that the skill reads or writes, such as
+      a user config file, and the upstream skill or document that creates
+      it.
+
+   Report each skill that this repository does not have:
+   - The skill that refers to it, with the file and line.
+   - Required or optional: required when the referring skill tells the agent
+     to run or follow it; optional when it only mentions it.
+   - Direct or indirect: direct when `<dir>` refers to it; indirect when only
+     another dependency refers to it.
+   - Its number of files and lines.
+   - Whether it sets `disable-model-invocation: true`. Claude Code and Codex
+     CLI do not let the agent invoke such a skill with the skill tool of the
+     harness. The agent can only read its `SKILL.md` file and follow it, or
+     the user can run it.
 
 ## 4. Plan the changes
 
@@ -158,6 +194,19 @@ Show the plan and stop until the user confirms it:
 - Every file to copy, and every change from step 4.
 - The checkout key, and whether `.env.example` already has it.
 - The flagged items from step 3.
+- The dependency report from step 3, item 8. If it lists a skill, say that
+  the import leaves out these dependencies, and offer to import them. Ask
+  which ones to import, with the question tool of the harness if it has
+  one, for example `AskUserQuestion` in Claude Code or `request_user_input`
+  in Codex CLI. Give the choices that fit, for example: all missing
+  dependencies, only the direct ones, or none. For each choice, give the
+  number of skills and lines that it adds. Do not leave this question out,
+  also when you recommend "none".
+
+For each dependency that the user picks, do steps 3 to 5 in the same run.
+Keep one list of the skills to import and one list of the skills already
+searched, and search each skill once. Confirm the combined plan. Then do
+step 6 for each skill.
 
 ## 6. Write the files
 
@@ -185,7 +234,7 @@ Show the plan and stop until the user confirms it:
    ## Changes
 
    - <one entry for each change from step 4>
-   - Not copied: <upstream files left out, if any>
+   - Not copied: <upstream files left out, if any, and each dependency from step 3 that this repository does not have, with the file that refers to it>
    ```
 
 5. If `.env.example` has no line for the key, add these two lines at the end
@@ -203,9 +252,12 @@ Show the plan and stop until the user confirms it:
    a checkout; if they give a path, add it the same way.
 7. Add a row for the skill to the "Skills" section of `README.md`. Follow
    "README" in `AGENTS.md` for the table, the columns, and the order.
-8. Run the checks in "Checks before a commit" in `AGENTS.md`.
-9. Show `git status --short` and `git diff --stat`. Say what remains for the
-   user: review the diff, set the version, and commit.
+8. If the `UPSTREAM.md` of another skill in this repository says that the
+   new skill is missing, update that text: the skill is now in `<target>/`.
+9. Run the checks in "Checks before a commit" in `AGENTS.md`.
+10. Show `git status --short` and `git diff --stat`. Say what remains for
+    the user: review the diff, set the version, and commit. List the
+    dependencies from step 3 that are still missing.
 
 ## 7. Clean up
 
