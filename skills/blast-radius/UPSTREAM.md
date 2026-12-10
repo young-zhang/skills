@@ -22,7 +22,7 @@ Lauren Tan, in the Cursor plugins repository.
   invoked, as upstream intends.
 - Not copied: the `pstack` plugin manifests (`pstack/plugin.json` and
   `pstack/.cursor-plugin/plugin.json`), `pstack/README.md`, and the other
-  `pstack` skills. `SKILL.md` refers to the `pstack` skills `how`, `why`, and
-  `arena`, which this repository does not have, and to `unslop`, which is in
-  `skills/unslop/`. The `yz` plugin manifests in this repository package the
-  skill instead.
+  `pstack` skills. `SKILL.md` refers to the `pstack` skill `arena`, which this
+  repository does not have, and to the `pstack` skills `how`, `why`, and
+  `unslop`, which are in `skills/how/`, `skills/why/`, and `skills/unslop/`. The
+  `yz` plugin manifests in this repository package the skill instead.
