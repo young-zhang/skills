@@ -135,9 +135,10 @@ For each skill, with `<dir>` as the upstream skill directory:
 7. Find the skills that the skill depends on, direct and indirect, with
    step 3, item 8 of `.agents/skills/import-skill/SKILL.md`. Do this twice:
    once at `<ref>` and once at the recorded commit. Each time, keep each
-   skill that this repository does not have and that the skill or a skill
-   in this repository refers to. List each one kept at `<ref>`. Mark it as
-   new if it was not kept at the recorded commit.
+   skill that this repository does not have and that the skill refers to,
+   directly or through a chain of skills that this repository has. Use the
+   skills that this repository has now for both commits. List each one kept
+   at `<ref>`. Mark it as new if it was not kept at the recorded commit.
 
 ## 4. Report
 

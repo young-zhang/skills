@@ -238,8 +238,14 @@ step 6 for each skill.
    ## Changes
 
    - <one entry for each change from step 4>
-   - Not copied: <upstream files left out, if any, and each skill from step 3 that this repository does not have and that this skill or a skill in this repository refers to, with the file that refers to it>
+   - Not copied: <upstream files left out, if any, and each skill that is still missing after this import and that this skill refers to, directly or through a chain of skills that this repository has after this import, with the file that refers to the missing skill>
    ```
+
+   For example, `blast-radius` refers to `arena`, which this repository has,
+   and `arena` refers to `poteto-mode`, which it does not have. List
+   `poteto-mode` for `blast-radius`. `technical-writing` refers to `swarm`,
+   which this repository does not have, and `swarm` refers to `poteto-mode`.
+   List `swarm` for `technical-writing`, but not `poteto-mode`.
 
 5. If `.env.example` has no line for the key, add these two lines at the end
    of the file, after exactly one blank line:
