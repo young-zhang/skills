@@ -132,6 +132,13 @@ For each skill, with `<dir>` as the upstream skill directory:
    (`git -C <up> show <commit>:<path>`) with the local file. Every difference
    must appear in the `## Changes` list of `UPSTREAM.md`. Report any
    difference that is not listed, because an update would erase it.
+7. Find the skills that the skill depends on, direct and indirect, with
+   step 3, item 8 of `.agents/skills/import-skill/SKILL.md`. Do this twice:
+   once at `<ref>` and once at the recorded commit. Each time, keep each
+   skill that this repository does not have and that the skill refers to,
+   directly or through a chain of skills that this repository has. Use the
+   skills that this repository has now for both commits. List each one kept
+   at `<ref>`. Mark it as new if it was not kept at the recorded commit.
 
 ## 4. Report
 
@@ -151,8 +158,14 @@ Flag any upstream change that adds a script, a network call, a new tool
 permission, or a new dependency. The user must review those before taking
 them.
 
-Then ask which skills to update, and whether to add any missing
-`Checkout key:` or `.env.example` lines. Stop and wait for the answer.
+List the dependency skills from step 3, item 7, that this repository does not
+have, with the skill that refers to each one, and mark the new ones. Offer to
+import them.
+
+Then ask which skills to update, which missing dependency skills to import,
+and whether to add any missing `Checkout key:` or `.env.example` lines. Stop
+and wait for the answer. Import each dependency skill that the user picks
+with steps 3 to 6 of `.agents/skills/import-skill/SKILL.md`.
 
 ## 5. Update the skills the user picked
 
@@ -174,7 +187,8 @@ For each picked skill:
    sentence above its group table. Follow "README" in `AGENTS.md`.
 4. In `UPSTREAM.md`, set `Commit:` to the new SHA and its commit date
    (`git -C <up> log -1 --format="%H (%ad)" --date=short <ref>`). Update
-   `## Changes` if an entry changed.
+   `## Changes` if an entry changed. In its `Not copied:` entry, update the
+   list of dependency skills that this repository does not have.
 5. If the skill's description changed, update its row in the "Skills" section of
    `README.md`.
 6. Run the checks in "Checks before a commit" in `AGENTS.md`.
