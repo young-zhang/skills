@@ -132,11 +132,12 @@ For each skill, with `<dir>` as the upstream skill directory:
    (`git -C <up> show <commit>:<path>`) with the local file. Every difference
    must appear in the `## Changes` list of `UPSTREAM.md`. Report any
    difference that is not listed, because an update would erase it.
-7. Find the full set of skills that the skill depends on, direct and
-   indirect, with step 3, item 8 of `.agents/skills/import-skill/SKILL.md`.
-   Do this twice: once at `<ref>` and once at the recorded commit. List each
-   skill in the set at `<ref>` that this repository does not have. Mark it
-   as new if it is not in the set at the recorded commit.
+7. Find the skills that the skill depends on, direct and indirect, with
+   step 3, item 8 of `.agents/skills/import-skill/SKILL.md`. Do this twice:
+   once at `<ref>` and once at the recorded commit. Each time, keep each
+   skill that this repository does not have and that the skill or a skill
+   in this repository refers to. List each one kept at `<ref>`. Mark it as
+   new if it was not kept at the recorded commit.
 
 ## 4. Report
 

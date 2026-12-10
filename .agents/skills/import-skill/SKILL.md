@@ -135,12 +135,8 @@ If several match, list them and ask the user to pick.
 8. Find the skills that this skill depends on. A skill depends on another
    skill when one of its files tells the agent to run, read, or follow that
    skill, or only mentions it.
-   1. List the other skills in the upstream repository: the directories of
-      the `SKILL.md` files at `<ref>`. When several of them have the same
-      name, for example a plugin and an adapted copy of it, keep only the
-      one whose path shares the most leading directories with `<dir>`. If
-      two copies tie, list both in the report and ask the user which one
-      is the dependency.
+   1. List the names of the other skills in the upstream repository: the
+      directories of the `SKILL.md` files at `<ref>`.
    2. Search all the files of `<dir>`, the frontmatter included, for each of
       those names in any form: as plain words, in backticks, in bold, after a
       `/`, or before the word "skill". A name with a prefix, such as
@@ -148,11 +144,16 @@ If several match, list them and ask the user to pick.
       (`prove-it-works`), or as the words of a title ("the Laziness
       Protocol" for `principle-laziness-protocol`). Read each match in its
       sentence. "Use why for motivation" refers to the skill `why`. "how" in
-      "how it works" is an ordinary word, not a reference.
+      "how it works" is an ordinary word, not a reference. When a name that
+      matches has several upstream copies, for example in a plugin and in an
+      adapted copy of it, the dependency is the copy whose path shares the
+      most leading directories with `<dir>`. If two copies tie, list both in
+      the report and ask the user which one is the dependency.
    3. For each skill found, check whether this repository already has it: a
-      skill in `skills/`, in a group folder, or in `.agents/skills/`, whose
-      `UPSTREAM.md` has the same repository and source path.
-   4. Do steps 1 to 3 again for each skill found, with its upstream
+      skill in `skills/` or in a group folder, whose `UPSTREAM.md` has the
+      same repository and source path. A skill in `.agents/skills/` does not
+      count, because the plugin does not package it.
+   4. Do steps 2 and 3 again for each skill found, with its upstream
       directory in place of `<dir>`, also for a skill that this repository
       already has, until no new skill appears. A skill that this repository
       has can depend on a skill that it does not have. Search each skill
@@ -237,7 +238,7 @@ step 6 for each skill.
    ## Changes
 
    - <one entry for each change from step 4>
-   - Not copied: <upstream files left out, if any, and each dependency from step 3 that this repository does not have, with the file that refers to it>
+   - Not copied: <upstream files left out, if any, and each skill from step 3 that this repository does not have and that this skill or a skill in this repository refers to, with the file that refers to it>
    ```
 
 5. If `.env.example` has no line for the key, add these two lines at the end

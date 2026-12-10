@@ -257,10 +257,12 @@ by hand:
 9. Find the other skills that the skill depends on: each skill that its files
    refer to by name, and each skill that those skills refer to. For each one
    that this repository does not have, decide whether to import it with these
-   steps. Under "Not copied" in `UPSTREAM.md`, list each one that you do not
-   import, with the file that refers to it. If the `UPSTREAM.md` of a skill in
-   this repository says that the new skill is missing, update that text.
-   `/import-skill` finds these dependencies and asks which ones to import.
+   steps. Under "Not copied" in `UPSTREAM.md`, list each skill that you do not
+   import and that the skill or a skill in this repository refers to, with the
+   file that refers to it. The dependencies of a skill that is not imported do
+   not go in the list. If the `UPSTREAM.md` of a skill in this repository says
+   that the new skill is missing, update that text. `/import-skill` finds these
+   dependencies and asks which ones to import.
 
 ## Versions and releases
 
