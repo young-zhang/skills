@@ -13,6 +13,7 @@
 - [Skills](#skills)
   - [Planning and prompts](#planning-and-prompts)
   - [Coding workflow and review](#coding-workflow-and-review)
+  - [Engineering principles](#engineering-principles)
   - [Utilities and setup](#utilities-and-setup)
   - [Learning](#learning)
   - [Writing](#writing)
@@ -273,6 +274,7 @@ does not start on its own. You must invoke it by name.
 
 | Skill           | What it does                                                                  | Source                                                                   | License |
 | --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| `arena`         | Runs several agents on one task, then merges. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
 | `blast-radius`  | Finds what a change can break outside its diff. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
 | `codex-consult` | Asks the Codex CLI for a read-only second opinion on one question.            | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
 | `commit-often`  | Does a task as small commits that Codex checks. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
@@ -280,6 +282,15 @@ does not start on its own. You must invoke it by name.
 | `how`           | Explains how a part of the codebase works. Runs only when you invoke it.      | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
 | `pony-review`   | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 | `why`           | Explains design choices from commits and PRs. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
+
+### Engineering principles
+
+| Skill                                                | What it does                                                                             | Source                                                          | License |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
+| `principle-laziness-protocol`                        | Prefers the smallest change and deletion over new layers. Runs only when you invoke it.  | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
+| `principle-prove-it-works`                           | Verifies the real result before saying a task is done. Runs only when you invoke it.     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
+| `principle-redesign-from-first-principles`           | Redesigns for a new requirement instead of adding it on. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
+| `principle-separate-before-serializing-shared-state` | Gives each concurrent writer its own state before locking. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
 
 ### Utilities and setup
 
