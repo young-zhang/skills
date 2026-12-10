@@ -311,9 +311,10 @@ does not start on its own. You must invoke it by name.
 
 ### Writing
 
-| Skill    | What it does                                                         | Source                                                          | License |
-| -------- | -------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
-| `unslop` | Removes AI writing patterns from text. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
+| Skill               | What it does                                                                          | Source                                                          | License |
+| ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
+| `technical-writing` | Gives writing rules for docs, PRs, and commit messages. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
+| `unslop`            | Removes AI writing patterns from text. Runs only when you invoke it.                  | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
 
 ### ponytail skills
 

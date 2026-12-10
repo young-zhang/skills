@@ -30,7 +30,7 @@ Tan, in the Cursor plugins repository.
     These are in the directories of the same names in `skills/`.
   - `poteto-mode`, in Phase A, step 3: "Pick each subagent's reasoning level per
     the Subagents section of the **poteto-mode** skill." This repository does
-    not have it. It has 41 files and 4,681 lines, and it refers to more than 30
+    not have it. It has 41 files and 4,681 lines, and it refers to about 30
     other `pstack` skills that this repository does not have.
 
 ## Known limits
