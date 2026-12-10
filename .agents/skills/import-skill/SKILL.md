@@ -127,15 +127,20 @@ If several match, list them and ask the user to pick.
      Report the ones a harness ignores.
    - Scripts, network calls, tool permissions, and dependencies. The user must
      review these.
-   - Absolute paths, or paths outside `<dir>`. These break in an installed
-     copy.
+   - Absolute paths, or paths outside `<dir>`, such as a user config file.
+     These break in an installed copy. For a file that the skill reads, say
+     which upstream skill or document creates it.
    - Rules in the license about changed files, such as section 4(b) of the
      Apache License 2.0.
 8. Find the skills that this skill depends on. A skill depends on another
    skill when one of its files tells the agent to run, read, or follow that
    skill, or only mentions it.
    1. List the other skills in the upstream repository: the directories of
-      the `SKILL.md` files at `<ref>`.
+      the `SKILL.md` files at `<ref>`. When several of them have the same
+      name, for example a plugin and an adapted copy of it, keep only the
+      one whose path shares the most leading directories with `<dir>`. If
+      two copies tie, list both in the report and ask the user which one
+      is the dependency.
    2. Search all the files of `<dir>`, the frontmatter included, for each of
       those names in any form: as plain words, in backticks, in bold, after a
       `/`, or before the word "skill". A name with a prefix, such as
@@ -147,14 +152,12 @@ If several match, list them and ask the user to pick.
    3. For each skill found, check whether this repository already has it: a
       skill in `skills/`, in a group folder, or in `.agents/skills/`, whose
       `UPSTREAM.md` has the same repository and source path.
-   4. Do steps 2 and 3 again for each skill found, also for a skill that
-      this repository already has, until no new skill appears. A skill that
-      this repository has can depend on a skill that it does not have.
-      Search each skill once, so that skills that refer to each other do not
-      make a loop. A dependency of a dependency is also a dependency.
-   5. Find each file outside `<dir>` that the skill reads or writes, such as
-      a user config file, and the upstream skill or document that creates
-      it.
+   4. Do steps 1 to 3 again for each skill found, with its upstream
+      directory in place of `<dir>`, also for a skill that this repository
+      already has, until no new skill appears. A skill that this repository
+      has can depend on a skill that it does not have. Search each skill
+      once, so that skills that refer to each other do not make a loop. A
+      dependency of a dependency is also a dependency.
 
    Report each skill that this repository does not have:
    - The skill that refers to it, with the file and line.
