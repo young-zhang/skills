@@ -823,15 +823,11 @@ class WrapTests(unittest.TestCase):
         link = "[a](https://example.com/)"
         tail = NBSP + "`c  d` and more words in the line."
         wrapped = NBSP + "`c  d`\nand more words in\nthe line."
-        for start in (
-            link,
-            "!" + link,
-            "[a b](www.example.com)",
-            "[](HTTP://example.com/)",
-            "[a](https://www.example.com/)",
-        ):
+        for start in (link, "!" + link, "[](HTTP://example.com/)", "[a](https://www.example.com/)"):
             with self.subTest(start=start):
-                self.assertEqual(reflow(start + tail, width=20), start.replace(" ", "\n") + wrapped)
+                self.assertEqual(reflow(start + tail, width=20), start + wrapped)
+        # A line can end at a space in the label.
+        self.assertEqual(reflow("[a b](www.example.com)" + tail, width=20), "[a\nb](www.example.com)" + wrapped)
         text = "- one " + link + NBSP + "two" + NBSP + link + NBSP + "`c`" + NBSP + "three and more words."
         self.assertEqual(
             reflow(text, width=30),
