@@ -3951,6 +3951,32 @@ class BlockTests(unittest.TestCase):
         tail = "\n\n<div>\n$$\n> a\n> b\n</div>"
         self.assertEqual(reflow("- x\n\n  $$\n  a" + tail), "- x\n\n  $$ a" + tail)
 
+    def test_block_start_left_of_a_list_item_ends_a_math_block_in_it(self) -> None:
+        # "# h" and "- c" are left of the list item, and both parsers start a
+        # block at them, also directly below paragraph text. That ends the
+        # item, so the "$$" below closes no block of the item: it starts a
+        # paragraph outside the item. The lines of the code span are right
+        # of the block of that paragraph, and markdown-it keeps the indent
+        # of such a line in a code span, so they stay.
+        for text in (
+            "- a\n  $$\n# h\n$$\n  `x\n  y`\n",
+            "   - a\n     $$\n- c\n$$\n     `x\n     y`\n",
+            "- a\n  > - b\n  $$\n# h\n$$\n  `x\n  y`\n",
+            "> - a\n>   $$\n> # h\n> $$\n>   `x\n>   y`\n",
+            "1.   a\n     $$\n   # h\n$$\n     `x\n     y`\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # With no code span, the lines join the paragraph that "$$" starts.
+        self.assertEqual(reflow("- a\n  $$\n# h\n$$\n  x\n  y\n", 80), "- a\n  $$\n# h\n$$ x y\n")
+        # "b" starts no block, so it is lazy text of the item, and the math
+        # block goes on to the "$$" below it.
+        self.assertEqual(reflow("- a\n  $$\nb\n  $$\n  x\n  y\n", 80), "- a\n  $$\nb\n  $$\n  x y\n")
+        # The search from each opening line ends at "# h". It reads no line
+        # between them (see math_marks()), so many opening lines take linear
+        # time.
+        linear_reflow(self, lambda count: "- a\n" + "  $$x\n" * count + "# h\n$$\n  x\n  y\n", 2000)
+
     def test_dash_below_a_math_block_is_a_setext_underline(self) -> None:
         # markdown-it reads "$$a$$" as paragraph text, so "-" makes it a
         # heading, not a list item. The indented line below is code.

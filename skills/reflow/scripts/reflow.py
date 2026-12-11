@@ -5322,11 +5322,14 @@ def reflow_lines(
 
         ``least`` is the least indent of the lines from that line to
         ``lines[index]`` that have text and that are below a blank line, or
-        sys.maxsize. Such a line ends a list item whose text column is
-        right of its indent, so a search in that item ends there with no
-        closing line. The first call reads all the lines once, from the
-        last one up. So a search takes a few steps for each fence or raw
-        HTML block that it passes, and none for the other lines.
+        that have less than 4 columns of indent and start a block below
+        paragraph text (see starts_block_below_text()), or sys.maxsize.
+        Such a line ends a list item whose text column is right of its
+        indent, so a search in that item ends there with no closing line. A
+        line with 4 columns of indent or more can be lazy text of the
+        paragraph of the item. The first call reads all the lines once,
+        from the last one up. So a search takes a few steps for each fence
+        or raw HTML block that it passes, and none for the other lines.
         """
         if not math_mark_list:
             kind, at, least = 0, n, sys.maxsize
@@ -5337,7 +5340,9 @@ def reflow_lines(
                     kind, at, least = 1, k, sys.maxsize
                 elif starts_raw_region(lines[k]) and not (indent >= 4 and k <= first_item):
                     kind, at, least = 2, k, sys.maxsize
-                if text and (k == 0 or not lines[k - 1].strip(" \t")):
+                if text and (
+                    k == 0 or not lines[k - 1].strip(" \t") or (indent < 4 and starts_block_below_text(lines[k]))
+                ):
                     least = min(least, indent)
                 math_mark_list.append((kind, at, least))
             math_mark_list.reverse()
@@ -7585,9 +7590,12 @@ def reflow_lines(
                 # with 4 columns of indent opens no region: it is paragraph
                 # text or indented code. Below a region or a blank line, no
                 # paragraph is open, so a line left of the item ends the
-                # item: the block has no closing line. math_marks() gives
-                # the next line of each of these kinds from each line, so
-                # the search reads no other line.
+                # item: the block has no closing line. Below paragraph text,
+                # a line left of the item with less than 4 columns of indent
+                # ends the item when both parsers start a block at it (see
+                # starts_block_below_text()), as "# h" below "  $$" in
+                # "- a". math_marks() gives the next line of each of these
+                # kinds from each line, so the search reads no other line.
                 j = i + 1
                 in_paragraph = True
                 no_end = math_no_end.setdefault(item_column, set())
