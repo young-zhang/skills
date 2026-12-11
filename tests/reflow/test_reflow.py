@@ -3977,6 +3977,59 @@ class BlockTests(unittest.TestCase):
         # time.
         linear_reflow(self, lambda count: "- a\n" + "  $$x\n" * count + "# h\n$$\n  x\n  y\n", 2000)
 
+    def test_lines_below_a_math_block_that_changes_the_blocks_stay(self) -> None:
+        # Both parsers read the lines of a math block as Markdown, and the
+        # script reads no block in them. "> q" opens a quote, so the lines
+        # below the block are lazy text of it, and markdown-it keeps the
+        # indent of a lazy line in a code span. So the lines below the block
+        # stay as they are.
+        for text in (
+            "- a\n  $$\n  > q\n  $$\n  `x\n  y`\n",
+            "- a\n  $$\n  > $$\n  `x\n  y`\n",
+            "- a\n  $$\n  - > q\n  $$\n  `x\n  y`\n",
+            "$$\n> a\n$$\n-\n  a\nb\n    --",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # A line left of the list item ends the item below a heading, a
+        # setext underline, or indented code, where no paragraph is open.
+        # And a parser starts a list at "2. x" or at "+" left of the item.
+        # The lines below the block are then outside the item, so they stay.
+        for text in (
+            "- a\n  $$\n  # h\n$$\n  `x\n  y`\n",
+            "- a\n  $$\n  -\n$$\n  `x\n  y`\n",
+            "- a\n  $$\n  =\n$$\n  `x\n  y`\n",
+            "- a\n  $$\n2. x\n  $$\n  `x\n  y`\n",
+            "- a\n  $$\n+\n$$\n  `x\n  y`\n",
+            "- a\n  $$\n\n      code\n$$\n  `x\n  y`\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # A fence at the start of the text of a quote line or of a list
+        # item line can hold each line below it as code, so all the lines
+        # below stay.
+        for text in (
+            "$$\n> ```\n> $$\n> # h\n> x\n> y\n> ```\n",
+            "- a\n  $$\n  - ~~~\n    $$\n    x\n    y\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # Below a quote, the lines stay up to the end of the paragraph.
+        self.assertEqual(reflow("$$\na\n> 0\n$$\nb\nc\n\nd\ne\n", 80), "$$\na\n> 0\n$$\nb\nc\n\nd e\n")
+        # The lines "- y" and "=" of a formula are a list item and a setext
+        # underline for the parsers. With no line left of the list item, no
+        # quote, and no fence in the block, the lines below it wrap.
+        self.assertEqual(
+            reflow("1. a\n   $$\n   x\n   - y\n   =\n   $$\n   b\n   c\n", 80),
+            "1. a\n   $$\n   x\n   - y\n   =\n   $$\n   b c\n",
+        )
+        self.assertEqual(reflow("$$\na\n- 0\n$$\nb\nc\n", 80), "$$\na\n- 0\n$$\nb c\n")
+        # "  - y" holds a paragraph, so "$$" left of the list item is lazy
+        # text of it and ends no item. And "~~~" inside the text of a line
+        # opens no fence.
+        self.assertEqual(reflow("- a\n  $$\n  x\n  - y\n$$\n  b\n  c\n", 80), "- a\n  $$\n  x\n  - y\n$$\n  b c\n")
+        self.assertEqual(reflow("$$\nx\n- y ~~~ z\n$$\na\nb\n", 80), "$$\nx\n- y ~~~ z\n$$\na b\n")
+
     def test_dash_below_a_math_block_is_a_setext_underline(self) -> None:
         # markdown-it reads "$$a$$" as paragraph text, so "-" makes it a
         # heading, not a list item. The indented line below is code.
@@ -4034,7 +4087,7 @@ class BlockTests(unittest.TestCase):
         # With no span that goes on into them, the paragraph above wraps.
         for text, expected in (
             ("- a\n  ===\n    b |\n       code\n      ```\n", "- a\n  ===\n    b | code\n      ```\n"),
-            ("$$\n> a\n$$\n-\n  a\nb\n    --", "$$\n> a\n$$\n-\n  a b\n    --"),
+            ("$$\na\n$$\n-\n  a\nb\n    --", "$$\na\n$$\n-\n  a b\n    --"),
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), expected)

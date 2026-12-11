@@ -114,6 +114,12 @@ UNDERLINE_RE = re.compile(r"^(=+|-+)$")
 LIST_RE = re.compile(r"^([ \t]*)([-*+]|[0-9]{1,9}[.)])([ \t]+)(.*)$")
 # A line with a list marker and no text: an empty list item.
 MARKER_RE = re.compile(r"^[ \t]*([-*+]|[0-9]{1,9}[.)])[ \t]*$")
+# A quote marker at the start of a line, or at the start of the text of a
+# list item on the line, as in "> a" and "1. - > a".
+MATH_QUOTE_RE = re.compile(r"[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*>")
+# The characters of a fence at the start of the text of a quote line or of
+# a list item line, as in "> ```" and "- > ~~~".
+MATH_FENCE_RE = re.compile(r"[ \t]*(?:>[ \t]*|(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?:```|~~~)")
 # The start of a list item at a given index: its indent, its marker, and
 # the spaces and tabs after the marker. See item_columns().
 ITEM_START_RE = re.compile(r"([ \t]*)([-*+]|[0-9]{1,9}[.)])([ \t]*)")
@@ -2562,6 +2568,25 @@ def is_plain_text(line: str, width: int) -> bool:
         and not MARKER_RE.match(text)
         and not is_delimiter_row(line, 0)
     )
+
+
+def math_line_ends_text(line: str, column: int, width: int) -> bool:
+    """True if ``line``, a line of a math block in a list item with the
+    text column ``column``, can end the paragraph of the item or start a
+    list. Below such a line, a line left of the item can end the item: it
+    is lazy text only below paragraph text.
+
+    That is a blank line, and a line that is no paragraph text in any place
+    (see is_plain_text()), as a heading, a setext underline, or a list
+    item. A line that starts with "$$" is paragraph text. A list item at or
+    right of ``column`` whose text is paragraph text does not count: it
+    holds a paragraph, so a line left of it is lazy text of that paragraph,
+    as "$$" below "  - y" in "- a".
+    """
+    if is_plain_text(line, width) or line_kind([line], 0, width) == "math":
+        return False
+    item = LIST_RE.match(line)
+    return not (item and indent_columns(line) >= column and is_plain_text(item.group(4), width))
 
 
 def is_lazy_row(line: str) -> bool:
@@ -7645,6 +7670,39 @@ def reflow_lines(
                     and all(goes_on_in_quote(lines[k]) for k in range(i, j))
                 ):
                     quote_paragraph_end = j
+                # Both parsers read the lines of the block as Markdown, and
+                # the script reads no block in them. So the lines below the
+                # block stay as they are when a line of the block can put
+                # them in another block than the script reads:
+                #
+                # - A quote line, as "> q" or "- > q": the lines below the
+                #   block can be lazy text of the quote, and markdown-it
+                #   keeps the indent of a lazy line in a code span. A block
+                #   that goes on with the paragraph of a quote above it
+                #   opens no quote.
+                # - A line left of the list item, in a block with a line
+                #   that can end the paragraph of the item or start a list
+                #   there (see math_line_ends_text()). The lines below the
+                #   block are then outside the item.
+                #
+                # They stay up to the end that lazy_region_end() gives from
+                # the last line of the block, where both readings agree
+                # again. The least indent of the lines of the block gives
+                # the last end. A fence at the start of the text of a quote
+                # line or of a list item line, as "> ```" or "- ~~~", can
+                # hold each line below it as code, so then all the lines
+                # below stay.
+                inner = [lines[k] for k in range(i + 1, j)]
+                if any(MATH_FENCE_RE.match(text) for text in inner):
+                    known = False
+                    frozen = n
+                elif (quote_paragraph_end != j and any(MATH_QUOTE_RE.match(text) for text in inner)) or (
+                    any(text.strip(" \t") and indent_columns(text) < item_column for text in inner)
+                    and any(math_line_ends_text(text, item_column, width) for text in inner)
+                ):
+                    known = False
+                    least = min(indent_columns(text) for text in [line, *inner] if text.strip(" \t"))
+                    keep_lazy_region(j - 1, item_column, least, quote=True)
                 i = j
                 continue
             # No closing "$$": the line is prose. It is handled below.
