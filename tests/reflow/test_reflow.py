@@ -2361,6 +2361,58 @@ class BlockTests(unittest.TestCase):
 
         self.assertEqual(linear_reflow(self, make_markers, 3200), make_markers(3200))
 
+    def test_raw_region_in_a_list_item_below_lazy_text_of_a_quote_keeps_lines(self) -> None:
+        # Both parsers read "2. x" below the lazy line "a" as a list item,
+        # and "    ~~~" or "    <!--" as a fence or a comment in it, also
+        # below a blank line, so "y" and "z" are code or HTML. The script
+        # reads "2. x" as paragraph text and reads no item, so the lines
+        # below it stay. The item line can end in the text of an item or a
+        # quote in it.
+        for text in (
+            "> b\na\n2. x\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. x\n\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. x\n    <!--\n   y\n   z\n",
+            "> b\na\n2. - x\n   y\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. - > x\n   y\n    ~~~\n   y\n   z\n",
+            "> > b\n> a\n> 2. x\n>     ~~~\n>    y\n>    z\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # With no fence in the item, the lines wrap.
+        self.assertEqual(reflow("> b\na\n2. x\nc\nd\n", 80), "> b\na\n2. x c d\n")
+        # "c" is below a blank line and left of the item, so it ends the
+        # item, and the fence below it is not in the item.
+        text = "> b\na\n2. x\n\nc\nd\n\n   ~~~\n   y\n   ~~~\n"
+        self.assertEqual(reflow(text, 80), text.replace("c\nd", "c d"))
+        # A fence left of the item is not in it.
+        self.assertEqual(reflow("> b\na\n2. x\n~~~\ny\n~~~\nc\nd\n", 80), "> b\na\n2. x\n~~~\ny\n~~~\nc d\n")
+        # A quote or a list item in an item with no paragraph on its line,
+        # as "   > y" below "2.", is in the item for the parsers only. The
+        # fence below it is in the item too, and the script reads its lines
+        # as lazy text, so the lines stay.
+        for text in (
+            "> b\na\n2.\n   > y\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. # h\n   - y\n    ~~~\n   y\n   z\n",
+            "> b\na\n2. -\n   > y\n\n    ~~~\n   y\n   z\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # The lines stay from the block that holds the quote: the paragraph
+        # above the blank line wraps.
+        text = "> b\na\n2. # h\n\n   x\n   y\n\n   > q\n    ~~~\n   y\n   z\n"
+        self.assertEqual(reflow(text, 80), text.replace("   x\n   y", "   x y"))
+        # With no fence below the quote, the lines wrap.
+        self.assertEqual(reflow("> b\na\n2.\n   > y\n   y\n   z\n", 80), "> b\na\n2.\n   > y\n   y z\n")
+
+    def test_list_items_below_lazy_text_of_a_quote_take_linear_time(self) -> None:
+        # Each line "2. x" below the lazy line "a" is paragraph text for the
+        # script. The search for a fence in the item of each line (see
+        # raw_region_in_lazy_item()) reads the lines of the text once.
+        def make(count: int) -> str:
+            return "> b\na\n" + "2. x\n" * count + "\nc\n\n    ~~~\n"
+
+        linear_reflow(self, make, 4000)
+
     def test_line_below_a_quote_of_one_line_with_no_paragraph_is_no_lazy_line(self) -> None:
         # The quote holds no paragraph, so "=" below it is no lazy
         # continuation line. It is a paragraph, and "-" below it is a setext

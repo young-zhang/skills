@@ -5790,6 +5790,40 @@ def reflow_lines(
             item_keep, item_keep_column, item_keep_margin = item_end, column, margin
         return plain_end == n > k
 
+    # For each line, the greatest text column of a list item line there for
+    # which raw_region_in_lazy_item() is true. Empty until the first call.
+    lazy_item_reach: list[int] = []
+
+    def raw_region_in_lazy_item(k: int, column: int) -> bool:
+        """True if a fence or a raw HTML block (see starts_raw_region())
+        can start below ``lines[k]`` in a list item that only the parsers
+        read, whose first text column is ``column``: a list item line below
+        lazy text of a quote, or a line in such an item. The script reads
+        the item line as paragraph text, so it reads no item, and a line of
+        the fence or the block can be paragraph text for it, as "y" and "z"
+        in "> b", "a", "2. x", "    ~~~", "   y", "   z".
+
+        The item ends at the first line below a blank line that is left of
+        ``column``, or above it. The opening line of the fence or the block
+        is at ``column`` or right of it. So an opening line with the indent
+        ``r`` counts for each column up to ``r`` and up to the indent of
+        each first line of text below a blank line between ``lines[k]`` and
+        the opening line. The first call reads all the lines once, from the
+        last one up, and keeps the greatest such column for each line.
+        """
+        if not lazy_item_reach:
+            reach = -1
+            lazy_item_reach.append(reach)
+            for j in range(n - 1, 0, -1):
+                indent = indent_columns(lines[j])
+                if lines[j].strip(" \t") and not lines[j - 1].strip(" \t"):
+                    reach = min(reach, indent)
+                if starts_raw_region(lines[j]):
+                    reach = max(reach, indent)
+                lazy_item_reach.append(reach)
+            lazy_item_reach.reverse()
+        return column <= lazy_item_reach[k]
+
     def keep_below_lazy_item(k: int, base: int) -> int:
         """Keep the lines below ``lines[k]``, a list item line below lazy
         text of a quote, in whose item the parsers read no open paragraph,
@@ -6049,6 +6083,15 @@ def reflow_lines(
             end = parsers_end
             stop = code_lines_end(end, base)
             lazy_item_stop = max(lazy_item_stop, stop)
+        # A line in the item that is no paragraph text, as "   > y" or
+        # "   - y" below "2.", starts a block in the item for the parsers and
+        # outside it for the script. Below it, a fence or a raw HTML block
+        # can still start in the item, and the script can read its lines as
+        # lazy text of that block. Then all the lines from the block that
+        # holds the lines below stay as they are (see freeze()).
+        if m < n and columns and indents()[m] >= columns[0] and raw_region_in_lazy_item(m, columns[0]):
+            freeze(n)
+            return start
         held = columns[-1] if columns else column
         keep_from(end, functools.partial(keep_unsure_lines, end, held, sys.maxsize, base, True))
         return start
@@ -8767,6 +8810,24 @@ def reflow_lines(
                     lazy, text_above = True, False
                     i = j
                     continue
+            # When the item line ends in paragraph text, also of an item or
+            # a quote in it, as "x" in "2. x", "2. - x", and "2. > x", a
+            # fence or a raw HTML block can still start in the item below
+            # the line, also below a blank line, as "    ~~~" below "2. x".
+            # The script reads no item, so it can read a line of that block
+            # as paragraph text, and it does not know where the block ends.
+            # So all the lines below stay as they are.
+            item_text = item_columns(line)[1]
+            if item_text[:1] == ">":
+                open_text = not quote_line_has_no_paragraph(item_text)
+            else:
+                open_text = item_text[:1] not in ("", " ", "\t") and is_plain_text(item_text, width)
+            if not is_item and text_in < 0 and open_text and raw_region_in_lazy_item(i, item_columns(line)[0][0]):
+                known = False
+                keep(i, n)
+                lazy, text_above = True, False
+                i = n
+                continue
             # Both parsers end a table at a list item that starts a block
             # below paragraph text, as "- a" or "1. a", but not "2. a".
             if is_item and starts_block_below_text(line):
