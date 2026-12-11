@@ -6232,7 +6232,7 @@ class TableTests(unittest.TestCase):
                 self.assertEqual(reflow(text), text)
 
     def test_lines_below_an_indented_delimiter_row_stay_in_each_run(self) -> None:
-        # "     |-|-|" has 4 columns of indent, so it is text of the
+        # "     |-|-|" has 4 columns of indent or more, so it is text of the
         # paragraph for the parsers, and the lines below it stay, up to a
         # blank line. A first run joins "[" to "a | b", which then is a
         # header row directly above the row. The lines below the row stay
