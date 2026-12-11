@@ -5395,6 +5395,10 @@ def reflow_lines(
     # item whose end the script cannot read, or -1, and the column and the
     # margin of the lines that stay from it (see keep_unsure_lines()).
     item_keep, item_keep_column, item_keep_margin = -1, 0, sys.maxsize
+    # The index below the last lines with a tab in their indent that open a
+    # quote or a list item, or go on directly below such a line, or -1 (see
+    # the branch of the main loop for a line with a tab in its indent).
+    tab_block_end = -1
     # A keep that keep_below_lazy_item() found, with the line where it
     # starts, or None. The main loop makes the keep when it reaches the
     # line, so the blocks above the line are read as usual (see
@@ -7156,6 +7160,40 @@ def reflow_lines(
             # A line with a tab that is no code can be paragraph text of a
             # list item. Below paragraph text, "2." starts no list.
             j = i + 1
+            # Such a line can also open a quote or a list item, as a tab and
+            # "> b" or a tab and "- b" below "- a". The script reads no block
+            # in the line. A ">" line below a quote that can be open is a
+            # line of that quote, which the script reads, so it does not
+            # count. Lines with a tab in their indent directly below the
+            # line can go on with its block. A line below them with no tab
+            # in its indent can be lazy text of the block, or a line of the
+            # quote: in "- a", a tab and "> b", "  `x", "  y`", markdown-it
+            # keeps the indent of "y`" in the code span, and in "- a", a tab
+            # and "- b", "  --", the "--" is no setext underline of "a". So
+            # the lines from there stay as they are, up to the end that
+            # lazy_region_end() gives, unless both parsers start another
+            # block than a quote at that line (see
+            # starts_block_below_text()). keep_lazy_region() limits these
+            # searches, so many such lines do not each read the lines below.
+            if "\t" in lead:
+                opens = not is_code and (
+                    (line.lstrip(" \t")[:1] == ">" and not (i - 1 >= 0 and quote_runs()[0][i - 1]))
+                    or bool(LIST_RE.match(line) or MARKER_RE.match(line))
+                )
+                if opens or i == tab_block_end:
+                    tab_block_end = j
+                line_below = lines[j] if j < n else ""
+                if (
+                    j == tab_block_end
+                    and line_below.strip(" \t")
+                    and "\t" not in indent_of(line_below)
+                    and not (
+                        indent_columns(line_below) < 4
+                        and line_below.lstrip(" \t")[:1] != ">"
+                        and starts_block_below_text(line_below)
+                    )
+                ):
+                    keep_lazy_region(j, list_content if list_content is not None else 0, quote=True)
             # markdown-it reads a ">" with any indent directly below a line
             # of a quote, or below lazy text of a paragraph in the quote (see
             # quote_runs()), as a line of that quote. GitHub reads a ">"

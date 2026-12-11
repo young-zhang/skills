@@ -3905,11 +3905,12 @@ class BlockTests(unittest.TestCase):
         text = "\n\t- ~~~\n  [r]:\n  a b"
         self.assertEqual(reflow("- a\nx" + text, width=4), "- a\n  x" + text)
         # When the new item or quote holds text, "[r]:" is lazy text of its
-        # paragraph, and the lines can wrap.
+        # paragraph. The script reads no block in the line with the tab, so
+        # the lines below it stay as they are.
         for line in ("\t- x", "\t1. x", "\t> x"):
             with self.subTest(line=line):
                 text = "- a\n" + line + "\n  [r]:\n  a b"
-                self.assertEqual(reflow(text, width=4), text[:-2] + "\n  b")
+                self.assertEqual(reflow(text, width=4), text)
 
     def test_number_that_cannot_start_a_list_does_not_open_one(self) -> None:
         # Only the number 1 can start a list directly below a paragraph. So
@@ -4488,6 +4489,37 @@ class BlockTests(unittest.TestCase):
         # In "- " and a tab, the tab goes from column 2 to column 4: the text
         # is a paragraph, and it wraps.
         self.assertEqual(reflow("- \tabc def ghi jkl", width=8), "- \tabc\n   def\n   ghi\n   jkl")
+
+    def test_lines_below_a_tab_indented_quote_or_list_item_stay(self) -> None:
+        # A tab and "> b" or a tab and "- b" below "- a" starts a quote or a
+        # list item in the item of "a". The script keeps a line with a tab in
+        # its indent as it is and reads no block in it. The lines below can
+        # be lazy text of that block: markdown-it keeps the indent of "y`" in
+        # the code span, and "--" is no setext underline of "a", so no table
+        # starts below it. So the lines stay. "      2. x" and two tabs and
+        # "c" are lazy text of the quote too.
+        for text in (
+            "- a\n\t> b\n  `x\n  y`\n",
+            "- a\n\t> b\n  > c\n  `x\n  y`\n",
+            "- a\n\t- b\n  --\n  |x|\n  |-|\n",
+            "- a\n\t- b\n\tc\n  --\n  |x|\n  |-|\n",
+            "- a\n\t> b\n      2. x\n  `x\n  y`\n",
+            "- a\n\t> b\n\t\tc\n  `x\n  y`\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reflow(text, 80), text)
+        # They stay up to the end of the paragraph.
+        self.assertEqual(reflow("- a\n\t- b\n  c\n  d\n\ne\nf\n", 80), "- a\n\t- b\n  c\n  d\n\ne f\n")
+        # A list item with text or a blank line below the tab lines ends the
+        # block, so the lines below it wrap.
+        self.assertEqual(reflow("- a\n\t- b\n- c\n  d\n", 80), "- a\n\t- b\n- c d\n")
+        self.assertEqual(reflow("- a\n\t- b\n\t- c\n\n  d\n  e\n", 80), "- a\n\t- b\n\t- c\n\n  d e\n")
+        self.assertEqual(reflow("- a\n\t> b\n\nc\nd\n", 80), "- a\n\t> b\n\nc d\n")
+        # Below a quote that can be open, a tab and "> b" is a line of that
+        # quote, which the script reads, so the lines below wrap.
+        self.assertEqual(reflow("- > - a\n\t> b\n  `x\n  y`\n", 80), "- > - a\n\t> b\n  `x y`\n")
+        # Many such tab lines do not each read the lines below them.
+        linear_reflow(self, lambda count: "- a\n" + "\t- b\n  c\n" * count, 3200)
 
     def test_tab_indented_fence_in_a_list_item_keeps_its_code(self) -> None:
         self.assert_unchanged("- item\n\t```\n  a\n  b\n\t```")
