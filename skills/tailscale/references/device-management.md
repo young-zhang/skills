@@ -89,7 +89,7 @@ A rollout that has worked across many tailnets:
 3. **Device approval** — turn on; require admin review for new devices.
 4. **Tags + groups** — model access (groups = humans, tags = machines/services).
 5. **Device posture** — define baseline postures, enforce via `srcPosture`.
-6. **MDM** — push Tailscale to managed devices with pre-approved + tagged auth keys for silent enrollment.
+6. **MDM** — push Tailscale to managed devices, and have each user sign in, so that each user device keeps its user identity. Use pre-approved, tagged auth keys for silent enrollment only for devices that no user owns, such as servers and shared devices.
 7. **Session recording** (`references/session-recording.md`) for SSH audit trails.
 8. **Tailnet lock** for cryptographic node signing in high-security environments.
 

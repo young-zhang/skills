@@ -138,7 +138,7 @@ Control Tailscale SSH access:
 ]
 ```
 
-Actions: `accept` (allow), `check` (require re-authentication), `deny`.
+Actions: `accept` (allow) and `check` (require re-authentication). There is no `deny` action: SSH access that no rule accepts is denied.
 
 ### Auto-approvers
 
@@ -160,7 +160,7 @@ You can use these as sources or destinations in grants/ACLs:
 - **Users**: `alice@example.com`
 - **Groups**: `group:engineering`
 - **Tags**: `tag:server`
-- **Autogroups**: `autogroup:member` (all users), `autogroup:self` (same device), `autogroup:internet` (exit node traffic), `autogroup:nonroot` (non-root SSH users)
+- **Autogroups**: `autogroup:member` (all users), `autogroup:self` (the source user's own devices, not tagged devices), `autogroup:internet` (exit node traffic), `autogroup:nonroot` (non-root SSH users)
 - **IP addresses/CIDRs**: `192.168.1.0/24`
 
 ## Default policy

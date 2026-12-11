@@ -159,29 +159,31 @@ Expose a local service to your tailnet (private — only tailnet members can acc
 
 ```bash
 # Proxy local port 3000 over HTTPS on port 443
-tailscale serve https / http://localhost:3000
+tailscale serve --bg 3000
 
 # Serve a local directory
-tailscale serve https /docs /path/to/files
+tailscale serve --bg --set-path=/docs /path/to/files
 
 # Serve static text
-tailscale serve https /health text:"OK"
+tailscale serve --bg --set-path=/health text:"OK"
 
 # TCP forwarding (raw, not HTTPS)
-tailscale serve tcp:5432 tcp://localhost:5432
+tailscale serve --bg --tcp=5432 tcp://localhost:5432
 
 # TLS-terminated TCP
-tailscale serve tls-terminated-tcp:5432 tcp://localhost:5432
+tailscale serve --bg --tls-terminated-tcp=5432 tcp://localhost:5432
 
 # Show current serve configuration
 tailscale serve status
 
 # Remove a handler
-tailscale serve https /docs off
+tailscale serve --https=443 --set-path=/docs off
 
 # Reset all serve config
 tailscale serve reset
 ```
+
+This is the syntax of client 1.52 and later. With `--bg`, the command returns and the server keeps running in the background. Without it, the command serves in the foreground until you stop it.
 
 Tailscale automatically provisions a TLS certificate for your device's FQDN (`machine.tailnet-name.ts.net`).
 
@@ -191,7 +193,7 @@ Like `serve`, but exposes the service to the **public internet** (not just your 
 
 ```bash
 # Expose local port 3000 publicly
-tailscale funnel https / http://localhost:3000
+tailscale funnel --bg 3000
 
 # Show funnel status
 tailscale funnel status
@@ -287,7 +289,7 @@ Provision TLS certificates for your device's Tailscale FQDN:
 tailscale cert machine.tailnet-name.ts.net
 ```
 
-Creates `.crt` and `.key` files. Certificates are automatically renewed. Useful for services that need HTTPS (web servers, databases).
+Creates `.crt` and `.key` files. These files are not renewed automatically: the certificates expire after 90 days, so run `tailscale cert` again before then, for example from a scheduled job. Useful for services that need HTTPS (web servers, databases).
 
 ## Administration
 
