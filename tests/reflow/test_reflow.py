@@ -1955,6 +1955,68 @@ class BlockTests(unittest.TestCase):
             with self.subTest(head=head):
                 self.assertEqual(reflow(head + "\n" + long + "\n"), head + "\n" + wrapped + "\n")
 
+    def test_block_of_frontmatter_that_goes_on_below_it_keeps_lines(self) -> None:
+        long = "word " * 18 + "word"
+        wrapped = "word " * 15 + "word\nword word word"
+        quote = "> " + long
+        wrapped_quote = "> " + "word " * 14 + "word\n> word word word word"
+        # A renderer that does not leave out frontmatter can read the lines
+        # below it as lines of a block that starts in it.
+        for text in (
+            # An HTML block that a blank line does not end, and one that a
+            # blank line ends: the quote marker of a new line would be text
+            # of the block.
+            "---\n<!--\n---\n\n" + quote + "\n",
+            "---\n<pre>\n---\n\n" + quote + "\n",
+            "---\n<div>\n---\n" + quote + "\n",
+            "---\nnote: |\n  <div>\n---\n" + quote + "\n",
+            # The first "~~~" is text of the HTML block, so the second one
+            # opens a fence. With frontmatter left out, it closes one.
+            "---\n<div>\n---\n~~~\n\n   ~~~\n" + long + "\n",
+            # A list item: "+++" is lazy text of it, so the fence is in the
+            # item, and the next item ends the fence.
+            "+++\n- a\n+++\n  ```\n- " + long + "\n\n````\n- " + long + "\n",
+            "+++\n- a\n\n  b\n+++\n\n  ```\n- " + long + "\n\n````\n- " + long + "\n",
+            # A paragraph: "+++" is paragraph text, so "2. a" below it
+            # starts no list item, and the long line is indented code.
+            "+++\na = 1\n+++\n2. a\n\n    " + long + "\n",
+            "+++\na = 1\n+++\n" + quote + "\n",
+            # A reference definition: "+++" is its destination, and the line
+            # below is its title.
+            '+++\n\n[a]:\n+++\n"' + long + '"\n\n[a]\n',
+            # A table: "+++" and the long line are rows.
+            "+++\na|b\n-|-\n+++\n" + long + "\n",
+            # A table of markdown-it: "---" is the delimiter row below the
+            # header row with a "|". The renderers of the tests read no
+            # frontmatter here, and the script does.
+            " ---\na |\n---\n" + long + "\n",
+            "---\nnote: |\n--- \n" + long + "\n",
+            # A table of GitHub: "---" and a form feed is a delimiter row.
+            "---\na\n---\f\n" + long + "\n",
+        ):
+            with self.subTest(text=text):
+                self.assert_unchanged(text)
+        # No block goes on: a blank line or its end text ends the HTML
+        # block, "---" ends a list item, a blank line ends the paragraph of
+        # "+++" and the table, a line with no indent below a blank line ends
+        # the list item, and a header row with another number of cells makes
+        # no table.
+        for head, body, new_body in (
+            ("---\n<div>\n---\n\n", quote, wrapped_quote),
+            ("---\n<!-- x -->\n---\n", quote, wrapped_quote),
+            ("---\n<!--\n---\n\n-->\n", quote, wrapped_quote),
+            ("+++\na = 1\n+++\n\n", quote, wrapped_quote),
+            ("+++\na = 1\n+++\n" + long + "\n\n", long, wrapped),
+            ('+++\nnote = """\n- a\n\nb\n"""\n+++\n\n', long, wrapped),
+            ("+++\n- a\n\n+++\n\n", long, wrapped),
+            ("---\n- a\n---\n", long, wrapped),
+            ("+++\na|b\n-|-\n+++\n\n", long, wrapped),
+            ("---\na | b\n---\n", long, wrapped),
+            ("---\nnote: |\n---\n\n", long, wrapped),
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + body + "\n"), head + new_body + "\n")
+
     def test_heading_shell_line_and_indented_code_are_unchanged(self) -> None:
         for line in (
             "# " + "title " * 30,

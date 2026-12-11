@@ -4907,8 +4907,55 @@ def reflow_lines(
             # out frontmatter. So each line below can be text of a fenced
             # code block for one of the two renderers, and all lines stay.
             head = lines[: close + 1]
-            if top_fences(head, html_block_lines(head), 0)[1] != {None}:
+            marked = html_block_lines(head)
+            if top_fences(head, marked, 0)[1] != {None}:
                 close = n - 1
+            else:
+                # Other blocks of the frontmatter can go on below it for that
+                # renderer too. Each block of the script that starts in a
+                # line that can be in such a block stays as it is.
+                if marked[close]:
+                    # An HTML block: a quote marker or a list marker that
+                    # the script puts on a new line would be text of it.
+                    marked = html_block_lines(lines)
+                    frozen = close + 1
+                    while frozen < n and marked[frozen]:
+                        frozen += 1
+                    # A fence in these lines is text of the HTML block for
+                    # that renderer. So below them, the two kinds of
+                    # renderer do not read the same fences.
+                    if any("```" in line or "~~~" in line for line in lines[close + 1 : frozen]):
+                        frozen = n
+                toml = marker == "+++"
+                if toml or is_markdown_it_table_start(head, close - 1, 0) or github_reads_table(head, close - 1, 0):
+                    # A paragraph or a table. The closing line "+++" is
+                    # paragraph text for that renderer, and the lines below
+                    # it, up to a blank line, go on with its paragraph: they
+                    # can be the title of a reference definition or rows of
+                    # a table, and "2. a" starts no list item there. The
+                    # closing line "---" can be the delimiter row of a table
+                    # below a header row with a "|", and the lines below it
+                    # are rows.
+                    rows = close + 1
+                    while rows < n and lines[rows].strip(" \t"):
+                        rows += 1
+                    frozen = max(frozen, rows)
+                # A list item or a quote: the closing line "+++" can be lazy
+                # text of it. A line with no indent below a blank line ends
+                # each list item and quote above it.
+                in_item = False
+                for k in range(1, close):
+                    if CONTAINER_START_RE.match(head[k]):
+                        in_item = True
+                    elif head[k][:1] not in ("", " ", "\t") and not head[k - 1].strip(" \t"):
+                        in_item = False
+                in_item = in_item and bool(head[close - 1].strip(" \t"))
+                # The lines below can be in that list item, also below a
+                # blank line. And a list item or a quote that starts directly
+                # below the closing line is not the same block for the two
+                # kinds of renderer. So all lines stay.
+                if toml and (in_item or (close + 1 < n and CONTAINER_START_RE.match(lines[close + 1]))):
+                    frozen = n
             keep(0, close + 1)
             i = close + 1
 
