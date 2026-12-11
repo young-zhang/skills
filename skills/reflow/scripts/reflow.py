@@ -5298,6 +5298,51 @@ def reflow_lines(
     text_in = 0
     # True directly below a list item with no text.
     below_empty = False
+    # The result of math_marks(). Empty until the first call.
+    math_mark_list: list[tuple[int, int, int]] = []
+    # For each text column of a list item, or 0, the lines that start a
+    # fence or a raw HTML block from which the search for the closing line
+    # of a math block (see the math branch) finds none. A search that
+    # reaches one of them finds no closing line either, so it stops there.
+    # So the searches from many opening lines above the same blocks pass
+    # each block once for each column.
+    math_no_end: dict[int, set[int]] = {}
+
+    def math_marks() -> list[tuple[int, int, int]]:
+        """Return, for each line, what the search for the closing line of a
+        math block (see the math branch of the main loop) finds first from
+        that line on, as (kind, index, least):
+
+        - kind 1: the line ``lines[index]`` ends with "$$".
+        - kind 2: the line ``lines[index]`` starts a fence or a raw HTML
+          block (see starts_raw_region()). Above the first list item line
+          (see first_list_line()), a line with 4 columns of indent starts
+          none.
+        - kind 0: neither is below, and ``index`` is the number of lines.
+
+        ``least`` is the least indent of the lines from that line to
+        ``lines[index]`` that have text and that are below a blank line, or
+        sys.maxsize. Such a line ends a list item whose text column is
+        right of its indent, so a search in that item ends there with no
+        closing line. The first call reads all the lines once, from the
+        last one up. So a search takes a few steps for each fence or raw
+        HTML block that it passes, and none for the other lines.
+        """
+        if not math_mark_list:
+            kind, at, least = 0, n, sys.maxsize
+            for k in range(n - 1, -1, -1):
+                text = lines[k].strip(" \t")
+                indent = indent_columns(lines[k])
+                if text.endswith("$$"):
+                    kind, at, least = 1, k, sys.maxsize
+                elif starts_raw_region(lines[k]) and not (indent >= 4 and k <= first_item):
+                    kind, at, least = 2, k, sys.maxsize
+                if text and (k == 0 or not lines[k - 1].strip(" \t")):
+                    least = min(least, indent)
+                math_mark_list.append((kind, at, least))
+            math_mark_list.reverse()
+        return math_mark_list
+
     # True when no line from the blank line above, or from the first line,
     # is read in a way that can leave text_above, text_in, and lazy other
     # than the parsers read them, as an HTML block that ends at a blank
@@ -7540,26 +7585,33 @@ def reflow_lines(
                 # with 4 columns of indent opens no region: it is paragraph
                 # text or indented code. Below a region or a blank line, no
                 # paragraph is open, so a line left of the item ends the
-                # item: the block has no closing line.
+                # item: the block has no closing line. math_marks() gives
+                # the next line of each of these kinds from each line, so
+                # the search reads no other line.
                 j = i + 1
                 in_paragraph = True
+                no_end = math_no_end.setdefault(item_column, set())
+                passed: list[int] = []
                 while j < n:
-                    text = lines[j].strip(" \t")
-                    line_indent = indent_columns(lines[j])
-                    base = item_column if line_indent >= item_column else 0
-                    indented = line_indent >= 4 and j <= first_item
-                    if text and not in_paragraph and line_indent < item_column:
+                    mark, at, least = math_marks()[j]
+                    if least < item_column or (
+                        not in_paragraph and lines[j].strip(" \t") and indent_columns(lines[j]) < item_column
+                    ):
                         j = n
-                    elif text.endswith("$$"):
+                    elif mark == 1:
+                        j = at
                         break
-                    elif starts_raw_region(lines[j]) and not indented:
-                        end = raw_region_end(lines, j, base, None, finder)
-                        open_end = max(open_end, open_element_end(lines, j, end, finder=finder))
+                    elif mark == 0 or at in no_end:
+                        j = n
+                    else:
+                        passed.append(at)
+                        base = item_column if indent_columns(lines[at]) >= item_column else 0
+                        end = raw_region_end(lines, at, base, None, finder)
+                        open_end = max(open_end, open_element_end(lines, at, end, finder=finder))
                         j = end
                         in_paragraph = False
-                    else:
-                        in_paragraph = bool(text)
-                        j += 1
+                if j >= n:
+                    no_end.update(passed)
                 j = j + 1 if j < n else 0
             if j:
                 # markdown-it and GitHub read the block as paragraph text, in

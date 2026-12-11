@@ -4764,6 +4764,40 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=make(1)[:12]):
                 self.assertEqual(linear_reflow(self, make, count, width=40), make(count))
 
+    def test_many_math_lines_with_no_closing_line_take_linear_time(self) -> None:
+        # Each line "$$ x" can open a math block, and no line below it closes
+        # one, so the script looks for a closing line from each of them. The
+        # search reads the marks of math_marks() and no line, so it takes a
+        # few steps: also with a fence below each line, with a line left of
+        # the list item that ends the search, and with one text column for
+        # each opening line.
+        def make_columns(count: int) -> str:
+            items = ["  " * depth + "- a\n" + "  " * (depth + 1) + "$$ x\n" for depth in range(count)]
+            return "".join(items) + "Key: v\n" * (count * count)
+
+        for make, count in (
+            (lambda count: "$$ x\n" * count, 2000),
+            (lambda count: "$$ x\n" * count + "```\n$$\n```\n", 2000),
+            (lambda count: "$$ x\n" * count + "```\n```\n" * count, 2000),
+            (lambda count: "- a\n" + "  $$ x\n" * count, 2000),
+            (lambda count: "- a\n" + "  $$ x\n\n" * count, 2000),
+            (lambda count: "- a\n  $$ x\n" * count, 2000),
+            (lambda count: "> $$ x\n" * count, 2000),
+            (lambda count: "$$ x\n<div>\n\n" * count, 2000),
+            (lambda count: "- a\n" + "  $$ x\n" * count + "\nb\n$$\n", 2000),
+            (make_columns, 128),
+            (lambda count: make_columns(count) + "\nx\n$$\n", 128),
+        ):
+            with self.subTest(text=make(2)):
+                linear_reflow(self, make, count)
+
+        # Each search reaches the same fence line. Only the first one reads
+        # its long indent.
+        def make_indent(count: int) -> str:
+            return "- a\n" + "  $$ x\n" * count + " " * (1024 * count) + "~~~\n"
+
+        self.assertEqual(linear_reflow(self, make_indent, 500), make_indent(500))
+
     def test_html_end_tag_with_a_long_name_and_no_end_takes_linear_time(self) -> None:
         # The end tag has no ">", so it ends no element. The script reads
         # its name once.
