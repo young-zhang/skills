@@ -509,10 +509,25 @@ HTML_SCAN_RES = (
 # The start of an HTML declaration, which goes to the next ">".
 DECLARATION_START_RE = re.compile(r"<![A-Za-z]")
 # The start of a URL that cmark-gfm makes a link of with no angle brackets,
-# up to the first backtick, space, tab, line end, or "<" (see
-# url_holds_backtick()). cmark-gfm reads the scheme in upper or lower case,
-# and a vertical tab or a form feed does not end the URL.
-BARE_URL_RE = re.compile(r"(?i:https?://|ftp://|www\.)[^ \t\n\r<`]*")
+# and the character that ends its text: the first backtick, space, tab,
+# line end, or "<" (see url_holds_backtick()). cmark-gfm reads the scheme in
+# upper or lower case, and a vertical tab or a form feed does not end the
+# URL.
+URL_START = r"(?i:https?://|ftp://|www\.)"
+URL_START_RE = re.compile(URL_START)
+URL_STOP_RE = re.compile(r"[ \t\n\r<`]")
+# An inline link or image whose destination is such a URL, in a form that
+# both parsers always read as a link when the "[" is text of a paragraph
+# (see url_holds_backtick()). The destination is then no text, so cmark-gfm
+# makes no link of the URL. The "[" has no backslash in front of it, and no
+# "]", since a reference link "[a][b]" can end at the "]" of the label. The
+# label holds no bracket, parenthesis, angle bracket, backslash, backtick,
+# "|", or line end, and the destination no parenthesis, angle bracket,
+# backslash, backtick, "|", space, or control character: with one of these,
+# other markup or a table cell can end between the "[" and the ")".
+URL_LINK_RE = re.compile(
+    r"(?<![\\\]])\[[^\[\]()<>\\`|\n]*\]\((?P<url>(?=" + URL_START + r")[^\x00-\x20\x7f()<>\\`|]*)\)"
+)
 # The destination of an inline link or image: in angle brackets, or with
 # parentheses in balanced pairs up to 32 deep, as markdown-it reads it. A
 # backslash at the end of the text is a character of the destination.
@@ -1020,18 +1035,50 @@ def html_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | N
 
 
 def url_holds_backtick(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> bool:
-    """True if a URL that cmark-gfm makes a link of (see BARE_URL_RE) holds
+    """True if a URL that cmark-gfm makes a link of (see URL_START_RE) holds
     a backtick, and starts in no code span of ``spans`` (see
     code_span_ends()).
 
     Such a backtick is text of the link for cmark-gfm, as in
     "https://example.com/` `a`", but the script can read it as the start or
-    the end of a code span. Each match of BARE_URL_RE ends at the first
-    backtick, so a match that starts in a code span ends in it and hides no
-    start of a URL after the code span. The function takes linear time.
+    the end of a code span. The text of a URL ends at the first backtick
+    (see URL_STOP_RE), so a URL that starts in a code span ends in it and
+    hides no start of a URL after the code span.
+
+    A URL that is the destination of an inline link does not count (see
+    URL_LINK_RE): the parsers read it as the destination, so cmark-gfm
+    makes no link of the text from it on. An example is
+    "[a](https://example.com/)", a no-break space, and "`c`": a no-break
+    space ends no URL, and without the link the URL would hold the
+    backtick. A URL that starts after the ")" of the link counts again. But
+    when the text of a URL that counts holds the "[" of the link, cmark-gfm
+    can read the "[" as text of that URL and so read no link, as in
+    "www.example.com/[a b](https://example.com/)" in front of the no-break
+    space, so the destination counts too.
+
+    The search for the end of a URL only moves forward, so the function
+    takes linear time.
     """
     end_of = code_span_ends(text, spans)
-    return any(text[url.end() : url.end() + 1] == "`" and end_of(url.start()) < 0 for url in BARE_URL_RE.finditer(text))
+    # The start of each URL that is the destination of a link, with the
+    # offsets of the "[" and of the end of the link.
+    links = {link.start("url"): link.span() for link in URL_LINK_RE.finditer(text)}
+    link_end = 0  # the end of the last link whose destination does not count
+    stop = -1  # the end of the text of the last URL that counts
+    for url in URL_START_RE.finditer(text):
+        start = url.start()
+        if start < link_end:
+            continue
+        opener, close = links.get(start, (-1, 0))
+        if opener >= max(stop, 0):
+            link_end = close
+            continue
+        if stop < start:
+            found = URL_STOP_RE.search(text, start)
+            stop = found.start() if found else len(text)
+        if text[stop : stop + 1] == "`" and end_of(start) < 0:
+            return True
+    return False
 
 
 def first_backtick_target(text: str, spans: list[tuple[int, int, re.Match[str] | None]]) -> int:
