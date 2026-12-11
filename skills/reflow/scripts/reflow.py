@@ -2100,11 +2100,13 @@ def raw_code_texts(lines: list[str]) -> list[str]:
     return [text[start:end] for start, end in raw_code_spans(text)]
 
 
-def fenced_code_lines(lines: list[str], marked: list[bool]) -> set[int]:
-    """Return the index of each line of ``lines``, the lines of a whole
-    document, that both parsers read as text of a fenced code block at the
-    top level: the lines from an opening fence to the line above its
-    closing fence, or to the last line.
+def top_fences(lines: list[str], marked: list[bool], first: int) -> tuple[set[int], set[str | None]]:
+    """Read ``lines`` from the line ``first`` on as lines at the top level
+    of a document. Return the index of each line that both parsers read as
+    text of a fenced code block at the top level: the lines from an opening
+    fence to the line above its closing fence, or to the last line. And
+    return the fences that can be open at the top level below the last line
+    that the function read, with None for no fence.
 
     A line at column 0 that is not lazy text, as a fence is not, ends each
     list item, quote, and paragraph above it. So both parsers read such a
@@ -2119,50 +2121,54 @@ def fenced_code_lines(lines: list[str], marked: list[bool]) -> set[int]:
     of an HTML block. The function reads both ways from such a fence on: it
     keeps the set of the fences that can be open at the top level, and a
     line counts only when it is text of a fenced code block in each way.
-    When the set grows past a few fences, the function stops.
+    When the set grows past a few fences, the function stops, and the set
+    that it returns holds those fences.
+    """
+    code: set[int] = set()
+    contained = False  # True if a line above can start a list item or a quote
+    # The fences that can be open at the top level above the line, or None
+    # for no fence.
+    states: set[str | None] = {None}
+    for k in range(first, len(lines)):
+        line = lines[k]
+        below: set[str | None] = set()
+        inside = True
+        for marker in states:
+            if marker is None:
+                found = fence_marker(line) if indent_columns(line) < 4 else None
+                if found is None or marked[k] or (contained and not line.startswith(("`", "~"))):
+                    below.add(None)
+                    inside = False
+                if found is not None:
+                    below.add(found)
+            elif closes_fence(line, marker, 0):
+                below.add(None)
+                inside = False
+            else:
+                below.add(marker)
+        if inside:
+            code.add(k)
+        states = below
+        contained = contained or bool(CONTAINER_START_RE.match(line))
+        if len(states) > 8:
+            break
+    return code, states
+
+
+def fenced_code_lines(lines: list[str], marked: list[bool]) -> set[int]:
+    """Return the index of each line of ``lines``, the lines of a whole
+    document, that both parsers read as text of a fenced code block at the
+    top level (see top_fences()).
 
     The tests leave out frontmatter, but the checks of this script also
     render a document with its frontmatter. So a line of frontmatter counts
     only when it is text of a fenced code block in such a document too.
     """
-    n = len(lines)
-
-    def scan(first: int) -> set[int]:
-        code: set[int] = set()
-        contained = False  # True if a line above can start a list item or a quote
-        # The fences that can be open at the top level above the line, or
-        # None for no fence.
-        states: set[str | None] = {None}
-        for k in range(first, n):
-            line = lines[k]
-            below: set[str | None] = set()
-            inside = True
-            for marker in states:
-                if marker is None:
-                    found = fence_marker(line) if indent_columns(line) < 4 else None
-                    if found is None or marked[k] or (contained and not line.startswith(("`", "~"))):
-                        below.add(None)
-                        inside = False
-                    if found is not None:
-                        below.add(found)
-                elif closes_fence(line, marker, 0):
-                    below.add(None)
-                    inside = False
-                else:
-                    below.add(marker)
-            if inside:
-                code.add(k)
-            states = below
-            contained = contained or bool(CONTAINER_START_RE.match(line))
-            if len(states) > 8:
-                break
-        return code
-
-    code = scan(0)
+    code = top_fences(lines, marked, 0)[0]
     if lines and lines[0] in ("---", "+++"):
-        first = next((k + 1 for k in range(1, n) if lines[k] == lines[0]), 0)
+        first = next((k + 1 for k in range(1, len(lines)) if lines[k] == lines[0]), 0)
         if first:
-            code &= set(range(first)) | scan(first)
+            code &= set(range(first)) | top_fences(lines, marked, first)[0]
     return code
 
 
@@ -4894,6 +4900,15 @@ def reflow_lines(
         marker = lines[0].strip()
         close = next((k for k in range(1, n) if lines[k].rstrip() == marker), None)
         if close is not None:
+            # A renderer that does not leave out frontmatter reads its lines
+            # as Markdown. A fence in them that none of them closes is open
+            # for that renderer below the frontmatter, up to the line that
+            # closes it. That line opens a fence for a renderer that leaves
+            # out frontmatter. So each line below can be text of a fenced
+            # code block for one of the two renderers, and all lines stay.
+            head = lines[: close + 1]
+            if top_fences(head, html_block_lines(head), 0)[1] != {None}:
+                close = n - 1
             keep(0, close + 1)
             i = close + 1
 

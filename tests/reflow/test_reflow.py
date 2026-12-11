@@ -1910,6 +1910,51 @@ class BlockTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assert_unchanged(text)
 
+    def test_open_fence_in_frontmatter_keeps_all_lines(self) -> None:
+        long = "word " * 18 + "word"
+        wrapped = "word " * 15 + "word\nword word word"
+        # A renderer that does not leave out frontmatter reads a fence in it.
+        # With no line of the frontmatter that closes the fence, the text
+        # below is code text for that renderer, up to a line that closes the
+        # fence. For a renderer that leaves out frontmatter, that line opens
+        # a fence, and the text below it is code text.
+        for head in (
+            "---\n```\n---\n",
+            "+++\n~~~yaml\n+++\n",
+            "---\nnote: |\n  ```\n---\n",
+            "---\n```\n<code>```\n---\n",
+            # A shorter fence, or a fence of the other character, closes none.
+            "---\n````\n```\n---\n",
+            "---\n~~~\n```\n---\n",
+            # The renderers of the tests read no frontmatter here, and the
+            # script does.
+            " ---\n```\n---\n",
+            "---\n```\n--- \n",
+            # The fence can be in the list item or at the top level, and in
+            # the HTML block or below it: the script does not tell which.
+            "---\n- a\n  ```\n---\n",
+            "---\n<!--\n```\n-->\n---\n",
+        ):
+            for tail in ("\n" + long + "\n", long + "\n", "\n" + long + "\n\n```\n\n" + long + "\n"):
+                with self.subTest(head=head, tail=tail[:8]):
+                    self.assert_unchanged(head + tail)
+        # A fence that a line of the frontmatter closes leaves the text below
+        # free. So does a fence in a quote, which the closing line of the
+        # frontmatter ends, and a line that is no fence: one with 4 spaces of
+        # indent, or with a backtick in its info string.
+        for head in (
+            "---\ntitle: x\n---\n",
+            "---\n```\n```\n---\n",
+            "---\n```\n````\n---\n",
+            "---\nnote: |\n  ```\n  x\n  ```\n---\n",
+            "+++\n~~~\n~~~\n+++\n",
+            "---\n> ```\n---\n",
+            "---\n    ```\n---\n",
+            "---\n```a`\n---\n",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(reflow(head + "\n" + long + "\n"), head + "\n" + wrapped + "\n")
+
     def test_heading_shell_line_and_indented_code_are_unchanged(self) -> None:
         for line in (
             "# " + "title " * 30,
