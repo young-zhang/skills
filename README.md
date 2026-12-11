@@ -17,6 +17,7 @@
   - [Utilities and setup](#utilities-and-setup)
   - [Learning](#learning)
   - [Writing](#writing)
+  - [Networking](#networking)
   - [ponytail skills](#ponytail-skills)
   - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
@@ -315,6 +316,12 @@ does not start on its own. You must invoke it by name.
 | ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
 | `technical-writing` | Gives writing rules for docs, PRs, and commit messages. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
 | `unslop`            | Removes AI writing patterns from text. Runs only when you invoke it.                  | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
+
+### Networking
+
+| Skill       | What it does                                                                   | Source                                                                               | License      |
+| ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------ |
+| `tailscale` | Helps install, configure, and troubleshoot Tailscale and its related products. | Tailscale, [tailscale/tailscale-skill](https://github.com/tailscale/tailscale-skill) | BSD-3-Clause |
 
 ### ponytail skills
 
