@@ -8627,6 +8627,14 @@ def reflow_lines(
             # only the script reads as another block (see header_region_end()).
             if table:
                 frozen = max(frozen, header_region_end(lines, i, item_column, width, False, finder))
+                # A delimiter row with 4 columns of indent is text of the
+                # paragraph of the header row for the parsers, and the
+                # paragraph goes on below it (see indented_text_end()). The
+                # paragraph branch keeps the lines below such a row when a
+                # line of text is between the header row and the row. The
+                # script can join that line to the header row, so the lines
+                # stay here too: a second run then changes nothing.
+                keep_indented_text(i + 1, holder if holder >= 0 else None)
             # Lines that are no table for either parser are paragraph text.
             # Below them, a line such as "2) second" is text too, not a list
             # item. Lazy text of a list item or a quote does not count: below

@@ -6016,6 +6016,34 @@ class TableTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text), text)
 
+    def test_lines_below_an_indented_delimiter_row_stay_in_each_run(self) -> None:
+        # "     |-|-|" has 4 columns of indent, so it is text of the
+        # paragraph for the parsers, and the lines below it stay, up to a
+        # blank line. A first run joins "[" to "a | b", which then is a
+        # header row directly above the row. The lines below the row stay
+        # in that form too, so a second run changes nothing.
+        long = "word " * 18 + "word"
+        wrapped = "word " * 15 + "word\nword word word"
+        first = "a | b [\n     |-|-|\n1. " + long + "\n"
+        self.assertEqual(reflow("a | b\n     [\n     |-|-|\n1. " + long + "\n"), first)
+        self.assertEqual(reflow(first), first)
+        # The same with exactly 4 columns, with a tab, and in a quote.
+        for head, row, item in (
+            ("a | b", "    |-|-|", "- "),
+            ("a | b", "\t|-|-|", "1. "),
+            ("> a | b", ">      |-|-|", "> 1. "),
+        ):
+            with self.subTest(row=row):
+                once = reflow(head + "\n" + row.replace("|-|-|", "[") + "\n" + row + "\n" + item + long + "\n")
+                self.assertEqual(once, head + " [\n" + row + "\n" + item + long + "\n")
+                self.assertEqual(reflow(once), once)
+        # A blank line ends the lines that stay.
+        self.assertEqual(reflow(first + "\n" + long + "\n"), first + "\n" + wrapped + "\n")
+        # With less indent, the row makes a table, and the text below the
+        # blank line wraps.
+        table = "a | b\n   |-|-|\nc | d\n\n"
+        self.assertEqual(reflow(table + long + "\n"), table + wrapped + "\n")
+
     def test_rows_below_a_one_column_table_of_markdown_it_stay(self) -> None:
         # GitHub reads a heading and a paragraph. markdown-it reads a table,
         # and the long line is a row of it.
