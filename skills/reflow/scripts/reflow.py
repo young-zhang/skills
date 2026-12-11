@@ -7676,8 +7676,11 @@ def reflow_lines(
                         j = n
                     else:
                         passed.append(at)
-                        base = item_column if indent_columns(lines[at]) >= item_column else 0
-                        end = raw_region_end(lines, at, base, None, finder)
+                        # Nested list items give a search for each text column.
+                        # The finder reads the lines of the region once for
+                        # all the columns (see LineFinder.region_end()).
+                        base = item_column if indents()[at] >= item_column else 0
+                        end = raw_region_end(lines, at, base, None, finder, True)
                         open_end = max(open_end, open_element_end(lines, at, end, finder=finder))
                         j = end
                         in_paragraph = False

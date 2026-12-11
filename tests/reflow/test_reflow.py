@@ -4909,6 +4909,30 @@ class BlockTests(unittest.TestCase):
 
         self.assertEqual(linear_reflow(self, make_indent, 500), make_indent(500))
 
+        # Each nested list item has an opening line, and the fences below
+        # are in all the items. So the search from each opening line passes
+        # each fence with another text column. The script reads the lines of
+        # a fence once for all the columns. So the text takes about as long
+        # as the same text with "x" in place of "$$ x", where the script
+        # makes no search: at most 2 times as long, and 0.05 s more for
+        # short run times. The times vary, so a failed comparison is made a
+        # second time before the test fails.
+        def make_fences(opening: str) -> str:
+            items = ["  " * depth + "- a\n" + "  " * (depth + 1) + opening + "\n" for depth in range(100)]
+            fence = "  " * 100 + "```\n"
+            return "".join(items) + (fence + "\n" * 100 + fence) * 100
+
+        for _ in range(2):
+            seconds = []
+            for opening in ("x", "$$ x"):
+                start = time.process_time()
+                reflow(make_fences(opening))
+                seconds.append(time.process_time() - start)
+            if seconds[1] < 2 * seconds[0] + 0.05:
+                break
+        else:
+            self.fail(f"{seconds[1]:.2f} s with the opening lines, {seconds[0]:.2f} s without them")
+
     def test_html_end_tag_with_a_long_name_and_no_end_takes_linear_time(self) -> None:
         # The end tag has no ">", so it ends no element. The script reads
         # its name once.
