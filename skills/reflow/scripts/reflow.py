@@ -9156,6 +9156,16 @@ def reflow_lines(
             text_above, text_in = not heading and holder >= 0, holder
             i = end
             continue
+        # The block that holds the paragraph is right of the block of its
+        # lines when the lines go on with the paragraph of a list item that
+        # the loop has ended, as " [x](\\" and "      v)" below "1.   a" and
+        # "    - b": the loop reads "    - b" as a list item, and both
+        # parsers read it as lazy text of "a", and the lines below it too.
+        # markdown-it takes the indent of the item from each of these lines,
+        # so they are lazy text for wrap_block(). So are lines whose block
+        # the loop does not know (holder -1) when they are no lazy text of
+        # a quote: a paragraph of a list item can be open above them, as
+        # with "     <b>x</b>" between "1.   a" and "    - b".
         paragraph = wrap_block(
             lines[i:j],
             lead,
@@ -9166,7 +9176,7 @@ def reflow_lines(
             items,
             lines[i - 1] if i > 0 else above_first,
             state_above(i),
-            quote_runs()[2][i],
+            quote_runs()[2][i] or holder > item_column or (holder < 0 and not quote_runs()[0][i]),
         )
         # The lines can be lazy text of a paragraph in a quote in a list
         # item, as "`x" and "y`" in "- a", "  > b", "  `x", "  y`". GitHub

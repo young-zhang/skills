@@ -1606,6 +1606,24 @@ class WrapTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(reflow(text, width=8), text)
+        # Both parsers read "    - b", "    2)", and "    </pre>" as lazy
+        # text of the paragraph of "1.   a", and the lines below them too.
+        # The script reads a list item or indented code there. markdown-it
+        # takes 5 columns, the indent of the item, from "      v)", and the
+        # space that is left ends the destination.
+        for line in ("    - b", "    -", "    2)", "    </pre>", "    <b>"):
+            for text in ("1.   a\n" + line + "\n [x](\\\n      v)", "1.   [\n" + line + "\n ](\\\n      v)"):
+                with self.subTest(text=text):
+                    self.assertEqual(reflow(text, width=8), text)
+                    self.assertEqual(reflow(text, width=80), text)
+        # Below "     <b>x</b>", the script does not know the block of the
+        # lines, and they can be lazy text of the paragraph of "1.   a".
+        text = "1.   a\n     <b>x</b>\n    - b\n [x](\\\n      v)"
+        self.assertEqual(reflow(text, width=8), text)
+        self.assertEqual(reflow(text, width=80), text)
+        # With no line end in a destination, the lines below such a line
+        # wrap.
+        self.assertEqual(reflow("1.   a\n    - b\nc\n      d", width=80), "1.   a\n    - b\nc d")
         # Lazy text of a quote with no list item in it takes no indent from
         # the quote, and a vertical tab after a "](" is no space for
         # markdown-it, so these lines wrap.
