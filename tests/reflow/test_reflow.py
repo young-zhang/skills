@@ -806,6 +806,8 @@ class WrapTests(unittest.TestCase):
             ('<a "x" ', ">"),
             ("<!X ", ">"),
             ("`http://a`x", ""),
+            ("[a](http://a)", ""),
+            ("www.a/[a b](http://a)", ""),
         ):
 
             def make(count: int, unit: str = unit, end: str = end) -> str:
@@ -813,6 +815,55 @@ class WrapTests(unittest.TestCase):
 
             with self.subTest(unit=unit):
                 linear_reflow(self, make, 20000)
+
+    def test_a_url_that_is_a_link_destination_holds_no_backtick(self) -> None:
+        # The parsers read the URL as the destination of the link, so
+        # cmark-gfm makes no link of the text from it on. A no-break space
+        # ends no URL, so without the link the URL would hold the "`".
+        link = "[a](https://example.com/)"
+        tail = NBSP + "`c  d` and more words in the line."
+        wrapped = NBSP + "`c  d`\nand more words in\nthe line."
+        for start in (
+            link,
+            "!" + link,
+            "[a b](www.example.com)",
+            "[](HTTP://example.com/)",
+            "[a](https://www.example.com/)",
+        ):
+            with self.subTest(start=start):
+                self.assertEqual(reflow(start + tail, width=20), start.replace(" ", "\n") + wrapped)
+        text = "- one " + link + NBSP + "two" + NBSP + link + NBSP + "`c`" + NBSP + "three and more words."
+        self.assertEqual(
+            reflow(text, width=30),
+            "- one\n  " + link + NBSP + "two" + NBSP + link + NBSP + "`c`" + NBSP + "three\n  and more words.",
+        )
+        # The blocks below a paragraph with such a link wrap too.
+        text = link + NBSP + "`c`\nKey: value\nalpha beta gamma delta."
+        self.assertEqual(reflow(text, width=12), link + NBSP + "`c`\nKey: value\nalpha beta\ngamma delta.")
+        # The lines stay when the URL can be text: the "[" has a backslash or
+        # the "]" of a reference link in front of it, or it is in an HTML
+        # tag, in the destination of a link, or in the text of a URL; the
+        # label holds a link; or the destination holds a parenthesis or a
+        # backslash, or has no end. They also stay when a URL after the link
+        # holds the "`".
+        for start in (
+            "\\" + link,
+            "[x]" + link,
+            '<i a="[x">a](https://example.com/)',
+            '[x](/u[a "b")](https://example.com/)',
+            "www.example.com/[a b](https://example.com/)",
+            "www.example.com/" + link,
+            "[a [b](u) c](https://example.com/)",
+            "[a](https://example.com/(b))",
+            "[a](https://example.com/\\)",
+            "[a](https://example.com/",
+            link + NBSP + "https://example.com/",
+            link + "www.example.com",
+        ):
+            text = start + NBSP + "` `a  b` x` and more words in the line."
+            with self.subTest(start=start):
+                for width in (5, 12, 20, 80):
+                    self.assertEqual(reflow(text, width=width), text)
 
     def test_text_with_a_run_of_more_than_80_backticks_stays(self) -> None:
         # cmark-gfm reads a run of more than 80 backticks as text, not as the
