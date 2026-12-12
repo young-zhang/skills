@@ -282,6 +282,7 @@ does not start on its own. You must invoke it by name.
 | `duel-review`   | Claude and the Codex CLI each review a PR or GitLab MR, then debate.          | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
 | `how`           | Explains how a part of the codebase works. Runs only when you invoke it.      | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
 | `pony-review`   | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `rebase`        | Rebases the branch on the default branch of origin and resolves conflicts.    | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 | `why`           | Explains design choices from commits and PRs. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
 
 ### Engineering principles
