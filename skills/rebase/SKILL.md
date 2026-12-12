@@ -343,8 +343,8 @@ End with a short report:
   `git rev-parse --abbrev-ref "@{push}"`. If it is the base branch, say
   nothing about a push. If there is none, but `refs/remotes/origin/<branch>`
   exists, say that `origin` can have a branch with this name and that you
-  did not compare it, and give no command. If there is one, record its SHA one time, and use
-  that value for the check and for the command. If
+  did not compare it, and give no command. If there is one, record its SHA
+  one time, and use that value for the check and for the command. If
   `git log <old-tip>..<SHA>` lists commits, the remote copy has work that the
   local branch never had: say so, and give no push command, because a forced
   push would delete that work. If not, give this command and do not run it:
