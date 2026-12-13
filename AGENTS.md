@@ -57,6 +57,7 @@ are not packaged in the `yz` plugin:
 
 | Skill            | What it does                                                                |
 | ---------------- | --------------------------------------------------------------------------- |
+| `check-mcp`      | Compares the MCP servers that skills call with the `MCP.md` of each skill.  |
 | `check-upstream` | Compares copied skills with their upstream source and offers updates.       |
 | `import-skill`   | Imports a third-party skill with the steps in "Adapted third-party skills". |
 
@@ -265,6 +266,39 @@ by hand:
    that refers to the missing skill. If the `UPSTREAM.md` of a skill in this
    repository says that the new skill is missing, update that text.
    `/import-skill` finds these dependencies and asks which ones to import.
+
+## Skills that call MCP servers
+
+A skill whose bundled script calls MCP (Model Context Protocol) servers has an
+`MCP.md` file in its directory, for example
+`skills/health-science/icd10-lookup/MCP.md`. The file records what each server
+answered: the server name and version, the protocol versions that the server
+supports, a hash of the server instructions, and a hash of each tool. The skill
+does not read the file.
+
+A server can change at any time, and every installed copy of the skill calls the
+live server. A change of a server can break every copy of the skill at once.
+`/check-mcp` compares the records with the servers, reports each change, and
+offers to update the skill and the record.
+
+- The snapshots of the answers of the servers are in
+  `.agents/skills/check-mcp/snapshots/<skill-name>/<server>.json`. They are not
+  packaged. The diff of a snapshot shows the exact change of a tool description
+  or schema. `MCP.md` and the snapshots are generated files that are committed
+  on purpose, because they are the record. The rule against generated files in
+  "Supporting files" does not apply to them.
+- `.agents/skills/check-mcp/scripts/mcp_state.py --write <path of MCP.md>`
+  writes the snapshots and the `MCP.md` file. Do not edit `MCP.md` by hand,
+  except for the `Client protocol version` line, and the heading `## <key>` and
+  the `- URL:` line of each server.
+- When you add a server to a skill, add its heading and its `URL` line to
+  `MCP.md`, and run the script with `--write`. When you change the protocol
+  version that a bundled script asks for, also change the
+  `Client protocol version` line.
+- `tests/check-mcp/test_mcp_state.py` checks that each `MCP.md` is the text that
+  its snapshots give, and that no snapshot is left over. For the health science
+  skills, it also checks that `MCP.md` has the servers and the protocol version
+  of the bundled script.
 
 ## Versions and releases
 
