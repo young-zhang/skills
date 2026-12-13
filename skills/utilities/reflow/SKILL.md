@@ -26,6 +26,10 @@ of a file.
 - `--changed` rewrites only the paragraphs, list items, block quotes, and tables
   that differ from Git `HEAD`. All other bytes of the file stay the same. A file
   that Git does not track is reflowed completely.
+- A file that was moved with `git mv` is compared with the file at its old path
+  in `HEAD`. Git finds the move only when the new path is staged and most of the
+  staged text is the same. If Git does not find the move, the file is reflowed
+  completely.
 - Use `--changed` when you edited a document and a project rule asks for wrapped
   prose, but the user did not ask for a whole-file reflow.
 - Do not reflow a file that is a copy from another project unless the user asks
@@ -94,6 +98,9 @@ the user to install uv or Python. Do not reflow by hand instead.
   another block, such as `    - item` or `    <pre>`, and the lines below that
   line up to the next blank line. Markdown parsers read such a line as text of
   the paragraph.
+- The style of the delimiter row of a table. A row with a space or a tab on each
+  side of every `|`, such as `| --- | --- |`, gets one space there. Any other
+  row gets no spaces, as in `|-----|-----|`.
 - Line endings, a byte order mark, and a missing final newline.
 
 Some lines stay longer than the width. That is correct, so do not fix them by

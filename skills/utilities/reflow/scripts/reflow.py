@@ -18,6 +18,9 @@ What is rewritten:
 - Every table is padded so that its columns line up. A table is not wrapped:
   it is as wide as its widest row. With --table-max-width N, a table whose
   aligned width is over N columns gets one space around each cell instead.
+  The delimiter row keeps its style: when the source row has a space or a tab
+  on each side of every `|`, as in `| --- | --- |`, the new row has one space
+  there. If not, the new row has no spaces, as in `|-----|-----|`.
 
 What is left unchanged:
 - YAML and TOML frontmatter, fenced and indented code, headings (ATX and
@@ -79,6 +82,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from typing import Any
@@ -4638,6 +4642,11 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     aligned row has both readings then. When ``max_width`` is set and the
     aligned table is wider, return the table with one space around each
     cell.
+
+    The delimiter row keeps its style. When the source row has a "|" and no
+    hyphen or colon directly next to a "|", as in "| --- | :-: |", each cell
+    of the new row has one space on each side. If not, the new row has no
+    spaces, as in "|-----|:---:|".
     """
     if len(rows) < 2 or "\v" in rows[1] or "\f" in rows[1]:
         return rows
@@ -4657,6 +4666,7 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
 
     indent = indent_of(rows[0])
     marks = [(":" if cell.startswith(":") else "-", ":" if cell.endswith(":") else "-") for cell in parsed[1]]
+    gap = " " if "|" in rows[1] and not re.search(r"[-:]\||\|[-:]", rows[1]) else ""
     body = [cells for k, cells in enumerate(parsed) if k != 1]
     widths = [max(3, *(columns(cells[c]) for cells in body)) for c in range(count)]
 
@@ -4670,10 +4680,16 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
             before = 0
         return " " * before + cell + " " * (space - before)
 
+    def rule(c: int, hyphens: int) -> str:
+        """Return the delimiter cell of column ``c`` with ``hyphens`` hyphens
+        between its two marks."""
+        return gap + marks[c][0] + "-" * hyphens + marks[c][1] + gap
+
     aligned = []
     for k, cells in enumerate(parsed):
         if k == 1:
-            parts = [left + "-" * widths[c] + right for c, (left, right) in enumerate(marks)]
+            # With spaces, the two marks stand in the columns of the text.
+            parts = [rule(c, widths[c] - 2 * len(gap)) for c in range(count)]
         else:
             parts = [" " + pad(cells[c], c) + " " for c in range(count)]
         aligned.append(indent + "|" + "|".join(parts) + "|")
@@ -4683,7 +4699,7 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     compact = []
     for k, cells in enumerate(parsed):
         if k == 1:
-            compact.append(indent + "|" + "|".join(left + "-" + right for left, right in marks) + "|")
+            compact.append(indent + "|" + "|".join(rule(c, 1) for c in range(count)) + "|")
         else:
             compact.append(indent + "| " + " | ".join(cells) + " |")
     return compact
@@ -9604,46 +9620,453 @@ class GitError(Exception):
     """Git could not tell which lines changed."""
 
 
-def changed_ranges(path: str) -> Ranges | None:
-    """Return the line ranges of ``path`` that differ from Git ``HEAD``.
+def changed_ranges(path: str, text: str) -> Ranges | None:
+    """Return the line ranges of the file ``path`` that differ from Git
+    ``HEAD``. ``text`` is the content of the file.
 
     The result has the form that ``reflow`` takes as ``selection``. None
-    means every line: the file is not in ``HEAD`` or not tracked.
+    means every line: Git does not track the file, there is no ``HEAD``, or
+    the file is not in ``HEAD`` and was not moved.
+
+    A file that was moved has no file at its path in ``HEAD``. When Git
+    finds the move, the ranges are the lines that differ from the file at
+    the old path. Git finds a move from the index: the new path is staged,
+    as after ``git mv``, and most of the staged text is the same.
+
+    On a file system that ignores the case of a file name, the name in
+    ``path`` can have other capitalization than the name that Git has for
+    the file.
+
+    Git compares the text that it stores for the file. A filter or an
+    encoding from ``.gitattributes`` can make the stored text different from
+    ``text``, with other line numbers. Git also counts lines by line feeds,
+    but ``reflow`` reads a carriage return with no line feed after it as a
+    line end too. For a file with such an attribute, or with such a carriage
+    return in ``text`` or in a changed line of ``HEAD``, the comparison is
+    between two texts that a checkout writes: the text for the file in
+    ``HEAD``, and the text for ``text`` as Git stores it. When the second
+    text differs from ``text``, a third comparison of the two gives the lines
+    of ``text`` for the changed lines.
     """
     folder, name = os.path.split(os.path.abspath(path))
+    # Each path argument for Git starts with the mark ":(literal)". Without
+    # the mark, Git reads the argument as a pattern, so "[a].md" also finds
+    # "a.md". With GIT_LITERAL_PATHSPECS, Git does not read the mark, and
+    # each of the three other pathspec settings changes the files that a
+    # path argument finds. GIT_DIFF_OPTS adds unchanged lines to each group
+    # of changed lines in a diff. With GIT_CONFIG, ``git config`` reads only
+    # that file, and the other commands do not read it.
+    env = dict(os.environ)
+    for key in (
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+        "GIT_DIFF_OPTS",
+        "GIT_CONFIG",
+    ):
+        env.pop(key, None)
 
-    def git(*args: str) -> subprocess.CompletedProcess[str]:
+    def git(
+        *args: str, data: bytes | None = None, outside: str = "", extra: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Run Git in ``folder``, with the variables in ``extra`` added to its
+        environment. With ``outside``, run it in that directory with no
+        repository, no attribute file, no configuration file, and no
+        variable of Git in its environment, so that no setting of the user
+        or of a repository applies to a file there."""
+        # The output is bytes, because the text of a file can have bytes that
+        # are not UTF-8, and a carriage return in it must stay one. With
+        # diff.relative, a diff leaves out the paths that are not in
+        # ``folder``, such as the old path of a file that was moved there.
+        command = ["git", "-C", outside or folder, "-c", "diff.relative=false"]
+        run_env = env
+        if outside:
+            # A repository around ``outside``, or one that GIT_DIR gives, has
+            # attribute files, and GIT_OBJECT_DIRECTORY with attr.tree gives
+            # attributes from a commit. Without a repository, Git stops when
+            # GIT_ATTR_SOURCE is set. GIT_DIR is relative to ``outside``,
+            # because Git for Windows stops when GIT_DIR is longer than about
+            # 220 characters. Git before 2.32 does not read GIT_CONFIG_GLOBAL,
+            # and with core.autocrlf it changes the line ends of a file, but
+            # not of the text on its input.
+            command += [
+                "-c",
+                "core.attributesFile=" + os.path.join(outside, "no attributes"),
+                "-c",
+                "core.autocrlf=false",
+            ]
+            run_env = {key: value for key, value in env.items() if not key.startswith("GIT_")}
+            run_env.update(
+                GIT_DIR="no repository",
+                GIT_CONFIG_GLOBAL="no configuration",
+                GIT_CONFIG_NOSYSTEM="1",
+                GIT_ATTR_NOSYSTEM="1",
+            )
+        if extra:
+            run_env = {**run_env, **extra}
         try:
             return subprocess.run(
-                ["git", "-C", folder, *args],
+                [*command, *args],
+                env=run_env,
+                input=data,
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
             )
         except OSError as error:
             raise GitError(f"--changed needs Git: {error}") from error
 
-    if git("rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
+    def decode(raw: bytes) -> str:
+        """Return a path or a name from the output of Git as an argument
+        for Git."""
+        # On POSIX, Python gives Git the bytes of os.fsencode for each
+        # argument. With the usual file system encoding UTF-8, os.fsdecode
+        # is its inverse, also for a name that is not UTF-8. Git for Windows
+        # gives UTF-8.
+        return raw.decode("utf-8", "replace") if os.name == "nt" else os.fsdecode(raw)
+
+    def failure(message: str, result: subprocess.CompletedProcess[bytes]) -> GitError:
+        return GitError(f"{message}: {result.stderr.decode('utf-8', 'replace').strip()}")
+
+    # ``prefix`` is the path of ``folder`` from the top of the work tree. It
+    # is empty or ends with "/".
+    inside, _, prefix = git("rev-parse", "--is-inside-work-tree", "--show-prefix").stdout.partition(b"\n")
+    if inside != b"true":
         raise GitError("--changed needs a file in a Git work tree")
-    if (
-        git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0
-        or git("ls-files", "--error-unmatch", "--", name).returncode != 0
-    ):
+    prefix = prefix[:-1]
+
+    def diff(*args: str, data: bytes | None = None, outside: str = "") -> bytes:
+        # A diff must give the numbers of the changed lines of the file, and
+        # of no other line. Without --text, Git gives no line numbers for a
+        # file that it reads as binary, for example because of a rule in
+        # .gitattributes. Without --no-textconv, a text conversion filter of
+        # the user gives the line numbers of its output. Without
+        # --inter-hunk-context=0, the setting diff.interHunkContext puts two
+        # groups of changed lines, and the unchanged lines between them, in
+        # one group.
+        result = git(
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--text",
+            "--no-textconv",
+            "--inter-hunk-context=0",
+            "-M",
+            *args,
+            data=data,
+            outside=outside,
+        )
+        # Outside the repository, the diff is of two files, and exit code 1
+        # with a diff as the output means that the two files differ.
+        if result.returncode != 0 and not (outside and result.returncode == 1 and result.stdout):
+            raise failure("Git diff failed", result)
+        return result.stdout
+
+    def lookup(entry: str) -> bytes | None:
+        """Return the path of the tracked file ``entry`` of ``folder`` from
+        the top of the work tree. None means that Git does not track it."""
+        result = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", ":(literal)" + entry)
+        # Exit code 1 means that Git does not track the file. Another code
+        # that is not 0 means that Git cannot tell.
+        if result.returncode not in (0, 1):
+            raise failure("Git cannot list the tracked files", result)
+        # For a tracked directory, Git gives the files in it. The first path
+        # of the list shows which of the two it is.
+        found = result.stdout.split(b"\0")[0]
+        return found if result.returncode == 0 and b"/" not in found[len(prefix) :] else None
+
+    new_path = lookup(name)
+    if new_path is None:
+        # On a file system that ignores the case of a file name, ``name``
+        # can be another spelling of the entry of ``folder`` that the file
+        # system opens, and Git can track that entry under a name with other
+        # capitalization. The Git commands below need the name that Git
+        # has. Without the list of the entries, no other name is tried.
+        try:
+            entries = set(os.listdir(folder))
+            own = os.lstat(path)
+        except OSError:
+            entries, own = set(), None
+
+        def same_file(other: str) -> bool:
+            # A symbolic link to the file is not the file, so os.lstat and
+            # not os.path.samefile.
+            try:
+                return own is not None and os.path.samestat(own, os.lstat(os.path.join(folder, other)))
+            except OSError:
+                return False
+
+        def entry_of(spelling: str) -> str | None:
+            """Return the entry of ``folder`` that the file system opens for
+            ``spelling`` when that entry is the file. None means that it is
+            not the file, or that the entry is not certain."""
+            if spelling in entries:
+                return spelling if same_file(spelling) else None
+            if not same_file(spelling):
+                return None
+            links = [entry for entry in entries if same_file(entry)]
+            if len(links) == 1:
+                return links[0]
+            # Of several hard links to the file, the file system opens the
+            # one whose name differs from ``spelling`` only in case.
+            for fold in (str.lower, str.casefold):
+                matches = [link for link in links if fold(link) == fold(spelling)]
+                if len(matches) == 1:
+                    return matches[0]
+            return None
+
+        disk = entry_of(name)
+        if disk is not None:
+            # The pattern "*" finds the tracked files in ``folder``, and none
+            # in its subdirectories.
+            tracked = git("ls-files", "-z", "--", ":(glob)*")
+            if tracked.returncode != 0:
+                raise failure("Git cannot list the tracked files", tracked)
+            # The list has a name once for each stage of a merge.
+            names = {decode(other) for other in tracked.stdout.split(b"\0") if other}
+            # When Git does not track ``disk``, it can track a name that is
+            # not in ``folder`` and that the file system opens as ``disk``.
+            # With more than one, the file is not certain.
+            others = (
+                [disk]
+                if disk in names
+                else [other for other in names if other not in entries and entry_of(other) == disk]
+            )
+            if len(others) == 1:
+                name, new_path = others[0], lookup(others[0])
+    if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or new_path is None:
         return None
-    diff = git("diff", "--no-color", "--no-ext-diff", "-U0", "HEAD", "--", name)
-    if diff.returncode != 0:
-        raise GitError(f"Git diff failed: {diff.stderr.strip()}")
-    ranges: Ranges = []
-    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff.stdout, re.M):
-        start = int(match.group(1))
-        count = 1 if match.group(2) is None else int(match.group(2))
-        if count:
-            ranges.append((start, start + count - 1, False))
+    # ``base`` is what ``git diff`` compares the file with. ``source`` is
+    # the same file of ``HEAD`` as arguments for ``git cat-file``.
+    base, source = "HEAD", ["HEAD:./" + name]
+    # ``git ls-tree`` reads only the list of files of ``HEAD``, not the text
+    # of the file. It gives no output when ``HEAD`` has no such file.
+    listed = git("ls-tree", "-z", "HEAD", "--", ":(literal)" + name)
+    if listed.returncode != 0:
+        raise failure("Git cannot list the files of HEAD", listed)
+    # A line of the list has the mode, the type, and the ID of the file,
+    # then a tab and the path.
+    fields = listed.stdout.split(b"\t")[0].split(b" ")
+    old_id = fields[-1]
+    if fields[1:2] != [b"blob"]:
+        # Each line of a file that ``HEAD`` does not have is new. So the
+        # comparison is with the file at the old path, when the index has a
+        # move to this path. The index has the move also after a large edit
+        # in the work tree. The list of moves has three parts for each move:
+        # a line of facts, whose third word is the ID of the old file, then
+        # the old path, then the new path from the top of the work tree.
+        moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split(b"\0")
+        for facts, new in zip(moves[0::3], moves[2::3]):
+            if new == new_path:
+                old_id = facts.split()[2]
+                base = old_id.decode("ascii")
+                # The attributes of the new path apply to the old text,
+                # because the comparison is with the file at the new path.
+                source = ["--path=" + decode(new_path), base]
+                break
         else:
-            # Lines were removed between ``start`` and the next line. The
-            # block changed only if it contains both of these lines.
-            ranges.append((start, start + 1, True))
+            return None
+    hunk = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
+
+    def groups(output: bytes) -> list[tuple[int, int, int, int]]:
+        """Return the groups of changed lines in the output of ``git diff
+        -U0``: the first line and the number of lines in the old text, then
+        in the new text. With 0 lines, the first line is the line before the
+        group."""
+        return [
+            (int(old), int(old_count or 1), int(new), int(new_count or 1))
+            for old, old_count, new, new_count in hunk.findall(output)
+        ]
+
+    hunks = diff("-U0", base, "--", ":(literal)" + name)
+
+    def attributes() -> dict[bytes, bytes]:
+        """Return the attributes of the file that are set, unset, or have a
+        value, with their values."""
+        # With a list of attributes, ``git check-attr`` gives "unspecified"
+        # and "unset" also for a filter with that name. With --all, it gives
+        # only the attributes that are set, unset, or have a value.
+        result = git("check-attr", "-z", "--all", "--", name)
+        if result.returncode != 0:
+            raise failure("Git cannot give the attributes of the file", result)
+        fields = result.stdout.split(b"\0")
+        return dict(zip(fields[1::3], fields[2::3]))
+
+    # ``changes`` are the groups of changed lines in the new text of a
+    # comparison, and ``lines_of_file()`` gives the line numbers of the file
+    # for those of the new text. Without the second comparison below, the
+    # new text is the file.
+    changes = groups(hunks)
+    file_groups: list[tuple[int, int, int, int]] = []
+    # ``hunks`` has the changed lines of the file in ``HEAD``, so the search
+    # in it finds a carriage return that is a line end only there.
+    carriage_return = re.search(r"\r(?!\n)", text) or re.search(rb"\r(?!\n)", hunks)
+    given = attributes() if changes else {}
+    # A filter or an encoding can make Git store another text than the text
+    # of the file, with other line numbers.
+    if changes and (carriage_return or given.keys() & {b"filter", b"working-tree-encoding"}):
+        # The line numbers above are those of the stored text, in lines that
+        # end with a line feed. So the second comparison is between two texts
+        # that a checkout writes: ``old`` for the file in ``HEAD``, and
+        # ``checkout`` for the file as Git stores it now. Git gives
+        # ``checkout`` from a temporary object store, so it writes no object
+        # to the repository. A line of the file that a checkout writes in
+        # another way, for example with no space at its end, is then not a
+        # change. The third comparison, of ``checkout`` and the file, gives
+        # the line numbers of the file. ``git hash-object`` reads the path
+        # from ``folder``, and ``git cat-file`` reads it from the top of the
+        # work tree.
+        file = text.encode("utf-8")
+        # A checkout stops with an error when a required filter has no
+        # smudge command. When the filter is not required, ``git cat-file``
+        # gives the text that a checkout writes with no smudge command.
+        driver = decode(given.get(b"filter", b""))
+        smudges = bool(driver) and any(
+            git("config", "--get", f"filter.{driver}.{key}").stdout.strip() for key in ("smudge", "process")
+        )
+        options = ["-c", f"filter.{driver}.required=false"] if driver and not smudges else []
+        # Git LFS also reads a pointer file with CRLF line ends, or with no
+        # line feed at the end.
+        pointer = re.compile(
+            rb"version https://git-lfs\.github\.com/spec/v1\r?\n"
+            rb"(?:ext-\d-\S+ sha256:[0-9a-f]{64}\r?\n)*oid sha256:[0-9a-f]{64}\r?\nsize \d+(?:\r?\n)?"
+        )
+
+        def lfs_text(raw: bytes) -> bytes:
+            """Return the text for ``raw`` from ``git cat-file``. Git LFS
+            gives its pointer file in place of the text when
+            GIT_LFS_SKIP_SMUDGE or a setting skips its smudge step, as
+            ``git lfs install --skip-smudge`` does. When the file in the
+            work tree is a pointer file too, the pointer file is the text,
+            and Git LFS does not need the object. For a filter driver other
+            than ``lfs``, ``raw`` is the text. Otherwise
+            ``git lfs smudge`` with no option and GIT_LFS_SKIP_SMUDGE=0
+            gives the text, unless lfs.fetchinclude or lfs.fetchexclude
+            leaves out the path from the top of the work tree. Then it gives
+            the pointer file, as a checkout does. Without a smudge command,
+            Git LFS is not set up, and the pointer file is the text."""
+            if driver != "lfs" or not smudges or not pointer.fullmatch(raw) or pointer.fullmatch(file):
+                return raw
+            result = git("lfs", "smudge", "--", decode(new_path), data=raw, extra={"GIT_LFS_SKIP_SMUDGE": "0"})
+            if result.returncode != 0:
+                raise failure("Git LFS cannot give the text of the file", result)
+            return result.stdout
+
+        old = git(*options, "cat-file", "--filters", *source)
+        if old.returncode != 0:
+            raise failure("Git cannot give the text of the file in HEAD", old)
+        old_text = lfs_text(old.stdout)
+        objects = git("rev-parse", "--git-path", "objects")
+        if objects.returncode != 0:
+            raise failure("Git cannot give its object directory", objects)
+        with tempfile.TemporaryDirectory() as directory:
+            store = os.path.join(directory, "objects")
+            os.mkdir(store)
+            alternates = (
+                [env["GIT_ALTERNATE_OBJECT_DIRECTORIES"]] if env.get("GIT_ALTERNATE_OBJECT_DIRECTORIES") else []
+            )
+            repository = os.path.join(folder, decode(objects.stdout.rstrip(b"\n")))
+            if os.pathsep in repository:
+                # Git splits the list at each os.pathsep, except in a path in
+                # double quotes with C escapes.
+                repository = '"' + repository.replace("\\", "\\\\").replace('"', '\\"') + '"'
+            extra = {
+                "GIT_OBJECT_DIRECTORY": store,
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.pathsep.join([repository, *alternates]),
+            }
+            stored = git("hash-object", "-w", "--stdin", "--path=" + name, data=file, extra=extra)
+            if stored.returncode != 0:
+                raise failure("Git cannot store the text of the file", stored)
+            stored_id = stored.stdout.strip()
+            checkout = git(
+                *options, "cat-file", "--filters", "--path=" + decode(new_path), decode(stored_id), extra=extra
+            )
+            if checkout.returncode != 0:
+                raise failure("Git cannot give the text of the file", checkout)
+            # With the attribute ``ident``, a checkout writes "$Id: ", the ID
+            # of the stored text, and " $" for "$Id$". So in ``new_text``,
+            # the ID of the new text becomes the ID of the old text.
+            new_text = lfs_text(checkout.stdout).replace(b"$Id: " + stored_id + b" $", b"$Id: " + old_id + b" $")
+
+            def compare(first: bytes, second: bytes, *options: str) -> list[tuple[int, int, int, int]]:
+                with open(os.path.join(directory, "new"), "wb") as target:
+                    target.write(second)
+                return groups(diff("--no-index", "-U0", *options, "--", "-", "new", data=first, outside=directory))
+
+            # Git counts lines by line feeds, and ``reflow`` also by a
+            # carriage return with no line feed after it. For the changes,
+            # each such carriage return becomes "\r\r\n", so that Git counts
+            # the same lines, and a changed line end is a change. The third
+            # comparison only pairs the lines of the two texts, so there each
+            # line end is a line feed, spaces at a line end do not count, and
+            # a run of spaces matches a run of another length. A line with no
+            # indentation does not match an indented copy. With the attribute
+            # ``ident``, each ID that a checkout writes in "$Id: ... $" becomes
+            # the ID of the old text, because the file can have the ID from
+            # another checkout. Without it, such text is text of the file.
+            def kept(raw: bytes) -> bytes:
+                return re.sub(rb"\r(?!\n)", b"\r\r\n", raw)
+
+            written_id = re.compile(rb"\$Id: [0-9a-f]{%d} \$" % len(old_id))
+            ident = given.get(b"ident") == b"set"
+
+            def plain(raw: bytes) -> bytes:
+                raw = re.sub(rb"\r\n?", b"\n", raw)
+                return written_id.sub(b"$Id: " + old_id + b" $", raw) if ident else raw
+
+            changes = compare(kept(old_text), kept(new_text))
+            if changes and new_text != file:
+                file_groups = compare(plain(new_text), plain(file), "--ignore-space-change")
+
+    def lines_of_file(line: int) -> tuple[int, int]:
+        """Return the first and the last line of the file for ``line`` of the
+        new text. When the file has no such line, the first line is the line
+        after it, and the last line is the line before it."""
+        shift = 0
+        for old_line, old_count, new_line, new_count in file_groups:
+            if old_count and old_line <= line < old_line + old_count:
+                # Git does not tell which lines of a group pair. When the
+                # group has as many lines of the file as of the new text, the
+                # lines pair in their order. That is correct for a filter that
+                # changes text in lines and keeps their order. In another
+                # group, ``line`` can pair with any line of the file in the
+                # group.
+                if old_count == new_count:
+                    paired = new_line + line - old_line
+                    return paired, paired
+                return (new_line, new_line + new_count - 1) if new_count else (new_line + 1, new_line)
+            old_end = old_line + old_count - 1 if old_count else old_line
+            if old_end >= line:
+                break
+            shift = (new_line + new_count - 1 if new_count else new_line) - old_end
+        return line + shift, line + shift
+
+    ranges: Ranges = []
+
+    def add(first: int, last: int) -> None:
+        if first > last:
+            # The block changed only if it contains both of these lines.
+            ranges.append((last, last + 1, True))
+        elif ranges and not ranges[-1][2] and ranges[-1][0] <= first <= ranges[-1][1] + 1:
+            ranges[-1] = (ranges[-1][0], max(ranges[-1][1], last), False)
+        else:
+            ranges.append((first, last, False))
+
+    # The file can have lines that are not in the new text, for example lines
+    # that a filter removes when Git stores the file. A change next to such
+    # lines does not make them changed lines, so each changed line counts
+    # alone, and lines removed next to such lines count as removed before
+    # them and after them.
+    for _, _, start, count in changes:
+        for line in range(start, start + count):
+            add(*lines_of_file(line))
+        if not count:
+            before, after = lines_of_file(start)[1], lines_of_file(start + 1)[0]
+            if before < after:
+                add(before + 1, before)
+                if after - 1 > before:
+                    add(after, after - 1)
+            else:
+                add(after, before)
     return ranges
 
 
@@ -9715,7 +10138,7 @@ def main(argv: list[str] | None = None) -> int:
             with open(name, "rb") as source:
                 data = source.read()
             text = data.decode("utf-8")
-            selection = changed_ranges(name) if args.changed else args.lines
+            selection = changed_ranges(name, text) if args.changed else args.lines
         except (OSError, UnicodeDecodeError, GitError) as error:
             print(f"reflow: {name}: {error}", file=sys.stderr)
             failed = True

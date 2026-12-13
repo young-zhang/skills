@@ -585,7 +585,7 @@ class WrapTests(unittest.TestCase):
         # is no code span.
         self.assertEqual(
             reflow("| a | b |\n| - | - |\n| a` | b` `<code>` |\n\nalpha beta gamma `c`\n", width=10),
-            "| a   | b           |\n|-----|-------------|\n| a`  | b` `<code>` |\n\nalpha beta gamma `c`\n",
+            "| a   | b           |\n| --- | ----------- |\n| a`  | b` `<code>` |\n\nalpha beta gamma `c`\n",
         )
         # An element that ends in its paragraph leaves the blocks below free,
         # also when a code span in it ends it, and so does an element that
@@ -5867,9 +5867,32 @@ class TableTests(unittest.TestCase):
         result = reflow(text)
         self.assertEqual(
             result,
-            "| left        | right | center |\n|:------------|------:|:------:|\n| longer text |     1 |   x    |",
+            "| left        | right | center |\n| :---------- | ----: | :----: |\n| longer text |     1 |   x    |",
         )
         self.assertEqual(reflow(result), result)
+
+    def test_delimiter_row_keeps_its_style(self) -> None:
+        # A source row with a space or a tab on each side of every "|" gives
+        # a row with one space there. A source row with a hyphen or a colon
+        # directly next to a "|" gives a row with no spaces.
+        with_spaces = "| name |  b   |\n| ---- | :--: |\n| x    | long |"
+        without_spaces = "| name |  b   |\n|------|:----:|\n| x    | long |"
+        for row, expected in (
+            ("| - | :-: |", with_spaces),
+            ("|\t-\t|\t:-:\t|", with_spaces),
+            ("--- | :-:", with_spaces),
+            ("|-|:-:|", without_spaces),
+            ("---|:-:", without_spaces),
+            ("| - |:-: |", without_spaces),
+            ("|- | :-: |", without_spaces),
+        ):
+            with self.subTest(row=row):
+                result = reflow("| name | b |\n" + row + "\n| x | long |")
+                self.assertEqual(result, expected)
+                self.assertEqual(reflow(result), result)
+        # A column is 3 columns wide or more, so a cell with spaces holds
+        # both colons and a hyphen.
+        self.assertEqual(reflow("| a |\n| :-: |\n| b |"), "|  a  |\n| :-: |\n|  b  |")
 
     def test_list_item_below_a_paragraph_is_not_a_delimiter_row(self) -> None:
         # "- | -" is a list item, so the lines are a paragraph and a list.
@@ -6352,7 +6375,7 @@ class TableTests(unittest.TestCase):
     def test_table_without_leading_pipes_is_aligned(self) -> None:
         self.assertEqual(
             reflow("a | b\n--- | ---\n1 | 2"),
-            "| a   | b   |\n|-----|-----|\n| 1   | 2   |",
+            "| a   | b   |\n| --- | --- |\n| 1   | 2   |",
         )
 
     def test_table_in_a_list_item_keeps_its_indent(self) -> None:
@@ -6360,12 +6383,16 @@ class TableTests(unittest.TestCase):
             reflow("- item\n\n  | a | b |\n  |---|---|\n  | longer | 2 |"),
             "- item\n\n  | a      | b   |\n  |--------|-----|\n  | longer | 2   |",
         )
+        self.assertEqual(
+            reflow("- item\n\n  | a | b |\n  | - | - |\n  | longer | 2 |"),
+            "- item\n\n  | a      | b   |\n  | ------ | --- |\n  | longer | 2   |",
+        )
 
     def test_wide_characters_are_padded_by_display_width(self) -> None:
         text = f"| {CJK_NAME} | desc |\n| --- | --- |\n| {CJK_HELLO} | x |\n| ab | y |"
         self.assertEqual(
             reflow(text),
-            f"| {CJK_NAME}     | desc |\n|----------|------|\n| {CJK_HELLO} | x    |\n| ab       | y    |",
+            f"| {CJK_NAME}     | desc |\n| -------- | ---- |\n| {CJK_HELLO} | x    |\n| ab       | y    |",
         )
 
     def test_row_with_more_cells_than_the_header_leaves_the_table_unchanged(self) -> None:
@@ -6457,6 +6484,12 @@ class TableTests(unittest.TestCase):
     def test_table_max_width_leaves_a_wide_table_compact(self) -> None:
         text = "|a|b|\n|-|:-:|\n|" + "x" * 30 + "|2|"
         compact = "| a | b |\n|---|:-:|\n| " + "x" * 30 + " | 2 |"
+        self.assertEqual(reflow(text, table_max_width=20), compact)
+        self.assertEqual(reflow(compact, table_max_width=20), compact)
+
+    def test_table_max_width_keeps_the_style_of_the_delimiter_row(self) -> None:
+        text = "|a|b|\n| - | :-: |\n|" + "x" * 30 + "|2|"
+        compact = "| a | b |\n| --- | :-: |\n| " + "x" * 30 + " | 2 |"
         self.assertEqual(reflow(text, table_max_width=20), compact)
         self.assertEqual(reflow(compact, table_max_width=20), compact)
 
@@ -6614,7 +6647,7 @@ class CliTests(CliCase):
 
 @unittest.skipUnless(GIT, "git is not installed")
 class ChangedTests(CliCase):
-    def git(self, *args: str) -> None:
+    def git(self, *args: str, check: bool = True) -> None:
         subprocess.run(
             [
                 GIT,
@@ -6627,7 +6660,7 @@ class ChangedTests(CliCase):
                 *args,
             ],
             cwd=self.root,
-            check=True,
+            check=check,
             capture_output=True,
         )
 
@@ -6636,6 +6669,13 @@ class ChangedTests(CliCase):
         self.git("init", "-q")
         self.git("add", "--", self.path.name)
         self.git("commit", "-q", "-m", "base")
+
+    def move(self) -> None:
+        """Move the file into a new directory with ``git mv``."""
+        target = self.root / "sub dir" / "moved [1].md"
+        target.parent.mkdir()
+        self.git("mv", "--", self.path.name, target.relative_to(self.root).as_posix())
+        self.path = target
 
     def test_changed_reflows_only_the_blocks_that_differ_from_head(self) -> None:
         self.commit(LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n")
@@ -6651,10 +6691,656 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), "alpha gamma\n\nuno\ndos\ntres\n")
 
+    def test_changed_keeps_the_delimiter_row_style_of_a_changed_table(self) -> None:
+        # The second table is not aligned, to show that it stays as it is.
+        other = "\n| x | y |\n| - | - |\n| longer | 2 |\n"
+        self.commit("| Name  | Purpose        |\n| ----- | -------------- |\n| `one` | The first row. |\n" + other)
+        self.write("| Name  | Purpose        |\n| ----- | -------------- |\n| `one` | The 1st row.  |\n" + other)
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(
+            self.read(),
+            "| Name  | Purpose      |\n| ----- | ------------ |\n| `one` | The 1st row. |\n" + other,
+        )
+
     def test_changed_leaves_a_committed_file_alone(self) -> None:
         self.commit(LONG + "\n")
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_leaves_a_moved_file_alone(self) -> None:
+        text = LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n"
+        self.commit(text)
+        self.move()
+        code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertIn("unchanged:", err)
+        self.assertEqual(self.read(), text)
+
+    def test_changed_reflows_only_the_changed_blocks_of_a_moved_file(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n")
+        self.move()
+        self.write(LONG + "\n\n" + LONG + " word\n\n|a|b|\n|-|-|\n|1|2|\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n\n|a|b|\n|-|-|\n|1|2|\n")
+
+    def test_changed_finds_the_move_among_other_moves(self) -> None:
+        text = LONG + "\n"
+        for name in ("a.md", "z.md"):
+            (self.root / name).write_bytes((name + " " + text).encode("utf-8"))
+        self.write(text)
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.move()
+        for name in ("a.md", "z.md"):
+            self.git("mv", "--", name, "sub dir/" + name)
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), text)
+
+    def test_changed_finds_a_move_to_the_path_of_a_directory_in_head(self) -> None:
+        child = self.root / "sub dir" / "moved [1].md" / "child.md"
+        child.parent.mkdir(parents=True)
+        child.write_bytes(b"alpha\n")
+        self.write(LONG + "\n")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.git("rm", "-q", "-r", "--", "sub dir")
+        self.move()
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_finds_a_move_when_git_shows_relative_paths(self) -> None:
+        # With diff.relative, Git leaves the paths outside the current
+        # directory out of a diff. The old path of the file is such a path.
+        self.commit(LONG + "\n")
+        self.git("config", "diff.relative", "true")
+        self.move()
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_finds_a_move_after_a_large_edit_in_the_work_tree(self) -> None:
+        # The index has the move, with the text of the commit. Most of the
+        # text in the work tree is new.
+        self.commit(LONG + "\n\nalpha\n")
+        self.move()
+        self.write(LONG + "\n\n" + "\n\n".join([LONG + " word"] * 5) + "\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + "\n\n".join([expected] * 5) + "\n")
+
+    def test_changed_reflows_all_of_a_moved_file_with_other_staged_text(self) -> None:
+        # Git pairs two paths as a move only when most of the staged text is
+        # the same. If not, the file at the new path is a new file.
+        self.commit("alpha beta\n")
+        self.move()
+        self.write(LONG + "\n\n" + LONG + "\n")
+        self.git("add", "--", self.path.relative_to(self.root).as_posix())
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), WRAPPED + "\n\n" + WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_a_new_file_that_a_filter_stores_as_empty(self) -> None:
+        # ``git stripspace -s`` removes each line that starts with the
+        # comment character "#", so Git stores the new file with no line.
+        self.commit("alpha\n")
+        self.git("config", "filter.strip.clean", "git -c core.commentChar=# stripspace -s")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        new = self.root / "new.md"
+        new.write_bytes(("#release " + LONG + "\n").encode("utf-8"))
+        self.git("add", "--", new.name)
+        self.run_cli("--changed", str(new))
+        expected = "#release " + " ".join(["word"] * 14) + "\n" + " ".join(["word"] * 16) + "\n"
+        self.assertEqual(new.read_bytes().decode("utf-8"), expected)
+
+    def test_changed_ignores_a_new_directory_at_the_old_path(self) -> None:
+        # The old path of the file is now a directory with a new file.
+        self.commit(LONG + "\n")
+        self.move()
+        old = self.root / "doc file.md" / "new.md"
+        old.parent.mkdir()
+        old.write_bytes(b"alpha\n")
+        self.git("add", "--", old.relative_to(self.root).as_posix())
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_works_with_a_pathspec_setting_in_the_environment(self) -> None:
+        self.commit(LONG + "\n")
+        for variable in ("GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"):
+            with self.subTest(variable=variable), unittest.mock.patch.dict(os.environ, {variable: "1"}):
+                code, _ = self.run_cli("--changed", str(self.path))
+                self.assertEqual(code, 0)
+                self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_reflows_a_changed_block_of_a_file_that_git_reads_as_binary(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        (self.root / ".gitattributes").write_bytes(b"*.md binary\n")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def edit_two_of_three_paragraphs(self) -> str:
+        """Commit three paragraphs, then edit the first one and the last one.
+
+        Return the text that ``--changed`` must give: the paragraph in the
+        middle stays as it is.
+        """
+        self.commit(LONG + "\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write(LONG + " word\n\n" + LONG + "\n\n" + LONG + " word\n")
+        wrapped = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        return wrapped + "\n\n" + LONG + "\n\n" + wrapped + "\n"
+
+    def test_changed_ignores_the_inter_hunk_context_setting(self) -> None:
+        expected = self.edit_two_of_three_paragraphs()
+        self.git("config", "diff.interHunkContext", "3")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), expected)
+
+    def test_changed_ignores_the_diff_options_in_the_environment(self) -> None:
+        expected = self.edit_two_of_three_paragraphs()
+        with unittest.mock.patch.dict(os.environ, {"GIT_DIFF_OPTS": "--unified=3"}):
+            self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), expected)
+
+    def test_changed_ignores_a_text_conversion_filter(self) -> None:
+        # The filter gives one line for each version of the file, the ID that
+        # Git gives to its text. So a diff of the filter output shows a
+        # change in line 1 only.
+        expected = self.edit_two_of_three_paragraphs()
+        (self.root / ".gitattributes").write_bytes(b"*.md diff=name\n")
+        self.git("config", "diff.name.textconv", "git hash-object")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), expected)
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_that_removes_lines(self) -> None:
+        # When Git stores the file, ``git stripspace`` removes the two empty
+        # lines at its start. So the line numbers of the stored text are not
+        # those of the file.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_named_unset_or_unspecified(self) -> None:
+        # ``git check-attr`` gives these two names also for an attribute
+        # that is unset or not given.
+        top = self.root
+        for driver in ("unset", "unspecified"):
+            with self.subTest(driver=driver):
+                self.root = top / driver
+                self.root.mkdir()
+                self.path = self.root / "doc file.md"
+                self.git("init", "-q")
+                self.git("config", f"filter.{driver}.clean", "git stripspace")
+                (self.root / ".gitattributes").write_bytes(f"*.md filter={driver}\n".encode("ascii"))
+                self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+                self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+                self.run_cli("--changed", str(self.path))
+                expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+                self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_a_file_with_a_required_filter_with_no_smudge(self) -> None:
+        # A checkout stops with an error when a required filter has no
+        # smudge command.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        self.git("config", "filter.strip.required", "true")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_stops_when_the_smudge_command_of_a_required_filter_fails(self) -> None:
+        # GIT_CONFIG gives ``git config`` a file with no filter. The other
+        # commands of Git do not read it.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        self.git("config", "filter.strip.smudge", "false")
+        self.git("config", "filter.strip.required", "true")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + " word\n")
+        empty = self.root / "empty config"
+        empty.write_bytes(b"")
+        with unittest.mock.patch.dict(os.environ, {"GIT_CONFIG": str(empty)}):
+            code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 2)
+        self.assertIn("Git cannot give the text of the file in HEAD", err)
+        self.assertEqual(self.read(), "\n\n" + LONG + " word\n")
+
+    def test_changed_pairs_the_lines_that_a_filter_changed_in_their_order(self) -> None:
+        # The filter changes the host in each item, and it has no smudge
+        # command. Only the second item changed.
+        self.git("init", "-q")
+        self.git("config", "filter.host.clean", "sed 's/localhost:8000/docs.example.org/g'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=host\n")
+        first = "- http://localhost:8000/a " + LONG
+        self.commit(first + "\n- http://localhost:8000/b " + LONG + "\n")
+        self.write(first + "\n- http://localhost:8000/c " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[0], first)
+        self.assertEqual(lines[1], "- http://localhost:8000/c " + " ".join(["word"] * 11))
+
+    def test_changed_gives_the_lines_of_a_git_lfs_file_when_the_smudge_step_is_skipped(self) -> None:
+        # Git LFS then gives its pointer file in place of the text. It gives
+        # the text only for a path that lfs.fetchinclude allows.
+        if subprocess.run([GIT, "lfs", "version"], capture_output=True).returncode != 0:
+            self.skipTest("Git LFS is not installed")
+        self.git("init", "-q")
+        self.git("lfs", "install", "--local")
+        self.git("lfs", "track", "*.md")
+        self.git("config", "lfs.fetchinclude", "docs/**")
+        (self.root / "docs").mkdir()
+        self.path = self.root / "docs" / "doc file.md"
+        self.write(LONG + "\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.git("add", "--", ".")
+        self.git("commit", "-q", "-m", "base")
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        for skip in ("variable", "configuration"):
+            with self.subTest(skip=skip):
+                self.write(LONG + "\n\n" + LONG + " word\n\n" + LONG + "\n")
+                if skip == "configuration":
+                    self.git("lfs", "install", "--local", "--skip-smudge")
+                settings = {"GIT_LFS_SKIP_SMUDGE": "1"} if skip == "variable" else {}
+                with unittest.mock.patch.dict(os.environ, settings):
+                    self.run_cli("--changed", str(self.path))
+                self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n\n" + LONG + "\n")
+
+    def test_changed_reads_a_git_lfs_pointer_in_the_work_tree_when_the_smudge_step_is_skipped(self) -> None:
+        # The file in the work tree is a pointer file, so Git LFS does not
+        # need the object of the file in HEAD. The repository does not have
+        # that object, and has no remote.
+        if subprocess.run([GIT, "lfs", "version"], capture_output=True).returncode != 0:
+            self.skipTest("Git LFS is not installed")
+        self.git("init", "-q")
+        self.git("lfs", "install", "--local")
+        self.git("lfs", "track", "*.md")
+        self.write(LONG + "\n")
+        self.git("add", "--", ".")
+        self.git("commit", "-q", "-m", "base")
+        shutil.rmtree(self.root / ".git" / "lfs" / "objects")
+        pointer = ["version https://git-lfs.github.com/spec/v1", f"oid sha256:{'0' * 64}", "size 12"]
+        # Git LFS also reads a pointer file with CRLF line ends, or with no
+        # line feed at the end.
+        for text in ("\n".join(pointer) + "\n", "\r\n".join(pointer) + "\r\n", "\n".join(pointer)):
+            with self.subTest(text=text):
+                self.write(text)
+                with unittest.mock.patch.dict(os.environ, {"GIT_LFS_SKIP_SMUDGE": "1"}):
+                    self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+
+    def test_changed_reads_text_like_a_git_lfs_pointer_as_text_for_another_filter(self) -> None:
+        # The filter is not Git LFS, so the text in HEAD is the text, also
+        # when it has the form of a pointer file.
+        self.git("init", "-q")
+        self.git("config", "filter.keep.smudge", "cat")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=keep\n")
+        self.commit(f"version https://git-lfs.github.com/spec/v1\noid sha256:{'0' * 64}\nsize 12\n")
+        self.write(LONG + "\n")
+        self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        self.assertEqual(self.read(), WRAPPED + "\n")
+
+    def test_changed_gives_the_lines_of_a_git_lfs_file_whose_text_starts_like_a_pointer(self) -> None:
+        # The text starts with the first line of a pointer file, but it is
+        # not a pointer file, and the smudge step is skipped.
+        if subprocess.run([GIT, "lfs", "version"], capture_output=True).returncode != 0:
+            self.skipTest("Git LFS is not installed")
+        self.git("init", "-q")
+        self.git("lfs", "install", "--local")
+        self.git("lfs", "track", "*.md")
+        start = "version https://git-lfs.github.com/spec/v1\n\n"
+        self.write(start + LONG + "\n\n" + LONG + "\n")
+        self.git("add", "--", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.git("lfs", "install", "--local", "--skip-smudge")
+        self.write(start + LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), start + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_reads_a_git_lfs_pointer_as_the_text_without_git_lfs(self) -> None:
+        # Without a configuration for the filter, Git gives the pointer file
+        # in HEAD as its text, so each line of the file is new. No
+        # configuration of the user applies.
+        empty = self.root / "empty config"
+        empty.write_bytes(b"")
+        settings = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(empty), "XDG_CONFIG_HOME": str(empty)}
+        with unittest.mock.patch.dict(os.environ, settings):
+            self.git("init", "-q")
+            (self.root / ".gitattributes").write_bytes(b"*.md filter=lfs\n")
+            oid = "0" * 64
+            self.commit(f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 12\n")
+            self.write(LONG + "\n\n" + LONG + "\n")
+            self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        self.assertEqual(self.read(), WRAPPED + "\n\n" + WRAPPED + "\n")
+
+    def test_changed_pairs_a_changed_line_and_not_an_indented_copy_that_a_filter_removes(self) -> None:
+        # The filter removes indented lines, and the two lines differ only
+        # in their indent.
+        self.git("init", "-q")
+        self.git("config", "filter.code.clean", "sed '/^    /d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=code\n")
+        self.commit("- old\n")
+        self.write("    - " + LONG + "\n- " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read().split("\n")[:2], ["    - " + LONG, "- " + " ".join(["word"] * 15)])
+
+    def test_changed_ignores_the_object_id_that_a_checkout_writes_for_ident(self) -> None:
+        # With ``ident``, a checkout writes the ID of the stored text in
+        # "$Id$". Here only the second paragraph changed, also of a file
+        # that ``git mv`` moved.
+        top = self.root
+        for moved in (False, True):
+            with self.subTest(moved=moved):
+                self.root = top / str(moved)
+                self.root.mkdir()
+                self.path = self.root / "doc file.md"
+                self.git("init", "-q")
+                self.git("config", "filter.strip.clean", "git stripspace")
+                (self.root / ".gitattributes").write_bytes(b"*.md filter=strip ident\n")
+                self.commit("$Id$ " + LONG + "\n\n" + LONG + "\n")
+                self.path.unlink()
+                self.git("checkout", "--", self.path.name)
+                if moved:
+                    self.move()
+                first = self.read().split("\n\n")[0]
+                self.assertRegex(first, r"^\$Id: [0-9a-f]+ \$ word")
+                self.write(first + "\n\n" + LONG + " word\n")
+                self.run_cli("--changed", str(self.path))
+                expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+                self.assertEqual(self.read(), first + "\n\n" + expected + "\n")
+
+    def test_changed_gives_an_edit_of_an_id_that_git_does_not_write(self) -> None:
+        # ``ident=set`` gives ``ident`` a value, and Git writes an ID only
+        # when ``ident`` is set.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip ident=set\n")
+        self.commit("$Id: old $ " + LONG + "\n")
+        self.write("$Id: new $ " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read().split("\n")[0], "$Id: new $ " + " ".join(["word"] * 14))
+
+    def test_changed_gives_an_edit_that_puts_ident_in_place_of_the_id(self) -> None:
+        # The filter stores "$Id$" as "@ID@" and writes "@ID@" as "$Id$". So
+        # "$Id$" in place of the ID that a checkout wrote is a change.
+        self.git("init", "-q")
+        self.git("config", "filter.literal.clean", "sed 's/[$]Id[$]/@ID@/g'")
+        self.git("config", "filter.literal.smudge", "sed 's/@ID@/$Id$/g'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=literal ident\n")
+        self.commit("$Id: old $ " + LONG + "\n")
+        self.write("$Id$ " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        rest = " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "$Id$ " + rest + "\n" + rest + "\n")
+
+    def test_changed_pairs_the_lines_of_a_file_with_the_id_of_another_checkout(self) -> None:
+        # The file has the ID of the text in the index, which is neither
+        # the old nor the new text, and the filter removes the line after
+        # the heading.
+        self.git("init", "-q")
+        self.git("config", "filter.local.clean", "sed '/^LOCAL /d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md ident filter=local\n")
+        self.commit("# Old $Id$\n")
+        self.write("# New $Id$\n\n" + LONG + "\n")
+        self.git("add", "--", self.path.name)
+        self.path.unlink()
+        self.git("checkout", "--", self.path.name)
+        heading, rest = self.read().split("\n", 1)
+        self.assertRegex(heading, r"^# New \$Id: [0-9a-f]+ \$$")
+        local = "LOCAL " + LONG
+        self.write(heading + "\n" + local + "\n" + rest.replace(LONG, LONG + " word"))
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), heading + "\n" + local + "\n\n" + expected + "\n")
+
+    def test_changed_pairs_a_line_with_an_id_and_not_a_line_with_ident(self) -> None:
+        # The filter removes the indented line, which differs from the
+        # changed line only in its indent and in "$Id$" for the ID.
+        self.git("init", "-q")
+        self.git("config", "filter.code.clean", "sed '/^    /d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md ident filter=code\n")
+        self.commit("- $Id$ old\n")
+        self.path.unlink()
+        self.git("checkout", "--", self.path.name)
+        item = self.read().rstrip("\n").replace("old", LONG)
+        prefix = item[: item.index("word")]
+        self.assertRegex(prefix, r"^- \$Id: [0-9a-f]+ \$ $")
+        code = "    - $Id$ " + LONG
+        self.write(code + "\n" + item + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[:2], [code, prefix + " ".join(["word"] * ((81 - len(prefix)) // 5))])
+
+    def test_changed_pairs_lines_that_differ_only_in_text_like_an_id(self) -> None:
+        # The filter removes the first line, and the two lines differ only
+        # in the text of "$Id: ... $". Only the second line changed.
+        self.git("init", "-q")
+        self.git("config", "filter.public.clean", "sed '/internal/d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=public\n")
+        internal = "- $Id: internal $ " + LONG
+        self.commit(internal + "\n- $Id: public 1 $ " + LONG + "\n")
+        self.write(internal + "\n- $Id: public 2 $ " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[0], internal)
+        self.assertEqual(lines[1], "- $Id: public 2 $ " + " ".join(["word"] * 12))
+
+    def test_changed_pairs_lines_with_text_like_a_written_id_without_ident(self) -> None:
+        # Without ``ident``, a checkout writes no ID, so text in the form of
+        # an ID is text of the file. The filter removes the first line, and
+        # the two lines differ only in that text. Only the second line
+        # changed.
+        self.git("init", "-q")
+        self.git("config", "filter.public.clean", "sed '/aaaaaaaa/d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=public\n")
+        internal = "- $Id: " + "a" * 40 + " $ " + LONG
+        public = "- $Id: " + "b" * 40 + " $ "
+        self.commit(internal + "\n" + public + "old\n")
+        self.write(internal + "\n" + public + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[0], internal)
+        self.assertEqual(lines[1], public + " ".join(["word"] * 6))
+
+    def test_changed_ignores_the_lines_that_a_filter_changed_when_git_stored_them(self) -> None:
+        # When Git stores the file, ``git stripspace`` removes the space at
+        # the end of each line, makes one empty line of two lines with only
+        # a space, and adds a line feed at the end. The file keeps them until
+        # the next checkout, and they are not changes.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("alpha \n \n \n" + LONG + " ")
+        self.write("beta \n \n \n" + LONG + " ")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "beta\n \n \n" + LONG + " ")
+
+    def skip_filter(self, text: str) -> None:
+        """Commit ``text`` with a filter that removes each line that starts
+        with "SKIP" when Git stores the file."""
+        self.git("init", "-q")
+        self.git("config", "filter.skip.clean", "sed /^SKIP/d")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=skip\n")
+        self.commit(text)
+
+    def test_changed_ignores_a_line_that_a_filter_removes_next_to_a_removed_line(self) -> None:
+        self.skip_filter("# Old\nSKIP " + LONG + "\n# Keep\n")
+        self.write("SKIP " + LONG + "\n# Keep\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "SKIP " + LONG + "\n# Keep\n")
+
+    def test_changed_ignores_a_line_that_a_filter_removes_between_changed_lines(self) -> None:
+        self.skip_filter("# One\nSKIP " + LONG + "\n# Two\n")
+        self.write("# New one\nSKIP " + LONG + "\n# New two\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "# New one\nSKIP " + LONG + "\n# New two\n")
+
+    def test_changed_reads_the_attributes_of_head_in_a_folder_whose_name_has_a_path_separator(self) -> None:
+        # With GIT_ATTR_SOURCE, Git 2.40 and later read the attributes from
+        # the objects of the repository, also for the text of the file in
+        # the temporary object store. Git reads the list of other object
+        # directories with os.pathsep between them.
+        self.root = self.root / ("a" + os.pathsep + "b")
+        self.root.mkdir()
+        self.path = self.root / "doc file.md"
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.git("add", ".gitattributes")
+        self.commit("alpha \n\n" + LONG + " \n")
+        self.write("beta \n\n" + LONG + " \n")
+        with unittest.mock.patch.dict(os.environ, {"GIT_ATTR_SOURCE": "HEAD"}):
+            code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(), "beta\n\n" + LONG + " \n")
+
+    def test_changed_gives_the_lines_of_a_file_whose_line_ends_git_converts(self) -> None:
+        # With core.autocrlf, a checkout writes a carriage return before
+        # each line feed. The file has no carriage return, and that is not
+        # a change.
+        self.git("init", "-q")
+        self.git("config", "core.autocrlf", "true")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_attributes_from_a_commit(self) -> None:
+        # With attr.tree, Git reads the attributes from a commit. With
+        # GIT_OBJECT_DIRECTORY, Git 2.43 reads that commit also for a file
+        # that is not in a repository.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"* filter=strip\n")
+        self.git("add", ".gitattributes")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        tree = subprocess.run(
+            [GIT, "rev-parse", "HEAD^{tree}"], cwd=self.root, capture_output=True, check=True
+        ).stdout.decode("ascii")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        settings = {
+            "GIT_OBJECT_DIRECTORY": str(self.root / ".git" / "objects"),
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "attr.tree",
+            "GIT_CONFIG_VALUE_0": tree.strip(),
+            "GIT_CONFIG_KEY_1": "filter.strip.clean",
+            "GIT_CONFIG_VALUE_1": "git stripspace",
+        }
+        with unittest.mock.patch.dict(os.environ, settings):
+            self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_for_every_file_of_the_user(self) -> None:
+        # The attribute file and the configuration of the user give the
+        # filter to every file, also to a file that is not in a repository.
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "git").mkdir()
+            (Path(home) / "git" / "attributes").write_bytes(b"* filter=strip\n")
+            config = Path(home) / "git" / "config"
+            config.write_bytes(b'[filter "strip"]\n\tclean = git stripspace\n')
+            # With GIT_CONFIG_GLOBAL, Git reads no other file of the user.
+            with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home, "GIT_CONFIG_GLOBAL": str(config)}):
+                self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+                self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+                self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_when_the_temporary_directory_is_in_the_repository(
+        self,
+    ) -> None:
+        # The comparison of the two texts runs in a temporary directory. The
+        # attributes of a repository around that directory must not apply
+        # to the files there.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"* filter=strip\n")
+        (self.root / "temporary").mkdir()
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        with unittest.mock.patch.object(tempfile, "tempdir", str(self.root / "temporary")):
+            self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_and_git_dir_in_the_environment(self) -> None:
+        # With GIT_DIR, Git reads the attribute file in that directory for
+        # each file, also for a file that is not in the repository.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".git" / "info").mkdir(exist_ok=True)
+        (self.root / ".git" / "info" / "attributes").write_bytes(b"* filter=strip\n")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        with unittest.mock.patch.dict(os.environ, {"GIT_DIR": str(self.root / ".git")}):
+            self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_reflows_all_of_a_file_when_git_reads_it_in_another_encoding(self) -> None:
+        # The attribute does not fit the file, which is UTF-8. Git reads each
+        # two bytes of the file as one character, so the number of bytes is
+        # even here. For Git, each line of the file then differs from HEAD,
+        # also the paragraph that did not change.
+        self.commit(LONG + "\n\n" + LONG + "\n\n")
+        (self.root / ".gitattributes").write_bytes(b"*.md working-tree-encoding=UTF-16LE\n")
+        text = LONG + "\n\n" + LONG + " words\n\n"
+        self.assertEqual(len(text) % 2, 0)
+        self.write(text)
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 14) + " words"
+        self.assertEqual(self.read(), WRAPPED + "\n\n" + expected + "\n\n")
+
+    def test_changed_reads_a_carriage_return_as_a_line_end(self) -> None:
+        # For Git, this file is one line.
+        self.commit(LONG + "\r\r" + LONG + "\r")
+        self.write(LONG + "\r\r" + LONG + " word\r")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\r" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\r\r" + expected + "\r")
+
+    def test_changed_reads_a_carriage_return_as_a_line_end_with_an_attribute_source(self) -> None:
+        # With GIT_ATTR_SOURCE, Git 2.40 and later read the attributes from
+        # a commit, and a Git command with no repository stops.
+        self.commit(LONG + "\r\r" + LONG + "\r")
+        self.write(LONG + "\r\r" + LONG + " word\r")
+        with unittest.mock.patch.dict(os.environ, {"GIT_ATTR_SOURCE": "HEAD"}):
+            code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0, err)
+        expected = " ".join(["word"] * 16) + "\r" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\r\r" + expected + "\r")
+
+    def test_changed_counts_a_changed_line_end_as_a_change(self) -> None:
+        # Only the line end of the last line changed. Git counts that as a
+        # change, also for a file with a carriage return as a line end.
+        self.commit(LONG + "\r\r" + LONG + "\r")
+        self.write(LONG + "\r\r" + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), LONG + "\r\r" + WRAPPED + "\n")
+
+    def test_changed_reads_a_carriage_return_in_head_as_a_line_end(self) -> None:
+        # For Git, the file in HEAD has one line, and each line of the new
+        # file is a changed line.
+        self.commit("# Old title\r\r" + LONG + "\n")
+        self.write("# New title\n\n" + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "# New title\n\n" + LONG + "\n")
 
     def test_changed_reflows_all_of_an_untracked_file(self) -> None:
         self.commit(LONG + "\n")
@@ -6662,6 +7348,240 @@ class ChangedTests(CliCase):
         other.write_bytes((LONG + "\n").encode("utf-8"))
         self.run_cli("--changed", str(other))
         self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_file_at_the_path_of_a_tracked_directory(self) -> None:
+        other = self.root / "sub dir" / "note.md"
+        other.mkdir(parents=True)
+        (other / "inner.md").write_bytes(b"text\n")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        shutil.rmtree(other)
+        other.write_bytes((LONG + "\n").encode("utf-8"))
+        self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_only_the_changed_blocks_of_a_file_with_a_merge_conflict(self) -> None:
+        self.path = self.root / "sub dir" / "doc.md"
+        self.path.parent.mkdir()
+        self.git("init", "-q")
+        for branch, word in (("", "base"), ("other", "theirs"), ("-", "ours")):
+            if branch:
+                self.git("checkout", "-q", *(["-b"] if branch != "-" else []), branch)
+            self.write(LONG + "\n\n" + word + "\n")
+            self.git("add", ".")
+            self.git("commit", "-q", "-m", word)
+        # --no-ff overrides the setting merge.ff=only of the user, with which
+        # Git stops before the merge.
+        self.git("merge", "--no-ff", "other", check=False)
+        conflict = subprocess.run([GIT, "ls-files", "-u"], cwd=self.root, capture_output=True, check=True)
+        self.assertNotEqual(conflict.stdout, b"")
+        self.write(LONG + "\n\n" + LONG + " ours\n")
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 14) + " ours"
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_does_not_read_the_file_name_as_a_pattern(self) -> None:
+        # As a Git pattern, "[d]oc file.md" is the committed file.
+        self.commit(LONG + "\n")
+        other = self.root / "[d]oc file.md"
+        other.write_bytes((LONG + "\n").encode("utf-8"))
+        self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def capitals(self) -> Path:
+        """Return the path of the file with its name in capital letters."""
+        return self.path.with_name(self.path.name.upper())
+
+    def test_changed_finds_a_file_by_a_name_with_other_capitalization(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        for setting in ("0", "1"):
+            with self.subTest(setting=setting), unittest.mock.patch.dict(os.environ, {"GIT_ICASE_PATHSPECS": setting}):
+                self.write(LONG + "\n\n" + LONG + " word\n")
+                code, _ = self.run_cli("--changed", str(self.capitals()))
+                self.assertEqual(code, 0)
+                self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_finds_a_file_by_other_capitalization_of_a_letter_with_an_accent(self) -> None:
+        self.path = self.root / "\u00e9t\u00e9.md"
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        code, _ = self.run_cli("--changed", str(self.capitals()))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_finds_a_moved_file_by_a_name_with_other_capitalization(self) -> None:
+        self.commit(LONG + "\n")
+        self.move()
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        code, _ = self.run_cli("--changed", str(self.capitals()))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_file_with_the_name_of_a_tracked_file_in_capitals(self) -> None:
+        self.commit(LONG + "\n")
+        other = self.capitals()
+        if other.exists():
+            self.skipTest("the file system ignores the case of a file name")
+        for tracked_file_exists in (True, False):
+            with self.subTest(tracked_file_exists=tracked_file_exists):
+                if not tracked_file_exists:
+                    self.path.unlink()
+                other.write_bytes((LONG + "\n").encode("utf-8"))
+                self.run_cli("--changed", str(other))
+                self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_finds_a_file_whose_name_changed_only_in_case_in_the_work_tree(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        # Git does not see this change of the name.
+        self.path.rename(self.capitals())
+        self.path = self.capitals()
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_to_a_tracked_file(self) -> None:
+        self.commit(LONG + "\n")
+        # On a file system that ignores case, a name that differs only in
+        # case cannot be a second link.
+        for other in (self.root / "link.md", self.capitals()):
+            with self.subTest(name=other.name):
+                if other.exists():
+                    self.skipTest("the file system ignores the case of a file name")
+                self.write(LONG + "\n")
+                try:
+                    os.link(self.path, other)
+                except OSError:
+                    self.skipTest("the file system has no hard links")
+                self.run_cli("--changed", str(other))
+                self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_in_a_directory_that_it_cannot_list(self) -> None:
+        self.commit(LONG + "\n")
+        other = self.capitals()
+        if other.exists():
+            self.skipTest("the file system ignores the case of a file name")
+        try:
+            os.link(self.path, other)
+        except OSError:
+            self.skipTest("the file system has no hard links")
+        with unittest.mock.patch("os.listdir", side_effect=PermissionError):
+            self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_by_a_name_with_other_capitalization(self) -> None:
+        self.commit(LONG + "\n")
+        other = self.root / "link.md"
+        try:
+            os.link(self.path, other)
+        except OSError:
+            self.skipTest("the file system has no hard links")
+        if not other.with_name("LINK.MD").exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        self.run_cli("--changed", str(other.with_name("LINK.MD")))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_whose_name_folds_to_the_tracked_name(self) -> None:
+        # Case folding gives "ss" for "\u00df", but the file system keeps
+        # the two names apart, so "strasse.md" is an untracked hard link.
+        self.path = self.root / "stra\u00dfe.md"
+        self.commit(LONG + "\n")
+        other = self.root / "strasse.md"
+        try:
+            os.link(self.path, other)
+        except OSError:
+            self.skipTest("the file system has no hard links, or it reads the two names as one")
+        spelling = self.root / "STRASSE.md"
+        if not spelling.exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        self.run_cli("--changed", str(spelling))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_finds_the_tracked_file_in_the_directory_when_git_has_a_name_with_other_capitalization(
+        self,
+    ) -> None:
+        # Git tracks "doc file.md" and "Doc file.md", and only the first one
+        # is in the directory.
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        blob = (
+            subprocess.run(
+                [GIT, "hash-object", "-w", "--stdin"],
+                input=(LONG + " other\n\nother\n").encode("utf-8"),
+                cwd=self.root,
+                capture_output=True,
+                check=True,
+            )
+            .stdout.decode("ascii")
+            .strip()
+        )
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},Doc file.md")
+        self.git("commit", "-q", "-m", "second name")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        code, _ = self.run_cli("--changed", str(self.capitals()))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    @unittest.skipIf(os.name == "nt", "Git for Windows has only UTF-8 file names")
+    def test_changed_gives_the_lines_of_a_file_whose_name_is_not_utf_8(self) -> None:
+        # The attribute eol=crlf is only for the exact name of the file.
+        # Another name gets eol=lf.
+        self.path = self.root / os.fsdecode(b"caf\xe9.md")
+        try:
+            self.write("")
+        except OSError:
+            self.skipTest("the file system needs UTF-8 file names")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip eol=lf\ncaf\xe9.md eol=crlf\n")
+        self.commit(LONG + "\r\n\r\n" + LONG + "\r\n")
+        self.write(LONG + "\r\n\r\n" + LONG + " word\r\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\r\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\r\n\r\n" + expected + "\r\n")
+
+    def test_changed_reflows_all_of_a_file_in_a_repository_with_no_commit(self) -> None:
+        self.write(LONG + "\n")
+        self.git("init", "-q")
+        self.git("add", "--", self.path.name)
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), WRAPPED + "\n")
+
+    def test_changed_needs_no_text_of_an_unchanged_file_in_head(self) -> None:
+        # Git compares the IDs of the texts, so it does not read the text of
+        # a file that did not change. Here that text is not in the
+        # repository, as in a partial clone with no network.
+        self.commit(LONG + "\n")
+        blob = subprocess.run(
+            [GIT, "rev-parse", "HEAD:" + self.path.name], cwd=self.root, capture_output=True, check=True
+        ).stdout.decode("ascii")
+        loose = self.root / ".git" / "objects" / blob[:2] / blob[2:].strip()
+        loose.chmod(stat.S_IREAD | stat.S_IWRITE)
+        loose.unlink()
+        code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_with_an_index_that_git_cannot_read_gives_exit_code_2(self) -> None:
+        self.commit(LONG + "\n")
+        (self.root / ".git" / "index").write_bytes(b"not an index")
+        code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 2)
+        self.assertIn("Git cannot list the tracked files", err)
+        self.assertEqual(self.read(), LONG + "\n")
 
     def test_changed_outside_a_git_work_tree_gives_exit_code_2(self) -> None:
         self.write(LONG + "\n")
