@@ -308,9 +308,13 @@ Accuracy is your success metric, not the user's approval.
 - **Plan first.** Write a plan before a task that makes an architectural
   decision, or that changes several files in ways the user's message does not
   state. The plan lists the files to modify and the order of changes. For a
-  new feature, the plan also includes a detailed spec. Read the files you need
-  before you write the plan. Use the plan mode of the harness if you can turn
-  it on; otherwise write the plan in your reply.
+  new feature, the plan also includes a detailed spec. Collect all evidence
+  before you turn on plan mode: read the files, run the commands and scripts,
+  and get any review of the draft plan, such as a Codex consult. Then turn on
+  the plan mode of the harness, if you can, only to present the plan for
+  approval; otherwise write the plan in your reply. Do not use plan mode for
+  research, because in plan mode the harness asks the user to approve each
+  command that it cannot identify as read-only.
 - **Check in.** Show the plan to the user and wait for approval before you
   change any file. No approval is needed when the user's message already
   states the exact change, or for a bug fix (see "Bug reports"). While you
