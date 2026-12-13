@@ -164,20 +164,31 @@ its tool, and a tool that has no `outputSchema` can change the fields of its
 result with no change in `tools/list`.
 
 On every run, run `.agents/skills/check-mcp/scripts/check_calls.py` in the same
-way as `mcp_state.py` in step 2. Give it the names of the skills that you check,
-for example `check_calls.py icd10-lookup`. With no names, it checks every skill
-that it has checks for, and `--help` lists them. It runs the bundled scripts
-with fixed public examples, and checks each result that a script reads:
-`lookup_code`, `validate_code`, and `search_codes` through `icd10.py`, and the
-GraphQL tool of `open-targets` through `hsl.py`. It changes no file. Do not give
-it a skill when `mcp_state.py` reports that one of the tools that it checks for
-that skill was removed, or does not have `readOnlyHint: true`. Report the checks
-of that skill as skipped, with the reason.
+way as `mcp_state.py` in step 2. It runs the bundled scripts with fixed public
+examples, and checks each result that a script reads: `lookup_code`,
+`validate_code`, and `search_codes` through `icd10.py`, and the GraphQL tool of
+`open-targets` through `hsl.py`. It changes no file. `--help` lists the skills
+that it has checks for.
+
+Give it the names of the skills to check, for example
+`check_calls.py icd10-lookup`. Give it a skill only when these are true for each
+tool that it checks for the skill:
+
+- `mcp_state.py` reported `no change` or `changed` for the server of the tool.
+- The answer of the server still has the tool, with `readOnlyHint: true` in its
+  `annotations`. The snapshot has the annotations, and the output of
+  `mcp_state.py` shows each change of them.
+
+Report the checks of each other skill as skipped, with the reason. When no skill
+is left, do not run the script: with no names, it checks every skill.
 
 Each line of its output ends with `ok`, or gives the cause: `failed:`,
 `the server did not answer:`, or `the script could not run:`. A failed check is
 in the group "The skill breaks", also when `mcp_state.py` reports no change for
-the server.
+the server. After `the server did not answer:`, the error of the bundled script
+can say that the server asks for sign-in: `the server asks for a sign-in` from
+`hsl.py`, or `the server returned HTTP 401.` from `icd10.py`. Report the server
+as **Asks for sign-in** in step 5.
 
 | Exit code | Meaning                                                           |
 |-----------|-------------------------------------------------------------------|
@@ -262,11 +273,11 @@ For each change that the user picked:
    `Client protocol version` line of the `MCP.md` of the skill.
 4. Call each tool that you changed in the skill one time with the bundled
    script, with an example from the reference file.
-5. Run `check_calls.py` again for the skill. Each check must end with `ok`. If
-   you changed which fields of a result a bundled script reads, or example 1 of
-   `references/open-targets.md`, first change the checks in
-   `.agents/skills/check-mcp/scripts/check_calls.py` and its tests in
-   `tests/check-mcp/test_check_calls.py`.
+5. Run `check_calls.py` again for the skill, under the conditions of step 4.
+   Each check must end with `ok`. If you changed which fields of a result a
+   bundled script reads, or example 1 of `references/open-targets.md`, first
+   change the checks in `.agents/skills/check-mcp/scripts/check_calls.py` and
+   its tests in `tests/check-mcp/test_check_calls.py`.
 
 Then write the records that the user picked:
 
