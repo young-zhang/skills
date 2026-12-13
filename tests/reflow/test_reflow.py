@@ -6958,6 +6958,41 @@ class ChangedTests(CliCase):
                     self.run_cli("--changed", str(self.path))
                 self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n\n" + LONG + "\n")
 
+    def test_changed_reads_a_git_lfs_pointer_in_the_work_tree_when_the_smudge_step_is_skipped(self) -> None:
+        # The file in the work tree is a pointer file, so Git LFS does not
+        # need the object of the file in HEAD. The repository does not have
+        # that object, and has no remote.
+        if subprocess.run([GIT, "lfs", "version"], capture_output=True).returncode != 0:
+            self.skipTest("Git LFS is not installed")
+        self.git("init", "-q")
+        self.git("lfs", "install", "--local")
+        self.git("lfs", "track", "*.md")
+        self.write(LONG + "\n")
+        self.git("add", "--", ".")
+        self.git("commit", "-q", "-m", "base")
+        shutil.rmtree(self.root / ".git" / "lfs" / "objects")
+        self.write(f"version https://git-lfs.github.com/spec/v1\noid sha256:{'0' * 64}\nsize 12\n")
+        with unittest.mock.patch.dict(os.environ, {"GIT_LFS_SKIP_SMUDGE": "1"}):
+            self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+
+    def test_changed_gives_the_lines_of_a_git_lfs_file_whose_text_starts_like_a_pointer(self) -> None:
+        # The text starts with the first line of a pointer file, but it is
+        # not a pointer file, and the smudge step is skipped.
+        if subprocess.run([GIT, "lfs", "version"], capture_output=True).returncode != 0:
+            self.skipTest("Git LFS is not installed")
+        self.git("init", "-q")
+        self.git("lfs", "install", "--local")
+        self.git("lfs", "track", "*.md")
+        start = "version https://git-lfs.github.com/spec/v1\n\n"
+        self.write(start + LONG + "\n\n" + LONG + "\n")
+        self.git("add", "--", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.git("lfs", "install", "--local", "--skip-smudge")
+        self.write(start + LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), start + LONG + "\n\n" + expected + "\n")
+
     def test_changed_reads_a_git_lfs_pointer_as_the_text_without_git_lfs(self) -> None:
         # Without a configuration for the filter, Git gives the pointer file
         # in HEAD as its text, so each line of the file is new. No

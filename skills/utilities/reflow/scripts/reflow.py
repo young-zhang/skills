@@ -9653,9 +9653,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     # each of the three other pathspec settings changes the files that a
     # path argument finds. GIT_DIFF_OPTS adds unchanged lines to each group
     # of changed lines in a diff. With GIT_CONFIG, ``git config`` reads only
-    # that file, and the other commands do not read it. With
-    # GIT_LFS_SKIP_SMUDGE, Git LFS gives its pointer file in place of the
-    # text of a file.
+    # that file, and the other commands do not read it.
     env = dict(os.environ)
     for key in (
         "GIT_LITERAL_PATHSPECS",
@@ -9664,7 +9662,6 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         "GIT_ICASE_PATHSPECS",
         "GIT_DIFF_OPTS",
         "GIT_CONFIG",
-        "GIT_LFS_SKIP_SMUDGE",
     ):
         env.pop(key, None)
 
@@ -9924,19 +9921,26 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             git("config", "--get", f"filter.{driver}.{key}").stdout.strip() for key in ("smudge", "process")
         )
         options = ["-c", f"filter.{driver}.required=false"] if driver and not smudges else []
+        pointer = re.compile(
+            rb"version https://git-lfs\.github\.com/spec/v1\n"
+            rb"(?:ext-\d-\S+ sha256:[0-9a-f]{64}\n)*oid sha256:[0-9a-f]{64}\nsize \d+\n"
+        )
 
         def lfs_text(raw: bytes) -> bytes:
             """Return the text for ``raw`` from ``git cat-file``. Git LFS
-            gives its pointer file in place of the text when a setting skips
-            its smudge step, as ``git lfs install --skip-smudge`` does.
-            ``git lfs smudge`` with no option gives the text. It applies
-            lfs.fetchinclude and lfs.fetchexclude to the path from the top
-            of the work tree. Without a smudge command, Git LFS is not set
-            up, and the pointer file is the text."""
-            pointer = b"version https://git-lfs.github.com/spec/v1\n"
-            if not smudges or not raw.startswith(pointer) or file.startswith(pointer):
+            gives its pointer file in place of the text when
+            GIT_LFS_SKIP_SMUDGE or a setting skips its smudge step, as
+            ``git lfs install --skip-smudge`` does. When the file in the
+            work tree is a pointer file too, the pointer file is the text,
+            and Git LFS does not need the object. Otherwise
+            ``git lfs smudge`` with no option and GIT_LFS_SKIP_SMUDGE=0
+            gives the text, unless lfs.fetchinclude or lfs.fetchexclude
+            leaves out the path from the top of the work tree. Then it gives
+            the pointer file, as a checkout does. Without a smudge command,
+            Git LFS is not set up, and the pointer file is the text."""
+            if not smudges or not pointer.fullmatch(raw) or pointer.fullmatch(file):
                 return raw
-            result = git("lfs", "smudge", "--", decode(new_path), data=raw)
+            result = git("lfs", "smudge", "--", decode(new_path), data=raw, extra={"GIT_LFS_SKIP_SMUDGE": "0"})
             if result.returncode != 0:
                 raise failure("Git LFS cannot give the text of the file", result)
             return result.stdout
