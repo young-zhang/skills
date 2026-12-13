@@ -6888,6 +6888,37 @@ class ChangedTests(CliCase):
                 expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
                 self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
 
+    def test_changed_gives_the_lines_of_a_file_with_a_required_filter_with_no_smudge(self) -> None:
+        # A checkout stops with an error when a required filter has no
+        # smudge command.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        self.git("config", "filter.strip.required", "true")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_stops_when_the_smudge_command_of_a_required_filter_fails(self) -> None:
+        # GIT_CONFIG gives ``git config`` a file with no filter. The other
+        # commands of Git do not read it.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        self.git("config", "filter.strip.smudge", "false")
+        self.git("config", "filter.strip.required", "true")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + " word\n")
+        empty = self.root / "empty config"
+        empty.write_bytes(b"")
+        with unittest.mock.patch.dict(os.environ, {"GIT_CONFIG": str(empty)}):
+            code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 2)
+        self.assertIn("Git cannot give the text of the file in HEAD", err)
+        self.assertEqual(self.read(), "\n\n" + LONG + " word\n")
+
     def test_changed_ignores_the_object_id_that_a_checkout_writes_for_ident(self) -> None:
         # With ``ident``, a checkout writes the ID of the stored text in
         # "$Id$". Here only the second paragraph changed, also of a file

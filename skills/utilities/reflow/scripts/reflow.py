@@ -9652,7 +9652,8 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     # "a.md". With GIT_LITERAL_PATHSPECS, Git does not read the mark, and
     # each of the three other pathspec settings changes the files that a
     # path argument finds. GIT_DIFF_OPTS adds unchanged lines to each group
-    # of changed lines in a diff.
+    # of changed lines in a diff. With GIT_CONFIG, ``git config`` reads only
+    # that file, and the other commands do not read it.
     env = dict(os.environ)
     for key in (
         "GIT_LITERAL_PATHSPECS",
@@ -9660,6 +9661,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         "GIT_NOGLOB_PATHSPECS",
         "GIT_ICASE_PATHSPECS",
         "GIT_DIFF_OPTS",
+        "GIT_CONFIG",
     ):
         env.pop(key, None)
 
@@ -9837,16 +9839,17 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
 
     hunks = diff("-U0", base, "--", ":(literal)" + name)
 
-    def stored_text_differs() -> bool:
-        """True if an attribute of the file makes Git store another text
-        than the text of the file, with other line numbers."""
+    def attributes() -> dict[bytes, bytes]:
+        """Return the attributes of the file that are set, unset, or have a
+        value, with their values."""
         # With a list of attributes, ``git check-attr`` gives "unspecified"
         # and "unset" also for a filter with that name. With --all, it gives
         # only the attributes that are set, unset, or have a value.
         result = git("check-attr", "-z", "--all", "--", name)
         if result.returncode != 0:
             raise failure("Git cannot give the attributes of the file", result)
-        return bool({b"filter", b"working-tree-encoding"} & set(result.stdout.split(b"\0")[1::3]))
+        fields = result.stdout.split(b"\0")
+        return dict(zip(fields[1::3], fields[2::3]))
 
     # ``changes`` are the groups of changed lines in the new text of a
     # comparison, and ``lines_of_file()`` gives the line numbers of the file
@@ -9857,7 +9860,10 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     # ``hunks`` has the changed lines of the file in ``HEAD``, so the search
     # in it finds a carriage return that is a line end only there.
     carriage_return = re.search(r"\r(?!\n)", text) or re.search(rb"\r(?!\n)", hunks)
-    if changes and (carriage_return or stored_text_differs()):
+    given = attributes() if changes else {}
+    # A filter or an encoding can make Git store another text than the text
+    # of the file, with other line numbers.
+    if changes and (carriage_return or given.keys() & {b"filter", b"working-tree-encoding"}):
         # The line numbers above are those of the stored text, in lines that
         # end with a line feed. So the second comparison is between two texts
         # that a checkout writes: ``old`` for the file in ``HEAD``, and
@@ -9869,7 +9875,16 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         # the line numbers of the file. ``git hash-object`` reads the path from ``folder``, and
         # ``git cat-file`` reads it from the top of the work tree.
         file = text.encode("utf-8")
-        old = git("cat-file", "--filters", *source)
+        # A checkout stops with an error when a required filter has no
+        # smudge command. When the filter is not required, ``git cat-file``
+        # gives the text that a checkout writes with no smudge command.
+        driver = decode(given.get(b"filter", b""))
+        options: list[str] = []
+        if driver and not any(
+            git("config", "--get", f"filter.{driver}.{key}").stdout.strip() for key in ("smudge", "process")
+        ):
+            options = ["-c", f"filter.{driver}.required=false"]
+        old = git(*options, "cat-file", "--filters", *source)
         if old.returncode != 0:
             raise failure("Git cannot give the text of the file in HEAD", old)
         objects = git("rev-parse", "--git-path", "objects")
@@ -9894,7 +9909,9 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             if stored.returncode != 0:
                 raise failure("Git cannot store the text of the file", stored)
             stored_id = stored.stdout.strip()
-            checkout = git("cat-file", "--filters", "--path=" + decode(new_path), decode(stored_id), extra=extra)
+            checkout = git(
+                *options, "cat-file", "--filters", "--path=" + decode(new_path), decode(stored_id), extra=extra
+            )
             if checkout.returncode != 0:
                 raise failure("Git cannot give the text of the file", checkout)
             # With the attribute ``ident``, a checkout writes "$Id: ", the ID
