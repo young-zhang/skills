@@ -6872,6 +6872,37 @@ class ChangedTests(CliCase):
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
 
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_when_the_temporary_directory_is_in_the_repository(
+        self,
+    ) -> None:
+        # The comparison of the two texts runs in a temporary directory. The
+        # attributes of a repository around that directory must not apply
+        # to the files there.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"* filter=strip\n")
+        (self.root / "temporary").mkdir()
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        with unittest.mock.patch.object(tempfile, "tempdir", str(self.root / "temporary")):
+            self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_and_git_dir_in_the_environment(self) -> None:
+        # With GIT_DIR, Git reads the attribute file in that directory for
+        # each file, also for a file that is not in the repository.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".git" / "info").mkdir(exist_ok=True)
+        (self.root / ".git" / "info" / "attributes").write_bytes(b"* filter=strip\n")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        with unittest.mock.patch.dict(os.environ, {"GIT_DIR": str(self.root / ".git")}):
+            self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
     def test_changed_reflows_all_of_a_file_when_git_reads_it_in_another_encoding(self) -> None:
         # The attribute does not fit the file, which is UTF-8. Git reads each
         # two bytes of the file as one character, so the number of bytes is
@@ -6891,6 +6922,17 @@ class ChangedTests(CliCase):
         self.commit(LONG + "\r\r" + LONG + "\r")
         self.write(LONG + "\r\r" + LONG + " word\r")
         self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\r" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\r\r" + expected + "\r")
+
+    def test_changed_reads_a_carriage_return_as_a_line_end_with_an_attribute_source(self) -> None:
+        # With GIT_ATTR_SOURCE, Git 2.40 and later read the attributes from
+        # a commit, and a Git command with no repository stops.
+        self.commit(LONG + "\r\r" + LONG + "\r")
+        self.write(LONG + "\r\r" + LONG + " word\r")
+        with unittest.mock.patch.dict(os.environ, {"GIT_ATTR_SOURCE": "HEAD"}):
+            code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0, err)
         expected = " ".join(["word"] * 16) + "\r" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), LONG + "\r\r" + expected + "\r")
 

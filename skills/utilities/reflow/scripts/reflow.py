@@ -9665,20 +9665,27 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         env.pop(key, None)
 
     def git(*args: str, data: bytes | None = None, outside: str = "") -> subprocess.CompletedProcess[bytes]:
-        """Run Git in ``folder``. With ``outside``, run it in that directory,
-        which is not in the repository, and with no attribute file, so that
-        no attribute of the user applies to a file there."""
+        """Run Git in ``folder``. With ``outside``, run it in that directory
+        with no repository and no attribute file, so that no attribute
+        applies to a file there. A repository around ``outside``, or one
+        that GIT_DIR gives, has attribute files too."""
         # The output is bytes, because the text of a file can have bytes that
         # are not UTF-8, and a carriage return in it must stay one. With
         # diff.relative, a diff leaves out the paths that are not in
         # ``folder``, such as the old path of a file that was moved there.
         command = ["git", "-C", outside or folder, "-c", "diff.relative=false"]
+        run_env = env
         if outside:
             command += ["-c", "core.attributesFile=" + os.path.join(outside, "no attributes")]
+            # GIT_DIR is relative to ``outside``, because Git for Windows
+            # stops when GIT_DIR is longer than about 220 characters. Without
+            # a repository, Git stops when GIT_ATTR_SOURCE is set.
+            run_env = {**env, "GIT_ATTR_NOSYSTEM": "1", "GIT_DIR": "no repository"}
+            run_env.pop("GIT_ATTR_SOURCE", None)
         try:
             return subprocess.run(
                 [*command, *args],
-                env={**env, "GIT_ATTR_NOSYSTEM": "1"} if outside else env,
+                env=run_env,
                 input=data,
                 capture_output=True,
             )
