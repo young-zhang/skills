@@ -312,8 +312,8 @@ Accuracy is your success metric, not the user's approval.
   before you turn on plan mode: read the files, run the commands and scripts,
   and get any review of the draft plan, such as a Codex consult. Then turn on
   the plan mode of the harness, if you can, only to present the plan for
-  approval; otherwise write the plan in your reply. Do not use plan mode for
-  research, because in plan mode the harness asks the user to approve each
+  approval; otherwise write the plan in your reply. Do not turn on plan mode for
+  research, because in plan mode the harness can ask the user to approve each
   command that it cannot identify as read-only.
 - **Check in.** Show the plan to the user and wait for approval before you
   change any file. No approval is needed when the user's message already
