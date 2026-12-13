@@ -171,7 +171,9 @@ For each skill and each server, give one of these results:
 - **No change.**
 - **Changed:** list the changes in the groups of step 3, and add the result of
   the calls of step 4. For each change in the first two groups, give the file of
-  the skill that must change, and the text in it.
+  the skill that must change, and the text in it. For a change in the second
+  group, you can instead say that the text of the skill is still correct, and
+  why.
 - **No snapshot yet:** the server is new in `MCP.md`, or its snapshot is
   missing. Give its server name and version, and its protocol versions, from the
   diff of `MCP.md` at the end of the output, and offer to write its record.
@@ -183,6 +185,16 @@ text that the script writes. Show the diff, and offer to write the file.
 
 Then ask which changes to make in the skills, and which records to write. Stop
 and wait for the answer.
+
+Write an `MCP.md` file only when the skill handles each problem of its servers:
+each change in the groups "The skill breaks" and "The skill can give wrong
+instructions" of step 3, and each field that step 4 reports. The skill handles a
+problem when its fix is part of the same change. A change in the second group
+needs no fix when the comparison of step 3 shows that the text of the skill is
+still correct. `--write` writes every server of the file. After it, the script
+reports `no change` for the server, and step 4 does not call its tools again, so
+a record without the fix hides a broken skill. If the user does not pick the fix
+of a problem, do not write the file, and say why.
 
 ## 6. Update the skills and the records
 
@@ -216,8 +228,14 @@ file, so write a file only when the user agreed to record each of its changes.
   `MCP.md` and of the snapshots with the changes that the user agreed to.
   `git diff` does not show a new snapshot: find it with `git status --short`,
   and read it. Report each other change, and ask the user whether to keep it.
+  For a change in the groups "The skill breaks" and "The skill can give wrong
+  instructions", do steps 3 and 4 for it, and offer its fix under the rule at
+  the end of step 5. If the user does not pick the fix, undo what `--write`
+  changed in that `MCP.md` file and in its snapshots, and keep the other changes
+  of this step.
 
-Run the script again without `--write`. It must exit with 0.
+Run the script again without `--write`, with the files that you wrote. It must
+exit with 0.
 
 Run the checks in "Checks before a commit" in `AGENTS.md`. `make test` runs
 `tests/check-mcp/test_mcp_state.py`, which checks that each `MCP.md` is the text
