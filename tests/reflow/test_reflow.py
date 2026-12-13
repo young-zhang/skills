@@ -6974,6 +6974,17 @@ class ChangedTests(CliCase):
             self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
         self.assertEqual(self.read(), WRAPPED + "\n\n" + WRAPPED + "\n")
 
+    def test_changed_pairs_a_changed_line_and_not_an_indented_copy_that_a_filter_removes(self) -> None:
+        # The filter removes indented lines, and the two lines differ only
+        # in their indent.
+        self.git("init", "-q")
+        self.git("config", "filter.code.clean", "sed '/^    /d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=code\n")
+        self.commit("- old\n")
+        self.write("    - " + LONG + "\n- " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read().split("\n")[:2], ["    - " + LONG, "- " + " ".join(["word"] * 15)])
+
     def test_changed_ignores_the_object_id_that_a_checkout_writes_for_ident(self) -> None:
         # With ``ident``, a checkout writes the ID of the stored text in
         # "$Id$". Here only the second paragraph changed, also of a file

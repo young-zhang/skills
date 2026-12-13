@@ -9987,7 +9987,9 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             # each such carriage return becomes "\r\r\n", so that Git counts
             # the same lines, and a changed line end is a change. The third
             # comparison only pairs the lines of the two texts, so there each
-            # line end is a line feed, and spaces do not count. Each ID that a
+            # line end is a line feed, spaces at a line end do not count, and
+            # a run of spaces matches a run of another length. A line with no
+            # indentation does not match an indented copy. Each ID that a
             # checkout writes in "$Id: ... $" becomes the ID of the old text,
             # because the file can have the ID from another checkout.
             def kept(raw: bytes) -> bytes:
@@ -10000,7 +10002,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
 
             changes = compare(kept(old_text), kept(new_text))
             if changes and new_text != file:
-                file_groups = compare(plain(new_text), plain(file), "--ignore-all-space")
+                file_groups = compare(plain(new_text), plain(file), "--ignore-space-change")
 
     def lines_of_file(line: int) -> tuple[int, int]:
         """Return the first and the last line of the file for ``line`` of the
