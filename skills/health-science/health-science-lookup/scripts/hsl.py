@@ -276,16 +276,17 @@ def urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: fl
         return HttpResponse(err.code, _lowercase_names(err.headers), err)
     except (OSError, http.client.HTTPException) as err:
         # urllib wraps a failure to connect or to send the request in URLError.
-        # A timeout that it does not wrap came after the request was sent,
+        # An error that it does not wrap came after the request was sent,
         # while the script waited for the answer. socket.timeout is
         # TimeoutError from Python 3.10, and a class of its own before.
         if isinstance(err, (socket.timeout, TimeoutError)):
             raise UnavailableError(
                 f"the server sent no answer in {timeout:g} seconds. A request for fewer results can be faster."
             ) from err
-        reason = getattr(err, "reason", err)
+        if not isinstance(err, urllib.error.URLError):
+            raise UnavailableError(f"the connection failed before the answer came: {err}.") from err
         raise UnavailableError(
-            f"cannot reach the server: {reason}. A sandbox or a firewall can block network access."
+            f"cannot reach the server: {err.reason}. A sandbox or a firewall can block network access."
         ) from err
     return HttpResponse(response.status, _lowercase_names(response.headers), response)
 
@@ -327,7 +328,8 @@ def _parse_json(text: str) -> Any:
     """Return the parsed JSON, or None when the text is not JSON."""
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
+        # RecursionError: the nesting is deeper than Python can read.
         return None
 
 
@@ -594,6 +596,7 @@ def read_result(name: str, result: dict[str, Any]) -> dict[str, Any]:
     )
     if result.get("isError"):
         raise HslError(f"the {name} tool reported an error: {_one_line(text) or 'no message'}")
+    other = sorted({item["type"] for item in blocks if isinstance(item.get("type"), str) and item["type"] != "text"})
     output: dict[str, Any] = {}
     data = result.get("structuredContent")
     if isinstance(data, dict):
@@ -602,10 +605,12 @@ def read_result(name: str, result: dict[str, Any]) -> dict[str, Any]:
         parsed = _parse_json(text) if text else None
         if isinstance(parsed, (dict, list)):
             output["result"] = parsed
-        else:
+        elif text.strip() or other:
             output["result"] = None
             output["text"] = text
-    other = sorted({str(item.get("type")) for item in blocks if item.get("type") != "text"})
+        else:
+            # Not an empty answer: a tool that finds nothing says so in its data.
+            raise HslError(f"the answer of the {name} tool has no content that the script can read.")
     if other:
         output["other_content"] = other
     return output
@@ -689,7 +694,11 @@ def check_graphql_answer(answer: dict[str, Any]) -> None:
     has the cause. ``answer`` is a return value of ``read_result``.
     """
     result = answer.get("result")
-    if isinstance(result, dict) and result.get("status") == "error":
+    if not isinstance(result, dict):
+        raise HslError(
+            "the answer of the GraphQL tool is not a JSON object, so the script cannot tell if the document ran."
+        )
+    if result.get("status") == "error":
         kind = _one_line(str(result.get("error_type") or "error"), 80)
         raise HslError(f"the server did not run the GraphQL document ({kind}): {_one_line(str(result.get('message')))}")
 
@@ -720,7 +729,9 @@ def build_arguments(
         if text_arguments or json_arguments:
             raise ArgumentsError("give --args-file alone, not together with --arg or --json-arg.")
         try:
-            raw = Path(arguments_file).read_bytes()
+            with Path(arguments_file).open("rb") as file:
+                # One byte more than the limit shows that the file is too large.
+                raw = file.read(4 * MAX_ARGUMENT_BYTES + 1)
         except OSError as err:
             raise ArgumentsError(f"cannot read the file of --args-file: {err}.") from err
         if len(raw) > 4 * MAX_ARGUMENT_BYTES:
@@ -771,9 +782,10 @@ def check_arguments(tool: Mapping[str, Any], arguments: Mapping[str, Any]) -> No
                 f"the tool has no argument {', '.join(unknown)}. Its arguments are: {', '.join(known) or 'none'}."
             )
     required = schema.get("required")
-    missing = [name for name in (required if isinstance(required, list) else []) if name not in arguments]
+    names = [name for name in (required if isinstance(required, list) else []) if isinstance(name, str)]
+    missing = [name for name in names if name not in arguments]
     if missing:
-        raise ArgumentsError(f"the tool needs the argument {', '.join(str(name) for name in missing)}.")
+        raise ArgumentsError(f"the tool needs the argument {', '.join(missing)}.")
 
 
 def is_read_only(tool: Mapping[str, Any]) -> bool:

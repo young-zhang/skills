@@ -149,7 +149,8 @@ Fields of `result`: `count` (items in this reply), `total`, `next_skip`, and
   A query with more matches cannot be listed in full. Narrow the query.
 - `total` is `0` and `next_skip` is `null` in every search reply, also when
   more results exist. Do not use them. Page with `skip`: add `limit` to
-  `skip` until a reply has fewer items than `limit`.
+  `skip` until a reply has fewer items than `limit`. A `skip` above 1000 is
+  an error, so the results after that are not reachable.
 - Alias expansion is on by default (`Robert` also finds nicknames). Set
   `use_first_name_alias` to `false` to match the exact first name. For
   `Robert`, the results with and without the alias were the same.

@@ -78,8 +78,9 @@ Ask the user when you cannot tell if a value is public.
    them. They are the tools of a connected MCP server that has the URL in
    "Connect a server to the harness". The tool names and the arguments are
    the same as in the reference file, and the rules for reading the results
-   still apply. If you cannot tell that the tools belong to that server, ask
-   the user, or run the script.
+   still apply. Call only the tools that the "Tools" table of the reference
+   file has, and send only queries in a GraphQL document. If you cannot tell
+   that the tools belong to that server, ask the user, or run the script.
 2. If the harness does not have these tools, run the script. See "Run the
    script".
 
@@ -138,6 +139,10 @@ schema, or a long list. The script then writes the result to the file. It
 prints only `written_to`, the path of the file, and `characters`, the size of
 the result. Search the file, or read it in parts. Do not read a large file
 whole. The reference files tell you which calls are large.
+
+Put the files of `--out` and `--args-file` in a temporary directory, not in
+the project of the user. The examples in the reference files give only a
+file name.
 
 The script calls only the tools that are in its list, and only when the
 server marks the tool as read-only. It refuses an argument that is not in the
@@ -229,7 +234,9 @@ only after "cannot reach the server".
   commands in a sandbox with no network access, as Codex CLI does by default.
   Then ask for network access for this command in the way that the harness
   provides, and run the command one more time. Other causes are no network, a
-  DNS or TLS failure, and a proxy.
+  DNS or TLS failure, and a proxy. When the message has the status of a
+  proxy, for example "Tunnel connection failed: 407", the proxy refused the
+  connection. Stop.
 - "the server sent no answer in ... seconds", "no complete answer", or "the
   connection failed": the server was slow, or the connection stopped. Run the
   command one more time, with a smaller limit if the tool has one.

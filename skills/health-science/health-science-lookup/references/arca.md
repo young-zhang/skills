@@ -24,8 +24,9 @@ when the index was updated.
 Arca states a limit of 120 requests per minute for one IP address. It also
 states a daily allowance of anonymous searches that all anonymous users
 share. Make few calls: a search, then a fetch of the one record that you
-need to check. If the script exits with 3 (the request is refused or
-limited), stop and tell the user. Do not retry.
+need to check. If the script exits with 3, stop and tell the user. Do not
+run the command again. The one exception is the message "cannot reach the
+server": the script got no connection to Arca.
 
 ## `list_datasets`
 

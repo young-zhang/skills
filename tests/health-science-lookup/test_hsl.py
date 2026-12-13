@@ -16,6 +16,7 @@ or, without Make:
 from __future__ import annotations
 
 import doctest
+import http.client
 import io
 import json
 import socket
@@ -298,6 +299,23 @@ class ArgumentTests(unittest.TestCase):
     def test_a_required_argument_that_is_missing_is_refused(self) -> None:
         self.assertIn("needs the argument npi", refused(FakeServer(), "call", "npi", "npi_lookup"))
 
+    def test_a_file_that_is_too_large_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "arguments.json"
+            path.write_bytes(b" " * (4 * hsl.MAX_ARGUMENT_BYTES + 1))
+            # The script reads no more of the file than the limit and one byte.
+            whole = unittest.mock.patch.object(
+                Path, "read_bytes", side_effect=AssertionError("the whole file was read")
+            )
+            with whole:
+                err = refused(FakeServer(), "call", "npi", "npi_search", "--args-file", str(path))
+            self.assertIn("too large", err)
+
+    def test_a_required_list_with_an_entry_that_is_not_a_name(self) -> None:
+        server = FakeServer()
+        server.tools[1] = {**server.tools[1], "inputSchema": {**LOOKUP_SCHEMA, "required": [{}, 7, "npi"]}}
+        self.assertIn("needs the argument npi", refused(server, "call", "npi", "npi_lookup"))
+
     def test_a_schema_that_allows_other_names_accepts_them(self) -> None:
         server = FakeServer()
         server.tools[1] = {**server.tools[1], "inputSchema": {**LOOKUP_SCHEMA, "additionalProperties": True}}
@@ -395,6 +413,15 @@ class GraphqlTests(unittest.TestCase):
                     "hsl.py: the server did not run the GraphQL document (TransportQueryError): "
                     'Unknown field "genomicLocations" on type "Target". Did you mean "genomicLocation"?\n',
                 )
+
+    def test_an_answer_that_is_not_a_json_object_is_an_error(self) -> None:
+        # Two text blocks: the text is not JSON, so the status cannot be read.
+        server = FakeServer()
+        blocks = [{"type": "text", "text": '{"status": "error"}'}, {"type": "text", "text": "The query failed."}]
+        server.replies["query_open_targets_graphql"] = replying(result={"content": blocks})
+        code, out, err = self.run_query(server)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("is not a JSON object", err)
 
     def test_a_status_other_than_error_is_an_answer(self) -> None:
         server = FakeServer()
@@ -531,6 +558,25 @@ class ResultTests(unittest.TestCase):
         code, out, err = self.result()
         self.assertEqual((code, out), (1, ""))
         self.assertIn("the answer of the npi_validate tool has no content", err)
+
+    def test_content_that_the_script_cannot_read_is_an_error(self) -> None:
+        empty = {"type": "text", "text": ""}
+        cases: tuple[list[Any], ...] = ([], [{"type": "text", "text": None}], [{}], [empty], [empty, empty])
+        for content in cases:
+            with self.subTest(content=content):
+                code, out, err = self.result(content=content)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("has no content that the script can read", err)
+
+    def test_an_answer_with_very_deep_nesting_is_an_error(self) -> None:
+        server = FakeServer()
+        deep = b"[" * 100000 + b"]" * 100000
+        server.replies["npi_validate"] = lambda payload: hsl.HttpResponse(
+            200, {"content-type": "application/json"}, io.BytesIO(deep)
+        )
+        code, out, err = run(server, "call", "npi", "npi_validate")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("sent no JSON-RPC answer", err)
 
     def test_a_tool_error_is_an_error_with_the_text_of_the_tool(self) -> None:
         code, out, err = self.result(content=[{"type": "text", "text": "limit must be\n at most 50"}], isError=True)
@@ -816,6 +862,13 @@ class UrllibTransportTests(unittest.TestCase):
         with self.assertRaises(hsl.UnavailableError) as raised:
             hsl.urllib_transport(self.address("/slow"), {"Content-Type": "application/json"}, b'{"id": 1}', 0.3)
         self.assertIn("the server sent no answer in 0.3 seconds", str(raised.exception))
+
+    def test_a_connection_that_closes_with_no_answer_is_not_a_blocked_network(self) -> None:
+        closed = http.client.RemoteDisconnected("Remote end closed connection without response")
+        opening = unittest.mock.patch("urllib.request.OpenerDirector.open", side_effect=closed)
+        with opening, self.assertRaises(hsl.UnavailableError) as raised:
+            hsl.urllib_transport("http://127.0.0.1:9/mcp", {}, b"{}", 30.0)
+        self.assertIn("the connection failed before the answer came: Remote end closed", str(raised.exception))
 
     def test_a_timeout_of_the_connection_is_not_a_slow_server(self) -> None:
         # urllib wraps a timeout of the connection in URLError. A network that
