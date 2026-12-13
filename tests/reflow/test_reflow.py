@@ -6933,6 +6933,47 @@ class ChangedTests(CliCase):
         self.assertEqual(lines[0], first)
         self.assertEqual(lines[1], "- http://localhost:8000/c " + " ".join(["word"] * 11))
 
+    def test_changed_gives_the_lines_of_a_git_lfs_file_when_the_smudge_step_is_skipped(self) -> None:
+        # Git LFS then gives its pointer file in place of the text. It gives
+        # the text only for a path that lfs.fetchinclude allows.
+        if subprocess.run([GIT, "lfs", "version"], capture_output=True).returncode != 0:
+            self.skipTest("Git LFS is not installed")
+        self.git("init", "-q")
+        self.git("lfs", "install", "--local")
+        self.git("lfs", "track", "*.md")
+        self.git("config", "lfs.fetchinclude", "docs/**")
+        (self.root / "docs").mkdir()
+        self.path = self.root / "docs" / "doc file.md"
+        self.write(LONG + "\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.git("add", "--", ".")
+        self.git("commit", "-q", "-m", "base")
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        for skip in ("variable", "configuration"):
+            with self.subTest(skip=skip):
+                self.write(LONG + "\n\n" + LONG + " word\n\n" + LONG + "\n")
+                if skip == "configuration":
+                    self.git("lfs", "install", "--local", "--skip-smudge")
+                settings = {"GIT_LFS_SKIP_SMUDGE": "1"} if skip == "variable" else {}
+                with unittest.mock.patch.dict(os.environ, settings):
+                    self.run_cli("--changed", str(self.path))
+                self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n\n" + LONG + "\n")
+
+    def test_changed_reads_a_git_lfs_pointer_as_the_text_without_git_lfs(self) -> None:
+        # Without a configuration for the filter, Git gives the pointer file
+        # in HEAD as its text, so each line of the file is new. No
+        # configuration of the user applies.
+        empty = self.root / "empty config"
+        empty.write_bytes(b"")
+        settings = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(empty), "XDG_CONFIG_HOME": str(empty)}
+        with unittest.mock.patch.dict(os.environ, settings):
+            self.git("init", "-q")
+            (self.root / ".gitattributes").write_bytes(b"*.md filter=lfs\n")
+            oid = "0" * 64
+            self.commit(f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 12\n")
+            self.write(LONG + "\n\n" + LONG + "\n")
+            self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        self.assertEqual(self.read(), WRAPPED + "\n\n" + WRAPPED + "\n")
+
     def test_changed_ignores_the_object_id_that_a_checkout_writes_for_ident(self) -> None:
         # With ``ident``, a checkout writes the ID of the stored text in
         # "$Id$". Here only the second paragraph changed, also of a file

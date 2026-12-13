@@ -9653,7 +9653,9 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     # each of the three other pathspec settings changes the files that a
     # path argument finds. GIT_DIFF_OPTS adds unchanged lines to each group
     # of changed lines in a diff. With GIT_CONFIG, ``git config`` reads only
-    # that file, and the other commands do not read it.
+    # that file, and the other commands do not read it. With
+    # GIT_LFS_SKIP_SMUDGE, Git LFS gives its pointer file in place of the
+    # text of a file.
     env = dict(os.environ)
     for key in (
         "GIT_LITERAL_PATHSPECS",
@@ -9662,6 +9664,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         "GIT_ICASE_PATHSPECS",
         "GIT_DIFF_OPTS",
         "GIT_CONFIG",
+        "GIT_LFS_SKIP_SMUDGE",
     ):
         env.pop(key, None)
 
@@ -9879,14 +9882,31 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         # smudge command. When the filter is not required, ``git cat-file``
         # gives the text that a checkout writes with no smudge command.
         driver = decode(given.get(b"filter", b""))
-        options: list[str] = []
-        if driver and not any(
+        smudges = bool(driver) and any(
             git("config", "--get", f"filter.{driver}.{key}").stdout.strip() for key in ("smudge", "process")
-        ):
-            options = ["-c", f"filter.{driver}.required=false"]
+        )
+        options = ["-c", f"filter.{driver}.required=false"] if driver and not smudges else []
+
+        def lfs_text(raw: bytes) -> bytes:
+            """Return the text for ``raw`` from ``git cat-file``. Git LFS
+            gives its pointer file in place of the text when a setting skips
+            its smudge step, as ``git lfs install --skip-smudge`` does.
+            ``git lfs smudge`` with no option gives the text. It applies
+            lfs.fetchinclude and lfs.fetchexclude to the path from the top
+            of the work tree. Without a smudge command, Git LFS is not set
+            up, and the pointer file is the text."""
+            pointer = b"version https://git-lfs.github.com/spec/v1\n"
+            if not smudges or not raw.startswith(pointer) or file.startswith(pointer):
+                return raw
+            result = git("lfs", "smudge", "--", decode(new_path), data=raw)
+            if result.returncode != 0:
+                raise failure("Git LFS cannot give the text of the file", result)
+            return result.stdout
+
         old = git(*options, "cat-file", "--filters", *source)
         if old.returncode != 0:
             raise failure("Git cannot give the text of the file in HEAD", old)
+        old_text = lfs_text(old.stdout)
         objects = git("rev-parse", "--git-path", "objects")
         if objects.returncode != 0:
             raise failure("Git cannot give its object directory", objects)
@@ -9917,7 +9937,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             # With the attribute ``ident``, a checkout writes "$Id: ", the ID
             # of the stored text, and " $" for "$Id$". So in ``new_text``,
             # the ID of the new text becomes the ID of the old text.
-            new_text = checkout.stdout.replace(b"$Id: " + stored_id + b" $", b"$Id: " + old_id + b" $")
+            new_text = lfs_text(checkout.stdout).replace(b"$Id: " + stored_id + b" $", b"$Id: " + old_id + b" $")
 
             def compare(first: bytes, second: bytes, *options: str) -> list[tuple[int, int, int, int]]:
                 with open(os.path.join(directory, "new"), "wb") as target:
@@ -9940,7 +9960,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             def plain(raw: bytes) -> bytes:
                 return written_id.sub(b"$Id: " + old_id + b" $", re.sub(rb"\r\n?", b"\n", raw))
 
-            changes = compare(kept(old.stdout), kept(new_text))
+            changes = compare(kept(old_text), kept(new_text))
             if changes and new_text != file:
                 file_groups = compare(plain(new_text), plain(file), "--ignore-all-space")
 
