@@ -314,7 +314,6 @@ class McpClient:
         self._last_id = 0
         # Headers that the server asks for after the first request.
         self._session: dict[str, str] = {}
-        self._descriptions: dict[str, str] | None = None
 
     def _post(self, payload: dict[str, Any]) -> HttpResponse:
         headers = {
@@ -406,16 +405,12 @@ class McpClient:
 
     def tool_description(self, name: str) -> str | None:
         """Return the description that the server gives for a tool."""
-        if self._descriptions is None:
-            tools = self._request("tools/list").get("tools")
-            self._descriptions = {
-                tool["name"]: tool["description"]
-                for tool in (tools if isinstance(tools, list) else [])
-                if isinstance(tool, dict)
-                and isinstance(tool.get("name"), str)
-                and isinstance(tool.get("description"), str)
-            }
-        return self._descriptions.get(name)
+        tools = self._request("tools/list").get("tools")
+        for tool in tools if isinstance(tools, list) else []:
+            if isinstance(tool, dict) and tool.get("name") == name:
+                description = tool.get("description")
+                return description if isinstance(description, str) else None
+        return None
 
     def call_tool(self, name: str, arguments: dict[str, Any], required: str) -> dict[str, Any]:
         """Call a tool and return its result object.
