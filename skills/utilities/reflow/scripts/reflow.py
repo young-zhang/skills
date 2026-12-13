@@ -9835,10 +9835,13 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     def stored_text_differs() -> bool:
         """True if an attribute of the file makes Git store another text
         than the text of the file, with other line numbers."""
-        result = git("check-attr", "-z", "filter", "working-tree-encoding", "--", name)
+        # With a list of attributes, ``git check-attr`` gives "unspecified"
+        # and "unset" also for a filter with that name. With --all, it gives
+        # only the attributes that are set, unset, or have a value.
+        result = git("check-attr", "-z", "--all", "--", name)
         if result.returncode != 0:
             raise failure("Git cannot give the attributes of the file", result)
-        return any(value not in (b"unspecified", b"unset") for value in result.stdout.split(b"\0")[2::3])
+        return bool({b"filter", b"working-tree-encoding"} & set(result.stdout.split(b"\0")[1::3]))
 
     # ``changes`` are the groups of changed lines in the new text of a
     # comparison, and ``lines_of_file()`` gives the line numbers of the file

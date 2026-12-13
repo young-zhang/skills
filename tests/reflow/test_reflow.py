@@ -6870,6 +6870,24 @@ class ChangedTests(CliCase):
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
 
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_named_unset_or_unspecified(self) -> None:
+        # ``git check-attr`` gives these two names also for an attribute
+        # that is unset or not given.
+        top = self.root
+        for driver in ("unset", "unspecified"):
+            with self.subTest(driver=driver):
+                self.root = top / driver
+                self.root.mkdir()
+                self.path = self.root / "doc file.md"
+                self.git("init", "-q")
+                self.git("config", f"filter.{driver}.clean", "git stripspace")
+                (self.root / ".gitattributes").write_bytes(f"*.md filter={driver}\n".encode("ascii"))
+                self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+                self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+                self.run_cli("--changed", str(self.path))
+                expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+                self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
     def test_changed_ignores_the_lines_that_a_filter_changed_when_git_stored_them(self) -> None:
         # When Git stores the file, ``git stripspace`` removes the space at
         # the end of each line, makes one empty line of two lines with only
