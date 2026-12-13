@@ -99,26 +99,25 @@ RECORDED_LINE = re.compile(r"^- Recorded: (\d{4}-\d{2}-\d{2})[ \t]*$", re.MULTIL
 INTRO = """\
 # MCP servers
 
-The skill calls the MCP servers below. Each section records the answers of
-one server on the date in `Recorded`. The date changes only when an answer
-changes. The skill does not read this file.
+The skill calls the MCP servers below. Each section records the answers of one
+server on the date in `Recorded`. The date changes only when an answer changes.
+The skill does not read this file.
 
-The repository-only skill `check-mcp` compares this file with the servers,
-and reports each change that can need a change in the skill. The snapshots
-of the answers are in this directory of the repository:
+The repository-only skill `check-mcp` compares this file with the servers, and
+reports each change that can need a change in the skill. The snapshots of the
+answers are in this directory of the repository:
 `.agents/skills/check-mcp/snapshots/{skill}/`.
 
 A snapshot has the answer to `initialize`, all pages of `tools/list` in one
 list, the answer to `server/discover`, and only the protocol version of the
-second `initialize`. A hash in this file is the first 12 hexadecimal
-characters of the SHA-256 hash of the value: the value is JSON text in UTF-8,
-with sorted keys and no spaces between the items.
+second `initialize`. A hash in this file is the first 12 hexadecimal characters
+of the SHA-256 hash of the value: the value is JSON text in UTF-8, with sorted
+keys and no spaces between the items.
 
 The script `.agents/skills/check-mcp/scripts/mcp_state.py` writes this file.
-Edit only the lines that it reads: the client protocol version, and the
-heading and the `URL` line of each server. To add a server, add a heading
-`## <key>` and a line `` - URL: `<url>` ``, then run the script with
-`--write`.
+Edit only these lines: the client protocol version, and the heading and the
+`URL` line of each server. To add a server, add a heading `## <key>` and a line
+`` - URL: `<url>` ``, then run the script with `--write`.
 
 - Client protocol version: `{client}`. The bundled script of the skill asks
   for this version in `initialize`.
@@ -469,6 +468,25 @@ def _code(value: Any) -> str:
     return "`" + _printable(" ".join(str(value).split())).replace("`", "'") + "`"
 
 
+def _item(text: str) -> list[str]:
+    """Return the lines of a list item with the text, wrapped at 80 columns as
+    the reflow skill wraps it: a line breaks only at a space outside a code
+    span, each line takes as many words as fit, and the later lines have an
+    indent of two spaces. A word longer than a line gets a line of its own.
+
+    >>> _item("Answer: `a b` and `c`")
+    ['- Answer: `a b` and `c`']
+    """
+    words = re.findall(r"(?:`[^`]*`|[^\s`])+", text)
+    lines = ["- " + words[0]]
+    for word in words[1:]:
+        if len(lines[-1]) + 1 + len(word) <= 80:
+            lines[-1] += " " + word
+        else:
+            lines.append("  " + word)
+    return lines
+
+
 def _digest(value: Any) -> str:
     text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_CHARS]
@@ -530,7 +548,8 @@ def render_section(entry: Entry, snapshot: dict[str, Any] | None, recorded: str 
         info = result.get("serverInfo")
         if not isinstance(info, dict):
             info = {}
-        lines.append(f"- Server: {_code(info.get('name'))}, version {_code(info.get('version'))}")
+        name, version = _code(info.get("name")), _code(info.get("version"))
+        lines.extend(_item(f"Server: {name}, version {version}"))
         lines.append(f"- Answer to `initialize` with `{client}`: {_code(result.get('protocolVersion'))}")
     else:
         lines.append(f"- Answer to `initialize` with `{client}`: {_error_text(init)}")
@@ -543,14 +562,14 @@ def render_section(entry: Entry, snapshot: dict[str, Any] | None, recorded: str 
     versions = discover_versions(discover)
     listed = ", ".join(_code(version) for version in versions or []) or "none"
     if "result" in discover and versions is None:
-        lines.append(f"- Answer to `server/discover` with `{latest}`: a result with no list of versions")
+        answer = "a result with no list of versions"
     elif "result" in discover:
-        lines.append(f"- Answer to `server/discover` with `{latest}`: the versions {listed}")
+        answer = f"the versions {listed}"
     elif versions is None:
-        lines.append(f"- Answer to `server/discover` with `{latest}`: {_error_text(discover)}")
+        answer = _error_text(discover)
     else:
-        lines.append(f"- Answer to `server/discover` with `{latest}`: {_error_text(discover)}, which")
-        lines.append(f"  lists the versions {listed}")
+        answer = f"{_error_text(discover)}, which lists the versions {listed}"
+    lines.extend(_item(f"Answer to `server/discover` with `{latest}`: {answer}"))
     if isinstance(result, dict):
         instructions = result.get("instructions")
         has_text = isinstance(instructions, str) and instructions.strip()

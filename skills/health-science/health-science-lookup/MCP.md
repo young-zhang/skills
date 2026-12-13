@@ -1,25 +1,24 @@
 # MCP servers
 
-The skill calls the MCP servers below. Each section records the answers of
-one server on the date in `Recorded`. The date changes only when an answer
-changes. The skill does not read this file.
+The skill calls the MCP servers below. Each section records the answers of one
+server on the date in `Recorded`. The date changes only when an answer changes.
+The skill does not read this file.
 
-The repository-only skill `check-mcp` compares this file with the servers,
-and reports each change that can need a change in the skill. The snapshots
-of the answers are in this directory of the repository:
+The repository-only skill `check-mcp` compares this file with the servers, and
+reports each change that can need a change in the skill. The snapshots of the
+answers are in this directory of the repository:
 `.agents/skills/check-mcp/snapshots/health-science-lookup/`.
 
 A snapshot has the answer to `initialize`, all pages of `tools/list` in one
 list, the answer to `server/discover`, and only the protocol version of the
-second `initialize`. A hash in this file is the first 12 hexadecimal
-characters of the SHA-256 hash of the value: the value is JSON text in UTF-8,
-with sorted keys and no spaces between the items.
+second `initialize`. A hash in this file is the first 12 hexadecimal characters
+of the SHA-256 hash of the value: the value is JSON text in UTF-8, with sorted
+keys and no spaces between the items.
 
 The script `.agents/skills/check-mcp/scripts/mcp_state.py` writes this file.
-Edit only the lines that it reads: the client protocol version, and the
-heading and the `URL` line of each server. To add a server, add a heading
-`## <key>` and a line `` - URL: `<url>` ``, then run the script with
-`--write`.
+Edit only these lines: the client protocol version, and the heading and the
+`URL` line of each server. To add a server, add a heading `## <key>` and a line
+`` - URL: `<url>` ``, then run the script with `--write`.
 
 - Client protocol version: `2025-06-18`. The bundled script of the skill asks
   for this version in `initialize`.
@@ -84,7 +83,8 @@ heading and the `URL` line of each server. To add a server, add a heading
 - Answer to `initialize` with `2025-06-18`: `2025-06-18`
 - Answer to `initialize` with `2026-07-28`: `2025-11-25`
 - Answer to `server/discover` with `2026-07-28`: JSON-RPC error `-32000`, which
-  lists the versions `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`, `2024-10-07`
+  lists the versions `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`,
+  `2024-10-07`
 - Instructions: none
 - Tools: 7
   - `convert_article_ids`: SHA-256 `ca6e5f8109ee`
@@ -136,7 +136,9 @@ heading and the `URL` line of each server. To add a server, add a heading
 
 - URL: `https://mcp.platform.opentargets.org/mcp`
 - Recorded: 2026-12-13
-- Server: `Model Context Protocol server (version 2026.12.1) for Open Targets Platform (version 26.12)`, version `2026.12.1`
+- Server:
+  `Model Context Protocol server (version 2026.12.1) for Open Targets Platform (version 26.12)`,
+  version `2026.12.1`
 - Answer to `initialize` with `2025-06-18`: `2025-06-18`
 - Answer to `initialize` with `2026-07-28`: `2025-06-18`
 - Answer to `server/discover` with `2026-07-28`: JSON-RPC error `-32600`, which

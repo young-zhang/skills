@@ -30,10 +30,12 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / ".agents" / "skills" / "check-mcp" / "scripts"))
 sys.path.insert(0, str(REPO / "skills" / "health-science" / "health-science-lookup" / "scripts"))
 sys.path.insert(0, str(REPO / "skills" / "health-science" / "icd10-lookup" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "utilities" / "reflow" / "scripts"))
 
 import hsl
 import icd10
 import mcp_state
+import reflow
 
 URL_A = "https://a.example/mcp"
 URL_B = "https://b.example/mcp"
@@ -401,7 +403,7 @@ class AnswerTests(RecordTestCase):
     def test_a_discover_result_with_no_versions(self) -> None:
         self.a.discover_result = {"resultType": "complete", "capabilities": {}}
         self.run_script("--write")
-        self.assertIn("`server/discover` with `2026-07-28`: a result with no list of versions", self.text())
+        self.assertIn("`server/discover` with `2026-07-28`: a result with no list of\n  versions\n", self.text())
 
     def test_a_404_answer_to_discover_is_recorded(self) -> None:
         # A server on protocol 2026-07-28 answers a method that it does not
@@ -417,6 +419,31 @@ class AnswerTests(RecordTestCase):
         code, output = self.run_script("--write")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.snapshot("server-a")["tools"]["result"]["lookup"]["description"], "x" * 70000)
+
+    def test_long_lines_are_wrapped_as_the_reflow_skill_wraps_them(self) -> None:
+        self.a.supported = [f"2025-0{month}-01" for month in range(1, 10)]
+        cases = {
+            "A short server name": ("1", "- Server: `A short server name`, version `1`\n"),
+            "A server name that is long enough to fill most of a line": (
+                "1",
+                "- Server: `A server name that is long enough to fill most of a line`, version\n  `1`\n",
+            ),
+            "short": ("v" * 60, f"- Server: `short`, version\n  `{'v' * 60}`\n"),
+            "spaces": (
+                "2026.12.1 preview build for the next data release of the year",
+                "- Server: `spaces`, version\n  `2026.12.1 preview build for the next data release of the year`\n",
+            ),
+            "n" * 90: ("1", f"- Server:\n  `{'n' * 90}`,\n  version `1`\n"),
+        }
+        for name, (version, expected) in cases.items():
+            with self.subTest(name=name):
+                self.a.server_info = {"name": name, "version": version}
+                code, output = self.run_script("--write")
+                self.assertEqual(code, 0, output)
+                self.assertIn(expected, self.section("server-a"))
+                # The line of versions breaks only between two code spans.
+                self.assertIn("`2025-04-01`,\n  `2025-05-01`, ", self.section("server-a"))
+                self.assertEqual(reflow.reflow(self.text()), self.text())
 
     def test_a_server_with_no_instructions(self) -> None:
         self.a.instructions = None
