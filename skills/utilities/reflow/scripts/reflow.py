@@ -18,6 +18,9 @@ What is rewritten:
 - Every table is padded so that its columns line up. A table is not wrapped:
   it is as wide as its widest row. With --table-max-width N, a table whose
   aligned width is over N columns gets one space around each cell instead.
+  The delimiter row keeps its style: when the source row has a space or a tab
+  on each side of every `|`, as in `| --- | --- |`, the new row has one space
+  there. If not, the new row has no spaces, as in `|-----|-----|`.
 
 What is left unchanged:
 - YAML and TOML frontmatter, fenced and indented code, headings (ATX and
@@ -4638,6 +4641,11 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     aligned row has both readings then. When ``max_width`` is set and the
     aligned table is wider, return the table with one space around each
     cell.
+
+    The delimiter row keeps its style. When the source row has a "|" and no
+    hyphen or colon directly next to a "|", as in "| --- | :-: |", each cell
+    of the new row has one space on each side. If not, the new row has no
+    spaces, as in "|-----|:---:|".
     """
     if len(rows) < 2 or "\v" in rows[1] or "\f" in rows[1]:
         return rows
@@ -4657,6 +4665,7 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
 
     indent = indent_of(rows[0])
     marks = [(":" if cell.startswith(":") else "-", ":" if cell.endswith(":") else "-") for cell in parsed[1]]
+    gap = " " if "|" in rows[1] and not re.search(r"[-:]\||\|[-:]", rows[1]) else ""
     body = [cells for k, cells in enumerate(parsed) if k != 1]
     widths = [max(3, *(columns(cells[c]) for cells in body)) for c in range(count)]
 
@@ -4670,10 +4679,16 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
             before = 0
         return " " * before + cell + " " * (space - before)
 
+    def rule(c: int, hyphens: int) -> str:
+        """Return the delimiter cell of column ``c`` with ``hyphens`` hyphens
+        between its two marks."""
+        return gap + marks[c][0] + "-" * hyphens + marks[c][1] + gap
+
     aligned = []
     for k, cells in enumerate(parsed):
         if k == 1:
-            parts = [left + "-" * widths[c] + right for c, (left, right) in enumerate(marks)]
+            # With spaces, the two marks stand in the columns of the text.
+            parts = [rule(c, widths[c] - 2 * len(gap)) for c in range(count)]
         else:
             parts = [" " + pad(cells[c], c) + " " for c in range(count)]
         aligned.append(indent + "|" + "|".join(parts) + "|")
@@ -4683,7 +4698,7 @@ def format_table(rows: list[str], max_width: int | None) -> list[str]:
     compact = []
     for k, cells in enumerate(parsed):
         if k == 1:
-            compact.append(indent + "|" + "|".join(left + "-" + right for left, right in marks) + "|")
+            compact.append(indent + "|" + "|".join(rule(c, 1) for c in range(count)) + "|")
         else:
             compact.append(indent + "| " + " | ".join(cells) + " |")
     return compact

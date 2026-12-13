@@ -94,6 +94,9 @@ the user to install uv or Python. Do not reflow by hand instead.
   another block, such as `    - item` or `    <pre>`, and the lines below that
   line up to the next blank line. Markdown parsers read such a line as text of
   the paragraph.
+- The style of the delimiter row of a table. A row with a space or a tab on each
+  side of every `|`, such as `| --- | --- |`, gets one space there. Any other
+  row gets no spaces, as in `|-----|-----|`.
 - Line endings, a byte order mark, and a missing final newline.
 
 Some lines stay longer than the width. That is correct, so do not fix them by

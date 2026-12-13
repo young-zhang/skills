@@ -585,7 +585,7 @@ class WrapTests(unittest.TestCase):
         # is no code span.
         self.assertEqual(
             reflow("| a | b |\n| - | - |\n| a` | b` `<code>` |\n\nalpha beta gamma `c`\n", width=10),
-            "| a   | b           |\n|-----|-------------|\n| a`  | b` `<code>` |\n\nalpha beta gamma `c`\n",
+            "| a   | b           |\n| --- | ----------- |\n| a`  | b` `<code>` |\n\nalpha beta gamma `c`\n",
         )
         # An element that ends in its paragraph leaves the blocks below free,
         # also when a code span in it ends it, and so does an element that
@@ -5867,9 +5867,32 @@ class TableTests(unittest.TestCase):
         result = reflow(text)
         self.assertEqual(
             result,
-            "| left        | right | center |\n|:------------|------:|:------:|\n| longer text |     1 |   x    |",
+            "| left        | right | center |\n| :---------- | ----: | :----: |\n| longer text |     1 |   x    |",
         )
         self.assertEqual(reflow(result), result)
+
+    def test_delimiter_row_keeps_its_style(self) -> None:
+        # A source row with a space or a tab on each side of every "|" gives
+        # a row with one space there. A source row with a hyphen or a colon
+        # directly next to a "|" gives a row with no spaces.
+        with_spaces = "| name |  b   |\n| ---- | :--: |\n| x    | long |"
+        without_spaces = "| name |  b   |\n|------|:----:|\n| x    | long |"
+        for row, expected in (
+            ("| - | :-: |", with_spaces),
+            ("|\t-\t|\t:-:\t|", with_spaces),
+            ("--- | :-:", with_spaces),
+            ("|-|:-:|", without_spaces),
+            ("---|:-:", without_spaces),
+            ("| - |:-: |", without_spaces),
+            ("|- | :-: |", without_spaces),
+        ):
+            with self.subTest(row=row):
+                result = reflow("| name | b |\n" + row + "\n| x | long |")
+                self.assertEqual(result, expected)
+                self.assertEqual(reflow(result), result)
+        # A column is 3 columns wide or more, so a cell with spaces holds
+        # both colons and a hyphen.
+        self.assertEqual(reflow("| a |\n| :-: |\n| b |"), "|  a  |\n| :-: |\n|  b  |")
 
     def test_list_item_below_a_paragraph_is_not_a_delimiter_row(self) -> None:
         # "- | -" is a list item, so the lines are a paragraph and a list.
@@ -6352,7 +6375,7 @@ class TableTests(unittest.TestCase):
     def test_table_without_leading_pipes_is_aligned(self) -> None:
         self.assertEqual(
             reflow("a | b\n--- | ---\n1 | 2"),
-            "| a   | b   |\n|-----|-----|\n| 1   | 2   |",
+            "| a   | b   |\n| --- | --- |\n| 1   | 2   |",
         )
 
     def test_table_in_a_list_item_keeps_its_indent(self) -> None:
@@ -6360,12 +6383,16 @@ class TableTests(unittest.TestCase):
             reflow("- item\n\n  | a | b |\n  |---|---|\n  | longer | 2 |"),
             "- item\n\n  | a      | b   |\n  |--------|-----|\n  | longer | 2   |",
         )
+        self.assertEqual(
+            reflow("- item\n\n  | a | b |\n  | - | - |\n  | longer | 2 |"),
+            "- item\n\n  | a      | b   |\n  | ------ | --- |\n  | longer | 2   |",
+        )
 
     def test_wide_characters_are_padded_by_display_width(self) -> None:
         text = f"| {CJK_NAME} | desc |\n| --- | --- |\n| {CJK_HELLO} | x |\n| ab | y |"
         self.assertEqual(
             reflow(text),
-            f"| {CJK_NAME}     | desc |\n|----------|------|\n| {CJK_HELLO} | x    |\n| ab       | y    |",
+            f"| {CJK_NAME}     | desc |\n| -------- | ---- |\n| {CJK_HELLO} | x    |\n| ab       | y    |",
         )
 
     def test_row_with_more_cells_than_the_header_leaves_the_table_unchanged(self) -> None:
@@ -6457,6 +6484,12 @@ class TableTests(unittest.TestCase):
     def test_table_max_width_leaves_a_wide_table_compact(self) -> None:
         text = "|a|b|\n|-|:-:|\n|" + "x" * 30 + "|2|"
         compact = "| a | b |\n|---|:-:|\n| " + "x" * 30 + " | 2 |"
+        self.assertEqual(reflow(text, table_max_width=20), compact)
+        self.assertEqual(reflow(compact, table_max_width=20), compact)
+
+    def test_table_max_width_keeps_the_style_of_the_delimiter_row(self) -> None:
+        text = "|a|b|\n| - | :-: |\n|" + "x" * 30 + "|2|"
+        compact = "| a | b |\n| --- | :-: |\n| " + "x" * 30 + " | 2 |"
         self.assertEqual(reflow(text, table_max_width=20), compact)
         self.assertEqual(reflow(compact, table_max_width=20), compact)
 
@@ -6650,6 +6683,17 @@ class ChangedTests(CliCase):
         self.write("alpha\ngamma\n\nuno\ndos\ntres\n")
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), "alpha gamma\n\nuno\ndos\ntres\n")
+
+    def test_changed_keeps_the_delimiter_row_style_of_a_changed_table(self) -> None:
+        # The second table is not aligned, to show that it stays as it is.
+        other = "\n| x | y |\n| - | - |\n| longer | 2 |\n"
+        self.commit("| Name  | Purpose        |\n| ----- | -------------- |\n| `one` | The first row. |\n" + other)
+        self.write("| Name  | Purpose        |\n| ----- | -------------- |\n| `one` | The 1st row.  |\n" + other)
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(
+            self.read(),
+            "| Name  | Purpose      |\n| ----- | ------------ |\n| `one` | The 1st row. |\n" + other,
+        )
 
     def test_changed_leaves_a_committed_file_alone(self) -> None:
         self.commit(LONG + "\n")
