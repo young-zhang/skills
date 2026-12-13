@@ -9756,14 +9756,6 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             raise failure("Git diff failed", result)
         return result.stdout
 
-    def same_file(other: str) -> bool:
-        # A symbolic link to the file is not the file, so os.lstat and not
-        # os.path.samefile.
-        try:
-            return os.path.samestat(os.lstat(path), os.lstat(os.path.join(folder, other)))
-        except OSError:
-            return False
-
     def lookup(entry: str) -> bytes | None:
         """Return the path of the tracked file ``entry`` of ``folder`` from
         the top of the work tree. None means that Git does not track it."""
@@ -9779,23 +9771,63 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
 
     new_path = lookup(name)
     if new_path is None:
-        # On a file system that ignores the case of a file name, Git can
-        # have the file under a name with other capitalization. The Git
-        # commands below need the name that Git has. The pattern "*" finds
-        # the tracked files in ``folder``, and none in its subdirectories.
-        # When ``folder`` has an entry for each of the two names, they are
-        # two hard links, and only the other one is tracked. Without the
-        # list of the entries, this check is not possible, so no other name
-        # is tried.
-        others = [decode(other) for other in git("ls-files", "-z", "--", ":(glob)*").stdout.split(b"\0")]
+        # On a file system that ignores the case of a file name, ``name``
+        # can be another spelling of the entry of ``folder`` that the file
+        # system opens, and Git can track that entry under a name with other
+        # capitalization. The Git commands below need the name that Git
+        # has. Without the list of the entries, no other name is tried.
         try:
-            entries = os.listdir(folder)
+            entries = set(os.listdir(folder))
+            own = os.lstat(path)
         except OSError:
-            entries, others = [], []
-        for other in others:
-            if other.casefold() == name.casefold() and not (name in entries and other in entries) and same_file(other):
-                name, new_path = other, lookup(other)
-                break
+            entries, own = set(), None
+
+        def same_file(other: str) -> bool:
+            # A symbolic link to the file is not the file, so os.lstat and
+            # not os.path.samefile.
+            try:
+                return own is not None and os.path.samestat(own, os.lstat(os.path.join(folder, other)))
+            except OSError:
+                return False
+
+        def entry_of(spelling: str) -> str | None:
+            """Return the entry of ``folder`` that the file system opens for
+            ``spelling`` when that entry is the file. None means that it is
+            not the file, or that the entry is not certain."""
+            if spelling in entries:
+                return spelling if same_file(spelling) else None
+            if not same_file(spelling):
+                return None
+            links = [entry for entry in entries if same_file(entry)]
+            if len(links) == 1:
+                return links[0]
+            # Of several hard links to the file, the file system opens the
+            # one whose name differs from ``spelling`` only in case.
+            for fold in (str.lower, str.casefold):
+                matches = [link for link in links if fold(link) == fold(spelling)]
+                if len(matches) == 1:
+                    return matches[0]
+            return None
+
+        disk = entry_of(name)
+        if disk is not None:
+            # The pattern "*" finds the tracked files in ``folder``, and none
+            # in its subdirectories.
+            tracked = git("ls-files", "-z", "--", ":(glob)*")
+            if tracked.returncode != 0:
+                raise failure("Git cannot list the tracked files", tracked)
+            # The list has a name once for each stage of a merge.
+            names = {decode(other) for other in tracked.stdout.split(b"\0") if other}
+            # When Git does not track ``disk``, it can track a name that is
+            # not in ``folder`` and that the file system opens as ``disk``.
+            # With more than one, the file is not certain.
+            others = (
+                [disk]
+                if disk in names
+                else [other for other in names if other not in entries and entry_of(other) == disk]
+            )
+            if len(others) == 1:
+                name, new_path = others[0], lookup(others[0])
     if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or new_path is None:
         return None
     # ``base`` is what ``git diff`` compares the file with. ``source`` is

@@ -7415,6 +7415,49 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(other.with_name("LINK.MD")))
         self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
 
+    def test_changed_reflows_all_of_an_untracked_hard_link_whose_name_folds_to_the_tracked_name(self) -> None:
+        # Case folding gives "ss" for "\u00df", but the file system keeps
+        # the two names apart, so "strasse.md" is an untracked hard link.
+        self.path = self.root / "stra\u00dfe.md"
+        self.commit(LONG + "\n")
+        other = self.root / "strasse.md"
+        try:
+            os.link(self.path, other)
+        except OSError:
+            self.skipTest("the file system has no hard links, or it reads the two names as one")
+        spelling = self.root / "STRASSE.md"
+        if not spelling.exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        self.run_cli("--changed", str(spelling))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_finds_the_tracked_file_in_the_directory_when_git_has_a_name_with_other_capitalization(
+        self,
+    ) -> None:
+        # Git tracks "doc file.md" and "Doc file.md", and only the first one
+        # is in the directory.
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        blob = (
+            subprocess.run(
+                [GIT, "hash-object", "-w", "--stdin"],
+                input=(LONG + " other\n\nother\n").encode("utf-8"),
+                cwd=self.root,
+                capture_output=True,
+                check=True,
+            )
+            .stdout.decode("ascii")
+            .strip()
+        )
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},Doc file.md")
+        self.git("commit", "-q", "-m", "second name")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        code, _ = self.run_cli("--changed", str(self.capitals()))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
     def test_changed_reflows_all_of_a_file_in_a_repository_with_no_commit(self) -> None:
         self.write(LONG + "\n")
         self.git("init", "-q")
