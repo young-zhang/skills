@@ -300,6 +300,7 @@ does not start on its own. You must invoke it by name.
 | ------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------- |
 | `discover-api`     | Finds the request behind a web page and checks it outside the browser.        | stafawashere, [stafawashere/webapp-re](https://github.com/stafawashere/webapp-re) | MIT     |
 | `find-python`      | Finds uv or Python on the system to run a Python script.                      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
+| `icd10-lookup`     | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.        | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `reflow`           | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `setup-playwright` | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `update-global`    | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
