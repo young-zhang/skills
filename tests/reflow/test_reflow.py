@@ -6919,6 +6919,20 @@ class ChangedTests(CliCase):
         self.assertIn("Git cannot give the text of the file in HEAD", err)
         self.assertEqual(self.read(), "\n\n" + LONG + " word\n")
 
+    def test_changed_pairs_the_lines_that_a_filter_changed_in_their_order(self) -> None:
+        # The filter changes the host in each item, and it has no smudge
+        # command. Only the second item changed.
+        self.git("init", "-q")
+        self.git("config", "filter.host.clean", "sed 's/localhost:8000/docs.example.org/g'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=host\n")
+        first = "- http://localhost:8000/a " + LONG
+        self.commit(first + "\n- http://localhost:8000/b " + LONG + "\n")
+        self.write(first + "\n- http://localhost:8000/c " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[0], first)
+        self.assertEqual(lines[1], "- http://localhost:8000/c " + " ".join(["word"] * 11))
+
     def test_changed_ignores_the_object_id_that_a_checkout_writes_for_ident(self) -> None:
         # With ``ident``, a checkout writes the ID of the stored text in
         # "$Id$". Here only the second paragraph changed, also of a file

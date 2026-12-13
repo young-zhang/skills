@@ -9951,6 +9951,15 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         shift = 0
         for old_line, old_count, new_line, new_count in file_groups:
             if old_count and old_line <= line < old_line + old_count:
+                # Git does not tell which lines of a group pair. When the
+                # group has as many lines of the file as of the new text, the
+                # lines pair in their order. That is correct for a filter that
+                # changes text in lines and keeps their order. In another
+                # group, ``line`` can pair with any line of the file in the
+                # group.
+                if old_count == new_count:
+                    paired = new_line + line - old_line
+                    return paired, paired
                 return (new_line, new_line + new_count - 1) if new_count else (new_line + 1, new_line)
             old_end = old_line + old_count - 1 if old_count else old_line
             if old_end >= line:
