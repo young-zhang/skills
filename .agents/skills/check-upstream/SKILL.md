@@ -181,8 +181,9 @@ For each picked skill:
    and tell the user. If upstream added a license file to a skill that had none,
    copy it. If the license changed, or a license file was added, also update the
    `License:` line of `UPSTREAM.md`, the `license` frontmatter field, and the
-   license in `README.md`. The license is in the row of the skill, or in the
-   sentence above its group table. Follow "README" in `AGENTS.md`.
+   license in `README.md`. The license is in the sentence above the skill table,
+   which lists each skill whose license is not MIT. Follow "README" in
+   `AGENTS.md`.
 4. In `UPSTREAM.md`, set `Commit:` to the new SHA and its commit date
    (`git -C <up> log -1 --format="%H (%ad)" --date=short <ref>`). Update
    `## Changes` if an entry changed. In its `Not copied:` entry, update the

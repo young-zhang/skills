@@ -23,6 +23,7 @@ instructions apply to every agent and person that changes the repository.
 | `.agents/skills/<name>/SKILL.md`   | Repository-only skill. Not packaged.                          |
 | `.claude/skills/<name>/SKILL.md`   | Claude Code pointer to a repository-only skill.               |
 | `.env.example`                     | Template for `.env`: local upstream checkouts.                |
+| `docs/development.md`              | How to test a working copy, and links to harness docs.        |
 
 The repository root is the plugin root for all four harnesses. Each manifest
 refers to `skills/` with a relative path or with the harness default:
@@ -125,31 +126,24 @@ These rules apply to both kinds:
 
 ### README
 
-The "Skills" section of `README.md` lists every packaged skill in tables. Each
-group folder has one table. When you add, rename, move, or remove a skill in
-`skills/`, or change what it does, update its row in the same commit.
+The "Skills" section of `README.md` lists every packaged skill in one table.
+When you add, rename, move, or remove a skill in `skills/`, or change what it
+does, update its row in the same commit.
 
-- The table of a category folder has a heading that tells the purpose of its
-  skills, for example "Coding workflow and review" for `skills/coding/`. A
-  sentence above the table gives the folder. A row has the skill name, one line
-  on what it does, the source, and the license. Use these columns even when
-  every skill in the table has the same source and license.
-- The table of an upstream folder has the heading `<group> skills`. A sentence
-  above the table gives the folder, the source, and the license once for all the
-  skills in the table. A row has only the skill name and one line on what it
-  does. If the skills in the folder do not all have the same source and license,
-  give the table the same columns as the table of a category folder.
+- A row has the skill name, one line on what it does, the group folder, and the
+  source.
 - For an original skill, the source is
   `Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)`.
   For an adapted skill, it is the upstream author with a link to the upstream
   repository.
-- Keep the rows of each table in alphabetical order by skill name. Sort a number
-  in a name by its value, so `pua-p9` comes before `pua-p10`. In the table of an
-  upstream folder, put the skill with the same name as the group first.
+- Keep the rows in alphabetical order by skill name, whatever the group. Sort a
+  number in a name by its value, so `pua-p9` comes before `pua-p10`.
 - If a skill sets `disable-model-invocation: true`, end its line with "Runs only
   when you invoke it."
-- When you add or remove a table, update the table of contents at the top of
-  `README.md`.
+- A sentence above the table gives the license of the skills. It says that the
+  license is MIT, and it lists each skill that has another license, or no
+  license, with that license. When you add such a skill, or the license of a
+  skill changes, update the sentence.
 
 ### Portable skill names
 
