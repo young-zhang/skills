@@ -14,8 +14,33 @@ plugin by DietrichGebert.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`: added support for GitLab merge requests through the `glab` CLI.
+  Upstream supports only GitHub pull requests through `gh`. The commands were
+  checked with glab 1.136.0 and the GitLab discussions API
+  (<https://docs.gitlab.com/api/discussions/>).
+  - `description`: names GitLab merge requests, says that the skill posts on
+    GitHub or GitLab, and accepts an MR link.
+  - The "Needs" paragraph: a GitHub repo with `gh`, or a GitLab repo with
+    `glab`, and a pointer to the new section.
+  - Added the section "GitLab merge requests" at the end of the file. It
+    picks the platform from the host of the `origin` remote, or from the link
+    to an open PR or MR, but not from a ticket link. It gives the `glab`
+    command for each `gh` command in steps 1, 3, 4a, 4b, and 4c. Every `glab`
+    command runs in the worktree, so `:fullpath` in a `glab api` endpoint is
+    the project of the `origin` remote. For an MR in another project, such as
+    when `origin` is a fork, the section uses the URL-encoded project path in
+    place of `:fullpath`. Step 3 uses `glab mr create --description-file`,
+    because in PowerShell `--description "$(cat <file>)"` joins the lines of
+    the description. In step 4a, the review agent posts each finding as its
+    own diff thread with a `position` from the MR `versions` endpoint, then
+    one summary comment. GitLab has no single review call with inline
+    comments, as GitHub does. In step 4b, a discussion with
+    `"individual_note": false` is a thread, and one with
+    `"individual_note": true` is a plain comment. In step 4c, a plain comment
+    gets a new MR comment as its answer, because a reply in its discussion
+    turns it into a thread.
+  - The rest of the file is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
