@@ -1,0 +1,4077 @@
+{
+  "client_protocol_version": "2025-06-18",
+  "discover": {
+    "error": {
+      "code": -32600,
+      "message": "Bad Request: Unsupported protocol version: 2026-07-28. Supported versions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25"
+    }
+  },
+  "initialize": {
+    "result": {
+      "capabilities": {
+        "experimental": {},
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        },
+        "logging": {},
+        "prompts": {
+          "listChanged": true
+        },
+        "tools": {
+          "listChanged": true
+        }
+      },
+      "instructions": "An MCP server for accessing the EMBL-EBI ChEMBL Database v34.\n\nThis server provides:\n- Tools: Search compounds, bioactivity data, targets, mechanisms, drugs, ADMET properties\n- Purpose: Support drug discovery research, target identification, compound screening, pharmaceutical development\n\nChEMBL is a manually curated database of bioactive molecules with drug-like properties.\nIt contains compound structures, bioactivity data against biological targets, and\ndrug mechanism information. The database integrates data from medicinal chemistry literature,\npatents, and screening experiments.\n\nTOOL SELECTION GUIDE:\n\u2022 compound_search: Find compounds by name, SMILES, or ChEMBL ID - starting point for compound analysis\n\u2022 target_search: Find biological targets (proteins, genes, receptors) - essential for understanding drug mechanisms\n\u2022 get_bioactivity: Retrieve IC50, EC50, Ki values - quantitative activity data for compound-target pairs\n\u2022 get_mechanism: Get mechanism of action and target binding - explains HOW a drug works\n\u2022 drug_search: Find approved drugs by indication or name - for therapeutic landscape analysis\n\u2022 get_admet: Retrieve ADMET properties - pharmacokinetic and safety predictions\n\nMULTI-TOOL WORKFLOWS:\nFor comprehensive drug analysis, combine multiple tools:\n1. Start with compound_search or drug_search to identify the compound of interest\n2. Use get_mechanism to understand how the drug works and its primary targets\n3. Use target_search to get detailed target information (protein family, gene, pathways, GO annotations)\n4. Use get_bioactivity for quantitative binding/activity data with confidence scores\n5. Use get_admet for pharmacokinetic properties\n\nFor target-based analysis:\n1. Use target_search to find targets by gene symbol or protein name\n2. Use get_bioactivity with target_chembl_id to find active compounds\n3. Use compound_search to get details on promising compounds\n\nKey capabilities:\n- Search compounds by name, structure (SMILES), or ChEMBL ID\n- Retrieve bioactivity data (IC50, EC50, Ki values) with confidence scores\n- Query biological targets (proteins, enzymes, receptors) by name or gene symbol\n- Access drug mechanism of action and target interactions\n- Find approved drugs and clinical candidates by indication\n- Get ADMET-related molecular properties\n\nExample queries:\n\u2022 \"Find bioactivity data for aspirin\"\n\u2022 \"What are the known targets for compound CHEMBL25?\"\n\u2022 \"Search for kinase inhibitors with IC50 < 100nM\"\n\u2022 \"What drugs target the EGFR protein?\"\n\u2022 \"Find approved drugs for treating hypertension\"\n\u2022 \"What are the ADMET properties of imatinib?\"\n",
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "chembl",
+        "version": "3.2.0"
+      }
+    }
+  },
+  "initialize_latest": {
+    "result": {
+      "protocolVersion": "2025-11-25"
+    }
+  },
+  "latest_protocol_version": "2026-07-28",
+  "tools": {
+    "result": {
+      "compound_search": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Compounds"
+        },
+        "description": "Search for chemical compounds in ChEMBL database by name, ChEMBL ID, or molecular structure.\n\nWHEN TO USE compound_search vs drug_search:\n\u2022 compound_search: Use for ANY molecule lookup by name, ID, or structure (may lack clinical data)\n\u2022 drug_search: Use ONLY when searching by therapeutic indication (e.g., \"drugs for diabetes\")\nFor a simple drug name lookup like \"find aspirin\", use compound_search.\n\nSEARCH STRATEGIES:\n\u2022 By name: Use 'name' for drug names, synonyms, or trade names (case-insensitive, partial match)\n\u2022 By ID: Use 'chembl_id' for direct lookup when you know the exact identifier (e.g., 'CHEMBL25' for aspirin)\n\u2022 By structure: Use 'smiles' with 'similarity_threshold' (70-100%) for finding structurally similar compounds\n\u2022 Substructure: Use 'smiles' without threshold to find compounds containing that substructure\n\nSIMILARITY SEARCH (uses Morgan fingerprints, radius 2, 2048 bits via FPSim2):\n\u2022 70%: Loose similarity (finds diverse analogs)\n\u2022 80%: Good starting threshold (finds close analogs)\n\u2022 90%+: Very strict (finds nearly identical compounds)\n\nMAX_PHASE VALUES (clinical development stage):\n\u2022 4 = Approved (marketed drug, e.g., FDA/EMA approved)\n\u2022 3 = Phase 3 Clinical Trials\n\u2022 2 = Phase 2 Clinical Trials (includes INN applications)\n\u2022 1 = Phase 1 Clinical Trials (includes USAN applications)\n\u2022 0.5 = Early Phase 1\n\u2022 -1 = Unknown clinical phase\n\u2022 NULL = Preclinical compound (bioactivity data only)\n\nRETURNED DATA INCLUDES:\n\u2022 Molecular properties: MW, ALogP (lipophilicity), PSA, HBA, HBD, rotatable bonds, aromatic rings\n\u2022 QED (Quantitative Estimate of Drug-likeness): 0-1 scale, higher = more drug-like\n\u2022 Chirality: 0=racemic, 1=single stereoisomer, 2=achiral, -1=unchecked\n\u2022 Rule of Five: MW<500, ALogP<5, HBD<5, HBA<10 (compounds with 0-1 violations are Ro5 compliant)\n\u2022 ATC classifications, cross-references to external databases, molecule hierarchy (parent/salt forms)\n\nTIPS:\n\u2022 For approved drugs, add max_phase=4\n\u2022 ChEMBL uses compound 'families' - salts map to parent compounds\n\u2022 Use get_bioactivity after finding compounds to get their target activities\n\u2022 Properties are calculated on parent (salt-free) form\n\nEXAMPLES:\n\u2022 Find aspirin: name='aspirin' or chembl_id='CHEMBL25'\n\u2022 Find kinase inhibitors: name='nib', max_phase=4\n\u2022 Find structural analogs: Use SMILES with similarity_threshold=80",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier (e.g., 'CHEMBL25' for aspirin)"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results to return",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "max_phase": {
+              "anyOf": [
+                {
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by clinical phase. Use 4 for approved drugs only"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Compound name or synonym to search for (e.g., 'aspirin', 'imatinib'). Case-insensitive search. Needed unless you give chembl_id or smiles."
+            },
+            "similarity_threshold": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 70,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Similarity threshold percentage for structure search (70-100). Only used with SMILES search"
+            },
+            "smiles": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "SMILES structure. With similarity_threshold, finds similar compounds. Without it, finds compounds containing this substructure"
+            }
+          },
+          "type": "object"
+        },
+        "name": "compound_search",
+        "outputSchema": {
+          "description": "Response from compound search.",
+          "properties": {
+            "compounds": {
+              "description": "List of matching compounds",
+              "items": {
+                "description": "Represents a chemical compound from ChEMBL.",
+                "properties": {
+                  "atc_classifications": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "ATC (Anatomical Therapeutic Chemical) classification.",
+                          "properties": {
+                            "level1": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 1 code"
+                            },
+                            "level1_description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 1 description"
+                            },
+                            "level2": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 2 code"
+                            },
+                            "level2_description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 2 description"
+                            },
+                            "level3": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 3 code"
+                            },
+                            "level3_description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 3 description"
+                            },
+                            "level4": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 4 code"
+                            },
+                            "level4_description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 4 description"
+                            },
+                            "level5": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "ATC level 5 code (full code)"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ATC classification codes"
+                  },
+                  "availability_type": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Availability type (0=discontinued, 1=prescription, 2=OTC)"
+                  },
+                  "black_box_warning": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether ChEMBL marks this record as having a black box warning. black_box_warning_detail says if another form of the medicine has one."
+                  },
+                  "black_box_warning_detail": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null unless ChEMBL lists a black box warning that this record's flag doesn't show, on this or another form, or the warnings couldn't be read. Then it says which form has the warning, or that they couldn't be read."
+                  },
+                  "chemical_probe": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Chemical probe indicator"
+                  },
+                  "chirality": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Chirality (0=racemic, 1=single stereoisomer, 2=achiral)"
+                  },
+                  "cross_references": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "External database cross-reference.",
+                          "properties": {
+                            "xref_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External reference ID"
+                            },
+                            "xref_name": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External reference name"
+                            },
+                            "xref_src": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External database source"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "External database references"
+                  },
+                  "dosed_ingredient": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Dosed in this form"
+                  },
+                  "first_approval": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Year of first approval"
+                  },
+                  "first_in_class": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "First compound of its class"
+                  },
+                  "helm_notation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "HELM standard notation for peptides/oligonucleotides"
+                  },
+                  "inchi": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "InChI representation"
+                  },
+                  "inchi_key": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "InChI key"
+                  },
+                  "inorganic_flag": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inorganic molecule indicator"
+                  },
+                  "max_phase": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Maximum clinical trial phase (0=Preclinical, 4=Approved)"
+                  },
+                  "molecule_chembl_id": {
+                    "description": "ChEMBL identifier for the molecule",
+                    "type": "string"
+                  },
+                  "molecule_hierarchy": {
+                    "anyOf": [
+                      {
+                        "description": "Parent/active molecule relationship hierarchy.",
+                        "properties": {
+                          "active_chembl_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Active form ChEMBL ID"
+                          },
+                          "molecule_chembl_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "This molecule's ChEMBL ID"
+                          },
+                          "parent_chembl_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Parent molecule ChEMBL ID"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Parent/active molecule IDs"
+                  },
+                  "molecule_properties": {
+                    "anyOf": [
+                      {
+                        "description": "Molecular properties of a compound.",
+                        "properties": {
+                          "alogp": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Calculated ALogP (lipophilicity)"
+                          },
+                          "aromatic_rings": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of aromatic rings"
+                          },
+                          "full_mwt": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Full molecular weight"
+                          },
+                          "hba": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of hydrogen bond acceptors"
+                          },
+                          "hbd": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of hydrogen bond donors"
+                          },
+                          "heavy_atoms": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of heavy atoms"
+                          },
+                          "med_chem_friendly": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Med-chem friendliness indicator (Y/N)"
+                          },
+                          "molecular_formula": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Molecular formula"
+                          },
+                          "molecular_species": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Molecular species type (ACID, BASE, NEUTRAL, ZWITTERION)"
+                          },
+                          "mw_freebase": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Molecular weight of parent compound"
+                          },
+                          "np_likeness_score": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Natural product likeness score"
+                          },
+                          "num_ro5_violations": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of Lipinski rule of five violations"
+                          },
+                          "psa": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Polar surface area"
+                          },
+                          "qed_weighted": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Quantitative estimate of drug-likeness"
+                          },
+                          "ro3_pass": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Rule of three pass (Y/N)"
+                          },
+                          "rtb": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of rotatable bonds"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Molecular properties"
+                  },
+                  "molecule_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of molecule (e.g., Small molecule)"
+                  },
+                  "natural_product": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the molecule is a natural product"
+                  },
+                  "oral": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the drug is orally available"
+                  },
+                  "orphan": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Orphan drug designation"
+                  },
+                  "parenteral": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the drug can be administered parenterally"
+                  },
+                  "polymer_flag": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Small molecule polymer indicator"
+                  },
+                  "pref_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Preferred name"
+                  },
+                  "prodrug": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Pro-drug indicator"
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Search relevance score"
+                  },
+                  "smiles": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "SMILES representation"
+                  },
+                  "structure_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Structure type (MOL/SEQ/NONE)"
+                  },
+                  "synonyms": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "List of synonyms and trade names"
+                  },
+                  "therapeutic_flag": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the molecule is therapeutic"
+                  },
+                  "topical": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the drug can be administered topically"
+                  },
+                  "usan_stem": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN stem"
+                  },
+                  "usan_stem_definition": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN stem definition"
+                  },
+                  "usan_substem": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN substem"
+                  },
+                  "usan_year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN application year"
+                  },
+                  "veterinary": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Veterinary product indicator"
+                  },
+                  "withdrawn_detail": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null if no form of the medicine is marked withdrawn and all were checked. Otherwise says where, when and why ChEMBL records a withdrawal, and on which form, or what couldn't be checked. A withdrawal may cover one country or some products only."
+                  },
+                  "withdrawn_flag": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether ChEMBL marks this record as withdrawn, in at least one country. withdrawn_detail says where and when, and about other forms."
+                  }
+                },
+                "required": [
+                  "molecule_chembl_id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "count": {
+              "description": "Number of compounds returned in this response",
+              "type": "integer"
+            },
+            "total": {
+              "description": "Total number of matching compounds available",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "total",
+            "compounds"
+          ],
+          "type": "object"
+        },
+        "title": "Search Compounds"
+      },
+      "drug_search": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Drugs"
+        },
+        "description": "Search for approved drugs and clinical candidates by therapeutic indication.\n\nPURPOSE: Find drugs used for specific diseases, identify approved treatments, explore drug repurposing opportunities.\n\nDRUG VS COMPOUND:\n\u2022 Drug: Compound with assigned INN/USAN name + clinical data (max_phase \u2265 1)\n\u2022 Compound: Any molecule in ChEMBL (may only have bioactivity data)\n\u2022 Use compound_search for broader chemical searches, drug_search for therapeutic applications\n\nMAX_PHASE VALUES (clinical development stage):\n\u2022 4 = Approved (marketed drug, e.g., FDA/EMA approved)\n\u2022 3 = Phase III Clinical Trials (large-scale efficacy trials)\n\u2022 2 = Phase II Clinical Trials (proof of concept, includes INN applications)\n\u2022 1 = Phase I Clinical Trials (safety, includes USAN applications)\n\u2022 0.5 = Early Phase 1 (exploratory studies)\n\u2022 -1 = Unknown clinical phase (status uncertain)\n\u2022 NULL = Preclinical only (no human trials, compound_search more appropriate)\n\nSAFETY FLAGS IN RESULTS:\n\u2022 black_box_warning: 1 = has FDA black box warning (serious safety concern)\n\u2022 withdrawn_flag: true = withdrawn from one or more markets\n\u2022 withdrawn_reason: Why drug was withdrawn (e.g., hepatotoxicity, cardiac effects)\n\u2022 withdrawn_country/year/class: Details about market withdrawal\n\nINDICATION SEARCH:\n\u2022 Uses MeSH (Medical Subject Headings) disease terminology\n\u2022 Also searches EFO (Experimental Factor Ontology) terms\n\u2022 Partial matching supported (e.g., 'cancer' matches 'breast cancer', 'lung cancer')\n\u2022 Common indications: hypertension, diabetes, cancer, asthma, depression, arthritis\n\nINDICATION DETAILS IN RESULTS:\n\u2022 mesh_id/mesh_heading: MeSH disease classification\n\u2022 efo_id/efo_term: EFO disease ontology\n\u2022 max_phase_for_ind: Highest phase achieved for this specific indication\n\nTIPS:\n\u2022 Use only_approved=True for marketed drugs only\n\u2022 Check black_box_warning and withdrawn_flag for safety information\n\u2022 After finding drugs, use get_mechanism to understand their molecular targets\n\u2022 Use max_phase=3 to include drugs in late-stage trials (potential future approvals)\n\nWORKFLOW EXAMPLE:\n1. drug_search(indication='hypertension', only_approved=True) \u2192 Find approved antihypertensives\n2. get_mechanism(molecule_chembl_id='CHEMBL1200749') \u2192 Get targets for amlodipine\n3. get_bioactivity(target_chembl_id='CHEMBL1940') \u2192 Find other L-type calcium channel blockers",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "drug_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Drug name or partial name (e.g., 'imatinib')"
+            },
+            "indication": {
+              "description": "Disease indication to search for (e.g., 'hypertension', 'cancer', 'diabetes'). This is the primary search criterion.",
+              "type": "string"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results to return",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "max_phase": {
+              "anyOf": [
+                {
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by clinical phase. Use 4 for approved drugs, 3 for late-stage trials"
+            },
+            "molecule_chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier for the molecule (e.g., 'CHEMBL941')"
+            },
+            "only_approved": {
+              "default": false,
+              "description": "If True, returns only approved drugs (max_phase=4). Shortcut for max_phase=4",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "indication"
+          ],
+          "type": "object"
+        },
+        "name": "drug_search",
+        "outputSchema": {
+          "description": "Response from drug search.",
+          "properties": {
+            "count": {
+              "description": "Number of drugs returned in this response",
+              "type": "integer"
+            },
+            "drugs": {
+              "description": "List of matching drugs with indication information",
+              "items": {
+                "description": "Represents a drug with indication information.",
+                "properties": {
+                  "applicants": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Drug applicants"
+                  },
+                  "atc_code_description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ATC code description"
+                  },
+                  "availability_type": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Availability type"
+                  },
+                  "biotherapeutic": {
+                    "anyOf": [
+                      {
+                        "description": "Biotherapeutic data for drugs.",
+                        "properties": {
+                          "biocomponents": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": true,
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Biocomponents"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Biotherapeutic description"
+                          },
+                          "helm_notation": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "HELM notation"
+                          },
+                          "molecule_chembl_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "ChEMBL ID"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Biotherapeutic data"
+                  },
+                  "black_box": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Black box warning flag (0 or 1)"
+                  },
+                  "black_box_warning": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Black box warning indicator (0 or 1) on this record. black_box_warning_detail says if another form of the medicine has one."
+                  },
+                  "black_box_warning_detail": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null unless ChEMBL lists a black box warning that this record's flag doesn't show, on this or another form, or the warnings couldn't be read. Then it says which form has the warning, or that they couldn't be read."
+                  },
+                  "chirality": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Chirality type"
+                  },
+                  "drug_type": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Drug type"
+                  },
+                  "first_approval": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Year of first approval"
+                  },
+                  "first_in_class": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "First in class indicator"
+                  },
+                  "helm_notation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "HELM notation"
+                  },
+                  "indications": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "Represents drug indication data.",
+                          "properties": {
+                            "efo_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "EFO disease identifier"
+                            },
+                            "efo_term": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "EFO disease term"
+                            },
+                            "indication_id": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Indication identifier"
+                            },
+                            "indication_refs": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "description": "Reference citation for drug indication.",
+                                    "properties": {
+                                      "ref_id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "Reference identifier"
+                                      },
+                                      "ref_type": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "Reference type"
+                                      },
+                                      "ref_url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "Reference URL"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Reference citations"
+                            },
+                            "max_phase_for_ind": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Maximum clinical trial phase for this indication"
+                            },
+                            "mesh_heading": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "MeSH disease heading"
+                            },
+                            "mesh_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "MeSH disease identifier"
+                            },
+                            "parent_molecule_chembl_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Parent molecule ChEMBL ID"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "List of indications"
+                  },
+                  "max_phase": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Maximum clinical trial phase"
+                  },
+                  "molecule_chembl_id": {
+                    "description": "ChEMBL identifier for the molecule",
+                    "type": "string"
+                  },
+                  "molecule_properties": {
+                    "anyOf": [
+                      {
+                        "description": "Molecular properties of a compound.",
+                        "properties": {
+                          "alogp": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Calculated ALogP (lipophilicity)"
+                          },
+                          "aromatic_rings": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of aromatic rings"
+                          },
+                          "full_mwt": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Full molecular weight"
+                          },
+                          "hba": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of hydrogen bond acceptors"
+                          },
+                          "hbd": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of hydrogen bond donors"
+                          },
+                          "heavy_atoms": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of heavy atoms"
+                          },
+                          "med_chem_friendly": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Med-chem friendliness indicator (Y/N)"
+                          },
+                          "molecular_formula": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Molecular formula"
+                          },
+                          "molecular_species": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Molecular species type (ACID, BASE, NEUTRAL, ZWITTERION)"
+                          },
+                          "mw_freebase": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Molecular weight of parent compound"
+                          },
+                          "np_likeness_score": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Natural product likeness score"
+                          },
+                          "num_ro5_violations": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of Lipinski rule of five violations"
+                          },
+                          "psa": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Polar surface area"
+                          },
+                          "qed_weighted": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Quantitative estimate of drug-likeness"
+                          },
+                          "ro3_pass": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Rule of three pass (Y/N)"
+                          },
+                          "rtb": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Number of rotatable bonds"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Molecular properties"
+                  },
+                  "molecule_structures": {
+                    "anyOf": [
+                      {
+                        "description": "Structural data for molecules.",
+                        "properties": {
+                          "canonical_smiles": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Canonical SMILES"
+                          },
+                          "molfile": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "MDL Molfile"
+                          },
+                          "standard_inchi": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Standard InChI"
+                          },
+                          "standard_inchi_key": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Standard InChI key"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Structural data"
+                  },
+                  "molecule_synonyms": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "Synonym for a molecule.",
+                          "properties": {
+                            "molecule_synonym": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Synonym text"
+                            },
+                            "syn_type": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Synonym type"
+                            },
+                            "synonyms": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Additional synonyms"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Molecule synonyms"
+                  },
+                  "molecule_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of molecule"
+                  },
+                  "ob_patent": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Orange book patent"
+                  },
+                  "oral": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the drug is orally available"
+                  },
+                  "parenteral": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the drug can be administered parenterally"
+                  },
+                  "pref_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Preferred name"
+                  },
+                  "prodrug": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Prodrug flag"
+                  },
+                  "research_codes": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Research codes"
+                  },
+                  "rule_of_five": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Rule of five compliance"
+                  },
+                  "sc_patent": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "SC patent"
+                  },
+                  "synonyms": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Synonym string"
+                  },
+                  "therapeutic_flag": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether the molecule is therapeutic"
+                  },
+                  "topical": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Topical administration flag"
+                  },
+                  "usan_stem": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN stem"
+                  },
+                  "usan_stem_definition": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN definition"
+                  },
+                  "usan_stem_substem": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN substem"
+                  },
+                  "usan_year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "USAN year"
+                  },
+                  "withdrawn_detail": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Null if no form of the medicine is marked withdrawn and all were checked. Otherwise says where, when and why ChEMBL records a withdrawal, and on which form, or what couldn't be checked. A withdrawal may cover one country or some products only."
+                  },
+                  "withdrawn_flag": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether ChEMBL marks this record as withdrawn, in at least one country. withdrawn_detail says where and when, and about other forms."
+                  }
+                },
+                "required": [
+                  "molecule_chembl_id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "total": {
+              "description": "Total number of matching drugs available",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "total",
+            "drugs"
+          ],
+          "type": "object"
+        },
+        "title": "Search Drugs"
+      },
+      "get_admet": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "Get ADMET Properties"
+        },
+        "description": "Retrieve ADMET-related molecular properties for drug-likeness assessment.\n\nIMPORTANT: ChEMBL provides CALCULATED molecular properties (from structure), not experimental ADMET data.\nFor experimental ADMET measurements, use get_bioactivity with specific ADMET target ChEMBL IDs.\n\nCALCULATED PROPERTIES (what this tool returns):\n\u2022 ALogP: Calculated lipophilicity (Wildman-Crippen LogP)\n  - Optimal for oral drugs: 1-3\n  - < 0: Poor membrane permeability\n  - > 5: Poor solubility, potential accumulation\n\u2022 Molecular Weight (full_mwt): Total molecular weight including salts\n\u2022 Molecular Weight (mw_freebase): Parent compound molecular weight only\n\u2022 H-bond Donors (HBD): Rule-of-5 limit < 5\n\u2022 H-bond Acceptors (HBA): Rule-of-5 limit < 10\n\u2022 Polar Surface Area (PSA): Topological PSA\n  - < 140 \u00c5\u00b2: Good oral absorption\n  - < 90 \u00c5\u00b2: Better CNS penetration (crosses BBB)\n\u2022 Rotatable Bonds (RTB): < 10 for good oral bioavailability\n\u2022 Heavy Atoms: Non-hydrogen atom count\n\u2022 Aromatic Rings: < 4 recommended for drug-likeness\n\u2022 Rule-of-5 Violations (num_ro5_violations): 0-1 preferred\n\u2022 Rule-of-3 Pass (ro3_pass): Y/N for fragment-like properties\n\u2022 QED Weighted: Quantitative Estimate of Drug-likeness (0-1 scale)\n  - Higher = more drug-like profile\n  - Based on MW, ALogP, HBD, HBA, PSA, RTB, aromatic rings, alerts\n\nDRUG-LIKENESS GUIDELINES:\n\u2022 Lipinski Rule-of-5: MW < 500, ALogP < 5, HBD \u2264 5, HBA \u2264 10\n\u2022 Veber Rules: PSA \u2264 140 \u00c5\u00b2, RTB \u2264 10\n\u2022 Lead-like: MW < 450, ALogP -4 to 4.2, RTB \u2264 10\n\nFOR EXPERIMENTAL ADMET DATA (use get_bioactivity with these targets):\n\u2022 hERG (CHEMBL240): Cardiac safety (K+ channel, IC50 > 10\u00b5M preferred)\n\u2022 CYP3A4 (CHEMBL340): Major metabolizing enzyme (avoid strong inhibition)\n\u2022 CYP2D6 (CHEMBL289): Polymorphic CYP (genetic variability concerns)\n\u2022 CYP2C9 (CHEMBL3397): Warfarin metabolism (drug interactions)\n\u2022 P-glycoprotein (CHEMBL4302): Drug efflux transporter (affects BBB, gut)\n\nWORKFLOW EXAMPLE:\n1. Get calculated properties: get_admet(molecule_chembl_id='CHEMBL941')\n2. Check hERG liability: get_bioactivity(molecule_chembl_id='CHEMBL941', target_chembl_id='CHEMBL240')\n3. Check CYP inhibition: get_bioactivity(molecule_chembl_id='CHEMBL941', target_chembl_id='CHEMBL340')",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "molecule_chembl_id": {
+              "description": "ChEMBL identifier for the molecule (e.g., 'CHEMBL941' for imatinib). If you only have a drug name, use compound_search first to find the ChEMBL ID.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "molecule_chembl_id"
+          ],
+          "type": "object"
+        },
+        "name": "get_admet",
+        "outputSchema": {
+          "description": "Response from calculated molecular properties retrieval.",
+          "properties": {
+            "found": {
+              "description": "Whether molecular property data was found for the compound",
+              "type": "boolean"
+            },
+            "properties": {
+              "anyOf": [
+                {
+                  "description": "Calculated molecular properties for drug-likeness assessment.\n\nNote: These are CALCULATED properties from molecular structure, not experimental ADMET data.\nChEMBL does not provide experimental ADMET measurements like clearance, bioavailability,\nor half-life. For experimental ADMET data, use get_bioactivity with specific target IDs\n(e.g., CHEMBL240 for hERG, CHEMBL340 for CYP3A4).",
+                  "properties": {
+                    "alogp": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Calculated ALogP (Wildman-Crippen LogP) - lipophilicity. Optimal for oral drugs: 1-3"
+                    },
+                    "aromatic_rings": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Number of aromatic rings. <4 recommended for drug-likeness"
+                    },
+                    "hba": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Hydrogen bond acceptors. Rule-of-5 limit: \u226410"
+                    },
+                    "hbd": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Hydrogen bond donors. Rule-of-5 limit: \u22645"
+                    },
+                    "heavy_atoms": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Non-hydrogen atom count"
+                    },
+                    "molecular_formula": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Molecular formula"
+                    },
+                    "molecular_weight": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Full molecular weight including salts (Da)"
+                    },
+                    "molecule_chembl_id": {
+                      "description": "ChEMBL identifier for the molecule",
+                      "type": "string"
+                    },
+                    "mw_freebase": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Molecular weight of parent compound only (Da)"
+                    },
+                    "num_ro5_violations": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Lipinski Rule-of-5 violations. 0-1 preferred for oral drugs"
+                    },
+                    "psa": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Polar surface area (\u00c5\u00b2). <140 for oral absorption, <90 for CNS penetration"
+                    },
+                    "qed_weighted": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Quantitative Estimate of Drug-likeness (0-1 scale). Higher = more drug-like"
+                    },
+                    "ro3_pass": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Rule-of-3 pass (Y/N) for fragment-like properties"
+                    },
+                    "rtb": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Rotatable bonds. <10 for good oral bioavailability"
+                    }
+                  },
+                  "required": [
+                    "molecule_chembl_id"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Calculated molecular properties if available"
+            }
+          },
+          "required": [
+            "found"
+          ],
+          "type": "object"
+        },
+        "title": "Get ADMET Properties"
+      },
+      "get_bioactivity": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Bioactivity Data"
+        },
+        "description": "Retrieve bioactivity measurements (IC50, Ki, EC50, etc.) for compound-target interactions.\n\nWORKFLOW: Use target_search or compound_search first to get ChEMBL IDs, then query bioactivity.\n\nACTIVITY TYPES (standard_type field):\n\u2022 IC50: Half-maximal inhibitory concentration (most common for inhibitors)\n\u2022 Ki: Inhibition constant (binding affinity, independent of substrate concentration)\n\u2022 Kd: Dissociation constant (direct binding measurement)\n\u2022 EC50: Half-maximal effective concentration (for agonists)\n\u2022 AC50: Half-maximal activity concentration\n\u2022 Potency/ED50: Effective dose measurements\n\npChEMBL VALUE (recommended for filtering - standardized potency):\n\u2022 Definition: -log10(molar IC50/Ki/Kd/EC50/AC50/Potency/ED50)\n\u2022 Only calculated when: standard_relation='=' AND standard_units='nM' AND value>0\n\u2022 pChEMBL 9 = 1 nM (highly potent, drug-like)\n\u2022 pChEMBL 7 = 100 nM (potent)\n\u2022 pChEMBL 6 = 1 \u00b5M (moderate)\n\u2022 pChEMBL 5 = 10 \u00b5M (weak)\n\u2022 pChEMBL 3 = 1 mM (very weak)\n\u2022 Use min_pchembl >= 6 for \u00b5M or better activity\n\u2022 Use min_pchembl >= 7 for sub-100nM potency (drug-like)\n\nASSAY TYPES (assay_type field):\n\u2022 B (Binding): Direct target binding measurements (Ki, Kd)\n\u2022 F (Functional): Biological effect in cells/tissues (EC50, IC50 in cellular context)\n\u2022 A (ADME): Absorption, distribution, metabolism, excretion assays (t1/2, bioavailability)\n\u2022 T (Toxicity): Cytotoxicity, hERG inhibition\n\u2022 P (Physicochemical): Solubility, stability (no biological material)\n\u2022 U (Unclassified): Cannot fit single category\n\nDATA VALIDITY FLAGS (data_validity_comment field):\n\u2022 'Outside typical range': Value unusually high/low for activity type\n\u2022 'Potential missing data': Incomplete data entry\n\u2022 'Potential author error': Suspected error in publication\n\u2022 'Manually validated': Curator confirmed accuracy\n\u2022 'Potential transcription error': Values differ by 3 or 6 orders of magnitude (unit error)\n\nLIGAND EFFICIENCY METRICS (in results when available):\n\u2022 LE (Ligand Efficiency): Activity per heavy atom\n\u2022 BEI (Binding Efficiency Index): Activity per molecular weight\n\u2022 LLE (Lipophilic Ligand Efficiency): pActivity - LogP\n\u2022 SEI (Surface Efficiency Index): Activity per polar surface area\n\nTIPS:\n\u2022 Use with ADMET targets to get experimental ADMET data\n\u2022 Combine molecule_chembl_id + target_chembl_id for specific compound-target pairs\n\u2022 Check potential_duplicate flag - may indicate cited (not independent) measurements\n\u2022 activity_comment may indicate 'active'/'inactive' conclusions from depositor\n\u2022 document_chembl_id links to source publication for verification",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "activity_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "IC50",
+                    "EC50",
+                    "Ki",
+                    "Kd",
+                    "AC50",
+                    "GI50",
+                    "ED50",
+                    "Potency"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Activity type to filter. IC50 (inhibitors), Ki/Kd (binding affinity), EC50 (agonists)"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results to return",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "max_value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Maximum activity value for filtering (in standard units). Example: max_value=100 with unit='nM' finds potent compounds"
+            },
+            "min_pchembl": {
+              "anyOf": [
+                {
+                  "maximum": 14,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum pChEMBL value (higher = more potent). pChEMBL = -log(molar IC50/Ki/Kd/EC50). Typical range: 4-10"
+            },
+            "min_value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum activity value for filtering (in standard units)"
+            },
+            "molecule_chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier for the molecule (e.g., 'CHEMBL25')"
+            },
+            "target_chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier for the target (e.g., 'CHEMBL1824'). Use target_search tool first to find this ID."
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nM",
+                    "uM",
+                    "mM",
+                    "pM",
+                    "M"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Activity unit for value filtering. nM is most common for potent compounds"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_bioactivity",
+        "outputSchema": {
+          "description": "Response from bioactivity data retrieval.",
+          "properties": {
+            "activities": {
+              "description": "List of bioactivity records",
+              "items": {
+                "description": "Represents bioactivity data for a compound.",
+                "properties": {
+                  "action_type": {
+                    "anyOf": [
+                      {
+                        "description": "Action type with description for bioactivity.",
+                        "properties": {
+                          "action_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Action type"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Action type description"
+                          },
+                          "parent_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Parent action type"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Action type with description"
+                  },
+                  "activity_comment": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Non-numeric activity description"
+                  },
+                  "activity_id": {
+                    "description": "Activity identifier",
+                    "type": "integer"
+                  },
+                  "activity_properties": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "Additional property for bioactivity data.",
+                          "properties": {
+                            "property_name": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Property name"
+                            },
+                            "property_value": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Property value"
+                            },
+                            "result_flag": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Result flag"
+                            },
+                            "standard_relation": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Standard relation"
+                            },
+                            "standard_text_value": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Standard text value"
+                            },
+                            "standard_units": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Standard units"
+                            },
+                            "standard_value": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Standard value"
+                            },
+                            "text_value": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Text value"
+                            },
+                            "type": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Property type"
+                            },
+                            "units": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Units"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Additional activity properties"
+                  },
+                  "assay_chembl_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ChEMBL identifier for the assay"
+                  },
+                  "assay_description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Assay description"
+                  },
+                  "assay_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Assay type (B=Binding, F=Functional, etc.)"
+                  },
+                  "assay_variant_accession": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Assay variant accession"
+                  },
+                  "assay_variant_mutation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Assay variant mutation"
+                  },
+                  "bao_endpoint": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "BioAssay Ontology endpoint"
+                  },
+                  "bao_format": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "BioAssay Ontology format"
+                  },
+                  "bao_label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "BioAssay Ontology label"
+                  },
+                  "canonical_smiles": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Molecule SMILES"
+                  },
+                  "data_validity_comment": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Data validity comment"
+                  },
+                  "data_validity_description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Data validity description"
+                  },
+                  "document_chembl_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Source document ChEMBL ID"
+                  },
+                  "document_journal": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Source journal"
+                  },
+                  "document_year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Publication year"
+                  },
+                  "ligand_efficiency": {
+                    "anyOf": [
+                      {
+                        "description": "Ligand efficiency metrics for bioactivity data.",
+                        "properties": {
+                          "bei": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Binding efficiency index"
+                          },
+                          "le": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Ligand efficiency"
+                          },
+                          "lle": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Lipophilic ligand efficiency"
+                          },
+                          "sei": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Surface efficiency index"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Ligand efficiency metrics (BEI, LE, LLE, SEI)"
+                  },
+                  "molecule_chembl_id": {
+                    "description": "ChEMBL identifier for the molecule",
+                    "type": "string"
+                  },
+                  "molecule_pref_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Molecule preferred name"
+                  },
+                  "parent_molecule_chembl_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Parent molecule ChEMBL ID"
+                  },
+                  "pchembl_value": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Negative log of molar IC50, Ki, Kd or EC50 (-log(value in M))"
+                  },
+                  "potential_duplicate": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Likely repeat citation flag"
+                  },
+                  "qudt_units": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "QUDT Ontology unit ID"
+                  },
+                  "record_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Record identifier"
+                  },
+                  "relation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Original relation"
+                  },
+                  "src_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Source identifier"
+                  },
+                  "standard_flag": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Standardized data flag"
+                  },
+                  "standard_relation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Relation operator (=, <, >, etc.)"
+                  },
+                  "standard_text_value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Standardized text value"
+                  },
+                  "standard_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Activity type (IC50, Ki, etc.)"
+                  },
+                  "standard_units": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Standardized units (nM, uM, etc.)"
+                  },
+                  "standard_upper_value": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Upper range value (standardized)"
+                  },
+                  "standard_value": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Standardized activity value"
+                  },
+                  "target_chembl_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ChEMBL identifier for the target"
+                  },
+                  "target_organism": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target organism"
+                  },
+                  "target_pref_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Preferred target name"
+                  },
+                  "target_tax_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target taxonomy ID"
+                  },
+                  "text_value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Original text value"
+                  },
+                  "toid": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Test Occasion Identifier"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Original activity type"
+                  },
+                  "units": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Original units"
+                  },
+                  "uo_units": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Unit Ontology ID"
+                  },
+                  "upper_value": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Original upper range value"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Original value"
+                  }
+                },
+                "required": [
+                  "activity_id",
+                  "molecule_chembl_id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "count": {
+              "description": "Number of bioactivity records returned",
+              "type": "integer"
+            },
+            "summary": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Human-readable summary of bioactivity data (e.g., most potent activities, target distribution)"
+            },
+            "total": {
+              "description": "Total number of matching bioactivity records available",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "total",
+            "activities"
+          ],
+          "type": "object"
+        },
+        "title": "Get Bioactivity Data"
+      },
+      "get_mechanism": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Mechanism of Action"
+        },
+        "description": "Retrieve mechanism of action (MoA) data for approved drugs and clinical candidates.\n\nPURPOSE: Understand how drugs interact with their targets - essential for drug repurposing, understanding polypharmacology, and target validation.\n\nACTION TYPES (action_type field):\n\u2022 INHIBITOR: Blocks target activity (most common for small molecule drugs)\n\u2022 ANTAGONIST: Blocks receptor activation (prevents agonist binding)\n\u2022 AGONIST: Activates receptor (mimics natural ligand)\n\u2022 BLOCKER: Blocks ion channels or transporters\n\u2022 MODULATOR: Alters target activity (often allosteric mechanism)\n\u2022 POSITIVE ALLOSTERIC MODULATOR: Enhances agonist response without binding orthosteric site\n\u2022 NEGATIVE ALLOSTERIC MODULATOR: Reduces agonist response\n\u2022 OPENER: Opens ion channels (increases conductance)\n\u2022 ACTIVATOR: Increases enzyme activity\n\u2022 PARTIAL AGONIST: Partially activates receptor (submaximal efficacy)\n\u2022 INVERSE AGONIST: Reduces constitutive (basal) receptor activity\n\u2022 SUBSTRATE: Acts as substrate for enzyme (e.g., prodrugs)\n\u2022 RELEASING AGENT: Causes release of neurotransmitters\n\u2022 SEQUESTERING AGENT: Binds and removes target (e.g., antibodies)\n\nKEY RESULT FIELDS:\n\u2022 direct_interaction: true = drug binds directly to target; false = indirect effect\n\u2022 disease_efficacy: true = target is directly relevant to therapeutic effect\n\u2022 molecular_mechanism: Specific molecular action (e.g., 'Cyclooxygenase inhibitor')\n\u2022 binding_site_name/comment: Where drug binds on target (e.g., 'ATP binding site')\n\u2022 selectivity_comment: Notes on target selectivity vs related proteins\n\u2022 mechanism_refs: Literature references supporting the mechanism\n\nBINDING SITE INFORMATION:\nResults may include binding site details when known:\n\u2022 site_name: Named binding pocket (e.g., 'Colchicine site', 'ATP binding domain')\n\u2022 site_id: ChEMBL binding site identifier for further lookup\n\nWORKFLOW:\n1. Find compound: compound_search(name='imatinib')\n2. Get mechanisms: get_mechanism(molecule_chembl_id='CHEMBL941')\n3. Validate with bioactivity: get_bioactivity(molecule_chembl_id='CHEMBL941', target_chembl_id='CHEMBL1862')\n\nTIPS:\n\u2022 MoA data is manually curated for approved drugs and advanced clinical candidates\n\u2022 Use target_chembl_id to find all drugs acting on a specific target (drug repurposing)\n\u2022 Check mechanism_refs for original publications supporting the mechanism\n\u2022 Combine with get_bioactivity to see quantitative potency data for mechanism targets\n\u2022 Parent compound IDs work even when mechanism is stored under salt form",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "action_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "INHIBITOR",
+                    "AGONIST",
+                    "ANTAGONIST",
+                    "BLOCKER",
+                    "MODULATOR",
+                    "OPENER",
+                    "ACTIVATOR",
+                    "POSITIVE ALLOSTERIC MODULATOR",
+                    "NEGATIVE ALLOSTERIC MODULATOR",
+                    "PARTIAL AGONIST",
+                    "INVERSE AGONIST"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Type of action. INHIBITOR is most common for small molecules"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results to return",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "molecule_chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier for the molecule (e.g., 'CHEMBL25')"
+            },
+            "target_chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier for the target (e.g., 'CHEMBL1824')"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_mechanism",
+        "outputSchema": {
+          "description": "Response from mechanism of action data retrieval.",
+          "properties": {
+            "count": {
+              "description": "Number of mechanism records returned",
+              "type": "integer"
+            },
+            "mechanisms": {
+              "description": "List of mechanism of action records",
+              "items": {
+                "description": "Represents mechanism of action data.",
+                "properties": {
+                  "action_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of action (e.g., INHIBITOR, AGONIST)"
+                  },
+                  "binding_site_comment": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Binding site comments"
+                  },
+                  "direct_interaction": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether there is direct interaction with target"
+                  },
+                  "disease_efficacy": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Whether there is disease efficacy"
+                  },
+                  "max_phase": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Maximum development phase"
+                  },
+                  "mec_id": {
+                    "description": "Mechanism identifier",
+                    "type": "integer"
+                  },
+                  "mechanism_comment": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Additional comments on mechanism"
+                  },
+                  "mechanism_of_action": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Mechanism of action description"
+                  },
+                  "mechanism_refs": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "Reference citation for mechanism of action.",
+                          "properties": {
+                            "ref_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Reference identifier"
+                            },
+                            "ref_type": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Reference type (e.g., PubMed, ISBN)"
+                            },
+                            "ref_url": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Reference URL"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Reference citations"
+                  },
+                  "molecular_mechanism": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Molecular vs physiological mechanism flag"
+                  },
+                  "molecule_chembl_id": {
+                    "description": "ChEMBL identifier for the molecule",
+                    "type": "string"
+                  },
+                  "parent_molecule_chembl_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Parent molecule ChEMBL ID"
+                  },
+                  "record_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Record identifier"
+                  },
+                  "selectivity_comment": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Selectivity comments"
+                  },
+                  "site_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Binding site identifier"
+                  },
+                  "target_chembl_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ChEMBL identifier for the target"
+                  },
+                  "variant_sequence": {
+                    "anyOf": [
+                      {
+                        "description": "Variant sequence data for mechanism.",
+                        "properties": {
+                          "accession": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Sequence accession"
+                          },
+                          "isoform": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Isoform number"
+                          },
+                          "mutation": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Mutation description"
+                          },
+                          "organism": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Organism"
+                          },
+                          "sequence": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Sequence"
+                          },
+                          "tax_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Taxonomy ID"
+                          },
+                          "version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Sequence version"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Variant sequence data"
+                  }
+                },
+                "required": [
+                  "mec_id",
+                  "molecule_chembl_id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "summary": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Human-readable summary of mechanisms (e.g., primary targets, action types)"
+            },
+            "total": {
+              "description": "Total number of matching mechanism records available",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "total",
+            "mechanisms"
+          ],
+          "type": "object"
+        },
+        "title": "Get Mechanism of Action"
+      },
+      "target_search": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Targets"
+        },
+        "description": "Search for biological targets (proteins, enzymes, receptors, organisms) in ChEMBL database.\n\nSEARCH STRATEGIES:\n\u2022 By name: Use 'target_name' for protein names, families (e.g., 'kinase'), or receptors\n\u2022 By gene: Use 'gene_symbol' for exact gene symbol matches (e.g., 'EGFR', 'BRAF', 'TP53')\n\u2022 By ID: Use 'target_chembl_id' for direct lookup (e.g., 'CHEMBL203' for EGFR)\n\u2022 By organism: Filter results to specific species (e.g., 'Homo sapiens', 'Mus musculus')\n\u2022 By type: Filter by target_type to get specific categories\n\nTARGET TYPES (target_type field):\n\u2022 SINGLE PROTEIN: Individual protein (most common, highest confidence bioactivity data)\n\u2022 PROTEIN COMPLEX: Multi-subunit complex (e.g., ion channels, GPCRs with multiple subunits)\n\u2022 PROTEIN FAMILY: Homologous protein groups (broader search, lower specificity)\n\u2022 PROTEIN-PROTEIN INTERACTION: Two interacting proteins\n\u2022 CHIMERIC PROTEIN: Engineered fusion protein\n\u2022 SELECTIVITY GROUP: Panel of related targets for selectivity profiling\n\u2022 ORGANISM: Whole organism (bacteria, parasites, viruses, fungi)\n\u2022 TISSUE: Tissue-level target\n\u2022 CELL-LINE: Cell-based target (phenotypic screening)\n\u2022 NUCLEIC-ACID: DNA/RNA targets\n\u2022 SUBCELLULAR: Subcellular compartments\n\u2022 UNKNOWN: Unclassified targets\n\nTARGET CONFIDENCE SCORES (in bioactivity data):\n\u2022 9: Direct single protein target (highest confidence, most reliable)\n\u2022 8: Homologous single protein (inferred from related species)\n\u2022 7: Direct protein complex subunits (multi-subunit target)\n\u2022 6: Homologous protein complex\n\u2022 5: Direct protein selectivity group\n\u2022 4: Homologous selectivity group\n\u2022 3: Protein not in target complex\n\u2022 2: Non-protein organism target\n\u2022 1: Non-molecular target (cell-line, organism, tissue)\n\u2022 0: Default or uncurated\n\nTARGET RELATIONSHIPS (between targets):\n\u2022 EQUIVALENT TO: Same target in different contexts\n\u2022 OVERLAPS WITH: Partially shared components\n\u2022 SUBSET OF: Contains subset of components\n\u2022 SUPERSET OF: Contains additional components\n\nRETURNED DATA INCLUDES:\n\u2022 Target components: Protein subunits with accessions (UniProt)\n\u2022 GO annotations: Gene Ontology terms for molecular function, biological process, cellular component\n\u2022 Cross-references: Links to UniProt, PFAM, InterPro, IntAct, Reactome, etc.\n\u2022 Species information: Tax ID and organism name\n\nTIPS:\n\u2022 Use gene_symbol for exact matches - more precise than target_name\n\u2022 After finding a target, use get_bioactivity with target_chembl_id to find active compounds\n\u2022 For drug discovery, focus on SINGLE PROTEIN targets (confidence >= 7)\n\u2022 Filter by organism='Homo sapiens' for human targets\n\u2022 Check GO annotations to understand target function and localization",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "gene_symbol": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Gene symbol to search for (e.g., 'EGFR', 'BRAF', 'TP53'). Searches target component synonyms."
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results to return",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "organism": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Organism name (e.g., 'Homo sapiens', 'human', 'mouse')"
+            },
+            "target_chembl_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "ChEMBL identifier for the target (e.g., 'CHEMBL1824')"
+            },
+            "target_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Target name or partial name (e.g., 'EGFR', 'kinase', 'receptor')"
+            },
+            "target_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "SINGLE PROTEIN",
+                    "PROTEIN COMPLEX",
+                    "PROTEIN FAMILY",
+                    "ORGANISM",
+                    "TISSUE",
+                    "CELL-LINE",
+                    "NUCLEIC-ACID",
+                    "SUBCELLULAR"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Type of target. SINGLE PROTEIN recommended for highest confidence data"
+            }
+          },
+          "type": "object"
+        },
+        "name": "target_search",
+        "outputSchema": {
+          "description": "Response from target search.",
+          "properties": {
+            "count": {
+              "description": "Number of targets returned in this response",
+              "type": "integer"
+            },
+            "targets": {
+              "description": "List of matching targets",
+              "items": {
+                "description": "Represents a biological target from ChEMBL.",
+                "properties": {
+                  "components": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "Component of a target (protein, nucleic acid, etc.).",
+                          "properties": {
+                            "accession": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "UniProt accession"
+                            },
+                            "component_description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Description of the component"
+                            },
+                            "component_id": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Component identifier"
+                            },
+                            "component_type": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Type of component (PROTEIN, etc.)"
+                            },
+                            "gene_symbol": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Gene symbol"
+                            },
+                            "relationship": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Component relationship (default: UNCURATED)"
+                            },
+                            "target_component_xrefs": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "description": "External reference for target component.",
+                                    "properties": {
+                                      "xref_id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "External reference ID"
+                                      },
+                                      "xref_name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "External reference name"
+                                      },
+                                      "xref_src_db": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "Source database"
+                                      },
+                                      "xref_src_url": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "default": null,
+                                        "description": "Source URL"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External references for component"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target components"
+                  },
+                  "cross_references": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "description": "External database cross-reference.",
+                          "properties": {
+                            "xref_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External reference ID"
+                            },
+                            "xref_name": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External reference name"
+                            },
+                            "xref_src": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "External database source"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "External database references"
+                  },
+                  "organism": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target organism"
+                  },
+                  "pref_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Preferred target name"
+                  },
+                  "score": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Search relevance score"
+                  },
+                  "species_group_flag": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Represents group of species"
+                  },
+                  "target_chembl_id": {
+                    "description": "ChEMBL identifier for the target",
+                    "type": "string"
+                  },
+                  "target_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of target (e.g., SINGLE PROTEIN)"
+                  },
+                  "tax_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "NCBI taxonomy ID"
+                  }
+                },
+                "required": [
+                  "target_chembl_id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "total": {
+              "description": "Total number of matching targets available",
+              "type": "integer"
+            },
+            "xrefs_per_component_limit": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Null if nothing was cut. Otherwise the reply was too large, so each component keeps at most this many cross-references, with PDB and PDBe links dropped first. A search that returns fewer targets may keep more."
+            }
+          },
+          "required": [
+            "count",
+            "total",
+            "targets"
+          ],
+          "type": "object"
+        },
+        "title": "Search Targets"
+      }
+    }
+  },
+  "url": "https://hcls.mcp.claude.com/chembl/mcp"
+}

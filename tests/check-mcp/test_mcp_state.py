@@ -1,7 +1,9 @@
 """Tests for .agents/skills/check-mcp/scripts/mcp_state.py.
 
 The tests send nothing to a real server. Made-up servers answer the JSON-RPC
-requests in the test process.
+requests in the test process. The last tests check the MCP.md files of the
+repository against their snapshots and against the bundled scripts of the
+skills, with no network access.
 
 Run from the repository root:
 
@@ -26,7 +28,11 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / ".agents" / "skills" / "check-mcp" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "health-science" / "health-science-lookup" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "health-science" / "icd10-lookup" / "scripts"))
 
+import hsl
+import icd10
 import mcp_state
 
 URL_A = "https://a.example/mcp"
@@ -473,6 +479,49 @@ class InvalidRecordTests(RecordTestCase):
                 code, output = self.run_script()
                 self.assertEqual(code, mcp_state.EXIT_INVALID, output)
                 self.assertIn("is not a snapshot that this script wrote", output)
+
+
+class RepositoryRecordTests(unittest.TestCase):
+    """The MCP.md files of the repository match their snapshots and the
+    bundled scripts of the skills."""
+
+    def test_each_record_is_the_text_that_its_snapshots_give(self) -> None:
+        paths = sorted((REPO / "skills").glob("*/*/MCP.md"))
+        self.assertTrue(paths)
+        for path in paths:
+            skill = path.parent.name
+            with self.subTest(skill):
+                text = path.read_text(encoding="utf-8")
+                record = mcp_state.parse_record(text)
+                sections = []
+                for entry in record.entries:
+                    snapshot = mcp_state.load_snapshot(mcp_state.DEFAULT_SNAPSHOTS / skill / f"{entry.key}.json")
+                    assert snapshot is not None, f"no snapshot for {skill}/{entry.key}"
+                    self.assertEqual(snapshot["url"], entry.url)
+                    self.assertEqual(snapshot["client_protocol_version"], record.client_version)
+                    sections.append((entry, snapshot, entry.recorded))
+                self.assertEqual(mcp_state.render(skill, record, sections), text)
+                # A snapshot of a server that the record does not have is left over.
+                stored = {snapshot.stem for snapshot in (mcp_state.DEFAULT_SNAPSHOTS / skill).glob("*.json")}
+                self.assertEqual(stored, {entry.key for entry in record.entries})
+        # A directory of snapshots of a skill that has no record is left over.
+        directories = {path.name for path in mcp_state.DEFAULT_SNAPSHOTS.iterdir()}
+        self.assertEqual(directories, {path.parent.name for path in paths})
+
+    def test_the_health_science_records_have_the_servers_and_the_version_of_the_scripts(self) -> None:
+        skills = {
+            "health-science-lookup": (
+                {key: server.url for key, server in hsl.SERVERS.items()},
+                hsl.PROTOCOL_VERSION,
+            ),
+            "icd10-lookup": ({"icd10-codes": icd10.ENDPOINT}, icd10.PROTOCOL_VERSION),
+        }
+        for skill, (servers, protocol_version) in skills.items():
+            with self.subTest(skill):
+                text = (REPO / "skills" / "health-science" / skill / "MCP.md").read_text(encoding="utf-8")
+                record = mcp_state.parse_record(text)
+                self.assertEqual({entry.key: entry.url for entry in record.entries}, servers)
+                self.assertEqual(record.client_version, protocol_version)
 
 
 class DocTests(unittest.TestCase):

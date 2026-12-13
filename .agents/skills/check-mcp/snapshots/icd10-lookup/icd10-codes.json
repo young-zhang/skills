@@ -1,0 +1,1886 @@
+{
+  "client_protocol_version": "2025-06-18",
+  "discover": {
+    "error": {
+      "code": -32600,
+      "message": "Bad Request: Unsupported protocol version: 2026-07-28. Supported versions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25"
+    }
+  },
+  "initialize": {
+    "result": {
+      "capabilities": {
+        "experimental": {},
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        },
+        "logging": {},
+        "tools": {
+          "listChanged": true
+        }
+      },
+      "instructions": "An MCP server for accessing ICD-10-CM (diagnosis) and ICD-10-PCS (procedure) codes.\n\nThis server provides:\n- Tools: Search codes by code number or description, validate codes, explore hierarchies\n- Code types: ICD-10-CM for diagnoses, ICD-10-PCS for inpatient procedures\n- Features: Full descriptions, billing validation, category exploration, body system navigation\n\nICD-10-CM codes are used for diagnosis coding in the United States healthcare system.\nICD-10-PCS codes are used for inpatient procedure coding.\nThis server uses the FY2027 code sets (in effect 2026-10-01 through 2027-09-30; ICD-10 updates every October 1, and some codes change mid-year). Tools accept an as_of date of service and report whether each code was in effect on that date (history from FY2020 for CM, FY2021 for PCS). as_of doesn't change a code's description, which comes from the newest code set that lists the code. If that code set took effect after the date, `description_note` in the reply warns that the wording may differ.\n\nTOOL SELECTION GUIDE:\n\u2022 lookup_code: Get details for a specific code when you know the exact code (e.g., 'E11.65', 'C92.11')\n\u2022 search_codes: The unified search tool. Use it for:\n    - Finding diagnosis codes by prefix (e.g., query='E11', code_type='diagnosis', search_by='code')\n    - Finding diagnosis codes by description (e.g., query='diabetes', code_type='diagnosis')\n    - Finding procedure codes by prefix (e.g., query='0DT', code_type='procedure', search_by='code')\n    - Finding procedure codes by description (e.g., query='appendix', code_type='procedure')\n\u2022 validate_code: Check if a code is valid and billable for HIPAA transactions\n\u2022 get_chapter/get_category: Navigate code hierarchy to understand related codes\n\nMULTI-TOOL WORKFLOWS:\nFor comprehensive diagnosis analysis:\n1. Use search_codes (by description) to find relevant codes by disease name\n2. Use lookup_code to get full details including billability status\n3. Use get_category to understand related codes in the same family\n4. For disease progression scenarios, look up related status codes\n\nDISEASE PROGRESSION PATTERNS:\nMany conditions have related codes for different stages - always look up the full set:\n\u2022 Cancer: primary site codes, 'in remission' codes, 'relapse' codes (e.g., C92.10 \u2192 C92.11 \u2192 C92.12)\n\u2022 Diabetes: codes with/without complications, type specification\n\u2022 Heart disease: acute vs chronic phase codes\n\u2022 Use search_codes (by code) with the base code prefix to find all related codes",
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "icd10_codes",
+        "version": "3.2.0"
+      }
+    }
+  },
+  "initialize_latest": {
+    "result": {
+      "protocolVersion": "2025-11-25"
+    }
+  },
+  "latest_protocol_version": "2026-07-28",
+  "tools": {
+    "result": {
+      "get_by_body_system": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "readOnlyHint": true,
+          "title": "Get Procedures by Body System"
+        },
+        "description": "Get ICD-10-PCS procedure codes for a specific body system, optionally filtered by section. Body system is identified by the second character of the code for most sections (fourth character for Section F). Example: '0' for Central Nervous System (Section 0), '0' for Neurological System (Section F). Useful for finding all procedures related to an anatomical system.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "body_system_code": {
+              "description": "Body system code (second character for most sections, fourth for Section F, e.g., '0' for Central Nervous System)",
+              "type": "string"
+            },
+            "limit": {
+              "default": 100,
+              "description": "Maximum number of results to return",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "section_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional section code to filter by (e.g., '0' for Medical and Surgical, 'F' for Physical Rehabilitation). If not specified, returns codes from all sections."
+            },
+            "valid_for_hipaa_only": {
+              "default": true,
+              "description": "If True, only return codes valid for HIPAA transactions",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "body_system_code"
+          ],
+          "type": "object"
+        },
+        "name": "get_by_body_system",
+        "outputSchema": {
+          "description": "Response for code search queries.",
+          "properties": {
+            "count": {
+              "description": "Number of results returned",
+              "type": "integer"
+            },
+            "description_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A warning that a description's wording on the as_of date may differ from this reply, given when the code set that it comes from took effect after as_of"
+            },
+            "results": {
+              "description": "List of matching codes",
+              "items": {
+                "anyOf": [
+                  {
+                    "description": "Base model for ICD-10 codes.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-CM diagnosis code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "category": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM category (first 3 characters, e.g., 'E11' for Type 2 Diabetes Mellitus)"
+                      },
+                      "chapter": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM chapter code (single letter, e.g., 'E' for Endocrine/nutritional/metabolic diseases)"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-PCS procedure code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "body_system_code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Body system code (second character for most sections, fourth character for Section F, e.g., '0' for Central Nervous System)"
+                      },
+                      "body_system_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Human-readable body system name (e.g., 'Central Nervous System', 'Heart and Great Vessels')"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "count",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Get Procedures by Body System"
+      },
+      "get_by_category": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "readOnlyHint": true,
+          "title": "Get Codes by Category"
+        },
+        "description": "Get diagnosis codes by ICD-10-CM chapter or category. Use chapter (single letter) for broad categories or category (3 characters) for specific disease groups. Useful for exploring codes within a clinical area.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Three character category code (e.g., 'E11' for Type 2 Diabetes)"
+            },
+            "chapter": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Single character chapter code (e.g., 'E' for Endocrine diseases)"
+            },
+            "limit": {
+              "default": 500,
+              "description": "Maximum number of results to return",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "valid_for_hipaa_only": {
+              "default": true,
+              "description": "If True, only return codes valid for HIPAA transactions",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_by_category",
+        "outputSchema": {
+          "description": "Response for code search queries.",
+          "properties": {
+            "count": {
+              "description": "Number of results returned",
+              "type": "integer"
+            },
+            "description_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A warning that a description's wording on the as_of date may differ from this reply, given when the code set that it comes from took effect after as_of"
+            },
+            "results": {
+              "description": "List of matching codes",
+              "items": {
+                "anyOf": [
+                  {
+                    "description": "Base model for ICD-10 codes.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-CM diagnosis code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "category": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM category (first 3 characters, e.g., 'E11' for Type 2 Diabetes Mellitus)"
+                      },
+                      "chapter": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM chapter code (single letter, e.g., 'E' for Endocrine/nutritional/metabolic diseases)"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-PCS procedure code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "body_system_code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Body system code (second character for most sections, fourth character for Section F, e.g., '0' for Central Nervous System)"
+                      },
+                      "body_system_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Human-readable body system name (e.g., 'Central Nervous System', 'Heart and Great Vessels')"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "count",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Get Codes by Category"
+      },
+      "get_hierarchy": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "readOnlyHint": true,
+          "title": "Get Code Hierarchy"
+        },
+        "description": "Get the hierarchy of codes under a category. Returns the category header and up to `limit` child codes (default 500, max 2000) ordered by code; broad prefixes (e.g. a single-letter chapter) may be truncated. Use this to explore related codes within a disease category or code family.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "code_prefix": {
+              "description": "Code prefix to get hierarchy for (e.g., 'E11' for Type 2 Diabetes)",
+              "type": "string"
+            },
+            "limit": {
+              "default": 500,
+              "description": "Maximum number of results to return",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code_prefix"
+          ],
+          "type": "object"
+        },
+        "name": "get_hierarchy",
+        "outputSchema": {
+          "description": "Response for code search queries.",
+          "properties": {
+            "count": {
+              "description": "Number of results returned",
+              "type": "integer"
+            },
+            "description_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A warning that a description's wording on the as_of date may differ from this reply, given when the code set that it comes from took effect after as_of"
+            },
+            "results": {
+              "description": "List of matching codes",
+              "items": {
+                "anyOf": [
+                  {
+                    "description": "Base model for ICD-10 codes.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-CM diagnosis code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "category": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM category (first 3 characters, e.g., 'E11' for Type 2 Diabetes Mellitus)"
+                      },
+                      "chapter": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM chapter code (single letter, e.g., 'E' for Endocrine/nutritional/metabolic diseases)"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-PCS procedure code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "body_system_code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Body system code (second character for most sections, fourth character for Section F, e.g., '0' for Central Nervous System)"
+                      },
+                      "body_system_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Human-readable body system name (e.g., 'Central Nervous System', 'Heart and Great Vessels')"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "count",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Get Code Hierarchy"
+      },
+      "lookup_code": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "readOnlyHint": true,
+          "title": "Lookup ICD-10 Code"
+        },
+        "description": "Look up a specific ICD-10 code by its code number. Returns full details including descriptions, HIPAA transaction validity status, and the fiscal years the code has been in effect (FY2027 code set; history tracked from FY2020 for diagnosis, FY2021 for procedure). Pass as_of with the encounter's date of service to check the code was in effect on that date \u2014 ICD-10 sets change every October 1 and sometimes mid-year. Codes retired from the current set still resolve, marked with the last year or day they were in effect.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "as_of": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional date of service (YYYY-MM-DD). ICD-10 code sets change every October 1, and some codes are added or deleted partway through a year (usually April 1): a code valid today may not have existed on the encounter date, and vice versa. When provided, the response reports whether the code was in effect on this date. Omit for current-set (FY2027) behavior."
+            },
+            "code": {
+              "description": "ICD-10 code to look up (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure).",
+              "type": "string"
+            },
+            "code_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "diagnosis",
+                    "procedure"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "'diagnosis' (ICD-10-CM) or 'procedure' (ICD-10-PCS). Omit to auto-detect: CM is tried first, then PCS if the code is 7 alphanumeric characters."
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "name": "lookup_code",
+        "outputSchema": {
+          "description": "Response for single code lookup.",
+          "properties": {
+            "code": {
+              "anyOf": [
+                {
+                  "description": "Base model for ICD-10 codes.",
+                  "properties": {
+                    "as_of_note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                    },
+                    "code": {
+                      "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                      "type": "string"
+                    },
+                    "first_fy": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                    },
+                    "last_fy": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                    },
+                    "long_description": {
+                      "description": "Full/detailed description of the code with complete clinical terminology",
+                      "type": "string"
+                    },
+                    "short_description": {
+                      "description": "Short description of the code (typically under 60 characters)",
+                      "type": "string"
+                    },
+                    "valid_for_hipaa_transactions": {
+                      "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "short_description",
+                    "long_description",
+                    "valid_for_hipaa_transactions"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "ICD-10-CM diagnosis code with additional metadata.",
+                  "properties": {
+                    "as_of_note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                    },
+                    "category": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "ICD-10-CM category (first 3 characters, e.g., 'E11' for Type 2 Diabetes Mellitus)"
+                    },
+                    "chapter": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "ICD-10-CM chapter code (single letter, e.g., 'E' for Endocrine/nutritional/metabolic diseases)"
+                    },
+                    "code": {
+                      "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                      "type": "string"
+                    },
+                    "first_fy": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                    },
+                    "last_fy": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                    },
+                    "long_description": {
+                      "description": "Full/detailed description of the code with complete clinical terminology",
+                      "type": "string"
+                    },
+                    "short_description": {
+                      "description": "Short description of the code (typically under 60 characters)",
+                      "type": "string"
+                    },
+                    "valid_for_hipaa_transactions": {
+                      "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "short_description",
+                    "long_description",
+                    "valid_for_hipaa_transactions"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "ICD-10-PCS procedure code with additional metadata.",
+                  "properties": {
+                    "as_of_note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                    },
+                    "body_system_code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Body system code (second character for most sections, fourth character for Section F, e.g., '0' for Central Nervous System)"
+                    },
+                    "body_system_name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Human-readable body system name (e.g., 'Central Nervous System', 'Heart and Great Vessels')"
+                    },
+                    "code": {
+                      "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                      "type": "string"
+                    },
+                    "first_fy": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                    },
+                    "last_fy": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                    },
+                    "long_description": {
+                      "description": "Full/detailed description of the code with complete clinical terminology",
+                      "type": "string"
+                    },
+                    "short_description": {
+                      "description": "Short description of the code (typically under 60 characters)",
+                      "type": "string"
+                    },
+                    "valid_for_hipaa_transactions": {
+                      "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "short_description",
+                    "long_description",
+                    "valid_for_hipaa_transactions"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Code details if found"
+            },
+            "description_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A warning that a description's wording on the as_of date may differ from this reply, given when the code set that it comes from took effect after as_of"
+            },
+            "found": {
+              "description": "Whether the code was found in the database",
+              "type": "boolean"
+            },
+            "replaced_by": {
+              "description": "The codes that took over when this code stopped being billable. They're the ones the CMS or NCHS conversion table lists and the ones added under this code that day. Empty if the code is billable in the current code set, nothing is listed, or it stopped being billable at or before the start of FY2020 (diagnosis) or FY2021 (procedure)",
+              "items": {
+                "description": "A code that took over from one that stopped being billable.",
+                "properties": {
+                  "billable_now": {
+                    "description": "Whether this code is billable in the current code set. If not, look it up to see what replaced it",
+                    "type": "boolean"
+                  },
+                  "code": {
+                    "description": "The replacement code",
+                    "type": "string"
+                  },
+                  "description": {
+                    "description": "Full description of the replacement code",
+                    "type": "string"
+                  },
+                  "effective_from": {
+                    "description": "The day the replaced code stopped being billable and this code took over",
+                    "format": "date",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "description",
+                  "effective_from",
+                  "billable_now"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "replaced_by_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "If replaced_by's codes took over after as_of, says when, and says to keep this code for that date if it's known to have been billable then. Also gives advice on choosing when there's more than one code"
+            }
+          },
+          "required": [
+            "found"
+          ],
+          "type": "object"
+        },
+        "title": "Lookup ICD-10 Code"
+      },
+      "search_codes": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "readOnlyHint": true,
+          "title": "Search ICD-10 Codes"
+        },
+        "description": "Search ICD-10-CM diagnosis and ICD-10-PCS procedure codes. Unified tool that supports searching by code or description. Use this for all ICD-10 search needs. Serves the FY2027 code set (in effect Oct 1 through Sep 30). Pass as_of with the encounter's date of service to annotate each result with whether it was in effect on that date \u2014 codes added after the date of service must not go on the claim.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "as_of": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional date of service (YYYY-MM-DD). ICD-10 code sets change every October 1, and some codes are added or deleted partway through a year (usually April 1): a code valid today may not have existed on the encounter date, and vice versa. When provided, the response reports whether the code was in effect on this date. Omit for current-set (FY2027) behavior."
+            },
+            "code_type": {
+              "default": "diagnosis",
+              "description": "Type of codes to search: 'diagnosis' (ICD-10-CM) or 'procedure' (ICD-10-PCS).",
+              "type": "string"
+            },
+            "exact": {
+              "default": false,
+              "description": "If True, search for exact code match. If False, search by prefix. Only used when search_by='code'.",
+              "type": "boolean"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results to return",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "query": {
+              "description": "The search query. Can be a code (e.g., 'E11.65', '0B1') or a description term (e.g., 'diabetes', 'appendectomy').",
+              "type": "string"
+            },
+            "search_by": {
+              "default": "description",
+              "description": "Field to search: 'code' (exact or prefix) or 'description' (text search).",
+              "type": "string"
+            },
+            "valid_for_hipaa_only": {
+              "default": true,
+              "description": "If True, only return codes valid for HIPAA transactions. Only used when search_by='description'.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        },
+        "name": "search_codes",
+        "outputSchema": {
+          "description": "Response for code search queries.",
+          "properties": {
+            "count": {
+              "description": "Number of results returned",
+              "type": "integer"
+            },
+            "description_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A warning that a description's wording on the as_of date may differ from this reply, given when the code set that it comes from took effect after as_of"
+            },
+            "results": {
+              "description": "List of matching codes",
+              "items": {
+                "anyOf": [
+                  {
+                    "description": "Base model for ICD-10 codes.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-CM diagnosis code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "category": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM category (first 3 characters, e.g., 'E11' for Type 2 Diabetes Mellitus)"
+                      },
+                      "chapter": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "ICD-10-CM chapter code (single letter, e.g., 'E' for Endocrine/nutritional/metabolic diseases)"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "description": "ICD-10-PCS procedure code with additional metadata.",
+                    "properties": {
+                      "as_of_note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Whether this code was in effect on the as_of date of service; from lookup_code, also whether it was billable on that date when that differs from valid_for_hipaa_transactions. Without as_of, set only for a retired code or one that took effect partway through a fiscal year"
+                      },
+                      "body_system_code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Body system code (second character for most sections, fourth character for Section F, e.g., '0' for Central Nervous System)"
+                      },
+                      "body_system_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Human-readable body system name (e.g., 'Central Nervous System', 'Heart and Great Vessels')"
+                      },
+                      "code": {
+                        "description": "ICD-10 code (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure)",
+                        "type": "string"
+                      },
+                      "first_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "First CMS fiscal year this code was in effect. The history begins at FY2020 (diagnosis) and FY2021 (procedure), so a code whose first year is that one may be older"
+                      },
+                      "last_fy": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Last CMS fiscal year this code was in effect (less than the current code-set year means the code has been retired)"
+                      },
+                      "long_description": {
+                        "description": "Full/detailed description of the code with complete clinical terminology",
+                        "type": "string"
+                      },
+                      "short_description": {
+                        "description": "Short description of the code (typically under 60 characters)",
+                        "type": "string"
+                      },
+                      "valid_for_hipaa_transactions": {
+                        "description": "Whether this code is valid for HIPAA-covered transactions (True) or is a category header only (False). Only codes with True can be used for billing",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "short_description",
+                      "long_description",
+                      "valid_for_hipaa_transactions"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "count",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Search ICD-10 Codes"
+      },
+      "validate_code": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "readOnlyHint": true,
+          "title": "Validate ICD-10 Code"
+        },
+        "description": "Validate an ICD-10 code to check if it exists and is valid for HIPAA-covered transactions. Pass as_of with the encounter's date of service to also check the code was in effect on that date \u2014 ICD-10 sets change every October 1 and sometimes mid-year, and a code not in effect on the date of service is not billable (current set: FY2027). Codes retired from the current set are reported as retired, with the period they were in effect.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "as_of": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional date of service (YYYY-MM-DD). ICD-10 code sets change every October 1, and some codes are added or deleted partway through a year (usually April 1): a code valid today may not have existed on the encounter date, and vice versa. When provided, the response reports whether the code was in effect on this date. Omit for current-set (FY2027) behavior."
+            },
+            "code": {
+              "description": "ICD-10 code to validate (e.g., 'E11.65' for diagnosis, '0DTJ4ZZ' for procedure). ",
+              "type": "string"
+            },
+            "code_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "diagnosis",
+                    "procedure"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "'diagnosis' (ICD-10-CM) or 'procedure' (ICD-10-PCS). Omit to auto-detect: CM is tried first, then PCS if the code is 7 alphanumeric characters."
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "name": "validate_code",
+        "outputSchema": {
+          "description": "Response for code validation.",
+          "properties": {
+            "code": {
+              "description": "The code that was validated",
+              "type": "string"
+            },
+            "description_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A warning that a description's wording on the as_of date may differ from this reply, given when the code set that it comes from took effect after as_of"
+            },
+            "exists": {
+              "description": "Whether the code exists in the database",
+              "type": "boolean"
+            },
+            "is_valid": {
+              "description": "True if the code exists, is valid for HIPAA transactions, and is in effect: on the as_of date when given (a date whose in-effect status the code history cannot settle counts as in effect), otherwise in the current code set",
+              "type": "boolean"
+            },
+            "message": {
+              "description": "Human-readable validation message",
+              "type": "string"
+            },
+            "replaced_by": {
+              "description": "The codes that took over when this code stopped being billable. They're the ones the CMS or NCHS conversion table lists and the ones added under this code that day. Empty if the code is billable in the current code set, nothing is listed, or it stopped being billable at or before the start of FY2020 (diagnosis) or FY2021 (procedure)",
+              "items": {
+                "description": "A code that took over from one that stopped being billable.",
+                "properties": {
+                  "billable_now": {
+                    "description": "Whether this code is billable in the current code set. If not, look it up to see what replaced it",
+                    "type": "boolean"
+                  },
+                  "code": {
+                    "description": "The replacement code",
+                    "type": "string"
+                  },
+                  "description": {
+                    "description": "Full description of the replacement code",
+                    "type": "string"
+                  },
+                  "effective_from": {
+                    "description": "The day the replaced code stopped being billable and this code took over",
+                    "format": "date",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "description",
+                  "effective_from",
+                  "billable_now"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "replaced_by_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "If replaced_by's codes took over after as_of, says when, and says to keep this code for that date if it's known to have been billable then. Also gives advice on choosing when there's more than one code"
+            },
+            "short_description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Short description of the code (if found)"
+            },
+            "valid_for_hipaa_transactions": {
+              "description": "Whether the code is valid for HIPAA-covered transactions (not a category header). With as_of, judged as of that date if the code was in effect then and the date is in a tracked fiscal year; otherwise judged in the current code set (for a retired code, its last edition)",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "code",
+            "exists",
+            "valid_for_hipaa_transactions",
+            "is_valid",
+            "message"
+          ],
+          "type": "object"
+        },
+        "title": "Validate ICD-10 Code"
+      }
+    }
+  },
+  "url": "https://hcls.mcp.claude.com/icd10_codes/mcp"
+}

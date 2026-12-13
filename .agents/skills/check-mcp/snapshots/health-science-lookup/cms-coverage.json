@@ -1,0 +1,3123 @@
+{
+  "client_protocol_version": "2025-06-18",
+  "discover": {
+    "error": {
+      "code": -32600,
+      "message": "Bad Request: Unsupported protocol version: 2026-07-28. Supported versions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25"
+    }
+  },
+  "initialize": {
+    "result": {
+      "capabilities": {
+        "experimental": {},
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        },
+        "logging": {},
+        "tools": {
+          "listChanged": true
+        }
+      },
+      "instructions": "An MCP server for accessing the CMS Coverage API v1 (Medicare Coverage Database).\n\nIMPORTANT - COVERAGE SCOPE:\nThis server covers MEDICARE PART B (medical services) coverage policies only:\n\u2022 NCDs and LCDs govern Part B coverage for: procedures, DME, lab tests, injectable drugs administered in medical settings\n\u2022 NOT covered here: Part D (prescription drugs), Part A (inpatient hospital), Part C (Medicare Advantage)\n\nMost oral drugs (like imatinib) are Part D, plan-specific and not in this database.\nPart B covers some under conditions, including the classes below, so check before saying Part D. Search these title keywords, not drug names; LCD results give a link, not policy text:\n\u2022 'oral anticancer' (LCD L33826, article A52479): for cancer use, and as of October 2026 only busulfan, capecitabine, cyclophosphamide, etoposide, melphalan, methotrexate, temozolomide, topotecan\n\u2022 'oral antiemetic' (LCD L33827): replacing IV ones with IV chemo; narrower with oral chemo\n\u2022 'immunosuppressive' (LCD L33824): after a transplant; Part A then is one condition\n\u2022 'pre-exposure' (NCD 210.15): HIV PrEP; HIV treatment pills are Part D\n\nTOOL CATEGORIES:\n\nNATIONAL COVERAGE TOOLS:\n- search_national_coverage: Search ALL national documents (NCDs, NCAs, CALs, Meetings, TAs)\n  Set document_type='ncd'|'nca'|'cal'|'medcac'|'technology_assessment'\n\nLOCAL COVERAGE TOOLS:\n- search_local_coverage: Search ALL local documents (LCDs, Proposed LCDs, Articles)\n  Set document_type='lcd'|'proposed_lcd'|'article'\n\nDETAIL RETRIEVAL TOOLS:\n- get_coverage_document: Get full details for a specialized document by type and ID\n- batch_get_ncds: Get multiple NCDs in a single call (up to 20)\n\nHELPER TOOLS:\n- get_contractors: List Medicare Administrative Contractors and their IDs\n- get_whats_new_report: Recent coverage changes. Set scope='national' or scope='local'\n- sad_exclusion_list: Self-Administered Drug Exclusion List\n\nMULTI-TOOL WORKFLOWS:\nFor comprehensive coverage analysis:\n1. Start with search_national_coverage(document_type='ncd') for national policies\n2. Use get_contractors to list MACs and their IDs (it cannot look up a MAC by state)\n3. Use search_local_coverage(contractor_id=..., document_type='lcd') for local policies\n4. Use search_local_coverage(document_type='article') for billing info\n5. Check get_whats_new_report(scope='national' or scope='local') for recent policy changes\n\nFor injectable/infused drug coverage:\n1. Search national/local coverage for the drug class (document_type='ncd' or 'lcd')\n2. Check for prior authorization requirements or coverage limitations\n3. Search for alternative therapies in the same indication\n4. Review LCD articles for specific J-code/HCPCS requirements\n\nSERVICES TYPICALLY COVERED BY NCDs/LCDs:\n\u2022 Durable Medical Equipment (wheelchairs, oxygen, CPAP)\n\u2022 Lab tests and diagnostic procedures\n\u2022 Outpatient procedures and surgeries\n\u2022 Injectable drugs administered by providers (J-codes)\n\u2022 Home health services\n\u2022 Preventive screenings\n\nSERVICES NOT IN THIS DATABASE:\n\u2022 Most oral prescription drugs (Part D - check plan formularies)\n\u2022 Inpatient hospital stays (Part A)\n\u2022 Medicare Advantage plan-specific policies (Part C)\n\nExample queries this server can answer:\n- \"What does Medicare cover for diabetes management?\" -> use search_national_coverage(document_type='ncd')\n- \"What is the LCD for home oxygen therapy in California?\" -> use search_local_coverage(document_type='lcd', keyword='oxygen'), then pick the regional contractor from each result's contractor_name_type (this server has no state-to-contractor mapping)\n- \"Find NCDs related to cardiac rehabilitation\" -> use search_national_coverage(document_type='ncd')\n- \"Are there recent updates to CGM coverage?\" -> use get_whats_new_report(scope='national')\n- \"Does Medicare cover Keytruda infusions?\" -> search_national_coverage/search_local_coverage for immunotherapy/pembrolizumab\n- \"What oral chemotherapy does Part B cover?\" -> list above; search_local_coverage links the LCD\n\nQueries this server CANNOT answer (Part D):\n- \"Is imatinib covered by Medicare?\" -> Not on the list above; Part D",
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "cms_coverage",
+        "version": "3.2.0"
+      }
+    }
+  },
+  "initialize_latest": {
+    "result": {
+      "protocolVersion": "2025-11-25"
+    }
+  },
+  "latest_protocol_version": "2026-07-28",
+  "tools": {
+    "result": {
+      "batch_get_ncds": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Batch Get NCD Details"
+        },
+        "description": "Retrieve detailed information for multiple National Coverage Determinations (NCDs) in a single call. \n\nThis tool efficiently fetches up to 20 NCDs at once, eliminating the need for multiple separate API calls when analyzing related coverage policies (e.g., all NCDs for diabetes, cardiac conditions, etc.). \n\n**When to use this tool:**\n- After using search_national_coverage(document_type='ncd') to find multiple relevant NCDs\n- When comparing coverage policies across related conditions\n- When building comprehensive coverage summaries\n- Anytime you need details for 2+ NCDs\n\n**COVERAGE SCOPE:** NCDs are Part B policies for medical services, DME, injectables - not Part D drugs.\n\n**What you'll get:**\n- Complete NCD policy details for each document (indications_limitations, item_service_description)\n- Per-document success/failure status\n- Error details for any documents that failed to fetch\n\n**Workflow:** search_national_coverage(keyword='cardiac', document_type='ncd') \u2192 collect document_ids \u2192 batch_get_ncds(document_ids=[...]) \u2192 full details for all",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "document_ids": {
+              "description": "List of NCD document IDs to retrieve (numeric). Example: [108, 267, 335]. These are the document_id values from search_national_coverage results for NCDs. Maximum 20 IDs per request.",
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "document_ids"
+          ],
+          "type": "object"
+        },
+        "name": "batch_get_ncds",
+        "outputSchema": {
+          "description": "Response from batch NCD retrieval.\n\nContains results for each requested NCD with success/failure status.",
+          "properties": {
+            "failed": {
+              "description": "Number of NCDs that failed to retrieve",
+              "type": "integer"
+            },
+            "results": {
+              "description": "Results for each requested NCD (in same order as request)",
+              "items": {
+                "description": "Result for a single NCD in a batch request.\n\nContains either the NCD details or error information.",
+                "properties": {
+                  "document_id": {
+                    "description": "The requested document ID",
+                    "type": "integer"
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Error message if retrieval failed"
+                  },
+                  "item": {
+                    "anyOf": [
+                      {
+                        "description": "NCD detail item - matches DataNcd schema.\n\nRepresents detailed NCD information from /v1/data/ncd endpoint.\nAPI returns: document_id, document_version, document_display_id, title, benefit_category, etc.",
+                        "properties": {
+                          "ama_statement": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "AMA statement (if applicable)"
+                          },
+                          "benefit_category": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Medicare benefit category"
+                          },
+                          "cross_reference": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Cross-references to other documents"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID / NCD number (e.g., '100.3', '220.6.17')"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Unique document identifier (used for lookup)"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number"
+                          },
+                          "effective_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective date (MM/DD/YYYY)"
+                          },
+                          "effective_end_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective end date (MM/DD/YYYY or N/A)"
+                          },
+                          "implementation_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Implementation date"
+                          },
+                          "indications_limitations": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Coverage indications and limitations (may contain HTML)"
+                          },
+                          "item_service_description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Description of the item or service (may contain HTML)"
+                          },
+                          "other_text": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Other related text/notes"
+                          },
+                          "publication_number": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Publication number (e.g., '100-3')"
+                          },
+                          "qr_modifier_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "QR modifier date"
+                          },
+                          "reasons_for_denial": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Reasons coverage may be denied"
+                          },
+                          "revision_history": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Revision history"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "NCD title"
+                          },
+                          "transmittal_number": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "CMS transmittal number"
+                          },
+                          "transmittal_url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to transmittal document"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "NCD details if retrieval was successful"
+                  },
+                  "success": {
+                    "description": "Whether the retrieval was successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "document_id",
+                  "success"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "successful": {
+              "description": "Number of NCDs successfully retrieved",
+              "type": "integer"
+            },
+            "total_requested": {
+              "description": "Total number of unique NCDs requested",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total_requested",
+            "successful",
+            "failed",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Batch Get NCD Details"
+      },
+      "get_contractors": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Contractors"
+        },
+        "description": "Look up Medicare Administrative Contractors (MACs) - the companies that process Medicare Part B claims. \n\n**CONTEXT:** MACs administer Part B claims and create LCDs for Part B services in their jurisdictions.\nPart D prescription drugs are managed by Part D plan sponsors, not MACs.\n\nMACs are private companies contracted by CMS to process Medicare Part A and Part B claims and develop Local Coverage Determinations (LCDs). \n\n**When to use this tool:**\n- To get a list of all Medicare contractors and their IDs\n- To look up a specific contractor by ID\n- To find contractor_id values for use in LCD/Article searches\n\n**What you'll get:**\n- Contractor ID (needed for LCD/Article searches)\n- Contractor name (e.g., 'CGS Administrators, LLC')\n- Contract number\n\n**Note:** The API does not provide state-to-contractor mapping. To find LCDs for a specific state, search LCDs by keyword and review the contractor_name_type field in the results to identify the relevant regional contractor.\n\n**Example workflow:**\n1. get_contractors() \u2192 list all contractors\n2. search_local_coverage(keyword='oxygen', document_type='lcd') \u2192 find LCDs across all contractors\n3. Filter results by contractor_name_type to find regional coverage",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "contractor_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Specific contractor ID to retrieve. Example: 236, 148. Use this when you already know the contractor ID. Leave empty to get all contractors."
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_contractors",
+        "outputSchema": {
+          "description": "Response from contractors lookup.\n\nContains Medicare Administrative Contractor (MAC) information.",
+          "properties": {
+            "count": {
+              "description": "Number of contractors returned",
+              "type": "integer"
+            },
+            "items": {
+              "description": "List of contractors",
+              "items": {
+                "description": "Contractor data item - matches DataContractor schema.\n\nRepresents Medicare Administrative Contractor (MAC) information.\nNote: The API does NOT return jurisdiction_list - state filtering is not supported.",
+                "properties": {
+                  "contract_number": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "CMS contract number"
+                  },
+                  "contract_subtype_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Contract subtype identifier"
+                  },
+                  "contract_type_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Contract type identifier"
+                  },
+                  "contractor_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Unique contractor identifier (use for LCD/Article searches)"
+                  },
+                  "contractor_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Contractor business name (e.g., 'CGS Administrators, LLC')"
+                  },
+                  "contractor_version": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Version number"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "count",
+            "items"
+          ],
+          "type": "object"
+        },
+        "title": "Get Contractors"
+      },
+      "get_coverage_document": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Coverage Document"
+        },
+        "description": "Get full details for a specific coverage document by type and ID.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "document_id": {
+              "description": "Document ID (integer).",
+              "type": "integer"
+            },
+            "document_type": {
+              "description": "Type of document to retrieve.",
+              "enum": [
+                "ncd",
+                "nca",
+                "cal"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "document_id",
+            "document_type"
+          ],
+          "type": "object"
+        },
+        "name": "get_coverage_document",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "anyOf": [
+                {
+                  "description": "Response from NCD detail lookup.\n\nContains detailed information about a specific NCD.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned (typically 1)",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "NCD details",
+                      "items": {
+                        "description": "NCD detail item - matches DataNcd schema.\n\nRepresents detailed NCD information from /v1/data/ncd endpoint.\nAPI returns: document_id, document_version, document_display_id, title, benefit_category, etc.",
+                        "properties": {
+                          "ama_statement": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "AMA statement (if applicable)"
+                          },
+                          "benefit_category": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Medicare benefit category"
+                          },
+                          "cross_reference": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Cross-references to other documents"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID / NCD number (e.g., '100.3', '220.6.17')"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Unique document identifier (used for lookup)"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number"
+                          },
+                          "effective_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective date (MM/DD/YYYY)"
+                          },
+                          "effective_end_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective end date (MM/DD/YYYY or N/A)"
+                          },
+                          "implementation_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Implementation date"
+                          },
+                          "indications_limitations": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Coverage indications and limitations (may contain HTML)"
+                          },
+                          "item_service_description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Description of the item or service (may contain HTML)"
+                          },
+                          "other_text": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Other related text/notes"
+                          },
+                          "publication_number": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Publication number (e.g., '100-3')"
+                          },
+                          "qr_modifier_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "QR modifier date"
+                          },
+                          "reasons_for_denial": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Reasons coverage may be denied"
+                          },
+                          "revision_history": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Revision history"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "NCD title"
+                          },
+                          "transmittal_number": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "CMS transmittal number"
+                          },
+                          "transmittal_url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to transmittal document"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from NCA detail lookup.\n\nContains detailed information about a specific NCA.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "NCA details",
+                      "items": {
+                        "description": "NCA detail item - matches DataNca schema.\n\nRepresents detailed NCA information from /v1/data/nca endpoint.",
+                        "properties": {
+                          "current_contact_email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current contact email"
+                          },
+                          "current_contact_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current contact name"
+                          },
+                          "current_contact_phone": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current contact phone"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "NCA display ID (e.g., CAG-00440R)"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "NCA document identifier"
+                          },
+                          "document_status": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current status (Open/Closed)"
+                          },
+                          "last_updated": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated"
+                          },
+                          "primary_analyst_email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary analyst email"
+                          },
+                          "primary_analyst_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary analyst name"
+                          },
+                          "primary_medical_officer_email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary medical officer email"
+                          },
+                          "primary_medical_officer_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary medical officer name"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "NCA title"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from CAL detail lookup.\n\nContains detailed information about a specific CAL.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "CAL details",
+                      "items": {
+                        "description": "CAL detail item - matches DataCal schema.\n\nRepresents detailed CAL information from /v1/data/cal endpoint.",
+                        "properties": {
+                          "current_contact_email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current contact email"
+                          },
+                          "current_contact_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current contact name"
+                          },
+                          "current_contact_phone": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current contact phone"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "CAL display ID (e.g., CAG-00297N)"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "CAL document identifier"
+                          },
+                          "document_status": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current status (Open/Closed)"
+                          },
+                          "last_updated": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated"
+                          },
+                          "primary_analyst_email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary analyst email"
+                          },
+                          "primary_analyst_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary analyst name"
+                          },
+                          "primary_medical_officer_email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary medical officer email"
+                          },
+                          "primary_medical_officer_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Primary medical officer name"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "CAL title"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "x-fastmcp-wrap-result": true
+        },
+        "title": "Get Coverage Document"
+      },
+      "get_whats_new_report": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get What's New Report"
+        },
+        "description": "Get recently published or updated Medicare coverage documents (national or local). Unified tool for tracking policy changes. Supports pagination with cursor tokens.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "contractor_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Medicare Administrative Contractor (MAC) ID (LOCAL ONLY). Filter by region. Ignore for national scope."
+            },
+            "count_total": {
+              "default": false,
+              "description": "If true, include total count of matching documents in response.",
+              "type": "boolean"
+            },
+            "document_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "CAL",
+                      "MCD",
+                      "MEDCAC",
+                      "NCA",
+                      "NCD",
+                      "TA"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by document type (NATIONAL ONLY). Valid types: NCD, NCA, CAL, MEDCAC, TA, MCD. Examples: ['NCD', 'NCA']. Ignore for local scope."
+            },
+            "end_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "End date YYYYMMDD (LOCAL ONLY). Exclusive. Ignore for national scope."
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results per page (1-200). Default: 20.",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token from previous response's next_page_token for pagination."
+            },
+            "scope": {
+              "description": "Scope of the report: 'national' (CMS wide) or 'local' (specific contractor regions).",
+              "enum": [
+                "national",
+                "local"
+              ],
+              "type": "string"
+            },
+            "sort_by": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Field to sort results by. National: title, last_updated_sort, document_type, document_id. Local: title, updated_on_sort, effective_date, document_id."
+            },
+            "sort_order": {
+              "default": "desc",
+              "description": "Sort direction: 'asc' (ascending) or 'desc' (descending).",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            },
+            "start_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Start date YYYYMMDD (LOCAL ONLY). Inclusive. Ignore for national scope."
+            },
+            "timeframe": {
+              "anyOf": [
+                {
+                  "maximum": 120,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": 30,
+              "description": "Number of days back to search (1-120) (NATIONAL ONLY). Default: 30. Ignore for local scope."
+            }
+          },
+          "required": [
+            "scope"
+          ],
+          "type": "object"
+        },
+        "name": "get_whats_new_report",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "anyOf": [
+                {
+                  "description": "Response from National What's New report.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "National coverage documents",
+                      "items": {
+                        "description": "National What's New report item - matches DataReportsWhatsNewNational schema exactly.\n\nRepresents a recently published or updated national coverage document (NCD, NCA, CAL, etc.).\nAll fields are optional per Swagger spec.",
+                        "properties": {
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID of the document"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Unique document identifier"
+                          },
+                          "document_status": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Status of the document"
+                          },
+                          "document_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Type of document (NCD, NCA, CAL, MCD, MEDCAC, TA)"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number of the document"
+                          },
+                          "last_updated": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "The date when the version was last updated (MM/DD/YYYY)"
+                          },
+                          "last_updated_sort": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "The date when the version was last updated (YYYYMMDDHHMMSS) used for sorting"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Document title"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL of the document on the MCD website"
+                          },
+                          "whats_new_description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Description of the changes in the document"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from Local What's New report.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "Local coverage documents",
+                      "items": {
+                        "description": "Local What's New report item - matches DataReportsWhatsNewLocal schema exactly.\n\nRepresents a recently published or updated local coverage document (LCD, Article, etc.).\nAll fields are optional per Swagger spec.",
+                        "properties": {
+                          "contractor_name_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "The name under which the contractor is 'doing business' and Contract Type description"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID of the document"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Unique document identifier"
+                          },
+                          "document_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Type of document (LCD, Article, etc.)"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number of the document"
+                          },
+                          "effective_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective date (MM/DD/YYYY)"
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Special note accompanying the document"
+                          },
+                          "retirement_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Retirement date (MM/DD/YYYY)"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Document title"
+                          },
+                          "updated_on": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date the version was created (MM/DD/YYYY)"
+                          },
+                          "updated_on_sort": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date the version was created (YYYYMMDDHHMMSS) used for sorting purposes"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL of the document on the MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "x-fastmcp-wrap-result": true
+        },
+        "title": "Get What's New Report"
+      },
+      "sad_exclusion_list": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "SAD Exclusion List"
+        },
+        "description": "Search the Self-Administered Drug (SAD) Exclusion List - drugs that CANNOT be billed under Medicare Part B. Supports pagination with cursor tokens for large result sets.\n\n**CRITICAL CONCEPT - WHAT IS THE SAD EXCLUSION LIST?**\nThis list identifies drugs that are EXCLUDED from Part B billing because they are self-administered:\n\u2022 Part B covers drugs administered BY healthcare providers (injections, infusions in clinics)\n\u2022 Part B does NOT cover most self-administered drugs (oral pills, self-injections at home); Part D plans do\n\u2022 Part B covers some pills under conditions, including a fixed list of anticancer drugs used for cancer (e.g., capecitabine, temozolomide), antiemetics replacing IV ones for IV chemo, immunosuppressants (Part A at transplant is one condition), and HIV PrEP. Find the policies by title keyword: search_local_coverage ('oral anticancer', 'oral antiemetic', 'immunosuppressive'), search_national_coverage ('pre-exposure')\n\n**WHAT THIS LIST TELLS YOU:**\nIf a drug is on this list, it means:\n\u2022 The drug is typically self-administered (oral, subcutaneous self-injection, etc.)\n\u2022 A provider CANNOT bill the drug under Part B\n\u2022 The drug is usually Part D instead (insulin for a durable pump is Part B as DME)\n\n**EXAMPLES OF SAD (EXCLUDED FROM PART B):**\n\u2022 Most pills (e.g., imatinib); they are rarely listed, so no match does not mean Part B\n\u2022 Self-injectable biologics (e.g., adalimumab/Humira, etanercept/Enbrel)\n\u2022 Insulin pens and syringes (test strips and glucose monitors are Part B)\n\n**NOT SAD (BILLABLE UNDER PART B):**\n\u2022 Provider-administered infusions (e.g., IV chemotherapy)\n\u2022 Injections given in physician offices\n\u2022 DME-related drugs administered via equipment\n\n**WHEN TO USE THIS TOOL:**\n\u2022 To verify if a specific drug can be billed under Part B\n\u2022 To check if a J-code drug is self-administered (excluded)\n\u2022 When researching billing options for injectable medications\n\u2022 To understand why a drug claim was denied under Part B\n\n**LICENSE:** License token is managed automatically - no manual token required.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "count_total": {
+              "default": false,
+              "description": "If true, include total count of matching items in response.",
+              "type": "boolean"
+            },
+            "date_option": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Date criteria option for filtering results. Valid values: 'current' (Currently in Effect - default if not specified), 'effect' (In Effect On a specific date - use with start_date), 'range' (In Effect Between dates - use with start_date and end_date). If not specified, defaults to 'current' (currently effective exclusions)."
+            },
+            "end_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "End date for filtering results (YYYYMMDD format, e.g., '20250131')"
+            },
+            "hcpcs_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "HCPCS code to filter by (e.g., 'J0135' for adalimumab). Filters exclusion list by specific drug code"
+            },
+            "keyword": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Keyword to search in article text and drug names (e.g., 'insulin', 'chemotherapy')"
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results per page (1-200). Default: 20.",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token from previous response's next_page_token for pagination."
+            },
+            "sort_by": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "title",
+                    "code_id_sort",
+                    "drug_brand_name",
+                    "updated_on_sort",
+                    "effective_date"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Field to sort results by. Options: title, code_id_sort, drug_brand_name, updated_on_sort, effective_date."
+            },
+            "sort_order": {
+              "default": "desc",
+              "description": "Sort direction: 'asc' (ascending) or 'desc' (descending).",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            },
+            "start_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Start date for filtering results (YYYYMMDD format, e.g., '20250101')"
+            }
+          },
+          "type": "object"
+        },
+        "name": "sad_exclusion_list",
+        "outputSchema": {
+          "description": "Response from SAD Exclusion List report.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned",
+              "type": "integer"
+            },
+            "items": {
+              "description": "SAD Exclusion List articles",
+              "items": {
+                "description": "SAD Exclusion List item - matches DataReportsLocalCoverageSadExclusionList schema exactly.\n\nRepresents a Self-Administered Drug (SAD) Exclusion List Article.\nAll fields are optional per Swagger spec.",
+                "properties": {
+                  "code_description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Description of the CPT/HCPCS code"
+                  },
+                  "code_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ID of the CPT/HCPCS Code"
+                  },
+                  "code_id_sort": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "ID of the CPT/HCPCS Code used for sorting purposes"
+                  },
+                  "contractor_name_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The name under which the contractor is \"doing business\" and Contract Type description"
+                  },
+                  "document_display_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Display ID of the document"
+                  },
+                  "document_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Unique document identifier"
+                  },
+                  "document_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of document"
+                  },
+                  "document_version": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Version number of the document"
+                  },
+                  "drug_brand_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the drug brand"
+                  },
+                  "effective_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Effective date (MM/DD/YYYY)"
+                  },
+                  "retirement_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Retirement date (MM/DD/YYYY)"
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Document title"
+                  },
+                  "updated_on": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Date the version was created (MM/DD/YYYY)"
+                  },
+                  "updated_on_sort": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Date the version was created (YYYYMMDDHHMMSS) used for sorting purposes"
+                  },
+                  "url": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "URL of the document on the MCD website"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "next_page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token for next page"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Total matching items (if count_total=true)"
+            }
+          },
+          "required": [
+            "count",
+            "items"
+          ],
+          "type": "object"
+        },
+        "title": "SAD Exclusion List"
+      },
+      "search_local_coverage": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Local Coverage"
+        },
+        "description": "Search local Medicare coverage documents (LCDs, Proposed LCDs, Articles). Unified tool for all local/regional coverage policies. Supports pagination with cursor tokens.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "contractor_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Medicare Administrative Contractor (MAC) ID to filter by jurisdiction."
+            },
+            "count_total": {
+              "default": false,
+              "description": "If true, include total count of matching documents in response.",
+              "type": "boolean"
+            },
+            "document_type": {
+              "default": "lcd",
+              "description": "Type of document to search.",
+              "enum": [
+                "lcd",
+                "proposed_lcd",
+                "article"
+              ],
+              "type": "string"
+            },
+            "keyword": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Search term to filter by title."
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results per page (1-200). Default: 20.",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token from previous response's next_page_token for pagination."
+            },
+            "sort_by": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "title",
+                    "updated_on_sort",
+                    "effective_date",
+                    "document_id"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Field to sort results by. Options: title, updated_on_sort, effective_date, document_id."
+            },
+            "sort_order": {
+              "default": "desc",
+              "description": "Sort direction: 'asc' (ascending) or 'desc' (descending).",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_local_coverage",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "anyOf": [
+                {
+                  "description": "Response from LCD search.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "LCDs matching search criteria",
+                      "items": {
+                        "description": "LCD report item - matches DataReportsLocalCoverageFinalLcd/ProposedLcd schema.\n\nRepresents a Local Coverage Determination in search results.",
+                        "properties": {
+                          "contractor_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Medicare Administrative Contractor name"
+                          },
+                          "contractor_name_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Contractor name and type combined"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID (e.g., 'L12345')"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "LCD document identifier"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number"
+                          },
+                          "effective_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective date (MM/DD/YYYY)"
+                          },
+                          "retirement_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Retirement date (MM/DD/YYYY)"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "LCD title"
+                          },
+                          "updated_on": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to LCD on MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from Article search.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "Articles matching search criteria",
+                      "items": {
+                        "description": "Article report item - matches DataReportsLocalCoverageArticle schema.\n\nRepresents a Local Coverage Article in search results.",
+                        "properties": {
+                          "contractor_name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Medicare Administrative Contractor name"
+                          },
+                          "contractor_name_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Contractor name and type combined"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID (e.g., 'A12345')"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Article document identifier"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number"
+                          },
+                          "effective_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Effective date (MM/DD/YYYY)"
+                          },
+                          "retirement_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Retirement date (MM/DD/YYYY)"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Article title"
+                          },
+                          "updated_on": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to article on MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "x-fastmcp-wrap-result": true
+        },
+        "title": "Search Local Coverage"
+      },
+      "search_national_coverage": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search National Coverage"
+        },
+        "description": "Search national Medicare coverage documents (NCDs, NCAs, CALs, Meetings, Assessments). Unified tool for all national coverage queries. Supports pagination with cursor tokens.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "count_total": {
+              "default": false,
+              "description": "If true, include total count of matching documents in response.",
+              "type": "boolean"
+            },
+            "document_type": {
+              "default": "ncd",
+              "description": "Type of document to search.",
+              "enum": [
+                "ncd",
+                "nca",
+                "cal",
+                "medcac",
+                "technology_assessment"
+              ],
+              "type": "string"
+            },
+            "keyword": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Search term to filter by title."
+            },
+            "limit": {
+              "default": 20,
+              "description": "Maximum number of results per page (1-200). Default: 20.",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token from previous response's next_page_token for pagination."
+            },
+            "sort_by": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "title",
+                    "last_updated_sort",
+                    "document_id"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Field to sort results by. Options: title, last_updated_sort, document_id."
+            },
+            "sort_order": {
+              "default": "desc",
+              "description": "Sort direction: 'asc' (ascending) or 'desc' (descending).",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_national_coverage",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "anyOf": [
+                {
+                  "description": "Response from NCD search.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "NCDs matching search criteria",
+                      "items": {
+                        "description": "NCD report item - matches DataReportsNationalCoverageNcd schema.\n\nRepresents a National Coverage Determination in search results.\nAPI returns: document_id, document_version, document_display_id, title, chapter, is_lab, url, etc.",
+                        "properties": {
+                          "chapter": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Medicare manual chapter"
+                          },
+                          "document_display_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Display ID / NCD number (e.g., '100.3', '220.6.17')"
+                          },
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Unique document identifier (numeric, used for get_coverage_document and batch_get_ncds)"
+                          },
+                          "document_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Type of document (NCD)"
+                          },
+                          "document_version": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Version number of the NCD"
+                          },
+                          "is_lab": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Whether this is a laboratory-related NCD (0 or 1)"
+                          },
+                          "last_updated": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated (MM/DD/YYYY)"
+                          },
+                          "last_updated_sort": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated for sorting (YYYYMMDDHHMMSS)"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "NCD title"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to NCD on MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from NCA/CAL search.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "NCAs and CALs",
+                      "items": {
+                        "description": "NCA/CAL report item - matches DataReportsNcaCalStatus schema.\n\nRepresents an NCA (National Coverage Analysis) or CAL (Coverage Analysis Letter) in search results.",
+                        "properties": {
+                          "document_id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Document identifier"
+                          },
+                          "document_type": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Type of document (NCA or CAL)"
+                          },
+                          "last_updated": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date last updated"
+                          },
+                          "open_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date opened (MM/DD/YYYY)"
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Current status"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Document title"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to document on MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from MEDCAC meetings search.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "MEDCAC meetings",
+                      "items": {
+                        "description": "MEDCAC Meeting report item - matches DataReportsNationalCoverageMEDCAC schema.\n\nRepresents a Medicare Evidence Development & Coverage Advisory Committee meeting.",
+                        "properties": {
+                          "medcacid": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "MEDCAC meeting identifier"
+                          },
+                          "meeting_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date of meeting (MM/DD/YYYY)"
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Meeting status"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Meeting title/topic"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to meeting details on MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "description": "Response from Technology Assessment search.",
+                  "properties": {
+                    "count": {
+                      "description": "Number of items returned",
+                      "type": "integer"
+                    },
+                    "items": {
+                      "description": "Technology Assessments",
+                      "items": {
+                        "description": "Technology Assessment report item - matches DataReportsNationalCoverageTA schema.\n\nRepresents a Technology Assessment document.",
+                        "properties": {
+                          "issue_date": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Date issued (MM/DD/YYYY)"
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Assessment status"
+                          },
+                          "taid": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Technology Assessment identifier"
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "Assessment title"
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null,
+                            "description": "URL to assessment on MCD website"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "next_page_token": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Token for next page"
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Total matching items (if count_total=true)"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "x-fastmcp-wrap-result": true
+        },
+        "title": "Search National Coverage"
+      }
+    }
+  },
+  "url": "https://hcls.mcp.claude.com/cms_coverage/mcp"
+}
