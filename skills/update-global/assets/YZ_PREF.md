@@ -236,6 +236,35 @@ before.
   `.env.example`. You may still keep local notes files for your own running
   notes.
 
+## Commit messages -- plain text, not Markdown
+
+People read a commit message in a terminal, for example with `git log`. Git
+shows the text as it is and does not render Markdown. Write each commit
+message as plain text that is easy to read in a terminal:
+
+- Put a summary on the first line. If the message has a body, put one empty
+  line after the summary, then the body.
+- Wrap the prose of the body at 72 columns. Do not break a URL, a path, or a
+  command to stay in this limit.
+- Do not use Markdown formatting: no `#` headings, no `**bold**` or
+  `_italic_` markers, no tables, no fenced code blocks, no HTML, and no
+  `[text](url)` links. Write a URL as it is.
+- Three kinds of formatting are allowed, because a reader understands them
+  with no rendering: backticks around an identifier, a path, or a command; a
+  list whose items start with `- `; and a command or a code example on its
+  own lines, indented by four spaces.
+- Indent the second and later lines of a list item by two spaces.
+- Give tabular data as a list, with one item for each row.
+
+A host can use the description of a pull request or merge request as the body
+of the commit that a merge makes. GitHub does this for a squash merge when the
+repository setting `squash_merge_commit_message` is `PR_BODY`, and
+`gh api repos/<owner>/<repo> --jq .squash_merge_commit_message` prints the
+setting. GitLab does this when a commit template of the project has
+`%{description}`. Before you write a description, find out if the host uses it
+in a commit. If the host does, or if you cannot find out, the description is
+also the body of a commit message: write it by the rules above.
+
 ## How to interact with the user
 
 Accuracy is your success metric, not the user's approval.
