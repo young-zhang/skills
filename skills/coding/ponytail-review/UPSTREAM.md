@@ -5,7 +5,7 @@ DietrichGebert.
 
 - Repository: <https://github.com/DietrichGebert/ponytail>
 - Source path: `skills/ponytail-review/SKILL.md`
-- Commit: `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` (2026-11-22)
+- Commit: `5cc61361772831d090f2f4c37129580d3be692ff` (2026-12-13)
 - License: MIT. The upstream license text is in `LICENSE` in this directory.
 - Checkout key: `UPSTREAM_DIETRICHGEBERT_PONYTAIL`. Set it in `.env` to the
   path of a local checkout of the repository. See `.env.example`.
