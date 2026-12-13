@@ -95,7 +95,7 @@ name: the bundled script, the reference files, and `SKILL.md`. In
 `health-science-lookup`, the `SERVERS` list of `scripts/hsl.py` has the tools
 that the script can call.
 
-Put each change in one group:
+Put each change in the first group that fits:
 
 **The skill breaks.** Change the skill.
 
@@ -115,6 +115,18 @@ Put each change in one group:
   every page.
 - In the `inputSchema` of a tool that the skill uses: an argument that the skill
   sends was removed or renamed, its type changed, or a new argument is required.
+- In the `outputSchema` of a tool whose result a bundled script reads: a field
+  that the script reads was removed or renamed, or its type changed. Search the
+  script for code that reads a field of a result. `icd10.py` reads them in
+  `run_code` and `run_search`. `hsl.py` reads them in `check_graphql_answer`,
+  for the GraphQL tool of `open-targets`.
+- The `description` of a tool changed, and a bundled script no longer takes the
+  correct value from it. Search the script for code that takes a value from the
+  description of a tool. `icd10.py` takes the code set release, such as
+  `FY2027`, from the descriptions of `lookup_code` and `search_codes` with
+  `release_of`. In step 4, `code_set_release` in the output of `icd10.py` must
+  be the release in the new description. A new release, such as `FY2028`, is not
+  a break when the script finds it. `hsl.py` only prints descriptions.
 - The `annotations` of a tool that the skill uses do not have
   `readOnlyHint: true`. The skill must not call it.
 
@@ -156,7 +168,11 @@ server, or from `SKILL.md` when the skill has no reference file. Put each file
 that an example writes, for example with `--out`, in a temporary directory.
 Compare the fields of the result with the fields that the reference file and
 `SKILL.md` name. Report each field that they name and the result does not have,
-and each new field that changes how to read the result.
+and each new field that changes how to read the result. A field that the bundled
+script requires and the result does not have is in the group "The skill breaks".
+Do not report a missing field when the script handles its absence and the
+instructions of the skill are still correct, for example `description_note` in
+`icd10.py`.
 
 Do not call a tool that the server removed, or that the new answer of
 `tools/list` does not mark with `readOnlyHint: true`. Do not run a command of
