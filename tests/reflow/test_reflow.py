@@ -6783,6 +6783,19 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), WRAPPED + "\n\n" + WRAPPED + "\n")
 
+    def test_changed_reflows_all_of_a_new_file_that_a_filter_stores_as_empty(self) -> None:
+        # ``git stripspace -s`` removes each line that starts with the
+        # comment character "#", so Git stores the new file with no line.
+        self.commit("alpha\n")
+        self.git("config", "filter.strip.clean", "git -c core.commentChar=# stripspace -s")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        new = self.root / "new.md"
+        new.write_bytes(("#release " + LONG + "\n").encode("utf-8"))
+        self.git("add", "--", new.name)
+        self.run_cli("--changed", str(new))
+        expected = "#release " + " ".join(["word"] * 14) + "\n" + " ".join(["word"] * 16) + "\n"
+        self.assertEqual(new.read_bytes().decode("utf-8"), expected)
+
     def test_changed_ignores_a_new_directory_at_the_old_path(self) -> None:
         # The old path of the file is now a directory with a new file.
         self.commit(LONG + "\n")
@@ -7099,6 +7112,21 @@ class ChangedTests(CliCase):
         self.git("add", "--", self.path.name)
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), WRAPPED + "\n")
+
+    def test_changed_needs_no_text_of_an_unchanged_file_in_head(self) -> None:
+        # Git compares the IDs of the texts, so it does not read the text of
+        # a file that did not change. Here that text is not in the
+        # repository, as in a partial clone with no network.
+        self.commit(LONG + "\n")
+        blob = subprocess.run(
+            [GIT, "rev-parse", "HEAD:" + self.path.name], cwd=self.root, capture_output=True, check=True
+        ).stdout.decode("ascii")
+        loose = self.root / ".git" / "objects" / blob[:2] / blob[2:].strip()
+        loose.chmod(stat.S_IREAD | stat.S_IWRITE)
+        loose.unlink()
+        code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(), LONG + "\n")
 
     def test_changed_with_an_index_that_git_cannot_read_gives_exit_code_2(self) -> None:
         self.commit(LONG + "\n")

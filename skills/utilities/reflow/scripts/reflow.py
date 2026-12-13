@@ -9625,14 +9625,13 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     ``HEAD``. ``text`` is the content of the file.
 
     The result has the form that ``reflow`` takes as ``selection``. None
-    means every line: Git does not track the file, or there is no ``HEAD``.
+    means every line: Git does not track the file, there is no ``HEAD``, or
+    the file is not in ``HEAD`` and was not moved.
 
     A file that was moved has no file at its path in ``HEAD``. When Git
     finds the move, the ranges are the lines that differ from the file at
     the old path. Git finds a move from the index: the new path is staged,
-    as after ``git mv``, and most of the staged text is the same. A tracked
-    file that is not in ``HEAD`` and was not moved gives one range of all
-    lines.
+    as after ``git mv``, and most of the staged text is the same.
 
     On a file system that ignores the case of a file name, the name in
     ``path`` can have other capitalization than the name that Git has for
@@ -9775,17 +9774,20 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or new_path is None:
         return None
     # ``base`` is what ``git diff`` compares the file with. ``source`` is
-    # the same file of ``HEAD`` as arguments for ``git cat-file``, and it is
-    # empty when ``HEAD`` has no such file.
+    # the same file of ``HEAD`` as arguments for ``git cat-file``.
     base, source = "HEAD", ["HEAD:./" + name]
-    if git("cat-file", "-t", source[0]).stdout.strip() != b"blob":
-        # A diff of this path with ``HEAD`` counts each line as added. So
-        # the diff is with the file at the old path, when the index has a
+    # ``git ls-tree`` reads only the list of files of ``HEAD``, not the text
+    # of the file. It gives no output when ``HEAD`` has no such file.
+    listed = git("ls-tree", "-z", "HEAD", "--", ":(literal)" + name)
+    if listed.returncode != 0:
+        raise failure("Git cannot list the files of HEAD", listed)
+    if listed.stdout.split(b" ")[1:2] != [b"blob"]:
+        # Each line of a file that ``HEAD`` does not have is new. So the
+        # comparison is with the file at the old path, when the index has a
         # move to this path. The index has the move also after a large edit
         # in the work tree. The list of moves has three parts for each move:
         # a line of facts, whose third word is the ID of the old file, then
         # the old path, then the new path from the top of the work tree.
-        source = []
         moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split(b"\0")
         for facts, new in zip(moves[0::3], moves[2::3]):
             if new == new_path:
@@ -9793,6 +9795,9 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
                 # The attributes of the new path apply to the old text,
                 # because the comparison is with the file at the new path.
                 source = ["--path=" + decode(new_path), base]
+                break
+        else:
+            return None
     hunk = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
     hunks = diff("-U0", base, "--", ":(literal)" + name)
 
@@ -9816,16 +9821,15 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         # a line end that Git changes when it writes the file is not a
         # change, and a carriage return that is a line end starts a new
         # line for Git too.
-        old = b""
-        if source:
-            result = git("cat-file", "--filters", *source)
-            if result.returncode != 0:
-                raise failure("Git cannot give the text of the file in HEAD", result)
-            old = result.stdout
+        old = git("cat-file", "--filters", *source)
+        if old.returncode != 0:
+            raise failure("Git cannot give the text of the file in HEAD", old)
         with tempfile.TemporaryDirectory() as directory:
             with open(os.path.join(directory, "new"), "wb") as target:
                 target.write(re.sub(rb"\r\n?", b"\n", text.encode("utf-8")))
-            hunks = diff("--no-index", "-U0", "--", "-", "new", data=re.sub(rb"\r\n?", b"\n", old), outside=directory)
+            hunks = diff(
+                "--no-index", "-U0", "--", "-", "new", data=re.sub(rb"\r\n?", b"\n", old.stdout), outside=directory
+            )
     ranges: Ranges = []
     for match in hunk.finditer(hunks):
         start = int(match.group(1))
