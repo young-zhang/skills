@@ -9703,7 +9703,12 @@ def changed_ranges(path: str) -> Ranges | None:
             return False
 
     def lookup(entry: str) -> subprocess.CompletedProcess[str]:
-        return git("ls-files", "--full-name", "-z", "--error-unmatch", "--", ":(literal)" + entry)
+        result = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", ":(literal)" + entry)
+        # Exit code 1 means that Git does not track the file. Another code
+        # that is not 0 means that Git cannot tell.
+        if result.returncode not in (0, 1):
+            raise GitError(f"Git cannot list the tracked files: {result.stderr.strip()}")
+        return result
 
     tracked = lookup(name)
     if tracked.returncode != 0:

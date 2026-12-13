@@ -6970,6 +6970,14 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), WRAPPED + "\n")
 
+    def test_changed_with_an_index_that_git_cannot_read_gives_exit_code_2(self) -> None:
+        self.commit(LONG + "\n")
+        (self.root / ".git" / "index").write_bytes(b"not an index")
+        code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 2)
+        self.assertIn("Git cannot list the tracked files", err)
+        self.assertEqual(self.read(), LONG + "\n")
+
     def test_changed_outside_a_git_work_tree_gives_exit_code_2(self) -> None:
         self.write(LONG + "\n")
         with tempfile.TemporaryDirectory() as outside:
