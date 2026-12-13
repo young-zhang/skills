@@ -6971,9 +6971,25 @@ class ChangedTests(CliCase):
         self.git("add", "--", ".")
         self.git("commit", "-q", "-m", "base")
         shutil.rmtree(self.root / ".git" / "lfs" / "objects")
-        self.write(f"version https://git-lfs.github.com/spec/v1\noid sha256:{'0' * 64}\nsize 12\n")
-        with unittest.mock.patch.dict(os.environ, {"GIT_LFS_SKIP_SMUDGE": "1"}):
-            self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        pointer = ["version https://git-lfs.github.com/spec/v1", f"oid sha256:{'0' * 64}", "size 12"]
+        # Git LFS also reads a pointer file with CRLF line ends, or with no
+        # line feed at the end.
+        for text in ("\n".join(pointer) + "\n", "\r\n".join(pointer) + "\r\n", "\n".join(pointer)):
+            with self.subTest(text=text):
+                self.write(text)
+                with unittest.mock.patch.dict(os.environ, {"GIT_LFS_SKIP_SMUDGE": "1"}):
+                    self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+
+    def test_changed_reads_text_like_a_git_lfs_pointer_as_text_for_another_filter(self) -> None:
+        # The filter is not Git LFS, so the text in HEAD is the text, also
+        # when it has the form of a pointer file.
+        self.git("init", "-q")
+        self.git("config", "filter.keep.smudge", "cat")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=keep\n")
+        self.commit(f"version https://git-lfs.github.com/spec/v1\noid sha256:{'0' * 64}\nsize 12\n")
+        self.write(LONG + "\n")
+        self.assertEqual(self.run_cli("--changed", str(self.path))[0], 0)
+        self.assertEqual(self.read(), WRAPPED + "\n")
 
     def test_changed_gives_the_lines_of_a_git_lfs_file_whose_text_starts_like_a_pointer(self) -> None:
         # The text starts with the first line of a pointer file, but it is

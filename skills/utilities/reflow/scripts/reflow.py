@@ -9912,8 +9912,9 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         # to the repository. A line of the file that a checkout writes in
         # another way, for example with no space at its end, is then not a
         # change. The third comparison, of ``checkout`` and the file, gives
-        # the line numbers of the file. ``git hash-object`` reads the path from ``folder``, and
-        # ``git cat-file`` reads it from the top of the work tree.
+        # the line numbers of the file. ``git hash-object`` reads the path
+        # from ``folder``, and ``git cat-file`` reads it from the top of the
+        # work tree.
         file = text.encode("utf-8")
         # A checkout stops with an error when a required filter has no
         # smudge command. When the filter is not required, ``git cat-file``
@@ -9923,9 +9924,11 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             git("config", "--get", f"filter.{driver}.{key}").stdout.strip() for key in ("smudge", "process")
         )
         options = ["-c", f"filter.{driver}.required=false"] if driver and not smudges else []
+        # Git LFS also reads a pointer file with CRLF line ends, or with no
+        # line feed at the end.
         pointer = re.compile(
-            rb"version https://git-lfs\.github\.com/spec/v1\n"
-            rb"(?:ext-\d-\S+ sha256:[0-9a-f]{64}\n)*oid sha256:[0-9a-f]{64}\nsize \d+\n"
+            rb"version https://git-lfs\.github\.com/spec/v1\r?\n"
+            rb"(?:ext-\d-\S+ sha256:[0-9a-f]{64}\r?\n)*oid sha256:[0-9a-f]{64}\r?\nsize \d+(?:\r?\n)?"
         )
 
         def lfs_text(raw: bytes) -> bytes:
@@ -9934,13 +9937,14 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             GIT_LFS_SKIP_SMUDGE or a setting skips its smudge step, as
             ``git lfs install --skip-smudge`` does. When the file in the
             work tree is a pointer file too, the pointer file is the text,
-            and Git LFS does not need the object. Otherwise
+            and Git LFS does not need the object. For a filter driver other
+            than ``lfs``, ``raw`` is the text. Otherwise
             ``git lfs smudge`` with no option and GIT_LFS_SKIP_SMUDGE=0
             gives the text, unless lfs.fetchinclude or lfs.fetchexclude
             leaves out the path from the top of the work tree. Then it gives
             the pointer file, as a checkout does. Without a smudge command,
             Git LFS is not set up, and the pointer file is the text."""
-            if not smudges or not pointer.fullmatch(raw) or pointer.fullmatch(file):
+            if driver != "lfs" or not smudges or not pointer.fullmatch(raw) or pointer.fullmatch(file):
                 return raw
             result = git("lfs", "smudge", "--", decode(new_path), data=raw, extra={"GIT_LFS_SKIP_SMUDGE": "0"})
             if result.returncode != 0:
