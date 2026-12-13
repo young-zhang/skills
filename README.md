@@ -21,18 +21,17 @@ installs the plugin from the GitHub URL.
 
 ### Claude Code
 
-Type these commands in a Claude Code session, not in the shell:
+Run these commands in the shell:
 
-```text
-/plugin marketplace add young-zhang/skills
+```sh
+claude plugin marketplace add young-zhang/skills
+claude plugin install yz@young-zhang-skills
 ```
 
-```text
-/plugin install yz@young-zhang-skills
-```
-
-Run `/reload-plugins` or start a new session. Then invoke a skill with its
-plugin prefix:
+Inside a session, `/plugin marketplace add young-zhang/skills` and
+`/plugin install yz@young-zhang-skills` do the same. Start a new session, or
+run `/reload-plugins` in a session that was open before the install. Then
+invoke a skill with its plugin prefix:
 
 ```text
 /yz:skill-name
