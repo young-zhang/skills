@@ -1,0 +1,1362 @@
+{
+  "client_protocol_version": "2025-06-18",
+  "discover": {
+    "error": {
+      "code": -32600,
+      "message": "Bad Request: Unsupported protocol version: 2026-07-28. Supported versions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25"
+    }
+  },
+  "initialize": {
+    "result": {
+      "capabilities": {
+        "experimental": {},
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        },
+        "logging": {},
+        "prompts": {
+          "listChanged": true
+        },
+        "tools": {
+          "listChanged": true
+        }
+      },
+      "instructions": "An MCP server for accessing bioRxiv and medRxiv preprint servers.\n\nThis server provides:\n- Tools: Search preprints, get preprint details, list subject categories\n- Prompts: Analyze preprint methodology and findings\n\nbioRxiv is a preprint server for biological sciences operated by Cold Spring\nHarbor Laboratory. It hosts research manuscripts that have NOT undergone peer\nreview. This server wraps the official bioRxiv API to provide structured access\nto preprint metadata, abstracts, and full-text PDFs.\n\nTOOL SELECTION GUIDE:\n\u2022 search_preprints: Find preprints by date range and/or subject category (no keyword, author, or full-text search) - primary discovery tool\n\u2022 get_preprint: Get full details for a specific preprint by DOI\n\u2022 get_categories: List available subject categories for filtering\n\u2022 search_published_preprints: Find preprints that have been formally published in journals\n\u2022 search_by_funder: Find preprints by funding source (NIH, etc.)\n\u2022 get_content_statistics: Submission statistics (new and revised preprints)\n\u2022 get_usage_statistics: Usage statistics (views and downloads)\n\nMULTI-TOOL WORKFLOWS:\nFor comprehensive literature analysis:\n1. Use search_preprints to find relevant preprints by date range and category\n2. Use get_preprint for detailed information on promising results\n3. Use search_published_preprints to check if preprints have been peer-reviewed and published\n4. Use search_by_funder to identify research funding patterns in a field\n\nFor tracking research trends:\n1. Use get_categories to identify relevant subject areas\n2. Use search_preprints with date filters for recent activity\n3. Use get_content_statistics to understand submission volumes\n",
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "biorxiv",
+        "version": "3.2.0"
+      }
+    }
+  },
+  "initialize_latest": {
+    "result": {
+      "protocolVersion": "2025-11-25"
+    }
+  },
+  "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "search_preprints",
+      "get_preprint",
+      "get_categories",
+      "search_published_preprints",
+      "search_by_funder",
+      "get_content_statistics",
+      "get_usage_statistics"
+    ]
+  ],
+  "tools": {
+    "result": {
+      "get_categories": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "Get Subject Categories"
+        },
+        "description": "List all 27 bioRxiv subject categories for filtering searches.\n\nWHEN TO USE:\n- Before search_preprints to see valid category values\n- To understand research area classifications\n\nRETURNS: Category names and API-compatible format (e.g., 'cancer biology' -> 'cancer_biology')\n\nFULL LIST: animal behavior and cognition, biochemistry, bioengineering, bioinformatics, biophysics, cancer biology, cell biology, clinical trials, developmental biology, ecology, epidemiology, evolutionary biology, genetics, genomics, immunology, microbiology, molecular biology, neuroscience, paleontology, pathology, pharmacology and toxicology, physiology, plant biology, scientific communication and education, synthetic biology, systems biology, zoology",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "get_categories",
+        "outputSchema": {
+          "description": "Response from get_categories tool.",
+          "properties": {
+            "categories": {
+              "description": "List of available subject categories",
+              "items": {
+                "description": "Information about a bioRxiv subject category.",
+                "properties": {
+                  "api_format": {
+                    "description": "Format used in API requests (underscored)",
+                    "type": "string"
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Brief description of the category"
+                  },
+                  "name": {
+                    "description": "Category name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "api_format"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if operation failed"
+            },
+            "success": {
+              "description": "Whether the operation was successful",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "success",
+            "categories"
+          ],
+          "type": "object"
+        },
+        "title": "Get Subject Categories"
+      },
+      "get_content_statistics": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Content Statistics"
+        },
+        "description": "Get bioRxiv submission statistics over time.\n\nWHEN TO USE:\n- Analyze bioRxiv growth trends\n- Track submission patterns (new vs revised papers)\n- Generate platform statistics reports\n\nRETURNS (per month/year): new_papers, revised_papers, new_authors, cumulative_papers, cumulative_authors, period (YYYY-MM or YYYY)\n\nINTERVALS: 'monthly' (default) or 'yearly'\n\nNOTE: Returns all historical data from bioRxiv inception to present",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "interval": {
+              "default": "monthly",
+              "description": "Statistics interval: 'monthly' or 'yearly'",
+              "enum": [
+                "monthly",
+                "yearly"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_content_statistics",
+        "outputSchema": {
+          "description": "Response from get_content_statistics tool (/sum endpoint).",
+          "properties": {
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if operation failed"
+            },
+            "results": {
+              "description": "List of content statistics records",
+              "items": {
+                "description": "Content summary statistics from /sum endpoint.",
+                "properties": {
+                  "month": {
+                    "description": "Month/year identifier",
+                    "type": "string"
+                  },
+                  "new_papers": {
+                    "description": "Number of new papers in this period",
+                    "type": "integer"
+                  },
+                  "new_papers_cumulative": {
+                    "description": "Cumulative count of new papers",
+                    "type": "integer"
+                  },
+                  "preprint_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Date reference"
+                  },
+                  "revised_papers": {
+                    "description": "Number of revised papers in this period",
+                    "type": "integer"
+                  },
+                  "revised_papers_cumulative": {
+                    "description": "Cumulative count of revised papers",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "month",
+                  "new_papers",
+                  "new_papers_cumulative",
+                  "revised_papers",
+                  "revised_papers_cumulative"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "success": {
+              "description": "Whether the operation was successful",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "success",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Get Content Statistics"
+      },
+      "get_preprint": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Preprint Details"
+        },
+        "description": "Get complete metadata for a specific preprint by DOI.\n\nWHEN TO USE:\n- You have a DOI and need full details\n- Need abstract, authors, PDF URL, funding info\n- Checking if preprint was published in a journal\n\nRETURNS: title, all authors, corresponding author + institution, full abstract, category, license, version, PDF URL, web URL, funding details, published DOI (if available)\n\nDOI FORMATS (all accepted):\n- '10.1101/2024.01.15.123456'\n- 'https://doi.org/10.1101/2024.01.15.123456'\n\nSERVERS:\n- 'biorxiv': For bioRxiv preprints (DOI contains biorxiv dates like 2024.01.15)\n- 'medrxiv': For medRxiv preprints\n\nIMPORTANT: Preprints are NOT peer-reviewed\n\nRELATED: search_preprints (find DOIs), search_published_preprints (find journal version)",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "doi": {
+              "description": "DOI of the preprint (e.g., '10.1101/2024.01.01.123456' or 'https://doi.org/10.1101/2024.01.01.123456')",
+              "type": "string"
+            },
+            "server": {
+              "default": "biorxiv",
+              "description": "Which server to query: 'biorxiv' or 'medrxiv'",
+              "enum": [
+                "biorxiv",
+                "medrxiv"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "doi"
+          ],
+          "type": "object"
+        },
+        "name": "get_preprint",
+        "outputSchema": {
+          "description": "Response from get_preprint tool.",
+          "properties": {
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if retrieval failed"
+            },
+            "preprint": {
+              "anyOf": [
+                {
+                  "description": "Full preprint details with complete metadata.",
+                  "properties": {
+                    "abstract": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Full abstract text"
+                    },
+                    "author_corresponding": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Corresponding author name"
+                    },
+                    "author_corresponding_institution": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Corresponding author's institution"
+                    },
+                    "authors": {
+                      "description": "Comma-separated list of all authors",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "Primary research category",
+                      "type": "string"
+                    },
+                    "date": {
+                      "description": "Publication date (YYYY-MM-DD)",
+                      "type": "string"
+                    },
+                    "doi": {
+                      "description": "Digital Object Identifier",
+                      "type": "string"
+                    },
+                    "funding": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "Funding information for a preprint.",
+                            "properties": {
+                              "award": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Award/grant number"
+                              },
+                              "id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Funder ID (e.g., ROR ID)"
+                              },
+                              "id_type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Type of funder ID (e.g., 'ror')"
+                              },
+                              "name": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Funder name"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Funding information (funder name, ID, award)"
+                    },
+                    "jatsxml": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "URL to JATS XML format"
+                    },
+                    "license": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Usage license. Common values: 'cc_by' (Attribution), 'cc_by_nc_nd' (Attribution-NonCommercial-NoDerivatives), 'cc_by_nc' (Attribution-NonCommercial), 'cc0' (Public Domain)"
+                    },
+                    "pdf_url": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "URL to PDF version"
+                    },
+                    "published_doi": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "DOI of peer-reviewed publication if available"
+                    },
+                    "server": {
+                      "description": "Source server (biorxiv or medrxiv)",
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Full preprint title",
+                      "type": "string"
+                    },
+                    "type": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Article type (e.g., 'new results')"
+                    },
+                    "version": {
+                      "description": "Version number",
+                      "type": "string"
+                    },
+                    "web_url": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "URL to web version"
+                    }
+                  },
+                  "required": [
+                    "doi",
+                    "title",
+                    "authors",
+                    "date",
+                    "version",
+                    "category",
+                    "server"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Full preprint details if found"
+            },
+            "success": {
+              "description": "Whether the retrieval was successful",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "success"
+          ],
+          "type": "object"
+        },
+        "title": "Get Preprint Details"
+      },
+      "get_usage_statistics": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Usage Statistics"
+        },
+        "description": "Get bioRxiv usage/engagement statistics over time.\n\nWHEN TO USE:\n- Analyze readership trends\n- Track engagement metrics (views, downloads)\n- Compare abstract vs full-text vs PDF engagement\n\nRETURNS (per month/year): abstract_views, full_text_views, pdf_downloads, cumulative_abstract, cumulative_full_text, cumulative_pdf, period (YYYY-MM or YYYY)\n\nINTERVALS: 'monthly' (default) or 'yearly'\n\nNOTE: Returns all historical data from bioRxiv inception to present",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "interval": {
+              "default": "monthly",
+              "description": "Statistics interval: 'monthly' or 'yearly'",
+              "enum": [
+                "monthly",
+                "yearly"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_usage_statistics",
+        "outputSchema": {
+          "description": "Response from get_usage_statistics tool (/usage endpoint).",
+          "properties": {
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if operation failed"
+            },
+            "results": {
+              "description": "List of usage statistics records",
+              "items": {
+                "description": "Usage summary statistics from /usage endpoint.",
+                "properties": {
+                  "abstract_cumulative": {
+                    "description": "Cumulative abstract views",
+                    "type": "integer"
+                  },
+                  "abstract_views": {
+                    "description": "Abstract views in this period",
+                    "type": "integer"
+                  },
+                  "full_text_cumulative": {
+                    "description": "Cumulative full text views",
+                    "type": "integer"
+                  },
+                  "full_text_views": {
+                    "description": "Full text views in this period",
+                    "type": "integer"
+                  },
+                  "month": {
+                    "description": "Month/year identifier",
+                    "type": "string"
+                  },
+                  "pdf_cumulative": {
+                    "description": "Cumulative PDF downloads",
+                    "type": "integer"
+                  },
+                  "pdf_downloads": {
+                    "description": "PDF downloads in this period",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "month",
+                  "abstract_views",
+                  "full_text_views",
+                  "pdf_downloads",
+                  "abstract_cumulative",
+                  "full_text_cumulative",
+                  "pdf_cumulative"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "success": {
+              "description": "Whether the operation was successful",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "success",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Get Usage Statistics"
+      },
+      "search_by_funder": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search by Funder"
+        },
+        "description": "Search for preprints funded by a specific organization using ROR ID.\n\nWHEN TO USE:\n- Track research output from specific funding bodies\n- Analyze funder-specific publication patterns\n- Monitor grant-funded research areas\n\nREQUIRES: funder_ror_id (9-character ROR ID)\n\nCOMMON FUNDER ROR IDS:\n- '01cwqze88' - NIH (National Institutes of Health)\n- '021nxhr62' - NSF (National Science Foundation)\n- '00k4n6c32' - European Commission\n- '029chgv08' - Wellcome Trust\n- '006w34k90' - HHMI (Howard Hughes Medical Institute)\n- '03x94j517' - MRC (Medical Research Council UK)\n- '00cwqg982' - BBSRC (Biotechnology and Biological Sciences Research Council UK)\n- '02qenvm24' - Chan Zuckerberg Initiative\n\nFind more ROR IDs at: https://ror.org/search\n\nRETURNS: DOI, title, authors, abstract preview, category (same as search_preprints)\n\nIMPORTANT: Date range required. Earliest date is 2025-04-10 (funder metadata inception)\n\nSERVERS: 'biorxiv' or 'medrxiv'",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "animal behavior and cognition",
+                    "biochemistry",
+                    "bioengineering",
+                    "bioinformatics",
+                    "biophysics",
+                    "cancer biology",
+                    "cell biology",
+                    "clinical trials",
+                    "developmental biology",
+                    "ecology",
+                    "epidemiology",
+                    "evolutionary biology",
+                    "genetics",
+                    "genomics",
+                    "immunology",
+                    "microbiology",
+                    "molecular biology",
+                    "neuroscience",
+                    "paleontology",
+                    "pathology",
+                    "pharmacology and toxicology",
+                    "physiology",
+                    "plant biology",
+                    "scientific communication and education",
+                    "synthetic biology",
+                    "systems biology",
+                    "zoology"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Subject category to filter by"
+            },
+            "cursor": {
+              "default": 0,
+              "description": "Pagination cursor (starts at 0)",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "date_from": {
+              "description": "Start date in YYYY-MM-DD format (must be >= 2025-04-10)",
+              "type": "string"
+            },
+            "date_to": {
+              "description": "End date in YYYY-MM-DD format",
+              "type": "string"
+            },
+            "funder_ror_id": {
+              "description": "Funder ROR ID (9-character string, e.g., '00k4n6c32' for European Commission)",
+              "type": "string"
+            },
+            "limit": {
+              "default": 10,
+              "description": "Maximum results to return (1-100)",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "server": {
+              "default": "biorxiv",
+              "description": "Which server to query: 'biorxiv' or 'medrxiv'",
+              "enum": [
+                "biorxiv",
+                "medrxiv"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "funder_ror_id",
+            "date_from",
+            "date_to"
+          ],
+          "type": "object"
+        },
+        "name": "search_by_funder",
+        "outputSchema": {
+          "description": "Response from search_preprints tool.",
+          "properties": {
+            "count": {
+              "description": "Number of results returned in this response",
+              "type": "integer"
+            },
+            "cursor": {
+              "description": "Current pagination cursor position",
+              "type": "integer"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if search failed"
+            },
+            "results": {
+              "description": "List of preprint summaries matching search criteria",
+              "items": {
+                "description": "Compact preprint summary for search results.",
+                "properties": {
+                  "abstract_preview": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "First 200 characters of abstract"
+                  },
+                  "authors": {
+                    "description": "Comma-separated list of author names",
+                    "type": "string"
+                  },
+                  "category": {
+                    "description": "Primary subject category",
+                    "type": "string"
+                  },
+                  "date": {
+                    "description": "Publication date (YYYY-MM-DD)",
+                    "type": "string"
+                  },
+                  "doi": {
+                    "description": "Digital Object Identifier (e.g., 10.1101/2024.01.01.123456)",
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "Preprint title",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "Version number (e.g., '1', '2')",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "doi",
+                  "title",
+                  "authors",
+                  "date",
+                  "category",
+                  "version"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "success": {
+              "description": "Whether the search was successful",
+              "type": "boolean"
+            },
+            "total": {
+              "description": "Total number of results available (use cursor for pagination)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "success",
+            "results",
+            "cursor",
+            "count",
+            "total"
+          ],
+          "type": "object"
+        },
+        "title": "Search by Funder"
+      },
+      "search_preprints": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Preprints"
+        },
+        "description": "Search bioRxiv/medRxiv preprints. Returns DOI, title, authors, abstract preview, category.\n\nWHEN TO USE:\n- Literature review and research discovery\n- Finding recent research in specific fields\n- Tracking new submissions by date or category\n\nSEARCH METHODS (use only ONE):\n- Date range: date_from + date_to (e.g., '2024-01-01' to '2024-06-30') - RECOMMENDED\n- Recent days: recent_days=30 (last 30 days)\n- Recent count: recent_count=50 (searches last ~90 days, returns up to 'limit' results)\n\nIMPORTANT: All searches use date ranges internally. recent_count searches a 90-day window.\nIf no search method specified, defaults to last 60 days.\n\nSERVERS:\n- 'biorxiv': Biological sciences (default)\n- 'medrxiv': Medical/health sciences\n\nCATEGORIES (27 available):\nbiochemistry, bioinformatics, cancer biology, cell biology, genetics, genomics, immunology, microbiology, molecular biology, neuroscience, and 17 more. Use get_categories tool for full list.\n\nLIMITATIONS:\n- NO keyword/text search - filter by category and date only\n- Results are NOT peer-reviewed preprints\n\nEXAMPLES:\n- Last 30 days of neuroscience: recent_days=30, category='neuroscience'\n- Cancer biology Q1 2024: date_from='2024-01-01', date_to='2024-03-31', category='cancer biology'\n\nPAGINATION: Use cursor for next page (cursor=100 for results 100-199)\n\nRELATED: get_preprint (full details by DOI), get_categories (list all categories)",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "animal behavior and cognition",
+                    "biochemistry",
+                    "bioengineering",
+                    "bioinformatics",
+                    "biophysics",
+                    "cancer biology",
+                    "cell biology",
+                    "clinical trials",
+                    "developmental biology",
+                    "ecology",
+                    "epidemiology",
+                    "evolutionary biology",
+                    "genetics",
+                    "genomics",
+                    "immunology",
+                    "microbiology",
+                    "molecular biology",
+                    "neuroscience",
+                    "paleontology",
+                    "pathology",
+                    "pharmacology and toxicology",
+                    "physiology",
+                    "plant biology",
+                    "scientific communication and education",
+                    "synthetic biology",
+                    "systems biology",
+                    "zoology"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Subject category to filter by"
+            },
+            "cursor": {
+              "default": 0,
+              "description": "Pagination cursor for retrieving additional results (starts at 0)",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "date_from": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Start date for search in YYYY-MM-DD format (e.g., '2024-01-01'). Use with date_to."
+            },
+            "date_to": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "End date for search in YYYY-MM-DD format (e.g., '2024-12-31'). Use with date_from."
+            },
+            "limit": {
+              "default": 10,
+              "description": "Maximum number of results to return (1-100)",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "recent_count": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Search last ~90 days, limit results to N (e.g., 50). Use 'limit' for actual result count."
+            },
+            "recent_days": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Get preprints from last N days (e.g., 30). Alternative to date range."
+            },
+            "server": {
+              "default": "biorxiv",
+              "description": "Which server to query: 'biorxiv' (biological sciences) or 'medrxiv' (medical sciences)",
+              "enum": [
+                "biorxiv",
+                "medrxiv"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_preprints",
+        "outputSchema": {
+          "description": "Response from search_preprints tool.",
+          "properties": {
+            "count": {
+              "description": "Number of results returned in this response",
+              "type": "integer"
+            },
+            "cursor": {
+              "description": "Current pagination cursor position",
+              "type": "integer"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if search failed"
+            },
+            "results": {
+              "description": "List of preprint summaries matching search criteria",
+              "items": {
+                "description": "Compact preprint summary for search results.",
+                "properties": {
+                  "abstract_preview": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "First 200 characters of abstract"
+                  },
+                  "authors": {
+                    "description": "Comma-separated list of author names",
+                    "type": "string"
+                  },
+                  "category": {
+                    "description": "Primary subject category",
+                    "type": "string"
+                  },
+                  "date": {
+                    "description": "Publication date (YYYY-MM-DD)",
+                    "type": "string"
+                  },
+                  "doi": {
+                    "description": "Digital Object Identifier (e.g., 10.1101/2024.01.01.123456)",
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "Preprint title",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "Version number (e.g., '1', '2')",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "doi",
+                  "title",
+                  "authors",
+                  "date",
+                  "category",
+                  "version"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "success": {
+              "description": "Whether the search was successful",
+              "type": "boolean"
+            },
+            "total": {
+              "description": "Total number of results available (use cursor for pagination)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "success",
+            "results",
+            "cursor",
+            "count",
+            "total"
+          ],
+          "type": "object"
+        },
+        "title": "Search Preprints"
+      },
+      "search_published_preprints": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Published Preprints"
+        },
+        "description": "Find preprints that have been published in peer-reviewed journals.\n\nWHEN TO USE:\n- Track which preprints became journal articles\n- Find the peer-reviewed version of a preprint\n- Analyze preprint-to-publication patterns\n- Filter articles by whether they were published by a specific journal\n\nSEARCH METHODS (use only ONE):\n- Date range: date_from + date_to\n- Recent count: recent_count=50\n- Recent days: recent_days=30\n\nFILTERS:\n- include_details: True for full metadata (slower), False for summary (faster)\n- publisher: Filter by DOI prefix (e.g., '10.1038' for Nature) - see below\n\nCOMMON PUBLISHER PREFIXES:\n- '10.1038' - Nature Publishing Group\n- '10.1126' - Science/AAAS\n- '10.1016' - Elsevier\n- '10.1371' - PLOS\n- '10.7554' - eLife\n- '10.1073' - PNAS\n\nEXAMPLE: Find recently published medRxiv papers: server='medrxiv', recent_days=30",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "default": 0,
+              "description": "Pagination cursor (starts at 0)",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "date_from": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Start date in YYYY-MM-DD format. Use with date_to."
+            },
+            "date_to": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "End date in YYYY-MM-DD format. Use with date_from."
+            },
+            "include_details": {
+              "default": true,
+              "description": "If True, returns full metadata (authors, abstract). If False, returns summary only.",
+              "type": "boolean"
+            },
+            "limit": {
+              "default": 10,
+              "description": "Maximum results to return (1-100)",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "publisher": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by publisher DOI prefix (e.g., '10.1038'). If provided, searches a specific publisher endpoint."
+            },
+            "recent_count": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Get N most recent published articles (e.g., 50)."
+            },
+            "recent_days": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Get published articles from last N days (e.g., 30)."
+            },
+            "server": {
+              "default": "biorxiv",
+              "description": "Which preprint server(s) to search: 'biorxiv' or 'medrxiv'. Default: 'biorxiv'",
+              "enum": [
+                "biorxiv",
+                "medrxiv"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_published_preprints",
+        "outputSchema": {
+          "description": "Response from search_published_preprints tool (/pubs endpoint).",
+          "properties": {
+            "count": {
+              "description": "Number of results returned in this response",
+              "type": "integer"
+            },
+            "cursor": {
+              "description": "Current pagination cursor position",
+              "type": "integer"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Error message if search failed"
+            },
+            "results": {
+              "description": "List of published articles",
+              "items": {
+                "description": "Published article detail from /pubs endpoint.",
+                "properties": {
+                  "biorxiv_doi": {
+                    "description": "bioRxiv/medRxiv DOI",
+                    "type": "string"
+                  },
+                  "preprint_abstract": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Abstract text"
+                  },
+                  "preprint_author_corresponding": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Corresponding author name"
+                  },
+                  "preprint_author_corresponding_institution": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Corresponding author institution"
+                  },
+                  "preprint_authors": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Comma-separated list of authors"
+                  },
+                  "preprint_category": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Subject category"
+                  },
+                  "preprint_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Preprint publication date (YYYY-MM-DD)"
+                  },
+                  "preprint_platform": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Preprint platform (biorxiv or medrxiv)"
+                  },
+                  "preprint_title": {
+                    "description": "Title of the preprint",
+                    "type": "string"
+                  },
+                  "published_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Journal publication date (YYYY-MM-DD)"
+                  },
+                  "published_doi": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Published journal DOI"
+                  },
+                  "published_journal": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the publishing journal"
+                  }
+                },
+                "required": [
+                  "biorxiv_doi",
+                  "preprint_title"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "success": {
+              "description": "Whether the search was successful",
+              "type": "boolean"
+            },
+            "total": {
+              "description": "Total number of results available",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "success",
+            "results",
+            "cursor",
+            "count",
+            "total"
+          ],
+          "type": "object"
+        },
+        "title": "Search Published Preprints"
+      }
+    }
+  },
+  "url": "https://hcls.mcp.claude.com/biorxiv/mcp"
+}

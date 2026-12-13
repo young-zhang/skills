@@ -1,0 +1,2616 @@
+{
+  "client_protocol_version": "2025-06-18",
+  "discover": {
+    "error": {
+      "code": -32600,
+      "message": "Bad Request: Unsupported protocol version: 2026-07-28. Supported versions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25"
+    }
+  },
+  "initialize": {
+    "result": {
+      "capabilities": {
+        "experimental": {},
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        },
+        "logging": {},
+        "tools": {
+          "listChanged": true
+        }
+      },
+      "instructions": "An MCP server for accessing ClinicalTrials.gov API v2.\n\nThis server provides:\n- Tools: Search trials by condition, intervention, location, sponsor, status, and eligibility\n- Data Access: Comprehensive clinical trial data from the NIH/NLM registry\n\nClinicalTrials.gov is the NIH/NLM registry of FDA-regulated clinical studies worldwide.\nThis server enables:\n- Competitive intelligence and pipeline analysis\n- Patient recruitment strategies and trial matching\n- Investigator site selection and network building\n- Protocol design research and endpoint analysis\n- Evidence generation for payer negotiations and market access\n\nTOOL SELECTION GUIDE:\n\u2022 search_trials: Primary tool for finding trials by condition, intervention, location, or status\n\u2022 get_trial_details: Deep dive into a specific trial's protocol, endpoints, and locations\n\u2022 search_by_sponsor: Company/institution pipeline analysis and competitive intelligence\n\u2022 search_investigators: Find principal investigators and research sites - essential for investigator verification\n\u2022 analyze_endpoints: Systematic endpoint comparison across trials - use for protocol design and benchmark analysis\n\u2022 search_by_eligibility: Match patients to trials based on demographic and clinical criteria\n\nMULTI-TOOL WORKFLOWS:\nFor comprehensive trial analysis, combine multiple tools:\n1. Start with search_trials to find relevant trials by condition/intervention\n2. Use get_trial_details for each trial requiring deeper analysis\n3. Use analyze_endpoints to systematically compare outcome measures across similar trials\n4. Use search_investigators to identify key opinion leaders and active research sites\n\nFor investigator verification:\n1. Use search_investigators with condition and location to find PIs\n2. Extract investigator names from results\n\nUse this server to access comprehensive data on clinical trials including study design,\neligibility criteria, enrollment information, outcome measures, locations, and any posted\ncounts of deaths and serious adverse events.",
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "clinical_trials",
+        "version": "3.2.0"
+      }
+    }
+  },
+  "initialize_latest": {
+    "result": {
+      "protocolVersion": "2025-11-25"
+    }
+  },
+  "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "search_trials",
+      "get_trial_details",
+      "search_by_sponsor",
+      "search_investigators",
+      "analyze_endpoints",
+      "search_by_eligibility"
+    ]
+  ],
+  "tools": {
+    "result": {
+      "analyze_endpoints": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Analyze Trial Endpoints"
+        },
+        "description": "Analyze primary and secondary outcome measures (endpoints) from clinical trials.\n\nMODES (provide ONLY nct_id OR condition, not both):\n1. Single Trial: Provide nct_id ONLY to analyze one specific trial's endpoints\n2. Aggregate: Provide condition ONLY to analyze patterns across multiple trials\nIf both provided, nct_id takes precedence (single trial mode).\n\nSINGLE TRIAL MODE (nct_id):\n- Returns all endpoints for the specified trial\n- Useful for understanding specific trial design\n- Example: nct_id='NCT03661411'\n\nAGGREGATE MODE (condition):\n- Analyzes endpoints across many trials in a therapeutic area\n- Identifies common endpoint patterns and measures\n- Useful for protocol design and competitive analysis\n- Example: condition='diabetes', phase=['PHASE3']\n\nWHAT THIS RETURNS:\n- List of primary endpoints (main efficacy measures)\n- List of secondary endpoints (additional outcomes)\n- List of other endpoints (exploratory outcomes)\n- Most common measures across analyzed trials\n- Timeframes for each endpoint measurement\n\nEXAMPLES:\n- Single trial: nct_id='NCT03661411'\n- Phase 3 cancer endpoints: condition='cancer', phase=['PHASE3']\n- Recent diabetes outcomes: condition='diabetes', start_date_after='2022-01-01'",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Disease or therapeutic area for aggregate analysis. Examples: 'diabetes', 'Alzheimer', 'breast cancer', 'heart failure'. Required for aggregate analysis, optional if nct_id is provided."
+            },
+            "nct_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "NCT ID for single trial analysis. Example: 'NCT03661411'. If provided, analyzes only this trial's endpoints. Either nct_id or condition must be provided."
+            },
+            "page_size": {
+              "default": 50,
+              "description": "Number of trials to analyze. Default 50. Use 100-200 for comprehensive analysis, 20-30 for quick overview. More trials = more representative but slower.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "EARLY_PHASE1",
+                      "PHASE1",
+                      "PHASE2",
+                      "PHASE3",
+                      "PHASE4",
+                      "NA"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by trial phase. Endpoints often differ by phase:\n- PHASE1/PHASE2: Often safety endpoints, biomarkers\n- PHASE3: Pivotal efficacy endpoints (most relevant for regulatory)\n- PHASE4: Real-world outcomes\nExample: ['PHASE3'] for registration-quality endpoints"
+            },
+            "start_date_after": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Only analyze trials started after this date. Format: YYYY-MM-DD. Useful for seeing modern/recent endpoint trends. Example: '2020-01-01' for trials from 2020 onwards."
+            }
+          },
+          "type": "object"
+        },
+        "name": "analyze_endpoints",
+        "outputSchema": {
+          "description": "Response with aggregated endpoint/outcome measure information.",
+          "properties": {
+            "common_measures": {
+              "description": "Most commonly used outcome measures",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Condition searched if aggregate analysis"
+            },
+            "nct_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "NCT ID if single trial analysis, None for aggregate analysis"
+            },
+            "other_endpoints": {
+              "default": [],
+              "description": "Other outcome measures from analyzed trials - exploratory endpoints",
+              "items": {
+                "description": "Information about a trial outcome measure/endpoint.",
+                "properties": {
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Detailed description of how the outcome will be measured and assessed"
+                  },
+                  "measure": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the outcome measure (e.g., 'Overall Survival', 'Change in HbA1c from Baseline', 'Progression-Free Survival')"
+                  },
+                  "time_frame": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Time frame for measuring the outcome (e.g., '12 weeks', 'Up to 5 years', 'From baseline to week 24')"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Classification of the endpoint. Values: PRIMARY (main outcome the trial is designed to measure), SECONDARY (additional outcomes of interest), OTHER (exploratory endpoints)"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "primary_endpoints": {
+              "description": "Primary outcome measures from analyzed trials",
+              "items": {
+                "description": "Information about a trial outcome measure/endpoint.",
+                "properties": {
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Detailed description of how the outcome will be measured and assessed"
+                  },
+                  "measure": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the outcome measure (e.g., 'Overall Survival', 'Change in HbA1c from Baseline', 'Progression-Free Survival')"
+                  },
+                  "time_frame": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Time frame for measuring the outcome (e.g., '12 weeks', 'Up to 5 years', 'From baseline to week 24')"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Classification of the endpoint. Values: PRIMARY (main outcome the trial is designed to measure), SECONDARY (additional outcomes of interest), OTHER (exploratory endpoints)"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "secondary_endpoints": {
+              "description": "Secondary outcome measures from analyzed trials",
+              "items": {
+                "description": "Information about a trial outcome measure/endpoint.",
+                "properties": {
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Detailed description of how the outcome will be measured and assessed"
+                  },
+                  "measure": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the outcome measure (e.g., 'Overall Survival', 'Change in HbA1c from Baseline', 'Progression-Free Survival')"
+                  },
+                  "time_frame": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Time frame for measuring the outcome (e.g., '12 weeks', 'Up to 5 years', 'From baseline to week 24')"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Classification of the endpoint. Values: PRIMARY (main outcome the trial is designed to measure), SECONDARY (additional outcomes of interest), OTHER (exploratory endpoints)"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "trials_analyzed": {
+              "description": "Number of trials analyzed",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "trials_analyzed",
+            "primary_endpoints",
+            "secondary_endpoints",
+            "common_measures"
+          ],
+          "type": "object"
+        },
+        "title": "Analyze Trial Endpoints"
+      },
+      "get_trial_details": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true,
+          "title": "Get Trial Details"
+        },
+        "description": "Get comprehensive details for a specific clinical trial using its NCT ID.\n\nWHEN TO USE:\n- User provides a specific NCT ID (e.g., 'Tell me about NCT04567890')\n- Need full eligibility criteria, endpoints, or locations for a specific trial\n- Following up on a trial found via search_trials\n- Answering detailed questions about a known trial\n- Verifying patient eligibility for a specific trial\n\nUSE search_trials INSTEAD FOR:\n- Finding trials (this tool requires knowing the NCT ID)\n- Browsing trials by condition/intervention/sponsor\n\nWHAT THIS RETURNS:\n- Full eligibility criteria (inclusion/exclusion)\n- Study design and methodology\n- Primary, secondary, and other endpoints with timeframes\n- All study locations with contact info\n- Sponsor and collaborator details\n- Study dates and enrollment numbers\n- Results link if trial has published results\n\nNCT ID FORMAT: 'NCT' followed by 8 digits (e.g., NCT04567890, NCT00001234)",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "nct_id": {
+              "description": "NCT identifier for the clinical trial. Format: 'NCT' + 8 digits. Examples: 'NCT04567890', 'NCT00001234'. If user provides just the number, prepend 'NCT'. Case-insensitive.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "nct_id"
+          ],
+          "type": "object"
+        },
+        "name": "get_trial_details",
+        "outputSchema": {
+          "description": "Response with comprehensive trial details.",
+          "properties": {
+            "found": {
+              "description": "Whether the trial was found",
+              "type": "boolean"
+            },
+            "trial": {
+              "anyOf": [
+                {
+                  "description": "Comprehensive trial information.",
+                  "properties": {
+                    "acronym": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Study acronym - short identifier for the trial (e.g., 'KEYNOTE-522', 'CheckMate 9LA')"
+                    },
+                    "adverse_events": {
+                      "anyOf": [
+                        {
+                          "description": "Deaths and serious adverse events from a trial's posted results.",
+                          "properties": {
+                            "deaths_comment": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "The record's comment on its counts of deaths"
+                            },
+                            "description": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "How events were counted, such as a limit to those related to treatment"
+                            },
+                            "groups": {
+                              "description": "Counts for each group",
+                              "items": {
+                                "description": "Deaths and serious adverse events in one group of participants.",
+                                "properties": {
+                                  "deaths_counted_among": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null,
+                                    "description": "Participants among whom deaths were counted"
+                                  },
+                                  "deaths_from_any_cause": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null,
+                                    "description": "Participants who died of any cause. Null means not reported, not zero."
+                                  },
+                                  "description": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null,
+                                    "description": "Details of the group, such as what it received"
+                                  },
+                                  "participants_with_serious_events": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null,
+                                    "description": "Participants with a serious adverse event. Null means not reported, not zero."
+                                  },
+                                  "serious_events_counted_among": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null,
+                                    "description": "Participants among whom serious adverse events were counted"
+                                  },
+                                  "title": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null,
+                                    "description": "Name of the group"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "time_frame": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Period over which events were collected"
+                            }
+                          },
+                          "required": [
+                            "groups"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Deaths and serious adverse events in each group. Null if the record has no such results."
+                    },
+                    "arms": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "A group of participants and what it receives.",
+                            "properties": {
+                              "description": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Details of the group, such as the dose and how it changes, or who is in the group"
+                              },
+                              "interventions": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Interventions the group receives (e.g., ['Drug: Metformin'])"
+                              },
+                              "label": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Name of the group"
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Role of the group (e.g., 'EXPERIMENTAL', 'PLACEBO_COMPARATOR')"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Groups of participants and what each receives"
+                    },
+                    "brief_summary": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Brief summary of the study purpose and design in plain language"
+                    },
+                    "brief_title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Brief title - shorter, more accessible version of the study title"
+                    },
+                    "collaborators": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "List of collaborating organizations providing support (e.g., ['NIH', 'FDA'])"
+                    },
+                    "completion_date": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Date when all study activities are expected to complete (including follow-up)"
+                    },
+                    "conditions": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Medical conditions or diseases being studied (e.g., ['Breast Cancer', 'HER2-positive'])"
+                    },
+                    "detailed_description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Extended description with additional study details, rationale, and methodology"
+                    },
+                    "eligibility_criteria": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Full text of inclusion and exclusion criteria for participant enrollment"
+                    },
+                    "enrollment": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Target or actual number of participants to enroll in the study"
+                    },
+                    "has_results": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Whether study results have been posted on ClinicalTrials.gov"
+                    },
+                    "healthy_volunteers": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Whether healthy volunteers can participate. Values: 'Yes', 'No'"
+                    },
+                    "intervention_details": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "An intervention as the trial's record describes it.",
+                            "properties": {
+                              "description": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Details of the intervention, such as the dose and how it changes"
+                              },
+                              "name": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Name of the intervention"
+                              },
+                              "other_names": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Other names, such as a former code name. Other trials may use them."
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Kind of intervention (e.g., 'DRUG', 'DEVICE')"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Description and other names of each intervention"
+                    },
+                    "interventions": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Interventions or treatments being tested with type prefix (e.g., ['Drug: Pembrolizumab', 'Procedure: Surgery'])"
+                    },
+                    "locations": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "Information about a study location/facility.",
+                            "properties": {
+                              "city": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "City where the facility is located (e.g., 'Rochester', 'Baltimore')"
+                              },
+                              "contacts": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Names of site contacts for participant inquiries (e.g., ['Dr. Jane Smith', 'Study Coordinator John Doe'])"
+                              },
+                              "country": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Country where the facility is located (e.g., 'United States', 'Germany')"
+                              },
+                              "facility": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Name of the clinical site or institution (e.g., 'Mayo Clinic', 'Johns Hopkins Hospital')"
+                              },
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "State or province where the facility is located (e.g., 'Minnesota', 'Maryland')"
+                              },
+                              "status": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Recruitment status at this specific location. Values: NOT_YET_RECRUITING, RECRUITING, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                              },
+                              "zip": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Postal/ZIP code of the facility location"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "List of clinical sites where the study is being conducted"
+                    },
+                    "maximum_age": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Maximum age requirement for eligibility (e.g., '75 Years', 'N/A' for no limit)"
+                    },
+                    "minimum_age": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Minimum age requirement for eligibility (e.g., '18 Years', '6 Months')"
+                    },
+                    "nct_id": {
+                      "description": "NCT identifier - unique ClinicalTrials.gov ID (e.g., 'NCT04567890')",
+                      "type": "string"
+                    },
+                    "other_outcomes": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "Information about a trial outcome measure/endpoint.",
+                            "properties": {
+                              "description": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Detailed description of how the outcome will be measured and assessed"
+                              },
+                              "measure": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Name of the outcome measure (e.g., 'Overall Survival', 'Change in HbA1c from Baseline', 'Progression-Free Survival')"
+                              },
+                              "time_frame": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Time frame for measuring the outcome (e.g., '12 weeks', 'Up to 5 years', 'From baseline to week 24')"
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Classification of the endpoint. Values: PRIMARY (main outcome the trial is designed to measure), SECONDARY (additional outcomes of interest), OTHER (exploratory endpoints)"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "List of other outcome measures - exploratory or additional endpoints beyond primary/secondary"
+                    },
+                    "phase": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Study phases. Values: EARLY_PHASE1, PHASE1, PHASE2, PHASE3, PHASE4, NA. A trial can span multiple phases"
+                    },
+                    "primary_completion_date": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Date when primary outcome data collection is expected to complete"
+                    },
+                    "primary_outcomes": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "Information about a trial outcome measure/endpoint.",
+                            "properties": {
+                              "description": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Detailed description of how the outcome will be measured and assessed"
+                              },
+                              "measure": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Name of the outcome measure (e.g., 'Overall Survival', 'Change in HbA1c from Baseline', 'Progression-Free Survival')"
+                              },
+                              "time_frame": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Time frame for measuring the outcome (e.g., '12 weeks', 'Up to 5 years', 'From baseline to week 24')"
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Classification of the endpoint. Values: PRIMARY (main outcome the trial is designed to measure), SECONDARY (additional outcomes of interest), OTHER (exploratory endpoints)"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "List of primary outcome measures - the main endpoints the study is designed to evaluate"
+                    },
+                    "secondary_outcomes": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "Information about a trial outcome measure/endpoint.",
+                            "properties": {
+                              "description": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Detailed description of how the outcome will be measured and assessed"
+                              },
+                              "measure": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Name of the outcome measure (e.g., 'Overall Survival', 'Change in HbA1c from Baseline', 'Progression-Free Survival')"
+                              },
+                              "time_frame": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Time frame for measuring the outcome (e.g., '12 weeks', 'Up to 5 years', 'From baseline to week 24')"
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Classification of the endpoint. Values: PRIMARY (main outcome the trial is designed to measure), SECONDARY (additional outcomes of interest), OTHER (exploratory endpoints)"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "List of secondary outcome measures - additional endpoints of interest"
+                    },
+                    "sex": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Sex eligibility requirement. Values: ALL, MALE, FEMALE"
+                    },
+                    "sponsor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Lead sponsor organization responsible for the trial (e.g., 'Merck Sharp & Dohme LLC')"
+                    },
+                    "start_date": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Date when the study began or is expected to begin (YYYY-MM-DD or 'Month YYYY')"
+                    },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                    },
+                    "study_type": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Type of study. Values: INTERVENTIONAL, OBSERVATIONAL, EXPANDED_ACCESS"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Official title - full scientific title as registered on ClinicalTrials.gov"
+                    },
+                    "url": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Direct URL to the study record on ClinicalTrials.gov"
+                    },
+                    "why_stopped": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Why the study was terminated, withdrawn or suspended, as written by whoever registered it. Null when the record doesn't give a reason"
+                    }
+                  },
+                  "required": [
+                    "nct_id"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Detailed trial information"
+            }
+          },
+          "required": [
+            "found"
+          ],
+          "type": "object"
+        },
+        "title": "Get Trial Details"
+      },
+      "search_by_eligibility": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search by Eligibility Criteria"
+        },
+        "description": "Find clinical trials matching specific patient eligibility criteria. Use this for patient-trial matching and finding trials a specific patient might qualify for.\n\nDEFAULT STATUS: Only searches RECRUITING trials. To include completed, upcoming, or all trials, explicitly set the status parameter.\n\nWHEN TO USE:\n- Patient matching: 'Find trials for a 65-year-old female with diabetes'\n- Specific criteria: 'Trials requiring HbA1c > 8%' or 'BRCA positive trials'\n- Age-restricted searches: 'Pediatric cancer trials' or 'Trials for elderly patients'\n- Finding trials by inclusion/exclusion criteria\n\nUSE search_trials FOR:\n- General disease/condition searches\n- When patient demographics don't matter\n\nELIGIBILITY KEYWORDS TIPS:\n- Use medical abbreviations: 'ECOG', 'HbA1c', 'BMI', 'eGFR'\n- Search criteria text: 'prior chemotherapy', 'treatment naive'\n- Biomarkers: 'BRCA mutation', 'HER2 positive', 'PD-L1'\n- Lab values: 'creatinine', 'ALT', 'bilirubin'\n\n- ICD-10 codes indicate specific subtypes (E10.x=Type 1, E11.x=Type 2, etc.)\n- Disease subtypes matter: Type 1 vs Type 2 diabetes, HER2+ vs HER2- cancer, etc.\nEXAMPLES:\n- '65yo diabetic patient' -> condition='diabetes', min_age='18 Years', max_age='70 Years'\n- 'Breast cancer with BRCA' -> condition='breast cancer', eligibility_keywords='BRCA'\n- 'Recruiting trials for men with prostate cancer' -> condition='prostate cancer', sex='MALE'",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Primary medical condition for the patient. Optional. Examples: 'diabetes', 'breast cancer', 'Alzheimer', 'heart failure'. Can be omitted if searching by other eligibility criteria only."
+            },
+            "eligibility_keywords": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Keywords to search in inclusion/exclusion criteria text. Examples: 'HbA1c > 8', 'BRCA mutation', 'ECOG 0-1', 'treatment naive', 'prior chemotherapy'. Searches the full eligibility criteria text for these terms."
+            },
+            "max_age": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Patient's age (upper bound for matching). Format: 'X Years' or 'X Months'. Examples: '75 Years', '12 Years'. Finds trials where the trial's MaximumAge requirement is at or above this value, meaning the patient meets the maximum age requirement."
+            },
+            "min_age": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Patient's age (lower bound for matching). Format: 'X Years' or 'X Months'. Examples: '18 Years', '65 Years', '6 Months'. Finds trials where the trial's MinimumAge requirement is at or below this value, meaning the patient meets the minimum age requirement."
+            },
+            "page_size": {
+              "default": 10,
+              "description": "Results per page. Default 10.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Pagination token from previous response."
+            },
+            "sex": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ALL",
+                    "MALE",
+                    "FEMALE"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Patient's sex for eligibility matching:\n- MALE: Find trials accepting male patients\n- FEMALE: Find trials accepting female patients\n- ALL: No sex restriction (default behavior if not specified)"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "NOT_YET_RECRUITING",
+                      "RECRUITING",
+                      "ENROLLING_BY_INVITATION",
+                      "ACTIVE_NOT_RECRUITING",
+                      "COMPLETED",
+                      "SUSPENDED",
+                      "TERMINATED",
+                      "WITHDRAWN",
+                      "AVAILABLE",
+                      "NO_LONGER_AVAILABLE",
+                      "TEMPORARILY_NOT_AVAILABLE",
+                      "APPROVED_FOR_MARKETING",
+                      "WITHHELD",
+                      "UNKNOWN"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 14,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Trial recruitment status. Defaults to ['RECRUITING'] if not specified. For patient matching, usually want RECRUITING trials only. Add NOT_YET_RECRUITING to include upcoming trials."
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_by_eligibility",
+        "outputSchema": {
+          "description": "Response from trial search operations.",
+          "properties": {
+            "count": {
+              "description": "Number of trials returned in this response",
+              "type": "integer"
+            },
+            "items": {
+              "description": "List of trial summaries",
+              "items": {
+                "description": "Compact trial summary for search results.",
+                "properties": {
+                  "conditions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Medical conditions or diseases being studied (e.g., ['Type 2 Diabetes', 'Obesity'])"
+                  },
+                  "enrollment": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target number of participants to enroll in the study"
+                  },
+                  "interventions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Interventions or treatments being tested (e.g., ['Drug: Metformin', 'Procedure: Bariatric Surgery'])"
+                  },
+                  "locations_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Total number of study sites/facilities where the trial is conducted"
+                  },
+                  "nct_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "NCT identifier - unique ClinicalTrials.gov ID (e.g., 'NCT04567890')"
+                  },
+                  "phase": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Study phases. Values: EARLY_PHASE1, PHASE1, PHASE2, PHASE3, PHASE4, NA. A trial can span multiple phases (e.g., ['PHASE1', 'PHASE2'])"
+                  },
+                  "primary_completion_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Expected date when primary outcome measures will be collected for all participants"
+                  },
+                  "sponsor": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Lead sponsor organization name (e.g., 'Pfizer', 'National Cancer Institute')"
+                  },
+                  "start_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Study start date in YYYY-MM-DD format or 'Month YYYY' format"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                  },
+                  "study_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of study. Values: INTERVENTIONAL (tests treatments), OBSERVATIONAL (observes outcomes without intervention), EXPANDED_ACCESS (provides access outside trials)"
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Official title of the study - full scientific title as registered"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "next_page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token to retrieve the next page of results"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Total number of matching trials (only if count_total=true)"
+            }
+          },
+          "required": [
+            "count",
+            "items"
+          ],
+          "type": "object"
+        },
+        "title": "Search by Eligibility Criteria"
+      },
+      "search_by_sponsor": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Trials by Sponsor"
+        },
+        "description": "Find all clinical trials sponsored by a specific company or organization.\nFunctionally equivalent to search_trials(sponsor=...).\n\nWHEN TO USE:\n- Questions about a company's pipeline (e.g., 'What is Pfizer working on?')\n- Competitive intelligence (e.g., 'What cancer drugs is Novartis developing?')\n- Tracking pharma company portfolios and development programs\n- Finding trials from academic institutions (e.g., 'Mayo Clinic', 'NIH')\n\nUSE search_trials INSTEAD FOR:\n- Disease-focused searches where sponsor doesn't matter\n- Finding trials by treatment name rather than sponsor\n\nEXAMPLES:\n- 'Pfizer Phase 3 trials' -> sponsor_name='Pfizer', phase=['PHASE3']\n- 'Moderna COVID vaccines' -> sponsor_name='Moderna', condition='COVID-19'\n- 'Active Merck oncology trials' -> sponsor_name='Merck', condition='cancer', status=['RECRUITING']\n\nTIPS:\n- Partial names work: 'Pfizer' matches 'Pfizer Inc', 'Pfizer Pharmaceuticals'\n- Set count_total=true to get total number of trials by sponsor\n- Combine with phase filter to see early vs late stage pipeline",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by disease/condition to focus on a therapeutic area. Examples: 'cancer', 'diabetes', 'COVID-19', 'Alzheimer'. Useful for questions like 'What is Pfizer doing in oncology?'"
+            },
+            "count_total": {
+              "default": false,
+              "description": "Set true to get total count. Useful for 'How many trials does X sponsor?'",
+              "type": "boolean"
+            },
+            "page_size": {
+              "default": 10,
+              "description": "Results per page. Use 50-100 for comprehensive pipeline analysis.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Pagination token from previous response to get next page."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "EARLY_PHASE1",
+                      "PHASE1",
+                      "PHASE2",
+                      "PHASE3",
+                      "PHASE4",
+                      "NA"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by development phase to analyze pipeline maturity:\n- PHASE1: Early development, safety focus\n- PHASE2: Mid-stage, efficacy testing\n- PHASE3: Late-stage, large trials before approval\n- PHASE4: Post-approval studies\nSelect multiple for broader view: ['PHASE2', 'PHASE3']"
+            },
+            "sponsor_name": {
+              "description": "Company or organization name. Examples: 'Pfizer', 'Moderna', 'Novartis', 'NIH', 'Mayo Clinic'. Partial matches work (e.g., 'Pfizer' finds 'Pfizer Inc' and 'Pfizer Pharmaceuticals').",
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "NOT_YET_RECRUITING",
+                      "RECRUITING",
+                      "ENROLLING_BY_INVITATION",
+                      "ACTIVE_NOT_RECRUITING",
+                      "COMPLETED",
+                      "SUSPENDED",
+                      "TERMINATED",
+                      "WITHDRAWN",
+                      "AVAILABLE",
+                      "NO_LONGER_AVAILABLE",
+                      "TEMPORARILY_NOT_AVAILABLE",
+                      "APPROVED_FOR_MARKETING",
+                      "WITHHELD",
+                      "UNKNOWN"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 14,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by trial status:\n- RECRUITING: Currently enrolling (active development)\n- COMPLETED: Finished trials (historical data)\n- ACTIVE_NOT_RECRUITING: Ongoing but closed to enrollment\n- TERMINATED: Stopped early (may indicate issues)"
+            }
+          },
+          "required": [
+            "sponsor_name"
+          ],
+          "type": "object"
+        },
+        "name": "search_by_sponsor",
+        "outputSchema": {
+          "description": "Response from trial search operations.",
+          "properties": {
+            "count": {
+              "description": "Number of trials returned in this response",
+              "type": "integer"
+            },
+            "items": {
+              "description": "List of trial summaries",
+              "items": {
+                "description": "Compact trial summary for search results.",
+                "properties": {
+                  "conditions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Medical conditions or diseases being studied (e.g., ['Type 2 Diabetes', 'Obesity'])"
+                  },
+                  "enrollment": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target number of participants to enroll in the study"
+                  },
+                  "interventions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Interventions or treatments being tested (e.g., ['Drug: Metformin', 'Procedure: Bariatric Surgery'])"
+                  },
+                  "locations_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Total number of study sites/facilities where the trial is conducted"
+                  },
+                  "nct_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "NCT identifier - unique ClinicalTrials.gov ID (e.g., 'NCT04567890')"
+                  },
+                  "phase": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Study phases. Values: EARLY_PHASE1, PHASE1, PHASE2, PHASE3, PHASE4, NA. A trial can span multiple phases (e.g., ['PHASE1', 'PHASE2'])"
+                  },
+                  "primary_completion_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Expected date when primary outcome measures will be collected for all participants"
+                  },
+                  "sponsor": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Lead sponsor organization name (e.g., 'Pfizer', 'National Cancer Institute')"
+                  },
+                  "start_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Study start date in YYYY-MM-DD format or 'Month YYYY' format"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                  },
+                  "study_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of study. Values: INTERVENTIONAL (tests treatments), OBSERVATIONAL (observes outcomes without intervention), EXPANDED_ACCESS (provides access outside trials)"
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Official title of the study - full scientific title as registered"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "next_page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token to retrieve the next page of results"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Total number of matching trials (only if count_total=true)"
+            }
+          },
+          "required": [
+            "count",
+            "items"
+          ],
+          "type": "object"
+        },
+        "title": "Search Trials by Sponsor"
+      },
+      "search_investigators": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Investigators"
+        },
+        "description": "Find principal investigators (PIs) and research sites conducting trials in a therapeutic area.\n\nWHEN TO USE:\n- 'Who are the leading researchers in Alzheimer trials?'\n- 'Find investigators at Mayo Clinic working on cancer'\n- 'Which sites in California are running diabetes trials?'\n- Site selection for planning new trials\n- Building investigator networks and collaborations\n\nUSE search_trials FOR:\n- Finding trials themselves rather than investigators\n- When you need trial details, not investigator info\n\nWHAT THIS RETURNS:\n- Investigator names and roles (Principal Investigator, Sub-Investigator)\n- Institutional affiliations\n- Facility/site names\n- Geographic locations\n- Associated trial NCT IDs and titles\n\nTIPS:\n- Use condition parameter to focus on a disease area\n- Add institution to find investigators at specific hospitals/universities\n- Use location for geographic focus (city, state, country)\n- Increase page_size to 50-100 for more comprehensive investigator lists\n- Use investigator_name for direct name search via advanced query syntax\n\nADVANCED: For direct investigator name search, use the investigator_name parameter which searches in OverallOfficialName and ResponsiblePartyInvestigatorFullName fields.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Disease or therapeutic area to search. Optional. Examples: 'Alzheimer', 'breast cancer', 'diabetes', 'heart failure'. Finds investigators running trials in this area. Can be omitted if searching by institution or location only."
+            },
+            "institution": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Institution or facility name to filter by. Examples: 'Mayo Clinic', 'Duke University', 'MD Anderson', 'Johns Hopkins'. Takes precedence over location if both specified."
+            },
+            "investigator_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Direct search by investigator name. Examples: 'Smith', 'John Smith', 'Dr. Chen'. Searches in OverallOfficialName and ResponsiblePartyInvestigatorFullName fields. Use this when you know a specific investigator's name."
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Geographic location to filter by. Examples: 'Boston', 'California', 'United States', 'Germany'. Use when institution is not specified."
+            },
+            "page_size": {
+              "default": 20,
+              "description": "Number of trials to analyze. More trials = more investigators found. Default 20. Use 50-100 for comprehensive investigator discovery.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "NOT_YET_RECRUITING",
+                      "RECRUITING",
+                      "ENROLLING_BY_INVITATION",
+                      "ACTIVE_NOT_RECRUITING",
+                      "COMPLETED",
+                      "SUSPENDED",
+                      "TERMINATED",
+                      "WITHDRAWN",
+                      "AVAILABLE",
+                      "NO_LONGER_AVAILABLE",
+                      "TEMPORARILY_NOT_AVAILABLE",
+                      "APPROVED_FOR_MARKETING",
+                      "WITHHELD",
+                      "UNKNOWN"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 14,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by trial status. Default searches all statuses. Use ['RECRUITING'] to find currently active investigators."
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_investigators",
+        "outputSchema": {
+          "description": "Response with investigator and site information.",
+          "properties": {
+            "count": {
+              "description": "Number of investigators returned in this response",
+              "type": "integer"
+            },
+            "investigators": {
+              "description": "Each trial's leads and site contacts. Leads don't have a facility or location and may work outside the searched place. A person can appear more than once.",
+              "items": {
+                "description": "A trial's lead or site contact.",
+                "properties": {
+                  "affiliation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Institutional affiliation or organization (e.g., 'Harvard Medical School', 'NIH')"
+                  },
+                  "condition": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Primary medical condition being studied in the associated trial"
+                  },
+                  "facility": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the clinical site where the investigator works (e.g., 'Mass General Hospital')"
+                  },
+                  "location": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Geographic location of the investigator (e.g., 'Boston, Massachusetts, United States')"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Full name of the investigator (e.g., 'John Smith, MD, PhD')"
+                  },
+                  "nct_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "NCT identifier of the associated trial (e.g., 'NCT04567890')"
+                  },
+                  "role": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Role in the study. Values: PRINCIPAL_INVESTIGATOR, SUB_INVESTIGATOR, SPONSOR_INVESTIGATOR, STUDY_DIRECTOR, STUDY_CHAIR, OVERALL_OFFICIAL (a study lead whose role isn't stated), CONTACT (a site's recruitment contact, who may not be an investigator)"
+                  },
+                  "study_title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Title of the clinical trial the investigator is associated with"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "total_before_cut": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Null if all investigators are returned. Otherwise, how many the analyzed trials list in all; each trial returns up to an equal share, with its leads first, then sites matching the searched institution or location. Lower page_size to see more per trial."
+            },
+            "trials_analyzed": {
+              "description": "Number of trials analyzed to find investigators",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "count",
+            "trials_analyzed",
+            "investigators"
+          ],
+          "type": "object"
+        },
+        "title": "Search Investigators"
+      },
+      "search_trials": {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Search Clinical Trials"
+        },
+        "description": "Search ClinicalTrials.gov database for clinical trials. This is the PRIMARY tool for finding trials.\n\nWHEN TO USE:\n- Finding trials for a disease/condition (e.g., 'What trials exist for lung cancer?')\n- Finding trials testing a specific drug/treatment (e.g., 'Find pembrolizumab trials')\n- Finding trials in a geographic area (e.g., 'Clinical trials in Boston')\n- General trial discovery and research questions\n\nUSE DIFFERENT TOOLS FOR:\n- Detailed info on a specific trial by NCT ID -> use get_trial_details\n- All trials by a specific company -> use search_by_sponsor (or search_trials with sponsor=...)\n- Analyzing endpoints/outcomes -> use analyze_endpoints\n- Patient eligibility matching -> use search_by_eligibility\n\nQUERY SYNTAX (for condition, intervention, sponsor, location):\n- Boolean: 'cancer AND immunotherapy', 'aspirin OR ibuprofen', 'tumor NOT benign'\n- Exact phrase: '\"breast cancer\"' (with quotes)\n- Grouping: '(lung OR breast) AND cancer'\n- Synonyms are automatically included (e.g., 'heart attack' finds 'myocardial infarction')\n\nBEST PRACTICES:\n- Start with condition parameter for disease-focused searches\n- Add status=['RECRUITING'] to find active trials patients can join\n- Use phase filter for specific development stages (PHASE1, PHASE2, PHASE3, PHASE4)\n- Set count_total=true to know total matches (useful for: 'How many trials exist for X?')\n- Use page_size=50-100 for broader overviews, page_size=10 for quick lookups",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "advanced_query": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Advanced query using Essie expression syntax. Only use when basic parameters are insufficient. Syntax: AREA[FieldName]value or AREA[FieldName]RANGE[min,max]. Examples:\n- Date filter: 'AREA[StartDate]RANGE[2023-01-01,MAX]' (trials started after Jan 2023)\n- Enrollment: 'AREA[EnrollmentCount]RANGE[100,MAX]' (100+ participants)\n- List size: 'AREA[Phase:size]2' (trials with exactly 2 phases)\n- Geo proximity: Use filter.geo parameter instead for distance-based searches"
+            },
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Disease or condition to search. This is the most common search parameter. Examples: 'diabetes', 'lung cancer', 'Alzheimer', 'COVID-19'. Supports Boolean operators: 'diabetes AND neuropathy', 'cancer NOT skin'. Use quotes for exact phrases: '\"type 2 diabetes\"'. Medical synonyms are automatically included in search."
+            },
+            "count_total": {
+              "default": false,
+              "description": "Set to true to get total count of matching trials. Useful for questions like 'How many trials exist for X?'. Slightly slower.",
+              "type": "boolean"
+            },
+            "intervention": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Drug, treatment, or intervention name. Examples: 'pembrolizumab', 'metformin', 'CAR-T therapy', 'radiation'. Use OR for alternatives: 'aspirin OR ibuprofen OR naproxen'. Brand and generic names both work."
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Geographic location for trial sites. Can be city, state, country, or region. Examples: 'Boston', 'California', 'United States', 'Germany', 'Europe'. Useful for finding trials patients can physically access."
+            },
+            "page_size": {
+              "default": 10,
+              "description": "Number of results per page. Default 10. Use 50-100 for comprehensive searches, 5-10 for quick lookups.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token from previous response's next_page_token to get next page. Do not set for first request."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "EARLY_PHASE1",
+                      "PHASE1",
+                      "PHASE2",
+                      "PHASE3",
+                      "PHASE4",
+                      "NA"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by trial phase. Values:\n- EARLY_PHASE1: Initial safety testing\n- PHASE1: Safety and dosage testing in small groups\n- PHASE2: Efficacy and side effects testing\n- PHASE3: Large-scale efficacy confirmation\n- PHASE4: Post-market surveillance\n- NA: Not applicable (observational studies)\nCan select multiple: ['PHASE2', 'PHASE3']"
+            },
+            "sponsor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Organization sponsoring or funding the trial. Examples: 'Pfizer', 'NIH', 'Novartis', 'Mayo Clinic'. For comprehensive sponsor analysis, use search_by_sponsor tool instead."
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "NOT_YET_RECRUITING",
+                      "RECRUITING",
+                      "ENROLLING_BY_INVITATION",
+                      "ACTIVE_NOT_RECRUITING",
+                      "COMPLETED",
+                      "SUSPENDED",
+                      "TERMINATED",
+                      "WITHDRAWN",
+                      "AVAILABLE",
+                      "NO_LONGER_AVAILABLE",
+                      "TEMPORARILY_NOT_AVAILABLE",
+                      "APPROVED_FOR_MARKETING",
+                      "WITHHELD",
+                      "UNKNOWN"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 14,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Filter by recruitment status. Common values:\n- RECRUITING: Actively enrolling patients (use this to find trials patients can join)\n- COMPLETED: Trial finished (use for historical research)\n- ACTIVE_NOT_RECRUITING: Ongoing but not enrolling\n- NOT_YET_RECRUITING: Approved but not started\n- TERMINATED/WITHDRAWN: Stopped early\nCan select multiple: ['RECRUITING', 'NOT_YET_RECRUITING']"
+            },
+            "study_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "INTERVENTIONAL",
+                    "OBSERVATIONAL",
+                    "EXPANDED_ACCESS"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Type of clinical study:\n- INTERVENTIONAL: Tests a treatment/intervention (most common for drug trials)\n- OBSERVATIONAL: Observes outcomes without intervention\n- EXPANDED_ACCESS: Provides experimental treatment outside trials"
+            }
+          },
+          "type": "object"
+        },
+        "name": "search_trials",
+        "outputSchema": {
+          "description": "Response from trial search operations.",
+          "properties": {
+            "count": {
+              "description": "Number of trials returned in this response",
+              "type": "integer"
+            },
+            "items": {
+              "description": "List of trial summaries",
+              "items": {
+                "description": "Compact trial summary for search results.",
+                "properties": {
+                  "conditions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Medical conditions or diseases being studied (e.g., ['Type 2 Diabetes', 'Obesity'])"
+                  },
+                  "enrollment": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Target number of participants to enroll in the study"
+                  },
+                  "interventions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Interventions or treatments being tested (e.g., ['Drug: Metformin', 'Procedure: Bariatric Surgery'])"
+                  },
+                  "locations_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Total number of study sites/facilities where the trial is conducted"
+                  },
+                  "nct_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "NCT identifier - unique ClinicalTrials.gov ID (e.g., 'NCT04567890')"
+                  },
+                  "phase": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Study phases. Values: EARLY_PHASE1, PHASE1, PHASE2, PHASE3, PHASE4, NA. A trial can span multiple phases (e.g., ['PHASE1', 'PHASE2'])"
+                  },
+                  "primary_completion_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Expected date when primary outcome measures will be collected for all participants"
+                  },
+                  "sponsor": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Lead sponsor organization name (e.g., 'Pfizer', 'National Cancer Institute')"
+                  },
+                  "start_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Study start date in YYYY-MM-DD format or 'Month YYYY' format"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                  },
+                  "study_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Type of study. Values: INTERVENTIONAL (tests treatments), OBSERVATIONAL (observes outcomes without intervention), EXPANDED_ACCESS (provides access outside trials)"
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Official title of the study - full scientific title as registered"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "next_page_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Token to retrieve the next page of results"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Total number of matching trials (only if count_total=true)"
+            }
+          },
+          "required": [
+            "count",
+            "items"
+          ],
+          "type": "object"
+        },
+        "title": "Search Clinical Trials"
+      }
+    }
+  },
+  "url": "https://hcls.mcp.claude.com/clinical_trials/mcp"
+}

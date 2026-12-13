@@ -7,7 +7,7 @@
 # The Python files that the targets cover: our own scripts and their tests.
 # List each script directory here. Do not list all of skills/: a skill that is
 # a copy from another project keeps its files as they are.
-PY_PATHS := skills/utilities/reflow/scripts skills/utilities/discover-api/scripts skills/health-science/icd10-lookup/scripts skills/health-science/health-science-lookup/scripts tests
+PY_PATHS := skills/utilities/reflow/scripts skills/utilities/discover-api/scripts skills/health-science/icd10-lookup/scripts skills/health-science/health-science-lookup/scripts .agents/skills/check-mcp/scripts tests
 
 RUFF := uvx --from "ruff>=0.8.0" ruff
 # The tests import markdown-it-py, so mypy needs it to check them.
