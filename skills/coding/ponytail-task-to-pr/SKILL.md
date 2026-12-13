@@ -192,8 +192,9 @@ repo (`git remote get-url origin`), or from the link when the argument is a
 link to an open PR or MR. GitHub uses `gh`. GitLab (gitlab.com or a
 self-hosted GitLab) uses `glab`. If the host is not clear, ask the user. A
 ticket link does not pick the platform: read a GitHub issue with
-`gh issue view` and a GitLab issue with `glab issue view <url> --comments`,
-whatever the platform of the repo.
+`gh issue view` and a GitLab issue with
+`glab issue view <issue number or url> --comments`, whatever the platform of
+the repo.
 
 - `<n>` is the MR number, which the GitLab API calls the IID. `glab mr`
   commands take an MR number or a branch, not a link: for a link, pass the
