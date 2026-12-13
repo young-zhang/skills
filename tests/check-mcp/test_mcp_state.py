@@ -80,6 +80,17 @@ def message_reply(status: int, **members: Any) -> Callable[[dict[str, Any]], mcp
     return reply
 
 
+def empty_reply(
+    status: int, headers: dict[str, str] | None = None
+) -> Callable[[dict[str, Any]], mcp_state.HttpResponse]:
+    """Return a reply with an HTTP status, the headers, and no body."""
+
+    def reply(payload: dict[str, Any]) -> mcp_state.HttpResponse:
+        return json_response(None, status, headers)
+
+    return reply
+
+
 class OpenStream:
     """A stream that stays open: a read after the last line fails the test.
 
@@ -144,10 +155,10 @@ class FakeServer:
         payload = json.loads(body)
         self.requests.append((payload, headers))
         method = payload["method"]
-        if "id" not in payload:
-            return json_response(None, status=202)
         if method in self.replies:
             return self.replies[method](payload)
+        if "id" not in payload:
+            return json_response(None, status=202)
         if method == "initialize":
             if self.init_error is not None:
                 return self.reply(payload, error=self.init_error)
@@ -352,8 +363,9 @@ class CheckTests(RecordTestCase):
         self.assertIn("+Look up \\x1b[31ma record\\u202e.", output)
 
     def test_a_refusal_or_a_failure_with_a_json_rpc_error_changes_nothing(self) -> None:
-        # HTTP 404 in a session means that the session ended.
-        for status in (401, 404, 429, 503):
+        # HTTP 404 in a session means that the session ended. A plain HTTP 403
+        # can come from a firewall that blocks the client.
+        for status in (403, 404, 429, 503):
             with self.subTest(status):
                 self.a.replies["tools/list"] = error_reply(status)
                 code, output = self.run_script("--write", today="2026-12-20")
@@ -362,6 +374,77 @@ class CheckTests(RecordTestCase):
                     f"server-a: the server did not answer: the server answered tools/list with HTTP {status}", output
                 )
                 self.assert_nothing_written()
+
+    def test_a_server_that_asks_for_sign_in_keeps_its_record(self) -> None:
+        challenge = {"www-authenticate": 'Bearer resource_metadata="https://a.example/.well-known/x"'}
+        cases = [
+            ("initialize", 401, {}, "the server answered initialize with HTTP 401"),
+            ("initialize", 401, challenge, "the server answered initialize with HTTP 401"),
+            ("tools/list", 403, challenge, "the server answered tools/list with HTTP 403"),
+            (
+                "notifications/initialized",
+                401,
+                challenge,
+                "the server answered the notifications/initialized notification with HTTP 401",
+            ),
+        ]
+        for method, status, headers, message in cases:
+            with self.subTest(method=method, status=status, headers=headers):
+                self.a.replies = {method: empty_reply(status, headers)}
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_SIGN_IN, output)
+                self.assertIn(f"server-a: the server asks for sign-in: {message}", output)
+                self.assert_nothing_written()
+
+    def test_sign_in_with_a_json_rpc_error_or_on_a_later_page_is_sign_in(self) -> None:
+        self.a.tools.append({**self.a.tools[0], "name": "another"})
+        self.a.page_size = 1
+        normal = self.a.replies.copy()
+
+        def second_page(payload: dict[str, Any]) -> mcp_state.HttpResponse:
+            if "cursor" in payload["params"]:
+                return empty_reply(401)(payload)
+            return self.a.reply(payload, result={"tools": self.a.tools[:1], "nextCursor": "1"})
+
+        cases = {"a JSON-RPC error": error_reply(401), "a later page": second_page}
+        for name, reply in cases.items():
+            with self.subTest(name):
+                self.a.replies = {**normal, "tools/list": reply}
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_SIGN_IN, output)
+                self.assertIn("server-a: the server asks for sign-in: the server answered tools/list", output)
+                self.assert_nothing_written()
+
+    def test_sign_in_only_for_the_latest_protocol_version_says_so(self) -> None:
+        latest = mcp_state.LATEST_PROTOCOL_VERSION
+
+        def latest_initialize(payload: dict[str, Any]) -> mcp_state.HttpResponse:
+            if payload["params"]["protocolVersion"] == latest:
+                return empty_reply(401)(payload)
+            result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "x"}}
+            return self.a.reply(payload, result=result)
+
+        cases = {"initialize": latest_initialize, "server/discover": empty_reply(401)}
+        for method, reply in cases.items():
+            with self.subTest(method):
+                self.a.replies = {method: reply}
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_SIGN_IN, output)
+                self.assertIn(
+                    f"server-a: the server asks for sign-in: only with protocol version {latest}: "
+                    f"the server answered {method} with HTTP 401",
+                    output,
+                )
+                self.assert_nothing_written()
+
+    def test_sign_in_gives_the_highest_exit_code(self) -> None:
+        # Server A asks for sign-in, and server B, checked after it, does not
+        # answer.
+        self.a.replies["initialize"] = empty_reply(401)
+        self.b.down = True
+        code, output = self.run_script()
+        self.assertEqual(code, mcp_state.EXIT_SIGN_IN, output)
+        self.assertIn("server-b: the server did not answer", output)
 
     def test_an_error_with_another_id_is_not_an_answer(self) -> None:
         for status, other_id in ((200, "wrong-id"), (200, None), (400, True)):

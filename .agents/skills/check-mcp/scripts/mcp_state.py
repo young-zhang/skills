@@ -44,11 +44,22 @@ JSON-RPC answer, for example because of a network error or an HTTP error page,
 did not answer. The script then keeps the snapshot and the section of that
 server.
 
+A server that answers with HTTP 401, or with HTTP 403 and a
+``WWW-Authenticate`` header, asks for sign-in. The MCP specification says that
+a server that needs authorization answers a request with no access token with
+HTTP 401 and a ``WWW-Authenticate`` header. HTTP 403 with that header is the
+answer of RFC 6750 to a token that does not give enough access. The bundled
+scripts do not sign in. The script keeps the snapshot and the section of that
+server, as for a server that did not answer. When the server asks for sign-in
+only for LATEST_PROTOCOL_VERSION, the message starts with "only with protocol
+version": the bundled scripts do not use that version.
+
 Exit codes. When more than one applies, the script exits with the highest:
     0  The files match the servers. With --write: every server answered.
     1  The files differ from the servers. Not with --write.
     2  The arguments, an MCP_FILE, or a snapshot are not valid.
     3  A server did not answer.
+    4  A server asks for sign-in.
 """
 
 from __future__ import annotations
@@ -90,6 +101,7 @@ HASH_CHARS = 12
 EXIT_CHANGED = 1
 EXIT_INVALID = 2
 EXIT_NO_ANSWER = 3
+EXIT_SIGN_IN = 4
 
 KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 HEADING = re.compile(r"^## (.*?)[ \t]*$", re.MULTILINE)
@@ -131,6 +143,11 @@ class ServerError(Exception):
     """The server sent no JSON-RPC answer that the script can read."""
 
 
+class SignInError(ServerError):
+    """The server asks for sign-in: it answered with HTTP 401, or with HTTP
+    403 and a ``WWW-Authenticate`` header."""
+
+
 class RecordError(Exception):
     """An MCP_FILE or a snapshot is not valid."""
 
@@ -167,6 +184,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def _lowercase_names(headers: Message | None) -> dict[str, str]:
     return {name.lower(): value for name, value in headers.items()} if headers else {}
+
+
+def _asks_for_sign_in(response: HttpResponse) -> bool:
+    """Return True for HTTP 401, and for HTTP 403 with a WWW-Authenticate
+    header. A plain HTTP 403 can come from a firewall in front of the server
+    that blocks the client, so it is not a request for sign-in."""
+    return response.status == 401 or (response.status == 403 and "www-authenticate" in response.headers)
 
 
 def urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: float) -> HttpResponse:
@@ -301,8 +325,10 @@ class McpClient:
         200; 400, for a request that the server rejects, such as a protocol
         version that it does not support; and 404, for a method that the
         server does not have. HTTP 404 in a session means that the session
-        ended. Another status, such as 429 or 503, is a refusal or a failure
-        that can pass, and it must not change a snapshot.
+        ended. HTTP 401, or HTTP 403 with a ``WWW-Authenticate`` header, means
+        that the server asks for sign-in: raise SignInError. Another status,
+        such as 429 or 503, is a refusal or a failure that can pass, and it
+        must not change a snapshot.
         """
         self._last_id += 1
         payload = {"jsonrpc": "2.0", "id": self._last_id, "method": method, "params": params}
@@ -310,6 +336,8 @@ class McpClient:
         response = self._post(payload, headers)
         status = response.status
         try:
+            if _asks_for_sign_in(response):
+                raise SignInError(f"the server answered {method} with HTTP {status}")
             if status not in (200, 400, 404) or (status == 404 and "Mcp-Session-Id" in self.headers):
                 raise ServerError(f"the server answered {method} with HTTP {status}")
             lines = _lines(response.stream, deadline, self._clock)
@@ -339,6 +367,8 @@ class McpClient:
     def notify(self, method: str) -> None:
         response = self._post({"jsonrpc": "2.0", "method": method}, None)
         response.stream.close()
+        if _asks_for_sign_in(response):
+            raise SignInError(f"the server answered the {method} notification with HTTP {response.status}")
         if response.status not in (200, 202, 204):
             raise ServerError(f"the server refused the {method} notification (HTTP {response.status})")
 
@@ -408,19 +438,26 @@ def server_state(url: str, client_version: str, transport: Transport) -> dict[st
         client.notify("notifications/initialized")
         state["tools"], state["tool_pages"] = _list_tools(client)
 
-    latest = McpClient(url, transport).send("initialize", {**init_params, "protocolVersion": LATEST_PROTOCOL_VERSION})
-    latest_result = _result(latest, "initialize")
-    state["initialize_latest"] = (
-        latest if latest_result is None else {"result": {"protocolVersion": latest_result.get("protocolVersion")}}
-    )
+    # The bundled scripts do not send these requests. A server that asks for
+    # sign-in only here still answers the bundled scripts.
+    try:
+        latest = McpClient(url, transport).send(
+            "initialize", {**init_params, "protocolVersion": LATEST_PROTOCOL_VERSION}
+        )
+        latest_result = _result(latest, "initialize")
+        state["initialize_latest"] = (
+            latest if latest_result is None else {"result": {"protocolVersion": latest_result.get("protocolVersion")}}
+        )
 
-    meta = {
-        "io.modelcontextprotocol/protocolVersion": LATEST_PROTOCOL_VERSION,
-        "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
-        "io.modelcontextprotocol/clientCapabilities": {},
-    }
-    headers = {"MCP-Protocol-Version": LATEST_PROTOCOL_VERSION, "Mcp-Method": "server/discover"}
-    state["discover"] = McpClient(url, transport).send("server/discover", {"_meta": meta}, headers)
+        meta = {
+            "io.modelcontextprotocol/protocolVersion": LATEST_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+        headers = {"MCP-Protocol-Version": LATEST_PROTOCOL_VERSION, "Mcp-Method": "server/discover"}
+        state["discover"] = McpClient(url, transport).send("server/discover", {"_meta": meta}, headers)
+    except SignInError as err:
+        raise SignInError(f"only with protocol version {LATEST_PROTOCOL_VERSION}: {err}") from err
     _result(state["discover"], "server/discover")
     return state
 
@@ -741,9 +778,14 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
         snapshot_path = snapshots / skill / f"{entry.key}.json"
         try:
             new = server_state(entry.url, record.client_version, transport)
+        except SignInError as err:
+            print(f"{entry.key}: the server asks for sign-in: {_printable(str(err))}", file=out)
+            code = max(code, EXIT_SIGN_IN)
+            sections.append((entry, old, entry.recorded))
+            continue
         except ServerError as err:
             print(f"{entry.key}: the server did not answer: {_printable(str(err))}", file=out)
-            code = EXIT_NO_ANSWER
+            code = max(code, EXIT_NO_ANSWER)
             sections.append((entry, old, entry.recorded))
             continue
         if _canonical(new) == _canonical(old):

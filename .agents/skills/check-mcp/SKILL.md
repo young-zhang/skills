@@ -58,9 +58,9 @@ harness blocks network access, ask for network access for this command, and run
 it again.
 
 For each server, the output has one line: `no change`, `changed`,
-`no snapshot yet`, or `the server did not answer`, with the error. After
-`changed`, it lists the tools added and removed, and each changed part of the
-snapshot with its label:
+`no snapshot yet`, `the server did not answer`, or
+`the server asks for sign-in`, with the error. After `changed`, it lists the
+tools added and removed, and each changed part of the snapshot with its label:
 
 | Label                                | Part of the snapshot                                  |
 |--------------------------------------|-------------------------------------------------------|
@@ -81,12 +81,13 @@ ends with the diff of each `MCP.md` that `--write` would change. That diff can
 be the only difference: every server has no change, but `MCP.md` is not the text
 that the script writes, for example after an edit by hand.
 
-| Exit code | Meaning                                                  |
-|-----------|----------------------------------------------------------|
-| 0         | The records match the servers.                           |
-| 1         | The records differ from the servers.                     |
-| 2         | The arguments, an `MCP.md`, or a snapshot are not valid. |
-| 3         | A server did not answer. Run the script again later.     |
+| Exit code | Meaning                                                              |
+|-----------|----------------------------------------------------------------------|
+| 0         | The records match the servers.                                       |
+| 1         | The records differ from the servers.                                 |
+| 2         | The arguments, an `MCP.md`, or a snapshot are not valid.             |
+| 3         | A server did not answer. Run the script again later.                 |
+| 4         | A server asks for sign-in: HTTP 401, or 403 with `WWW-Authenticate`. |
 
 ## 3. Sort the changes
 
@@ -194,6 +195,14 @@ For each skill and each server, give one of these results:
   missing. Give its server name and version, and its protocol versions, from the
   diff of `MCP.md` at the end of the output, and offer to write its record.
 - **Did not answer:** give the error.
+- **Asks for sign-in:** give the error. Run the script again later. When the
+  error starts with `only with protocol version`, the server asks for sign-in
+  only for a protocol version that the bundled script does not use, so the skill
+  still works. Report it, and say that the record of the server stays as it is
+  while the server asks for sign-in. Else the bundled script cannot sign in, and
+  each call of the skill to the server fails. If the server still asks for
+  sign-in, the skill breaks: ask the user whether the skill stops calling the
+  server, or signs in.
 - **Cannot check:** an `MCP.md` or a snapshot is not valid. Give the error.
 
 When every server has no change but the script exits with 1, `MCP.md` is not the
@@ -238,8 +247,8 @@ file, so write a file only when the user agreed to record each of its changes.
 
 - A JSON-RPC error is an answer. `--write` records it as the state of the
   server, and exits with 0.
-- With exit 3, the servers that answered are written, and the others keep their
-  snapshot and their section.
+- With exit 3 or 4, the servers that answered are written, and the others keep
+  their snapshot and their section.
 - A server can change between the check and `--write`. Compare `git diff` of
   `MCP.md` and of the snapshots with the changes that the user agreed to.
   `git diff` does not show a new snapshot: find it with `git status --short`,
