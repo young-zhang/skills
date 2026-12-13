@@ -570,9 +570,15 @@ class UrllibTransportTests(unittest.TestCase):
     """The real transport, with an HTTP server on 127.0.0.1."""
 
     server: ThreadingHTTPServer
+    environment: Any
 
     @classmethod
     def setUpClass(cls) -> None:
+        # Without this, urllib sends the request to a proxy that the
+        # environment sets, and the proxy cannot reach 127.0.0.1 here.
+        cls.environment = unittest.mock.patch.dict("os.environ", {"no_proxy": "127.0.0.1"})
+        cls.environment.start()
+        cls.addClassCleanup(cls.environment.stop)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 
