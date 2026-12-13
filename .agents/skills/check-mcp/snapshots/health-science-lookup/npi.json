@@ -35,6 +35,13 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "npi_validate",
+      "npi_lookup",
+      "npi_search"
+    ]
+  ],
   "tools": {
     "result": {
       "npi_lookup": {

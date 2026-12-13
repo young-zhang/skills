@@ -20,8 +20,9 @@ The script sends these requests to each server and calls no tool:
 
 1. ``initialize`` with the client protocol version, then ``tools/list``. The
    answers give the server name and version, the protocol version that the
-   server uses with the bundled script, the server instructions, and each
-   tool with its description, schemas, and annotations.
+   server uses with the bundled script, the server instructions, each tool
+   with its description, schemas, and annotations, and the names of the
+   tools on each page of ``tools/list``.
 2. ``initialize`` with LATEST_PROTOCOL_VERSION. The specification says that
    a server that does not support the version should answer with the newest
    version that it supports in ``initialize``.
@@ -93,26 +94,28 @@ EXIT_NO_ANSWER = 3
 KEY = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 HEADING = re.compile(r"^## (.*?)[ \t]*$", re.MULTILINE)
 CLIENT_LINE = re.compile(r"^- Client protocol version: `([^`\n]+)`", re.MULTILINE)
-URL_LINE = re.compile(r"^- URL: `(https://[^`\s]+)`[ \t]*$", re.MULTILINE)
+URL_LINE = re.compile(r"^- URL:[ \t]*\n?[ \t]*`(https://[^`\s]+)`[ \t]*$", re.MULTILINE)
+PROTOCOL_VERSION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 RECORDED_LINE = re.compile(r"^- Recorded: (\d{4}-\d{2}-\d{2})[ \t]*$", re.MULTILINE)
 
 INTRO = """\
 # MCP servers
 
 The skill calls the MCP servers below. Each section records the answers of one
-server on the date in `Recorded`. The date changes only when an answer changes.
-The skill does not read this file.
+server on the date in `Recorded`. The date changes only when the snapshot of the
+server changes. The skill does not read this file.
 
 The repository-only skill `check-mcp` compares this file with the servers, and
 reports each change that can need a change in the skill. The snapshots of the
 answers are in this directory of the repository:
 `.agents/skills/check-mcp/snapshots/{skill}/`.
 
-A snapshot has the answer to `initialize`, all pages of `tools/list` in one
-list, the answer to `server/discover`, and only the protocol version of the
-second `initialize`. A hash in this file is the first 12 hexadecimal characters
-of the SHA-256 hash of the value: the value is JSON text in UTF-8, with sorted
-keys and no spaces between the items.
+A snapshot has the answer to `initialize`, the tools of all pages of
+`tools/list` in one list, the names of the tools on each page, the answer to
+`server/discover`, and only the protocol version of the second `initialize`. A
+hash in this file is the first 12 hexadecimal characters of the SHA-256 hash of
+the value: the value is JSON text in UTF-8, with sorted keys and no spaces
+between the items.
 
 The script `.agents/skills/check-mcp/scripts/mcp_state.py` writes this file.
 Edit only these lines: the client protocol version, and the heading and the
@@ -224,7 +227,7 @@ def _matching(value: Any, request_id: int) -> dict[str, Any] | None:
             and message.get("jsonrpc") == "2.0"
             and type(message.get("id")) is int
             and message["id"] == request_id
-            and ("result" in message or "error" in message)
+            and ("result" in message) != ("error" in message)
         ):
             return message
     return None
@@ -243,6 +246,7 @@ def _unmatched_error(value: Any) -> dict[str, Any] | None:
         isinstance(value, dict)
         and value.get("jsonrpc") == "2.0"
         and isinstance(value.get("error"), dict)
+        and "result" not in value
         and (value.get("id") is None or isinstance(value.get("id"), str))
     ):
         return value
@@ -321,12 +325,15 @@ class McpClient:
             response.stream.close()
         if message is None:
             raise ServerError(f"no JSON-RPC answer to {method} (HTTP {response.status})")
+        if status != 200 and "error" not in message:
+            raise ServerError(f"the server answered {method} with HTTP {status} and a result")
         session_id = response.headers.get("mcp-session-id")
         if session_id:
             self.headers["Mcp-Session-Id"] = session_id
         if "error" in message:
-            error = message["error"]
-            return {"error": error if isinstance(error, dict) else {"message": str(error)}}
+            if not isinstance(message["error"], dict):
+                raise ServerError(f"the error in the answer to {method} is not a JSON object")
+            return {"error": message["error"]}
         return {"result": message["result"]}
 
     def notify(self, method: str) -> None:
@@ -346,17 +353,20 @@ def _result(answer: dict[str, Any], method: str) -> dict[str, Any] | None:
     return result
 
 
-def _list_tools(client: McpClient) -> dict[str, Any]:
+def _list_tools(client: McpClient) -> tuple[dict[str, Any], list[list[str]] | None]:
     """Return the answer to tools/list, with every page in one result:
-    ``{"result": {name: tool}}``, or the JSON-RPC error."""
+    ``{"result": {name: tool}}``, or the JSON-RPC error. Also return the
+    names of the tools on each page, or None after an error. A client that
+    reads only the first page does not see a tool on a later page."""
     tools: dict[str, Any] = {}
+    pages: list[list[str]] = []
     cursors: set[str] = set()
     params: dict[str, Any] = {}
     for _ in range(MAX_TOOL_PAGES):
         answer = client.send("tools/list", params)
         result = _result(answer, "tools/list")
         if result is None:
-            return answer
+            return answer, None
         page = result.get("tools")
         if not isinstance(page, list):
             raise ServerError("the answer to tools/list has no list of tools")
@@ -364,9 +374,10 @@ def _list_tools(client: McpClient) -> dict[str, Any]:
             if not isinstance(tool, dict) or not isinstance(tool.get("name"), str) or tool["name"] in tools:
                 raise ServerError("the tool list has an entry with no name, or a name two times")
             tools[tool["name"]] = tool
+        pages.append([tool["name"] for tool in page])
         cursor = result.get("nextCursor")
         if cursor is None or cursor == "":
-            return {"result": dict(sorted(tools.items()))}
+            return {"result": dict(sorted(tools.items()))}, pages
         if not isinstance(cursor, str) or cursor in cursors:
             raise ServerError("the tool list has a page that does not lead to a new page")
         cursors.add(cursor)
@@ -386,14 +397,16 @@ def server_state(url: str, client_version: str, transport: Transport) -> dict[st
     state["initialize"] = client.send("initialize", init_params)
     result = _result(state["initialize"], "initialize")
     state["tools"] = None
+    state["tool_pages"] = None
     if result is not None:
         version = result.get("protocolVersion")
-        if not isinstance(version, str):
-            raise ServerError("the answer to initialize has no protocol version")
+        # The version goes into an HTTP header, which cannot hold a line end.
+        if not isinstance(version, str) or not PROTOCOL_VERSION.fullmatch(version):
+            raise ServerError("the answer to initialize has no valid protocol version")
         # Later requests of the session give the version in a header.
         client.headers["MCP-Protocol-Version"] = version
         client.notify("notifications/initialized")
-        state["tools"] = _list_tools(client)
+        state["tools"], state["tool_pages"] = _list_tools(client)
 
     latest = McpClient(url, transport).send("initialize", {**init_params, "protocolVersion": LATEST_PROTOCOL_VERSION})
     latest_result = _result(latest, "initialize")
@@ -468,22 +481,23 @@ def _code(value: Any) -> str:
     return "`" + _printable(" ".join(str(value).split())).replace("`", "'") + "`"
 
 
-def _item(text: str) -> list[str]:
+def _item(text: str, indent: str = "") -> list[str]:
     """Return the lines of a list item with the text, wrapped at 80 columns as
     the reflow skill wraps it: a line breaks only at a space outside a code
     span, each line takes as many words as fit, and the later lines have an
-    indent of two spaces. A word longer than a line gets a line of its own.
+    indent of two spaces more than the marker. A word longer than a line gets
+    a line of its own.
 
     >>> _item("Answer: `a b` and `c`")
     ['- Answer: `a b` and `c`']
     """
     words = re.findall(r"(?:`[^`]*`|[^\s`])+", text)
-    lines = ["- " + words[0]]
+    lines = [indent + "- " + words[0]]
     for word in words[1:]:
         if len(lines[-1]) + 1 + len(word) <= 80:
             lines[-1] += " " + word
         else:
-            lines.append("  " + word)
+            lines.append(indent + "  " + word)
     return lines
 
 
@@ -538,7 +552,7 @@ def render_section(entry: Entry, snapshot: dict[str, Any] | None, recorded: str 
     and its snapshot is missing."""
     if snapshot is None:
         return entry.lines
-    lines = [f"## {entry.key}", "", f"- URL: `{entry.url}`"]
+    lines = [f"## {entry.key}", "", *_item(f"URL: `{entry.url}`")]
     client = snapshot["client_protocol_version"]
     latest = snapshot["latest_protocol_version"]
     lines.append(f"- Recorded: {recorded or 'unknown'}")
@@ -581,7 +595,8 @@ def render_section(entry: Entry, snapshot: dict[str, Any] | None, recorded: str 
         lines.append(f"- Tools: {_error_text(tools)}")
     else:
         lines.append(f"- Tools: {len(tools['result'])}")
-        lines.extend(f"  - {_code(name)}: SHA-256 {_code(_digest(tool))}" for name, tool in tools["result"].items())
+        for name, tool in tools["result"].items():
+            lines.extend(_item(f"{_code(name)}: SHA-256 {_code(_digest(tool))}", indent="  "))
     return lines
 
 
@@ -611,6 +626,8 @@ def fields(snapshot: dict[str, Any]) -> dict[str, str]:
         found["initialize: error"] = _field_text(init.get("error"))
     found["initialize with the latest version"] = _field_text(snapshot["initialize_latest"])
     found["server/discover"] = _field_text(snapshot["discover"])
+    if snapshot["tool_pages"] is not None:
+        found["tools/list: pages"] = _field_text(snapshot["tool_pages"])
     tools = snapshot["tools"]
     if tools is not None and "error" in tools:
         found["tools/list: error"] = _field_text(tools["error"])
@@ -662,6 +679,14 @@ def _is_answer(value: Any) -> bool:
     )
 
 
+def _is_pages(value: Any) -> bool:
+    """Return True for the names of the tools on each page, as a snapshot
+    stores them."""
+    return isinstance(value, list) and all(
+        isinstance(page, list) and all(isinstance(name, str) for name in page) for page in value
+    )
+
+
 def load_snapshot(path: Path) -> dict[str, Any] | None:
     """Return the snapshot in the file, or None when there is no file."""
     if not path.is_file():
@@ -675,6 +700,9 @@ def load_snapshot(path: Path) -> dict[str, Any] | None:
         and all(_is_answer(value.get(key)) for key in ("initialize", "initialize_latest", "discover"))
         and "tools" in value
         and (value["tools"] is None or _is_answer(value["tools"]))
+        and all(isinstance(tool, dict) for tool in ((value["tools"] or {}).get("result") or {}).values())
+        and "tool_pages" in value
+        and (value["tool_pages"] is None or _is_pages(value["tool_pages"]))
     )
     if not valid:
         raise RecordError(f"the snapshot {path} is not a snapshot that this script wrote")
@@ -699,7 +727,7 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
     exit code for this file."""
     print(f"== {path.as_posix()}", file=out)
     try:
-        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        text = path.read_text(encoding="utf-8")
     except OSError as err:
         raise RecordError(f"cannot read {path}: {err}") from err
     record = parse_record(text)

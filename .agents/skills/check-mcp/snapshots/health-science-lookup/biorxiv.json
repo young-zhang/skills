@@ -35,6 +35,17 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "search_preprints",
+      "get_preprint",
+      "get_categories",
+      "search_published_preprints",
+      "search_by_funder",
+      "get_content_statistics",
+      "get_usage_statistics"
+    ]
+  ],
   "tools": {
     "result": {
       "get_categories": {

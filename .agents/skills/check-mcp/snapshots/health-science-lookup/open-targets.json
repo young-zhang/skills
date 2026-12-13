@@ -40,6 +40,15 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "get_open_targets_graphql_schema",
+      "get_type_dependencies",
+      "search_entities",
+      "query_open_targets_graphql",
+      "batch_query_open_targets_graphql"
+    ]
+  ],
   "tools": {
     "result": {
       "batch_query_open_targets_graphql": {

@@ -32,6 +32,16 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "lookup_code",
+      "search_codes",
+      "validate_code",
+      "get_hierarchy",
+      "get_by_category",
+      "get_by_body_system"
+    ]
+  ],
   "tools": {
     "result": {
       "get_by_body_system": {

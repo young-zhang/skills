@@ -70,6 +70,16 @@ def error_reply(status: int, **fields: Any) -> Callable[[dict[str, Any]], mcp_st
     return reply
 
 
+def message_reply(status: int, **members: Any) -> Callable[[dict[str, Any]], mcp_state.HttpResponse]:
+    """Return a reply with the id of the request, the members, and an HTTP
+    status."""
+
+    def reply(payload: dict[str, Any]) -> mcp_state.HttpResponse:
+        return json_response({"jsonrpc": "2.0", "id": payload["id"], **members}, status)
+
+    return reply
+
+
 class OpenStream:
     """A stream that stays open: a read after the last line fails the test.
 
@@ -362,6 +372,51 @@ class CheckTests(RecordTestCase):
                 self.assertIn(f"no JSON-RPC answer to tools/list (HTTP {status})", output)
                 self.assert_nothing_written()
 
+    def test_a_result_with_an_http_error_status_is_not_an_answer(self) -> None:
+        # The bundled scripts accept a result only with HTTP 200.
+        for status in (400, 404):
+            with self.subTest(status):
+                self.a.replies["server/discover"] = message_reply(status, result={"supportedVersions": []})
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_NO_ANSWER, output)
+                self.assertIn(f"the server answered server/discover with HTTP {status} and a result", output)
+                self.assert_nothing_written()
+
+    def test_a_message_that_is_not_a_json_rpc_answer_changes_nothing(self) -> None:
+        # JSON-RPC requires exactly one of result and error, and an error object.
+        cases: dict[str, dict[str, Any]] = {
+            "a result and an error": {"result": {"tools": []}, "error": None},
+            "an error that is null": {"error": None},
+            "an error that is text": {"error": "failed"},
+        }
+        # An error with no request id is an answer only with an HTTP error
+        # status, and also only with no result.
+        no_id = message_reply(400, id=None, result={}, error={"code": -32600, "message": "Bad Request"})
+        self.a.replies["server/discover"] = no_id
+        code, output = self.run_script("--write", today="2026-12-20")
+        self.assertEqual(code, mcp_state.EXIT_NO_ANSWER, output)
+        self.assertIn("no JSON-RPC answer to server/discover (HTTP 400)", output)
+        self.assert_nothing_written()
+        del self.a.replies["server/discover"]
+        for name, members in cases.items():
+            with self.subTest(name):
+                self.a.replies["tools/list"] = message_reply(200, **members)
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_NO_ANSWER, output)
+                self.assertIn("server-a: the server did not answer", output)
+                self.assert_nothing_written()
+
+    def test_a_protocol_version_that_is_not_a_date_is_not_an_answer(self) -> None:
+        # The version goes into an HTTP header of the later requests, which
+        # holds only ASCII text on one line.
+        for version in ("2025-11-25\r\nX-Other: 1", "\uff12\uff10\uff12\uff15-11-25"):
+            with self.subTest(version=version):
+                self.a.supported = [version]
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_NO_ANSWER, output)
+                self.assertIn("the answer to initialize has no valid protocol version", output)
+                self.assert_nothing_written()
+
     def test_a_server_with_no_snapshot_that_does_not_answer_keeps_its_section(self) -> None:
         before = self.section("server-a")
         (self.snapshots / "my-skill" / "server-a.json").unlink()
@@ -445,6 +500,20 @@ class AnswerTests(RecordTestCase):
                 self.assertIn("`2025-04-01`,\n  `2025-05-01`, ", self.section("server-a"))
                 self.assertEqual(reflow.reflow(self.text()), self.text())
 
+    def test_a_long_url_and_a_long_tool_name_are_wrapped(self) -> None:
+        url = "https://a.example/" + "p" * 70 + "/mcp"
+        self.network.servers[url] = self.a
+        self.record.write_text(RECORD.replace(URL_A, url), encoding="utf-8")
+        self.a.tools[0]["name"] = "t" * 70
+        code, output = self.run_script("--write")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"- URL:\n  `{url}`\n", self.text())
+        self.assertIn(f"  - `{'t' * 70}`:\n    SHA-256 `", self.text())
+        self.assertEqual(reflow.reflow(self.text()), self.text())
+        # The script reads the URL on the line after `- URL:`.
+        code, output = self.run_script()
+        self.assertEqual(code, 0, output)
+
     def test_a_server_with_no_instructions(self) -> None:
         self.a.instructions = None
         self.run_script("--write")
@@ -456,8 +525,16 @@ class AnswerTests(RecordTestCase):
         code, output = self.run_script("--write")
         self.assertEqual(code, 0, output)
         self.assertEqual(list(self.snapshot("server-a")["tools"]["result"]), ["another", "lookup"])
+        self.assertEqual(self.snapshot("server-a")["tool_pages"], [["lookup"], ["another"]])
         cursors = [payload["params"] for payload, _ in self.a.requests if payload["method"] == "tools/list"]
         self.assertEqual(cursors, [{}, {"cursor": "1"}])
+        # A client that reads only the first page loses a tool that moves to
+        # the second page, though the list of tools is the same.
+        self.a.tools.reverse()
+        code, output = self.run_script()
+        self.assertEqual(code, mcp_state.EXIT_CHANGED, output)
+        self.assertIn("  changed: tools/list: pages", output)
+        self.assertNotIn("tool lookup", output)
 
     def test_answers_as_server_sent_events(self) -> None:
         self.a.event_streams = True
@@ -499,6 +576,9 @@ class InvalidRecordTests(RecordTestCase):
             "no tools": {key: value for key, value in valid.items() if key != "tools"},
             "an answer with a result and an error": {**valid, "discover": {"result": {}, "error": {}}},
             "no URL": {**valid, "url": None},
+            "a tool that is not an object": {**valid, "tools": {"result": {"lookup": None}}},
+            "no pages": {key: value for key, value in valid.items() if key != "tool_pages"},
+            "pages that are not lists": {**valid, "tool_pages": ["lookup"]},
         }
         for name, value in cases.items():
             with self.subTest(name):

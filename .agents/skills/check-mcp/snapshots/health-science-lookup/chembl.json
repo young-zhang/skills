@@ -35,6 +35,16 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "compound_search",
+      "get_bioactivity",
+      "target_search",
+      "get_mechanism",
+      "drug_search",
+      "get_admet"
+    ]
+  ],
   "tools": {
     "result": {
       "compound_search": {

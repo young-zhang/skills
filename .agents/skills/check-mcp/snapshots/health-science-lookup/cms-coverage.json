@@ -32,6 +32,17 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "search_national_coverage",
+      "search_local_coverage",
+      "get_coverage_document",
+      "get_contractors",
+      "get_whats_new_report",
+      "batch_get_ncds",
+      "sad_exclusion_list"
+    ]
+  ],
   "tools": {
     "result": {
       "batch_get_ncds": {

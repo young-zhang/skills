@@ -1,19 +1,20 @@
 # MCP servers
 
 The skill calls the MCP servers below. Each section records the answers of one
-server on the date in `Recorded`. The date changes only when an answer changes.
-The skill does not read this file.
+server on the date in `Recorded`. The date changes only when the snapshot of the
+server changes. The skill does not read this file.
 
 The repository-only skill `check-mcp` compares this file with the servers, and
 reports each change that can need a change in the skill. The snapshots of the
 answers are in this directory of the repository:
 `.agents/skills/check-mcp/snapshots/icd10-lookup/`.
 
-A snapshot has the answer to `initialize`, all pages of `tools/list` in one
-list, the answer to `server/discover`, and only the protocol version of the
-second `initialize`. A hash in this file is the first 12 hexadecimal characters
-of the SHA-256 hash of the value: the value is JSON text in UTF-8, with sorted
-keys and no spaces between the items.
+A snapshot has the answer to `initialize`, the tools of all pages of
+`tools/list` in one list, the names of the tools on each page, the answer to
+`server/discover`, and only the protocol version of the second `initialize`. A
+hash in this file is the first 12 hexadecimal characters of the SHA-256 hash of
+the value: the value is JSON text in UTF-8, with sorted keys and no spaces
+between the items.
 
 The script `.agents/skills/check-mcp/scripts/mcp_state.py` writes this file.
 Edit only these lines: the client protocol version, and the heading and the

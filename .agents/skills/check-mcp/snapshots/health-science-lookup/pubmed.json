@@ -24,6 +24,17 @@
     }
   },
   "latest_protocol_version": "2026-07-28",
+  "tool_pages": [
+    [
+      "search_articles",
+      "get_article_metadata",
+      "find_related_articles",
+      "lookup_article_by_citation",
+      "convert_article_ids",
+      "get_full_text_article",
+      "get_copyright_status"
+    ]
+  ],
   "tools": {
     "result": {
       "convert_article_ids": {

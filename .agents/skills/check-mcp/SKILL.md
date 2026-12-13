@@ -69,6 +69,7 @@ snapshot with its label:
 | `initialize with the latest version` | The newest protocol version in `initialize`           |
 | `server/discover`                    | The answer to `server/discover`                       |
 | `tool <name>: <key>`                 | A key of one tool: `description`, `inputSchema`...    |
+| `tools/list: pages`                  | The names of the tools on each page of `tools/list`   |
 | `tools/list: error`                  | The error of `tools/list`                             |
 | `url`, `client_protocol_version`     | Values from `MCP.md`, not from the server             |
 | `latest_protocol_version`            | `LATEST_PROTOCOL_VERSION` of the script, not a server |
@@ -109,6 +110,9 @@ Put each change in one group:
   After a new error of `initialize` or `tools/list`, every tool of the server
   shows as removed. Report the error, not the removal of each tool.
 - A tool that the skill uses was removed.
+- `tools/list: pages` shows a tool that `icd10-lookup` uses on a page after the
+  first. `icd10.py` reads only the first page of `tools/list`. `hsl.py` reads
+  every page.
 - In the `inputSchema` of a tool that the skill uses: an argument that the skill
   sends was removed or renamed, its type changed, or a new argument is required.
 - The `annotations` of a tool that the skill uses do not have
@@ -209,8 +213,9 @@ file, so write a file only when the user agreed to record each of its changes.
 - With exit 3, the servers that answered are written, and the others keep their
   snapshot and their section.
 - A server can change between the check and `--write`. Compare `git diff` of
-  `MCP.md` and of the snapshots with the changes that the user agreed to. Report
-  each other change.
+  `MCP.md` and of the snapshots with the changes that the user agreed to.
+  `git diff` does not show a new snapshot: find it with `git status --short`,
+  and read it. Report each other change, and ask the user whether to keep it.
 
 Run the script again without `--write`. It must exit with 0.
 
