@@ -275,6 +275,12 @@ same commit:
 - `.codex-plugin/plugin.json`
 - `.antigravity-plugin/plugin.json`
 
+In this section, `master` means the `master` branch of the shared
+repository: the branch that pull requests and merge requests target. Its
+remote is usually `origin`, so after `git fetch origin master`, Git shows it
+as `origin/master`. A local `master` branch is a copy, and it can be out of
+date.
+
 A version has the form `yy.ddd.n`:
 
 - `yy` is the last two digits of the year, for example `26` for 2026.
@@ -301,15 +307,23 @@ When to set a new version:
   new from such a change, and a new version would offer them an update with
   no changes.
 
-How to work out the new version: compare the version on `master` with the
-local date of the commit. Do not compare with the version on your branch.
+How to work out the new version: run `git fetch origin master`, then compare
+the version on `origin/master` with the local date of the commit. Do not
+compare with the version on a local `master` branch or on your branch. These
+commands print the version on `origin/master`, in a POSIX shell and in
+PowerShell:
 
-- If the version on `master` starts with today's `yy.ddd`, keep that
-  `yy.ddd` and set `n` to the `n` of `master` plus one.
+```sh
+git fetch origin master
+git grep -h version origin/master -- .claude-plugin/plugin.json
+```
+
+- If the version on `origin/master` starts with today's `yy.ddd`, keep that
+  `yy.ddd` and set `n` to the `n` of `origin/master` plus one.
 - If not, use today's `yy.ddd` and set `n` to `0`.
 
-A second check on the same day, with no change on `master`, gives the same
-version, so the version on the branch stays as it is. Do not add leading
+A second check on the same day, with no change on `origin/master`, gives the
+same version, so the version on the branch stays as it is. Do not add leading
 zeros: write `26.4.0` for January 5, 2026, not `26.004.0`. Leading zeros are
 not valid in Semantic Versioning, which Antigravity recommends for `version`.
 

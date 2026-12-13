@@ -5,7 +5,7 @@ DietrichGebert.
 
 - Repository: <https://github.com/DietrichGebert/ponytail>
 - Source path: `skills/ponytail-help/SKILL.md`
-- Commit: `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` (2026-11-22)
+- Commit: `5cc61361772831d090f2f4c37129580d3be692ff` (2026-12-13)
 - License: MIT. The upstream license text is in `LICENSE` in this directory.
 - Checkout key: `UPSTREAM_DIETRICHGEBERT_PONYTAIL`. Set it in `.env` to the
   path of a local checkout of the repository. See `.env.example`.
@@ -23,6 +23,10 @@ DietrichGebert.
   (the status band, `PONYTAIL_DEFAULT_MODE`, `~/.config/ponytail/config.json`,
   auto-activation) and the update steps of the upstream `ponytail` plugin.
   None of them work in the `yz` plugin.
+- `SKILL.md`: in the skills table, the row of `ponytail-task-to-pr` says "a
+  reviewed GitHub PR or GitLab MR out" in place of "a reviewed GitHub PR
+  out". The copy of that skill in `skills/coding/ponytail-task-to-pr/` adds
+  GitLab merge requests. See its `UPSTREAM.md`.
 - Not copied: the upstream plugin manifests and marketplace files, the
   Gemini CLI command `commands/ponytail-help.toml` (a shorter prompt with the
   same rules as `SKILL.md`), the copies of the skill in `.openclaw/skills/` and
