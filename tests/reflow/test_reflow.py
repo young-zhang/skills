@@ -6670,6 +6670,13 @@ class ChangedTests(CliCase):
         self.git("add", "--", self.path.name)
         self.git("commit", "-q", "-m", "base")
 
+    def move(self) -> None:
+        """Move the file into a new directory with ``git mv``."""
+        target = self.root / "sub dir" / "moved [1].md"
+        target.parent.mkdir()
+        self.git("mv", "--", self.path.name, target.relative_to(self.root).as_posix())
+        self.path = target
+
     def test_changed_reflows_only_the_blocks_that_differ_from_head(self) -> None:
         self.commit(LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n")
         self.write(LONG + "\n\n" + LONG + " word\n\n|a|b|\n|-|-|\n|1|2|\n")
@@ -6700,12 +6707,77 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), LONG + "\n")
 
+    def test_changed_leaves_a_moved_file_alone(self) -> None:
+        text = LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n"
+        self.commit(text)
+        self.move()
+        code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        self.assertIn("unchanged:", err)
+        self.assertEqual(self.read(), text)
+
+    def test_changed_reflows_only_the_changed_blocks_of_a_moved_file(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n\n|a|b|\n|-|-|\n|1|2|\n")
+        self.move()
+        self.write(LONG + "\n\n" + LONG + " word\n\n|a|b|\n|-|-|\n|1|2|\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n\n|a|b|\n|-|-|\n|1|2|\n")
+
+    def test_changed_finds_the_move_among_other_moves(self) -> None:
+        text = LONG + "\n"
+        for name in ("a.md", "z.md"):
+            (self.root / name).write_bytes((name + " " + text).encode("utf-8"))
+        self.write(text)
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.move()
+        for name in ("a.md", "z.md"):
+            self.git("mv", "--", name, "sub dir/" + name)
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), text)
+
+    def test_changed_finds_a_move_when_git_shows_relative_paths(self) -> None:
+        # With diff.relative, Git leaves the paths outside the current
+        # directory out of a diff. The old path of the file is such a path.
+        self.commit(LONG + "\n")
+        self.git("config", "diff.relative", "true")
+        self.move()
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_reflows_all_of_a_moved_file_with_other_text(self) -> None:
+        # Git pairs two paths as a move only when most of the text is the
+        # same. If not, the file at the new path is a new file.
+        self.commit("alpha beta\n")
+        self.move()
+        self.write(LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), WRAPPED + "\n")
+
     def test_changed_reflows_all_of_an_untracked_file(self) -> None:
         self.commit(LONG + "\n")
         other = self.root / "new.md"
         other.write_bytes((LONG + "\n").encode("utf-8"))
         self.run_cli("--changed", str(other))
         self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_does_not_read_the_file_name_as_a_pattern(self) -> None:
+        # As a Git pattern, "[d]oc file.md" is the committed file.
+        self.commit(LONG + "\n")
+        other = self.root / "[d]oc file.md"
+        other.write_bytes((LONG + "\n").encode("utf-8"))
+        self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_reflows_all_of_a_file_in_a_repository_with_no_commit(self) -> None:
+        self.write(LONG + "\n")
+        self.git("init", "-q")
+        self.git("add", "--", self.path.name)
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), WRAPPED + "\n")
 
     def test_changed_outside_a_git_work_tree_gives_exit_code_2(self) -> None:
         self.write(LONG + "\n")

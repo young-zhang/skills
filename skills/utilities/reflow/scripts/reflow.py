@@ -9623,14 +9623,25 @@ def changed_ranges(path: str) -> Ranges | None:
     """Return the line ranges of ``path`` that differ from Git ``HEAD``.
 
     The result has the form that ``reflow`` takes as ``selection``. None
-    means every line: the file is not in ``HEAD`` or not tracked.
+    means every line: Git does not track the file, or there is no ``HEAD``.
+
+    A file that was moved has no file at its path in ``HEAD``. When Git
+    finds the move, the ranges are the lines that differ from the file at
+    the old path. Git finds a move only when the new path is in the index,
+    as after ``git mv``, and most of the text is the same. A tracked file
+    that is not in ``HEAD`` and was not moved gives one range of all lines.
     """
     folder, name = os.path.split(os.path.abspath(path))
+    # Git reads a path argument as a pattern, so "[a].md" also finds "a.md".
+    # This form finds only the file with this name.
+    literal = ":(literal)" + name
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
+        # With diff.relative, a diff leaves out the paths that are not in
+        # ``folder``, such as the old path of a file that was moved there.
         try:
             return subprocess.run(
-                ["git", "-C", folder, *args],
+                ["git", "-C", folder, "-c", "diff.relative=false", *args],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -9641,16 +9652,27 @@ def changed_ranges(path: str) -> Ranges | None:
 
     if git("rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
         raise GitError("--changed needs a file in a Git work tree")
-    if (
-        git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0
-        or git("ls-files", "--error-unmatch", "--", name).returncode != 0
-    ):
+
+    def diff(*args: str) -> str:
+        result = git("diff", "--no-color", "--no-ext-diff", "-M", *args)
+        if result.returncode != 0:
+            raise GitError(f"Git diff failed: {result.stderr.strip()}")
+        return result.stdout
+
+    tracked = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", literal)
+    if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or tracked.returncode != 0:
         return None
-    diff = git("diff", "--no-color", "--no-ext-diff", "-U0", "HEAD", "--", name)
-    if diff.returncode != 0:
-        raise GitError(f"Git diff failed: {diff.stderr.strip()}")
+    paths = [literal]
+    if git("cat-file", "-e", "HEAD:./" + name).returncode != 0:
+        # With one path, Git cannot pair the file with its old path, and
+        # each line counts as added. So the diff also gets the old path. The
+        # list of moves has a status, an old path, and a new path for each
+        # move, with the paths from the top of the work tree.
+        moves = diff("--name-status", "-z", "--diff-filter=R", "HEAD").split("\0")
+        new_path = tracked.stdout.rstrip("\0")
+        paths += [":(top,literal)" + old for old, new in zip(moves[1::3], moves[2::3]) if new == new_path]
     ranges: Ranges = []
-    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff.stdout, re.M):
+    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff("-U0", "HEAD", "--", *paths), re.M):
         start = int(match.group(1))
         count = 1 if match.group(2) is None else int(match.group(2))
         if count:

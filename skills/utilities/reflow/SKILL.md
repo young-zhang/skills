@@ -26,6 +26,10 @@ of a file.
 - `--changed` rewrites only the paragraphs, list items, block quotes, and tables
   that differ from Git `HEAD`. All other bytes of the file stay the same. A file
   that Git does not track is reflowed completely.
+- A file that was moved with `git mv` is compared with the file at its old path
+  in `HEAD`. Git finds the move only when the new path is staged and most of the
+  text is the same. If Git does not find the move, the file is reflowed
+  completely.
 - Use `--changed` when you edited a document and a project rule asks for wrapped
   prose, but the user did not ask for a whole-file reflow.
 - Do not reflow a file that is a copy from another project unless the user asks
