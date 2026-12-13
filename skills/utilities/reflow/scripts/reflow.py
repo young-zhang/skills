@@ -9989,16 +9989,19 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             # comparison only pairs the lines of the two texts, so there each
             # line end is a line feed, spaces at a line end do not count, and
             # a run of spaces matches a run of another length. A line with no
-            # indentation does not match an indented copy. Each ID that a
-            # checkout writes in "$Id: ... $" becomes the ID of the old text,
-            # because the file can have the ID from another checkout.
+            # indentation does not match an indented copy. With the attribute
+            # ``ident``, each ID that a checkout writes in "$Id: ... $" becomes
+            # the ID of the old text, because the file can have the ID from
+            # another checkout. Without it, such text is text of the file.
             def kept(raw: bytes) -> bytes:
                 return re.sub(rb"\r(?!\n)", b"\r\r\n", raw)
 
             written_id = re.compile(rb"\$Id: [0-9a-f]{%d} \$" % len(old_id))
+            ident = given.get(b"ident") == b"set"
 
             def plain(raw: bytes) -> bytes:
-                return written_id.sub(b"$Id: " + old_id + b" $", re.sub(rb"\r\n?", b"\n", raw))
+                raw = re.sub(rb"\r\n?", b"\n", raw)
+                return written_id.sub(b"$Id: " + old_id + b" $", raw) if ident else raw
 
             changes = compare(kept(old_text), kept(new_text))
             if changes and new_text != file:

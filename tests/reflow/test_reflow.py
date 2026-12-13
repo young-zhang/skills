@@ -7086,6 +7086,23 @@ class ChangedTests(CliCase):
         self.assertEqual(lines[0], internal)
         self.assertEqual(lines[1], "- $Id: public 2 $ " + " ".join(["word"] * 12))
 
+    def test_changed_pairs_lines_with_text_like_a_written_id_without_ident(self) -> None:
+        # Without ``ident``, a checkout writes no ID, so text in the form of
+        # an ID is text of the file. The filter removes the first line, and
+        # the two lines differ only in that text. Only the second line
+        # changed.
+        self.git("init", "-q")
+        self.git("config", "filter.public.clean", "sed '/aaaaaaaa/d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=public\n")
+        internal = "- $Id: " + "a" * 40 + " $ " + LONG
+        public = "- $Id: " + "b" * 40 + " $ "
+        self.commit(internal + "\n" + public + "old\n")
+        self.write(internal + "\n" + public + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[0], internal)
+        self.assertEqual(lines[1], public + " ".join(["word"] * 6))
+
     def test_changed_ignores_the_lines_that_a_filter_changed_when_git_stored_them(self) -> None:
         # When Git stores the file, ``git stripspace`` removes the space at
         # the end of each line, makes one empty line of two lines with only
