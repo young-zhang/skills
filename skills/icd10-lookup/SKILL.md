@@ -191,6 +191,10 @@ Pass these on when they are present:
 - `query_used` is the query that gave the results. When a diagnosis code prefix
   with no dot, such as `E116`, gives no result, the script searches again for
   `E11.6`.
+- A result has the fields of `lookup.code`, and with `--as-of` its `as_of_note`.
+  It does not have the answer of `validate_code`. Before you say that a code
+  from a search was billable on a date, run `code CODE --as-of YYYY-MM-DD` for
+  that code.
 - The results are codes that fit the words. They are candidates. The user
   decides which code fits the patient record.
 
