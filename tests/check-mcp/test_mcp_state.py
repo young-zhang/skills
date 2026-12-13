@@ -25,6 +25,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / ".agents" / "skills" / "check-mcp" / "scripts"))
@@ -280,6 +281,40 @@ class WriteTests(RecordTestCase):
         self.assertIn("- Recorded: 2026-12-13", self.section("server-b"))
         self.assertEqual(self.snapshot("server-a")["initialize"]["result"]["serverInfo"]["version"], "1.1.0")
 
+    def test_a_lone_surrogate_in_an_answer_is_recorded(self) -> None:
+        # JSON allows the escape of a lone surrogate, and UTF-8 does not.
+        self.a.tools[0]["description"] = "Look up " + chr(0xD800)
+        code, output = self.run_script("--write")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(
+            self.snapshot("server-a")["tools"]["result"]["lookup"]["description"], "Look up " + chr(0xD800)
+        )
+        self.assertIn(f"`lookup`: SHA-256 `{mcp_state._digest(self.a.tools[0])}`", self.text())
+
+    def test_a_file_that_cannot_be_written_is_found_again(self) -> None:
+        self.run_script("--write")
+        before = self.snapshot("server-a")
+        self.a.server_info = {"name": "fake", "version": "2.0.0"}
+
+        def deny_record(file: Any, *args: Any, **kwargs: Any) -> Any:
+            if Path(file) == self.record:
+                raise PermissionError("denied")
+            return open(file, *args, **kwargs)
+
+        with mock.patch.object(mcp_state, "open", deny_record, create=True):
+            code, output = self.run_script("--write", today="2026-12-20")
+        self.assertEqual(code, mcp_state.EXIT_INVALID, output)
+        self.assertIn("mcp_state.py: cannot write", output)
+        # The script writes the snapshots after MCP_FILE, so the next run
+        # finds the change again, and --write sets its date.
+        self.assertEqual(self.snapshot("server-a"), before)
+        code, output = self.run_script(today="2026-12-21")
+        self.assertEqual(code, mcp_state.EXIT_CHANGED, output)
+        self.assertIn("server-a: changed", output)
+        code, output = self.run_script("--write", today="2026-12-21")
+        self.assertEqual(code, 0, output)
+        self.assertIn("- Recorded: 2026-12-21", self.section("server-a"))
+
     def test_the_file_ends_with_one_line_end_and_has_only_ascii(self) -> None:
         self.a.instructions = "Use the tools \u2265 once."
         self.run_script("--write")
@@ -415,27 +450,72 @@ class CheckTests(RecordTestCase):
                 self.assertIn("server-a: the server asks for sign-in: the server answered tools/list", output)
                 self.assert_nothing_written()
 
-    def test_sign_in_only_for_the_latest_protocol_version_says_so(self) -> None:
+    def test_a_failed_request_with_the_latest_version_does_not_hide_a_change(self) -> None:
+        # The bundled scripts do not send the requests with the latest
+        # protocol version. When one of them fails, the script compares and
+        # writes the other answers, and keeps the recorded answer of that
+        # request.
         latest = mcp_state.LATEST_PROTOCOL_VERSION
 
         def latest_initialize(payload: dict[str, Any]) -> mcp_state.HttpResponse:
             if payload["params"]["protocolVersion"] == latest:
                 return empty_reply(401)(payload)
-            result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "x"}}
+            result: dict[str, Any] = {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {"tools": {}},
+                "serverInfo": self.a.server_info,
+                "instructions": self.a.instructions,
+            }
             return self.a.reply(payload, result=result)
 
-        cases = {"initialize": latest_initialize, "server/discover": empty_reply(401)}
-        for method, reply in cases.items():
-            with self.subTest(method):
+        cases = [
+            ("initialize", latest_initialize, "initialize_latest", "asks for sign-in", mcp_state.EXIT_SIGN_IN),
+            ("server/discover", empty_reply(401), "discover", "asks for sign-in", mcp_state.EXIT_SIGN_IN),
+            ("server/discover", empty_reply(405), "discover", "did not answer", mcp_state.EXIT_NO_ANSWER),
+        ]
+        self.a.server_info = {"name": "fake", "version": "2.0.0"}
+        snapshot_path = self.snapshots / "my-skill" / "server-a.json"
+        for method, reply, key, problem, exit_code in cases:
+            with self.subTest(method=method, exit_code=exit_code):
                 self.a.replies = {method: reply}
-                code, output = self.run_script("--write", today="2026-12-20")
-                self.assertEqual(code, mcp_state.EXIT_SIGN_IN, output)
+                code, output = self.run_script()
+                self.assertEqual(code, exit_code, output)
                 self.assertIn(
-                    f"server-a: the server asks for sign-in: only with protocol version {latest}: "
-                    f"the server answered {method} with HTTP 401",
+                    f"server-a: the server {problem} with protocol version {latest}: "
+                    f"the server answered {method} with HTTP",
                     output,
                 )
-                self.assert_nothing_written()
+                self.assertIn("server-a: changed\n  changed: initialize: serverInfo\n", output)
+                self.assertNotIn("changed: server/discover", output)
+                self.assertNotIn("changed: initialize with the latest version", output)
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, exit_code, output)
+                snapshot = self.snapshot("server-a")
+                self.assertEqual(snapshot["initialize"]["result"]["serverInfo"]["version"], "2.0.0")
+                self.assertEqual(snapshot[key], self.snapshot_before[key])
+                self.assertIn("version `2.0.0`", self.section("server-a"))
+                self.record.write_text(self.before, encoding="utf-8")
+                snapshot_path.write_text(json.dumps(self.snapshot_before), encoding="utf-8")
+        # A recorded answer is true only for its URL and protocol version, so
+        # the script reports the other changes and writes nothing.
+        for key, value in (("latest_protocol_version", "2025-11-25"), ("url", "https://old.example/mcp")):
+            with self.subTest(key):
+                snapshot_path.write_text(json.dumps({**self.snapshot_before, key: value}), encoding="utf-8")
+                written = snapshot_path.read_text(encoding="utf-8")
+                code, output = self.run_script("--write", today="2026-12-20")
+                self.assertEqual(code, mcp_state.EXIT_NO_ANSWER, output)
+                self.assertIn(f"  changed: {key}\n", output)
+                self.assertIn("  changed: initialize: serverInfo\n", output)
+                self.assertNotIn("version `2.0.0`", self.text())
+                self.assertEqual(snapshot_path.read_text(encoding="utf-8"), written)
+                self.record.write_text(self.before, encoding="utf-8")
+        # With no snapshot, the script has no recorded answer, and keeps the
+        # section of the server.
+        snapshot_path.unlink()
+        code, output = self.run_script("--write", today="2026-12-20")
+        self.assertEqual(code, mcp_state.EXIT_NO_ANSWER, output)
+        self.assertEqual(self.text(), self.before)
+        self.assertFalse(snapshot_path.exists())
 
     def test_sign_in_gives_the_highest_exit_code(self) -> None:
         # Server A asks for sign-in, and server B, checked after it, does not
@@ -471,6 +551,9 @@ class CheckTests(RecordTestCase):
             "a result and an error": {"result": {"tools": []}, "error": None},
             "an error that is null": {"error": None},
             "an error that is text": {"error": "failed"},
+            "an error with no code": {"error": {"message": "failed"}},
+            "an error with a code that is true": {"error": {"code": True, "message": "failed"}},
+            "an error with no message": {"error": {"code": -32000}},
         }
         # An error with no request id is an answer only with an HTTP error
         # status, and also only with no result.
@@ -507,6 +590,14 @@ class CheckTests(RecordTestCase):
         code, _ = self.run_script("--write", today="2026-12-20")
         self.assertEqual(code, mcp_state.EXIT_NO_ANSWER)
         self.assertEqual(self.section("server-a"), before)
+
+    def test_a_string_with_the_text_of_an_object_is_a_change(self) -> None:
+        annotations = self.a.tools[0]["annotations"]
+        self.a.tools[0]["annotations"] = json.dumps(annotations, indent=2, sort_keys=True)
+        code, output = self.run_script()
+        self.assertEqual(code, mcp_state.EXIT_CHANGED, output)
+        self.assertIn("  changed: tool lookup: annotations\n", output)
+        self.assertIn('    -{"readOnlyHint": true}\n', output)
 
     def test_a_change_from_true_to_1_is_found(self) -> None:
         self.a.tools[0]["inputSchema"]["properties"]["id"]["default"] = True
@@ -638,6 +729,9 @@ class InvalidRecordTests(RecordTestCase):
             "no server": RECORD.split("## server-a")[0],
             "no URL": RECORD.replace(f"- URL: `{URL_B}`", ""),
             "a URL that is not HTTPS": RECORD.replace(URL_B, "http://b.example/mcp"),
+            "a URL with no host": RECORD.replace(URL_B, "https://:443/mcp"),
+            "a URL with a host that is not valid": RECORD.replace(URL_B, "https://[b.example/mcp"),
+            "a URL with a port that is not valid": RECORD.replace(URL_B, "https://b.example:99999/mcp"),
             "a key that is not valid": RECORD.replace("## server-b", "## Server B"),
             "a key two times": RECORD.replace("## server-b", "## server-a"),
         }

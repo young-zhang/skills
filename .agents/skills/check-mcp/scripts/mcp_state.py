@@ -50,14 +50,20 @@ a server that needs authorization answers a request with no access token with
 HTTP 401 and a ``WWW-Authenticate`` header. HTTP 403 with that header is the
 answer of RFC 6750 to a token that does not give enough access. The bundled
 scripts do not sign in. The script keeps the snapshot and the section of that
-server, as for a server that did not answer. When the server asks for sign-in
-only for LATEST_PROTOCOL_VERSION, the message starts with "only with protocol
-version": the bundled scripts do not use that version.
+server, as for a server that did not answer.
+
+The bundled scripts do not send the requests of steps 2 and 3. When one of
+them gets no answer or a request for sign-in, the message says "with protocol
+version" and LATEST_PROTOCOL_VERSION. The script then keeps the recorded answer
+of that request, and compares and writes the other answers. It writes nothing
+for the server when it has no snapshot, or when the URL or
+LATEST_PROTOCOL_VERSION changed since the snapshot.
 
 Exit codes. When more than one applies, the script exits with the highest:
     0  The files match the servers. With --write: every server answered.
     1  The files differ from the servers. Not with --write.
-    2  The arguments, an MCP_FILE, or a snapshot are not valid.
+    2  The arguments, an MCP_FILE, or a snapshot are not valid, or a file
+       cannot be read or written.
     3  A server did not answer.
     4  A server asks for sign-in.
 """
@@ -74,6 +80,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from email.message import Message
@@ -359,9 +366,13 @@ class McpClient:
         if session_id:
             self.headers["Mcp-Session-Id"] = session_id
         if "error" in message:
-            if not isinstance(message["error"], dict):
-                raise ServerError(f"the error in the answer to {method} is not a JSON object")
-            return {"error": message["error"]}
+            error = message["error"]
+            # JSON-RPC requires an integer code and a text message.
+            if not (
+                isinstance(error, dict) and type(error.get("code")) is int and isinstance(error.get("message"), str)
+            ):
+                raise ServerError(f"the error in the answer to {method} has no integer code and text message")
+            return {"error": error}
         return {"result": message["result"]}
 
     def notify(self, method: str) -> None:
@@ -415,8 +426,11 @@ def _list_tools(client: McpClient) -> tuple[dict[str, Any], list[list[str]] | No
     raise ServerError(f"the tool list has more than {MAX_TOOL_PAGES} pages")
 
 
-def server_state(url: str, client_version: str, transport: Transport) -> dict[str, Any]:
-    """Ask one server for its state. Return the snapshot of the server."""
+def server_state(url: str, client_version: str, transport: Transport) -> tuple[dict[str, Any], list[ServerError]]:
+    """Ask one server for its state. Return the snapshot of the server, and
+    the errors of the requests with LATEST_PROTOCOL_VERSION. The answer to a
+    request that failed is None in the snapshot. Raise ServerError when a
+    request with the client protocol version fails."""
     state: dict[str, Any] = {
         "url": url,
         "client_protocol_version": client_version,
@@ -438,8 +452,9 @@ def server_state(url: str, client_version: str, transport: Transport) -> dict[st
         client.notify("notifications/initialized")
         state["tools"], state["tool_pages"] = _list_tools(client)
 
-    # The bundled scripts do not send these requests. A server that asks for
-    # sign-in only here still answers the bundled scripts.
+    # The bundled scripts do not send these requests, so a failure of one of
+    # them must not hide a change of the answers above.
+    failures: list[ServerError] = []
     try:
         latest = McpClient(url, transport).send(
             "initialize", {**init_params, "protocolVersion": LATEST_PROTOCOL_VERSION}
@@ -448,18 +463,23 @@ def server_state(url: str, client_version: str, transport: Transport) -> dict[st
         state["initialize_latest"] = (
             latest if latest_result is None else {"result": {"protocolVersion": latest_result.get("protocolVersion")}}
         )
+    except ServerError as err:
+        state["initialize_latest"] = None
+        failures.append(err)
 
-        meta = {
-            "io.modelcontextprotocol/protocolVersion": LATEST_PROTOCOL_VERSION,
-            "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
-            "io.modelcontextprotocol/clientCapabilities": {},
-        }
-        headers = {"MCP-Protocol-Version": LATEST_PROTOCOL_VERSION, "Mcp-Method": "server/discover"}
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": LATEST_PROTOCOL_VERSION,
+        "io.modelcontextprotocol/clientInfo": CLIENT_INFO,
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    headers = {"MCP-Protocol-Version": LATEST_PROTOCOL_VERSION, "Mcp-Method": "server/discover"}
+    try:
         state["discover"] = McpClient(url, transport).send("server/discover", {"_meta": meta}, headers)
-    except SignInError as err:
-        raise SignInError(f"only with protocol version {LATEST_PROTOCOL_VERSION}: {err}") from err
-    _result(state["discover"], "server/discover")
-    return state
+        _result(state["discover"], "server/discover")
+    except ServerError as err:
+        state["discover"] = None
+        failures.append(err)
+    return state, failures
 
 
 class Entry(NamedTuple):
@@ -476,6 +496,16 @@ class Entry(NamedTuple):
 class Record(NamedTuple):
     client_version: str
     entries: list[Entry]
+
+
+def _valid_url(url: str) -> bool:
+    """Return True when the URL has a host, and a valid port or none."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        # Reading the port raises ValueError for a port that is not valid.
+        return bool(parts.hostname) and parts.port != 0
+    except ValueError:
+        return False
 
 
 def parse_record(text: str) -> Record:
@@ -499,6 +529,8 @@ def parse_record(text: str) -> Record:
         url = URL_LINE.search(body)
         if url is None:
             raise RecordError(f"the section {key} has no line `- URL: `https://...``")
+        if not _valid_url(url.group(1)):
+            raise RecordError(f"the URL of the section {key} is not valid")
         recorded = RECORDED_LINE.search(body)
         lines = text[heading.start() : end].rstrip("\n").splitlines()
         entries.append(Entry(key, url.group(1), recorded.group(1) if recorded else None, lines))
@@ -540,7 +572,9 @@ def _item(text: str, indent: str = "") -> list[str]:
 
 def _digest(value: Any) -> str:
     text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_CHARS]
+    # A lone surrogate, which JSON allows and UTF-8 does not, becomes its JSON
+    # escape.
+    return hashlib.sha256(text.encode("utf-8", "backslashreplace")).hexdigest()[:HASH_CHARS]
 
 
 def _error_text(answer: dict[str, Any]) -> str:
@@ -650,28 +684,28 @@ def _field_text(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
 
 
-def fields(snapshot: dict[str, Any]) -> dict[str, str]:
-    """Return the parts of a snapshot that the report compares: label -> text."""
-    found: dict[str, str] = {}
+def fields(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Return the parts of a snapshot that the report compares: label -> value."""
+    found: dict[str, Any] = {}
     for key in ("url", "client_protocol_version", "latest_protocol_version"):
-        found[key] = _field_text(snapshot.get(key))
+        found[key] = snapshot.get(key)
     init = snapshot["initialize"]
     if isinstance(init.get("result"), dict):
         for key, value in sorted(init["result"].items()):
-            found[f"initialize: {key}"] = _field_text(value)
+            found[f"initialize: {key}"] = value
     else:
-        found["initialize: error"] = _field_text(init.get("error"))
-    found["initialize with the latest version"] = _field_text(snapshot["initialize_latest"])
-    found["server/discover"] = _field_text(snapshot["discover"])
+        found["initialize: error"] = init.get("error")
+    found["initialize with the latest version"] = snapshot["initialize_latest"]
+    found["server/discover"] = snapshot["discover"]
     if snapshot["tool_pages"] is not None:
-        found["tools/list: pages"] = _field_text(snapshot["tool_pages"])
+        found["tools/list: pages"] = snapshot["tool_pages"]
     tools = snapshot["tools"]
     if tools is not None and "error" in tools:
-        found["tools/list: error"] = _field_text(tools["error"])
+        found["tools/list: error"] = tools["error"]
     elif tools is not None:
         for name, tool in tools["result"].items():
             for key, value in sorted(tool.items()):
-                found[f"tool {name}: {key}"] = _field_text(value)
+                found[f"tool {name}: {key}"] = value
     return found
 
 
@@ -690,15 +724,20 @@ def report_changes(old: dict[str, Any], new: dict[str, Any], out: TextIO) -> Non
         print(f"  tools removed: {_printable(', '.join(removed))}", file=out)
     old_fields = fields(old)
     new_fields = fields(new)
-    for label, text in new_fields.items():
+    for label, value in new_fields.items():
+        text = _field_text(value)
         if label not in old_fields:
             print(f"  added: {_printable(label)}", file=out)
             for line in text.splitlines():
                 print(f"    + {_printable(line)}", file=out)
-        elif old_fields[label] != text:
+        elif _canonical(old_fields[label]) != _canonical(value):
             print(f"  changed: {_printable(label)}", file=out)
+            old_text = _field_text(old_fields[label])
+            if old_text == text:
+                # A string can have the text of a JSON value of another type.
+                old_text, text = _canonical(old_fields[label]), _canonical(value)
             diff = difflib.unified_diff(
-                old_fields[label].splitlines(), text.splitlines(), "recorded", "server", n=2, lineterm=""
+                old_text.splitlines(), text.splitlines(), "recorded", "server", n=2, lineterm=""
             )
             for line in diff:
                 print(f"    {_printable(line)}", file=out)
@@ -764,9 +803,14 @@ def _canonical(value: Any) -> str:
 
 
 def _write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as file:
-        file.write(text)
+    """Write a file in UTF-8. Raise RecordError when the file cannot be
+    written."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(text)
+    except OSError as err:
+        raise RecordError(f"cannot write {path}: {err}") from err
 
 
 def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, today: str, out: TextIO) -> int:
@@ -778,13 +822,16 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
     skill = path.resolve().parent.name
     code = 0
     sections: list[tuple[Entry, dict[str, Any] | None, str | None]] = []
+    # The snapshots to write after MCP_FILE. When a write fails, the next run
+    # finds the change again, and --write sets its date.
+    pending: list[tuple[Path, str]] = []
     # Read every snapshot first, so that a snapshot that is not valid stops
     # the script before it writes a file.
     olds = [load_snapshot(snapshots / skill / f"{entry.key}.json") for entry in record.entries]
     for entry, old in zip(record.entries, olds):
         snapshot_path = snapshots / skill / f"{entry.key}.json"
         try:
-            new = server_state(entry.url, record.client_version, transport)
+            new, failures = server_state(entry.url, record.client_version, transport)
         except SignInError as err:
             print(f"{entry.key}: the server asks for sign-in: {_printable(str(err))}", file=out)
             code = max(code, EXIT_SIGN_IN)
@@ -795,6 +842,22 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
             code = max(code, EXIT_NO_ANSWER)
             sections.append((entry, old, entry.recorded))
             continue
+        for failure in failures:
+            sign_in = isinstance(failure, SignInError)
+            problem = "asks for sign-in" if sign_in else "did not answer"
+            print(
+                f"{entry.key}: the server {problem} with protocol version {LATEST_PROTOCOL_VERSION}: "
+                f"{_printable(str(failure))}",
+                file=out,
+            )
+            code = max(code, EXIT_SIGN_IN if sign_in else EXIT_NO_ANSWER)
+        if failures:
+            if old is None:
+                sections.append((entry, old, entry.recorded))
+                continue
+            # Compare the other answers with the recorded answer of each
+            # request that failed in its place.
+            new = {**new, **{key: old[key] for key in ("initialize_latest", "discover") if new[key] is None}}
         if _canonical(new) == _canonical(old):
             print(f"{entry.key}: no change", file=out)
             sections.append((entry, new, entry.recorded or today))
@@ -804,8 +867,12 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
         else:
             print(f"{entry.key}: changed", file=out)
             report_changes(old, new, out)
+            # A recorded answer is true only for its URL and protocol version.
+            if failures and any(new[key] != old[key] for key in ("url", "latest_protocol_version")):
+                sections.append((entry, old, entry.recorded))
+                continue
         if write:
-            _write_text(snapshot_path, json.dumps(new, indent=2, sort_keys=True) + "\n")
+            pending.append((snapshot_path, json.dumps(new, indent=2, sort_keys=True) + "\n"))
         else:
             code = max(code, EXIT_CHANGED)
         sections.append((entry, new, today))
@@ -820,6 +887,8 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
             for line in diff:
                 print(f"  {_printable(line)}", file=out)
             code = max(code, EXIT_CHANGED)
+    for snapshot_path, snapshot_text in pending:
+        _write_text(snapshot_path, snapshot_text)
     return code
 
 

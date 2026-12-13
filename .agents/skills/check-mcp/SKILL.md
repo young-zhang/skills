@@ -59,8 +59,14 @@ it again.
 
 For each server, the output has one line: `no change`, `changed`,
 `no snapshot yet`, `the server did not answer`, or
-`the server asks for sign-in`, with the error. After `changed`, it lists the
-tools added and removed, and each changed part of the snapshot with its label:
+`the server asks for sign-in`, with the error. A request with the newest
+protocol version, which the bundled scripts do not send, can fail on its own.
+The output then has a line `the server did not answer with protocol version` or
+`the server asks for sign-in with protocol version` first. The script keeps the
+recorded answer of that request, and compares the other answers. When the server
+has no snapshot, that line is the only line of the server. After `changed`, it
+lists the tools added and removed, and each changed part of the snapshot with
+its label:
 
 | Label                                | Part of the snapshot                                  |
 |--------------------------------------|-------------------------------------------------------|
@@ -85,7 +91,7 @@ that the script writes, for example after an edit by hand.
 |-----------|----------------------------------------------------------------------|
 | 0         | The records match the servers.                                       |
 | 1         | The records differ from the servers.                                 |
-| 2         | The arguments, an `MCP.md`, or a snapshot are not valid.             |
+| 2         | An argument or a file is not valid, or a file cannot be written.     |
 | 3         | A server did not answer. Run the script again later.                 |
 | 4         | A server asks for sign-in: HTTP 401, or 403 with `WWW-Authenticate`. |
 
@@ -230,15 +236,15 @@ For each skill and each server, give one of these results:
 - **No snapshot yet:** the server is new in `MCP.md`, or its snapshot is
   missing. Give its server name and version, and its protocol versions, from the
   diff of `MCP.md` at the end of the output, and offer to write its record.
-- **Did not answer:** give the error.
+- **Did not answer:** give the error. When the line says
+  `with protocol version`, also give the other result of the server.
 - **Asks for sign-in:** give the error. Run the script again later. When the
-  error starts with `only with protocol version`, the server asks for sign-in
-  only for a protocol version that the bundled script does not use, so the skill
-  still works. Report it, and say that the record of the server stays as it is
-  while the server asks for sign-in. Else the bundled script cannot sign in, and
-  each call of the skill to the server fails. If the server still asks for
-  sign-in, the skill breaks: ask the user whether the skill stops calling the
-  server, or signs in.
+  line says `with protocol version`, the server asks for sign-in only for a
+  protocol version that the bundled script does not use, so the skill still
+  works. Report it with the other result of the server. Else the bundled script
+  cannot sign in, and each call of the skill to the server fails. If the server
+  still asks for sign-in, the skill breaks: ask the user whether the skill stops
+  calling the server, or signs in.
 - **Cannot check:** an `MCP.md` or a snapshot is not valid. Give the error.
 
 Also give the result of each check of `check_calls.py`. A check that failed is a
@@ -293,7 +299,9 @@ file, so write a file only when the user agreed to record each of its changes.
 - A JSON-RPC error is an answer. `--write` records it as the state of the
   server, and exits with 0.
 - With exit 3 or 4, the servers that answered are written, and the others keep
-  their snapshot and their section.
+  their snapshot and their section. A server whose only failure is a request
+  with the newest protocol version is written with the recorded answer of that
+  request.
 - A server can change between the check and `--write`. Compare `git diff` of
   `MCP.md` and of the snapshots with the changes that the user agreed to.
   `git diff` does not show a new snapshot: find it with `git status --short`,
@@ -305,7 +313,9 @@ file, so write a file only when the user agreed to record each of its changes.
   of this step.
 
 Run the script again without `--write`, with the files that you wrote. It must
-exit with 0.
+exit with 0. When a server still fails a request with the newest protocol
+version, it exits with 3 or 4: then the other line of that server must be
+`no change`, and each other server must have `no change`.
 
 Run the checks in "Checks before a commit" in `AGENTS.md`. `make test` runs
 `tests/check-mcp/test_mcp_state.py`, which checks that each `MCP.md` is the text
