@@ -48,15 +48,22 @@ it gives the `glab` command for each `gh` command below.
 
 ## 2. Worktree and branch
 
-- Reuse the current checkout if it is a linked worktree. Compare the absolute
-  paths from `git rev-parse --path-format=absolute --git-dir --git-common-dir`.
+- When you continue a PR, use the worktree and branch that step 1 gives,
+  and create no branch. The rest of this step is for a new PR.
+- Run `git fetch origin <default branch>`. Reuse the current checkout if it
+  is a linked worktree that holds no other work: both commands succeed,
+  `git status --porcelain` prints nothing, and
+  `git log --oneline origin/<default branch>..HEAD` prints no commits.
+  Compare the absolute paths from
+  `git rev-parse --path-format=absolute --git-dir --git-common-dir`.
   Different paths identify a linked worktree.
 - Otherwise create a worktree from the up-to-date default branch: with your
   host's worktree tool if it has one, else `git worktree add`. If your host
   can link a worktree or PR to the chat (Codex desktop: `create_attachment`),
   do it.
-- Always create a feature branch. Follow the repo's branch naming if it has
-  one, else `feat/<ticket-id>-<short-slug>` or `fix/<short-slug>`.
+- Create a feature branch from `origin/<default branch>`. Follow the repo's
+  branch naming if it has one, else `feat/<ticket-id>-<short-slug>` or
+  `fix/<short-slug>`.
 
 ## 3. Implement and open the PR
 

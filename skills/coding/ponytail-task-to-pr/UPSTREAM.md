@@ -52,6 +52,15 @@ plugin by DietrichGebert.
     comments, so the agent gets no description. Checked with gh 2.106.1.
     `glab mr view --comments` and `glab issue view --comments` print the
     description too (glab 1.136.0), so the GitLab commands stay as they are.
+  - Step 2 first fetches the default branch, then reuses the current linked
+    worktree only when it holds no other work: no uncommitted changes, and no
+    commits that are not on `origin/<default branch>`. Upstream reuses any
+    linked worktree, so unrelated changes or commits can end up in the new
+    PR. The feature branch starts from `origin/<default branch>`, so a
+    reused worktree that is behind the default branch does not matter.
+  - Step 2 starts with the case of a PR that the skill continues: use the
+    worktree and branch from step 1, and create no branch. Upstream step 2
+    says "Always create a feature branch", which contradicts step 1.
   - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
