@@ -109,7 +109,8 @@ The script prints one JSON object.
   the usual cause.
 - `matches` has one entry for each code set that has the code. With two entries,
   the same characters are a code in both code sets: show both and ask the user
-  which one they mean.
+  which one they mean. For example, `B02` is a diagnosis code and the header of
+  a group of procedure codes.
 - `code_used` is the code as the server has it. When it differs from the code
   that the user gave, tell the user which form you looked up.
 - `lookup.code.long_description` is the description.
@@ -291,8 +292,8 @@ rules below. With the tools, apply them yourself:
   `code`". The fields of the two tools are in `lookup` and `validation` there.
 - When the user did not state the code set, choose `code_type` from the form of
   the code: `diagnosis` for a code that starts with a letter, and `procedure`
-  for a code that starts with a digit. For 7 letters and digits with no dot,
-  look in both code sets, and show every match.
+  for a code that starts with a digit. For a code that starts with a letter and
+  has no dot, look in both code sets, and show every match.
 - `lookup_code` returns `found: false` for a code that it does not have in that
   code set.
 - Give `code_type` to `search_codes` in every call. With no `code_type`, it

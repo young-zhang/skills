@@ -22,10 +22,11 @@ not put a patient name, a record number, or a chart note in ``CODE`` or
 code only in its dotted form, so for a code with no dot, such as ``E119``,
 the script also tries ``E11.9``. With no ``--type``, the script looks in the
 diagnosis codes when the code starts with a letter, as every diagnosis code
-does, and in the procedure codes when it starts with a digit. For 7 letters
-and digits with no dot, it looks in the procedure codes in each case,
-because such a code can be in either code set. It prints every match. With
-``--type``, it looks in that code set only.
+does. It looks in the procedure codes when the code has no dot, because no
+procedure code has one. A code with no dot that starts with a letter can be
+in both code sets: ``B02`` is a diagnosis code and the header of a group of
+procedure codes. The script prints every match. With ``--type``, it looks in
+that code set only.
 
 ``search`` finds codes by the words of their description, or with
 ``--by code`` by the start of the code. ``--type`` is required, because the
@@ -117,8 +118,6 @@ RELEASE = re.compile(r"\bFY(\d{4}) code set\b")
 # A full or partial code: letters, digits, and the dot of a diagnosis code.
 # The longest code is a diagnosis code of 7 characters plus the dot.
 CODE = re.compile(r"[A-Za-z0-9.]{1,8}")
-# A code that can be a procedure code: 7 letters and digits with no dot.
-PROCEDURE_CODE = re.compile(r"[A-Za-z0-9]{7}")
 MAX_QUERY_CHARS = 100
 
 
@@ -469,13 +468,16 @@ def with_dot(code: str) -> str | None:
 def code_candidates(code: str, code_type: str | None) -> list[tuple[str, str]]:
     """Return the (code type, code) pairs to look up, in order.
 
-    With no code type, a code that starts with a digit is looked up only as a
-    procedure code, because every ICD-10-CM code starts with a letter.
+    With no code type, a code is looked up as a diagnosis code when it starts
+    with a letter, as every ICD-10-CM code does, and as a procedure code when
+    it has no dot, because no ICD-10-PCS code has one.
 
+    >>> code_candidates("E11.9", None)
+    [('diagnosis', 'E11.9')]
     >>> code_candidates("E119", None)
-    [('diagnosis', 'E119'), ('diagnosis', 'E11.9')]
-    >>> code_candidates("S72001A", None)
-    [('diagnosis', 'S72001A'), ('diagnosis', 'S72.001A'), ('procedure', 'S72001A')]
+    [('diagnosis', 'E119'), ('diagnosis', 'E11.9'), ('procedure', 'E119')]
+    >>> code_candidates("B02", None)
+    [('diagnosis', 'B02'), ('procedure', 'B02')]
     >>> code_candidates("0DTJ4ZZ", None)
     [('procedure', '0DTJ4ZZ')]
     >>> code_candidates("001", None)
@@ -490,7 +492,7 @@ def code_candidates(code: str, code_type: str | None) -> list[tuple[str, str]]:
         dotted = with_dot(code)
         if dotted:
             pairs.append(("diagnosis", dotted))
-    if code_type == "procedure" or (code_type is None and (starts_with_digit or PROCEDURE_CODE.fullmatch(code))):
+    if code_type == "procedure" or (code_type is None and (starts_with_digit or "." not in code)):
         pairs.append(("procedure", code))
     return pairs
 

@@ -40,6 +40,9 @@ CODES = {
     ("diagnosis", "E11.9"): "Type 2 diabetes mellitus without complications",
     ("diagnosis", "S72.001A"): "Fracture of unsp part of neck of right femur, init",
     ("procedure", "0DTJ4ZZ"): "Resection of Appendix, Percutaneous Endoscopic Approach",
+    # The same 3 characters are a diagnosis code and a procedure header.
+    ("diagnosis", "B02"): "Zoster [herpes zoster]",
+    ("procedure", "B02"): "Imaging, Central Nervous Sys, CT Scan",
     # A made-up pair: the same 7 characters are a code in both code sets.
     ("diagnosis", "X00.0XXA"): "Exposure to uncontrolled fire in building, init",
     ("procedure", "X000XXA"): "A made-up procedure",
@@ -157,7 +160,12 @@ class CodeCommandTests(unittest.TestCase):
         self.assertTrue(result["found"])
         self.assertEqual(result["requested_code"], "e119")
         self.assertEqual(
-            result["tried"], [{"code_set": "ICD-10-CM", "code": "E119"}, {"code_set": "ICD-10-CM", "code": "E11.9"}]
+            result["tried"],
+            [
+                {"code_set": "ICD-10-CM", "code": "E119"},
+                {"code_set": "ICD-10-CM", "code": "E11.9"},
+                {"code_set": "ICD-10-PCS", "code": "E119"},
+            ],
         )
         (match,) = result["matches"]
         self.assertEqual((match["code_set"], match["code_used"]), ("ICD-10-CM", "E11.9"))
@@ -197,6 +205,13 @@ class CodeCommandTests(unittest.TestCase):
             result = json.loads(run(server, "code", code)[1])
             self.assertTrue(result["tried"], code)
             self.assertEqual(len(server.calls("lookup_code")), len(result["tried"]), code)
+
+    def test_a_short_code_in_both_code_sets_gives_two_matches(self) -> None:
+        server = FakeServer()
+        result = json.loads(run(server, "code", "B02")[1])
+        self.assertEqual(
+            [(m["code_set"], m["code_used"]) for m in result["matches"]], [("ICD-10-CM", "B02"), ("ICD-10-PCS", "B02")]
+        )
 
     def test_a_code_in_both_code_sets_gives_two_matches(self) -> None:
         server = FakeServer()
