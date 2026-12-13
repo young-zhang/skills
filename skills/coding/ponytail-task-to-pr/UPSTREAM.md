@@ -43,7 +43,16 @@ plugin by DietrichGebert.
     `"individual_note": true` is a plain comment. In step 4c, a plain comment
     gets a new MR comment as its answer, because a reply in its discussion
     turns it into a thread.
-  - The rest of the file is unchanged.
+- `SKILL.md`: fixed problems in the upstream text that a review of the import
+  found.
+  - Step 1 reads an open PR with `gh pr view <n>` and
+    `gh pr view <n> --comments`, and a GitHub issue with `gh issue view <n>`
+    and `gh issue view <n> --comments`. Upstream uses only the `--comments`
+    form. When its output goes to a pipe or a file, that form prints only the
+    comments, so the agent gets no description. Checked with gh 2.106.1.
+    `glab mr view --comments` and `glab issue view --comments` print the
+    description too (glab 1.136.0), so the GitLab commands stay as they are.
+  - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when

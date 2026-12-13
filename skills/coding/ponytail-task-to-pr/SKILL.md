@@ -25,14 +25,17 @@ it gives the `glab` command for each `gh` command below.
 ## 1. Get the task
 
 - Argument is a link to an open PR: continue that PR, open no new one. The
-  task is what is still open on it. Read it with `gh pr view <n> --comments`.
+  task is what is still open on it. Read it with `gh pr view <n>` and
+  `gh pr view <n> --comments`. When its output goes to a pipe or a file,
+  `gh` with `--comments` prints only the comments, not the description.
   Step 2: work on the PR's branch, in the worktree that already has it
   (`git worktree list`), else in a new worktree; create no branch. Skip
   step 3. Step 4: fill the decisions list from findings already rejected on
   the PR, start the round counter one past the highest
   `ponytail-review (round N)` there, do 4b and 4c first, then go on with 4a.
 - Argument is a URL or ticket ID: read the ticket. GitHub issue:
-  `gh issue view <n> --comments`. Any other system (BrainJar, Notion, Linear,
+  `gh issue view <n>` and `gh issue view <n> --comments`, for the same
+  reason. Any other system (BrainJar, Notion, Linear,
   Jira, ...): use the connector or MCP tool for it. No tool for that system:
   ask the user to paste the ticket text. Never guess ticket content.
 - Argument is plain text, or there is no argument: the task is that text plus
