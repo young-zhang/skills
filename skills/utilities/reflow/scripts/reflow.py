@@ -82,6 +82,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from typing import Any
@@ -9619,8 +9620,9 @@ class GitError(Exception):
     """Git could not tell which lines changed."""
 
 
-def changed_ranges(path: str) -> Ranges | None:
-    """Return the line ranges of ``path`` that differ from Git ``HEAD``.
+def changed_ranges(path: str, text: str) -> Ranges | None:
+    """Return the line ranges of the file ``path`` that differ from Git
+    ``HEAD``. ``text`` is the content of the file.
 
     The result has the form that ``reflow`` takes as ``selection``. None
     means every line: Git does not track the file, or there is no ``HEAD``.
@@ -9635,6 +9637,12 @@ def changed_ranges(path: str) -> Ranges | None:
     On a file system that ignores the case of a file name, the name in
     ``path`` can have other capitalization than the name that Git has for
     the file.
+
+    Git compares the text that it stores for the file. A filter or an
+    encoding from ``.gitattributes`` can make the stored text different from
+    ``text``, with other line numbers. For a file with such an attribute,
+    the comparison is between ``text`` and the text that Git writes to the
+    work tree for the file in ``HEAD``.
     """
     folder, name = os.path.split(os.path.abspath(path))
     # Each path argument for Git starts with the mark ":(literal)". Without
@@ -9653,29 +9661,41 @@ def changed_ranges(path: str) -> Ranges | None:
     ):
         env.pop(key, None)
 
-    def git(*args: str) -> subprocess.CompletedProcess[str]:
-        # With diff.relative, a diff leaves out the paths that are not in
+    def git(*args: str, data: bytes | None = None, outside: str = "") -> subprocess.CompletedProcess[bytes]:
+        """Run Git in ``folder``. With ``outside``, run it in that directory,
+        which is not in the repository, and with no attribute file, so that
+        no attribute of the user applies to a file there."""
+        # The output is bytes, because the text of a file can have bytes that
+        # are not UTF-8, and a carriage return in it must stay one. With
+        # diff.relative, a diff leaves out the paths that are not in
         # ``folder``, such as the old path of a file that was moved there.
+        command = ["git", "-C", outside or folder, "-c", "diff.relative=false"]
+        if outside:
+            command += ["-c", "core.attributesFile=" + os.path.join(outside, "no attributes")]
         try:
             return subprocess.run(
-                ["git", "-C", folder, "-c", "diff.relative=false", *args],
-                env=env,
+                [*command, *args],
+                env={**env, "GIT_ATTR_NOSYSTEM": "1"} if outside else env,
+                input=data,
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
             )
         except OSError as error:
             raise GitError(f"--changed needs Git: {error}") from error
 
+    def decode(raw: bytes) -> str:
+        return raw.decode("utf-8", "replace")
+
+    def failure(message: str, result: subprocess.CompletedProcess[bytes]) -> GitError:
+        return GitError(f"{message}: {decode(result.stderr).strip()}")
+
     # ``prefix`` is the path of ``folder`` from the top of the work tree. It
     # is empty or ends with "/".
-    inside, _, prefix = git("rev-parse", "--is-inside-work-tree", "--show-prefix").stdout.partition("\n")
-    if inside != "true":
+    inside, _, prefix = git("rev-parse", "--is-inside-work-tree", "--show-prefix").stdout.partition(b"\n")
+    if inside != b"true":
         raise GitError("--changed needs a file in a Git work tree")
     prefix = prefix[:-1]
 
-    def diff(*args: str) -> str:
+    def diff(*args: str, data: bytes | None = None, outside: str = "") -> bytes:
         # A diff must give the numbers of the changed lines of the file, and
         # of no other line. Without --text, Git gives no line numbers for a
         # file that it reads as binary, for example because of a rule in
@@ -9693,9 +9713,13 @@ def changed_ranges(path: str) -> Ranges | None:
             "--inter-hunk-context=0",
             "-M",
             *args,
+            data=data,
+            outside=outside,
         )
-        if result.returncode != 0:
-            raise GitError(f"Git diff failed: {result.stderr.strip()}")
+        # Outside the repository, the diff is of two files, and exit code 1
+        # with a diff as the output means that the two files differ.
+        if result.returncode != 0 and not (outside and result.returncode == 1 and result.stdout):
+            raise failure("Git diff failed", result)
         return result.stdout
 
     def same_file(other: str) -> bool:
@@ -9706,18 +9730,18 @@ def changed_ranges(path: str) -> Ranges | None:
         except OSError:
             return False
 
-    def lookup(entry: str) -> str | None:
+    def lookup(entry: str) -> bytes | None:
         """Return the path of the tracked file ``entry`` of ``folder`` from
         the top of the work tree. None means that Git does not track it."""
         result = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", ":(literal)" + entry)
         # Exit code 1 means that Git does not track the file. Another code
         # that is not 0 means that Git cannot tell.
         if result.returncode not in (0, 1):
-            raise GitError(f"Git cannot list the tracked files: {result.stderr.strip()}")
+            raise failure("Git cannot list the tracked files", result)
         # For a tracked directory, Git gives the files in it. The first path
         # of the list shows which of the two it is.
-        found = result.stdout.split("\0")[0]
-        return found if result.returncode == 0 and "/" not in found[len(prefix) :] else None
+        found = result.stdout.split(b"\0")[0]
+        return found if result.returncode == 0 and b"/" not in found[len(prefix) :] else None
 
     new_path = lookup(name)
     if new_path is None:
@@ -9729,7 +9753,7 @@ def changed_ranges(path: str) -> Ranges | None:
         # two hard links, and only the other one is tracked. Without the
         # list of the entries, this check is not possible, so no other name
         # is tried.
-        others = git("ls-files", "-z", "--", ":(glob)*").stdout.split("\0")
+        others = [decode(other) for other in git("ls-files", "-z", "--", ":(glob)*").stdout.split(b"\0")]
         try:
             entries = os.listdir(folder)
         except OSError:
@@ -9740,20 +9764,55 @@ def changed_ranges(path: str) -> Ranges | None:
                 break
     if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or new_path is None:
         return None
-    base = "HEAD"
-    if git("cat-file", "-t", "HEAD:./" + name).stdout.strip() != "blob":
+    # ``base`` is what ``git diff`` compares the file with. ``source`` is
+    # the same file of ``HEAD`` as arguments for ``git cat-file``, and it is
+    # empty when ``HEAD`` has no such file.
+    base, source = "HEAD", ["HEAD:./" + name]
+    if git("cat-file", "-t", source[0]).stdout.strip() != b"blob":
         # A diff of this path with ``HEAD`` counts each line as added. So
         # the diff is with the file at the old path, when the index has a
         # move to this path. The index has the move also after a large edit
         # in the work tree. The list of moves has three parts for each move:
         # a line of facts, whose third word is the ID of the old file, then
         # the old path, then the new path from the top of the work tree.
-        moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split("\0")
+        source = []
+        moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split(b"\0")
         for facts, new in zip(moves[0::3], moves[2::3]):
             if new == new_path:
-                base = facts.split()[2]
+                base = facts.split()[2].decode("ascii")
+                # The attributes of the new path apply to the old text,
+                # because the comparison is with the file at the new path.
+                source = ["--path=" + decode(new_path), base]
+    hunk = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
+    hunks = diff("-U0", base, "--", ":(literal)" + name)
+
+    def stored_text_differs() -> bool:
+        """True if an attribute of the file makes Git store another text
+        than the text of the file, with other line numbers."""
+        result = git("check-attr", "-z", "filter", "working-tree-encoding", "--", name)
+        if result.returncode != 0:
+            raise failure("Git cannot give the attributes of the file", result)
+        return any(value not in (b"unspecified", b"unset") for value in result.stdout.split(b"\0")[2::3])
+
+    if hunk.search(hunks) and stored_text_differs():
+        # The line numbers above are those of the stored text. The numbers
+        # of the lines of the file come from a comparison of two texts with
+        # no relation to the repository: the text that Git writes to the
+        # work tree for the file in ``HEAD``, and ``text``. Both get a line
+        # feed as each line end, so that a line end which Git changes when
+        # it writes the file is not a change.
+        old = b""
+        if source:
+            result = git("cat-file", "--filters", *source)
+            if result.returncode != 0:
+                raise failure("Git cannot give the text of the file in HEAD", result)
+            old = result.stdout
+        with tempfile.TemporaryDirectory() as directory:
+            with open(os.path.join(directory, "new"), "wb") as target:
+                target.write(re.sub(rb"\r\n?", b"\n", text.encode("utf-8")))
+            hunks = diff("--no-index", "-U0", "--", "-", "new", data=re.sub(rb"\r\n?", b"\n", old), outside=directory)
     ranges: Ranges = []
-    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff("-U0", base, "--", ":(literal)" + name), re.M):
+    for match in hunk.finditer(hunks):
         start = int(match.group(1))
         count = 1 if match.group(2) is None else int(match.group(2))
         if count:
@@ -9833,7 +9892,7 @@ def main(argv: list[str] | None = None) -> int:
             with open(name, "rb") as source:
                 data = source.read()
             text = data.decode("utf-8")
-            selection = changed_ranges(name) if args.changed else args.lines
+            selection = changed_ranges(name, text) if args.changed else args.lines
         except (OSError, UnicodeDecodeError, GitError) as error:
             print(f"reflow: {name}: {error}", file=sys.stderr)
             failed = True

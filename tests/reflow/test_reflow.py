@@ -6844,6 +6844,48 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(self.path))
         self.assertEqual(self.read(), expected)
 
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_that_removes_lines(self) -> None:
+        # When Git stores the file, ``git stripspace`` removes the two empty
+        # lines at its start. So the line numbers of the stored text are not
+        # those of the file.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_a_filter_for_every_file_of_the_user(self) -> None:
+        # The attribute file of the user gives the filter to every file,
+        # also to a file that is not in the repository.
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "git").mkdir()
+            (Path(home) / "git" / "attributes").write_bytes(b"* filter=strip\n")
+            with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home}):
+                self.git("init", "-q")
+                self.git("config", "filter.strip.clean", "git stripspace")
+                self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+                self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+                self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
+    def test_changed_reflows_all_of_a_file_when_git_reads_it_in_another_encoding(self) -> None:
+        # The attribute does not fit the file, which is UTF-8. Git reads each
+        # two bytes of the file as one character, so the number of bytes is
+        # even here. For Git, each line of the file then differs from HEAD,
+        # also the paragraph that did not change.
+        self.commit(LONG + "\n\n" + LONG + "\n\n")
+        (self.root / ".gitattributes").write_bytes(b"*.md working-tree-encoding=UTF-16LE\n")
+        text = LONG + "\n\n" + LONG + " words\n\n"
+        self.assertEqual(len(text) % 2, 0)
+        self.write(text)
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 14) + " words"
+        self.assertEqual(self.read(), WRAPPED + "\n\n" + expected + "\n\n")
+
     def test_changed_reflows_all_of_an_untracked_file(self) -> None:
         self.commit(LONG + "\n")
         other = self.root / "new.md"
