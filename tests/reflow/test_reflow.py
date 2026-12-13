@@ -2,7 +2,7 @@
 # requires-python = ">=3.9"
 # dependencies = ["markdown-it-py", "cmarkgfm"]
 # ///
-"""Tests for skills/reflow/scripts/reflow.py.
+"""Tests for skills/utilities/reflow/scripts/reflow.py.
 
 Run from the repository root:
 
@@ -41,7 +41,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "skills" / "reflow" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "utilities" / "reflow" / "scripts"))
 
 import reflow as script
 from reflow import reflow

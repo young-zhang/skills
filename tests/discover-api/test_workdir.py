@@ -1,4 +1,4 @@
-"""Tests for skills/discover-api/scripts/workdir.py.
+"""Tests for skills/utilities/discover-api/scripts/workdir.py.
 
 Run from the repository root:
 
@@ -24,7 +24,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "utilities" / "discover-api" / "scripts"))
 
 import workdir
 

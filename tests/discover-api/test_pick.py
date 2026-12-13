@@ -1,4 +1,4 @@
-"""Tests for skills/discover-api/scripts/pick.py on made-up requests.
+"""Tests for skills/utilities/discover-api/scripts/pick.py on made-up requests.
 
 Run from the repository root:
 
@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "utilities" / "discover-api" / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import har

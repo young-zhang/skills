@@ -1,4 +1,4 @@
-"""Tests for skills/discover-api/assets/capture-hook.js.
+"""Tests for skills/utilities/discover-api/assets/capture-hook.js.
 
 hook_harness.js runs the hook in Node with a made-up page. The tests check
 that the hook gives the same row format as har.py, that pick.py ranks its
@@ -31,7 +31,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "utilities" / "discover-api" / "scripts"))
 sys.path.insert(0, str(HERE))
 
 import har
@@ -120,7 +120,8 @@ class HookTest(unittest.TestCase):
             self.assertTrue(hook.is_absolute())
             self.assertEqual(hook, assets / "capture-hook.js")
             self.assertEqual(
-                hook.read_bytes(), (REPO / "skills" / "discover-api" / "assets" / "capture-hook.js").read_bytes()
+                hook.read_bytes(),
+                (REPO / "skills" / "utilities" / "discover-api" / "assets" / "capture-hook.js").read_bytes(),
             )
         self.assertEqual(result["result"]["inThisPage"], False)
         # The reply of the browser tool repeats the loader, so it must stay short.

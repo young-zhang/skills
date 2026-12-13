@@ -15,7 +15,7 @@ by Roman Pronskiy (<https://pronskiy.com>).
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
 - `SKILL.md`: changed the two references to the `consult` skill, in the
   `description` field and in "When to use", to `codex-consult`. This
-  repository renames that skill. See `skills/codex-consult/UPSTREAM.md`.
+  repository renames that skill. See `skills/coding/codex-consult/UPSTREAM.md`.
 - `SKILL.md`: added `< /dev/null` to the end of both `codex exec` commands in
   "Procedure", and added this sentence to "Prerequisite": "Run `codex exec`
   with stdin redirected from `/dev/null`. If stdin stays open, Codex waits to

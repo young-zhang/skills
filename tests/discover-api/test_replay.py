@@ -1,4 +1,4 @@
-"""Tests for skills/discover-api/scripts/replay.py against a local test
+"""Tests for skills/utilities/discover-api/scripts/replay.py against a local test
 server with made-up data.
 
 Run from the repository root:
@@ -30,7 +30,7 @@ from unittest import mock
 from urllib.parse import parse_qsl, urlsplit
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "skills" / "discover-api" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "utilities" / "discover-api" / "scripts"))
 
 import replay
 import workdir
