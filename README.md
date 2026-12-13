@@ -159,7 +159,7 @@ claude plugin update yz@young-zhang-skills
 ```
 
 ```sh
-claude "/yz:update-global all"
+claude --model sonnet "/yz:update-global all"
 ```
 
 The first command refreshes the marketplace listing. The second command
