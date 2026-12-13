@@ -76,6 +76,26 @@ plugin by DietrichGebert.
     quotes, `'repos/{owner}/{repo}/pulls/<n>/reviews'`. PowerShell parses
     an unquoted `{owner}` as a script block, so the upstream command fails
     there. `gh` still fills in `{owner}` and `{repo}`.
+  - Step 4b gets all items, page by page. Upstream gets them in one GraphQL
+    query with fixed page sizes: at most 100 review threads, 50 comments in
+    each thread, 50 reviews, and 100 PR comments, and it misses the rest
+    with no error. Now `gh api graphql --paginate` gets every review thread
+    with the first 100 comments of each and its last comment, and
+    `gh api --paginate 'repos/{owner}/{repo}/pulls/<n>/reviews'` and
+    `gh api --paginate 'repos/{owner}/{repo}/issues/<n>/comments'` get every
+    review body and plain PR comment. Of a thread with more than 100
+    comments, the skill sees the first 100 and the last one.
+  - Step 4b counts a comment as the review agent's only if it starts with
+    `**ponytail-review` and its author is the user's own login
+    (`gh api user --jq .login`, or `username` from
+    `glab api --hostname <host> user`). Upstream checks only the prefix, so
+    another person can write a comment that the skill treats as the agent's
+    and resolves.
+  - Step 4b does not ask for a new answer to a human thread whose last
+    comment is already the user's answer that rejects the finding. Step 4c
+    leaves such a thread open, so upstream answers it again in every round.
+    A human thread with a `Fixed in` answer that is still open only gets
+    resolved.
   - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

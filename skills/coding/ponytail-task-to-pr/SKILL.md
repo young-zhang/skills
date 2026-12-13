@@ -126,19 +126,31 @@ Collect review threads, review bodies, and PR comments from all authors, not
 only the review agent's.
 
 ```bash
-gh api graphql -F owner='{owner}' -F repo='{repo}' -F pr=<n> -f query='
-query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
-  reviewThreads(first:100){nodes{id isResolved isOutdated path line
-    comments(first:50){nodes{author{login} body url}}}}
-  reviews(first:50){nodes{author{login} body state submittedAt url}}
-  comments(first:100){nodes{author{login} body createdAt url}}}}}'
+gh api graphql --paginate -F owner='{owner}' -F repo='{repo}' -F pr=<n> -f query='
+query($owner:String!,$repo:String!,$pr:Int!,$endCursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
+  reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}
+    nodes{id isResolved isOutdated path line
+      comments(first:100){nodes{author{login} body url}}
+      lastComment:comments(last:1){nodes{author{login} body}}}}}}}'
+gh api --paginate 'repos/{owner}/{repo}/pulls/<n>/reviews'
+gh api --paginate 'repos/{owner}/{repo}/issues/<n>/comments'
+gh api user --jq .login
 ```
 
-- Unresolved `reviewThreads`: every one needs an answer.
+The first command gets every review thread, with the first 100 comments of
+each and its last comment (`lastComment`). The next two get every review
+body and every plain PR comment; there the author is `user.login`. The last
+one prints your own login.
+
+- Unresolved `reviewThreads`: every one needs an answer, except a human
+  thread whose last comment is already your answer that rejects the finding
+  (step 4c leaves such a thread open). A human thread with your `Fixed in`
+  answer that is still open only needs to be resolved.
 - Review bodies and plain PR comments: every one that asks for something and
   that you have not answered yet.
 - A comment is from the review agent only if its body starts with
-  `**ponytail-review`. Everything else is from a human or another tool.
+  `**ponytail-review` and its author is your own login: the review agent
+  posts with your account. Everything else is from a human or another tool.
 
 ### 4c. Judge, fix, answer, resolve
 
@@ -257,7 +269,8 @@ the repo.
   `"individual_note": false` is a thread. It is unresolved when one of its
   notes has `"resolvable": true` and `"resolved": false`. A discussion with
   `"individual_note": true` is a plain MR comment. The author of a note is
-  `author.username`.
+  `author.username`. Your own username is `username` in the output of
+  `glab api --hostname <host> user`.
 - Step 4c: write each answer to a file. Reply in a thread with
   `glab api --hostname <host> --method POST projects/<project>/merge_requests/<n>/discussions/<discussion id>/notes -F body=@<file>`.
   Answer a summary or a plain MR comment with a new MR comment:
