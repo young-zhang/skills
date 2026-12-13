@@ -446,6 +446,18 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual((code, out), (icd10.EXIT_ERROR, ""))
             self.assertIn("`found` field that is not true or false", err)
 
+    def test_answers_that_do_not_agree_are_an_error(self) -> None:
+        missing = {"structuredContent": {"code": "E11.9", "exists": False, "message": "not found"}}
+        other = {"structuredContent": {"found": True, "code": {"code": "E11.8"}}}
+        other_validated = {"structuredContent": {"code": "E11.8", "exists": True, "message": "valid"}}
+        cases = (("validate_code", missing), ("lookup_code", other), ("validate_code", other_validated))
+        for tool, result in cases:
+            server = FakeServer()
+            server.replies[tool] = replying(result=result)
+            code, out, err = run(server, "code", "E11.9")
+            self.assertEqual((code, out), (icd10.EXIT_ERROR, ""), tool)
+            self.assertIn("lookup_code and validate_code for E11.9 do not agree", err)
+
     def test_a_response_must_be_json_rpc_2_with_the_number_of_the_request(self) -> None:
         answer = {"jsonrpc": "2.0", "id": 1, "result": {}}
         self.assertEqual(icd10._matching(answer, 1), answer)

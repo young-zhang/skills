@@ -533,7 +533,14 @@ def run_code(client: McpClient, code: str, code_type: str | None, as_of: str | N
             continue
         found_types.add(kind)
         validation = client.call_tool("validate_code", arguments, "exists")
-        _flag(validation, "exists", "validate_code")
+        details = lookup.get("code")
+        answered = [details.get("code") if isinstance(details, dict) else None, validation.get("code")]
+        # Both answers must be about the code that the script asked for.
+        if (
+            not _flag(validation, "exists", "validate_code")
+            or [str(code).upper() for code in answered] != [candidate] * 2
+        ):
+            raise Icd10Error(f"the answers of lookup_code and validate_code for {candidate} do not agree.")
         matches.append(
             {"code_set": CODE_SETS[kind], "code_used": candidate, "lookup": lookup, "validation": validation}
         )
