@@ -9643,8 +9643,10 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     but ``reflow`` reads a carriage return with no line feed after it as a
     line end too. For a file with such an attribute, or with such a carriage
     return in ``text`` or in a changed line of ``HEAD``, the comparison is
-    between ``text`` and the text that Git writes to the work tree for the
-    file in ``HEAD``.
+    between two texts that a checkout writes: the text for the file in
+    ``HEAD``, and the text for ``text`` as Git stores it. When the second
+    text differs from ``text``, a third comparison of the two gives the lines
+    of ``text`` for the changed lines.
     """
     folder, name = os.path.split(os.path.abspath(path))
     # Each path argument for Git starts with the mark ":(literal)". Without
@@ -9959,7 +9961,7 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
                 [env["GIT_ALTERNATE_OBJECT_DIRECTORIES"]] if env.get("GIT_ALTERNATE_OBJECT_DIRECTORIES") else []
             )
             repository = os.path.join(folder, decode(objects.stdout.rstrip(b"\n")))
-            if os.pathsep in repository or repository.startswith('"'):
+            if os.pathsep in repository:
                 # Git splits the list at each os.pathsep, except in a path in
                 # double quotes with C escapes.
                 repository = '"' + repository.replace("\\", "\\\\").replace('"', '\\"') + '"'
