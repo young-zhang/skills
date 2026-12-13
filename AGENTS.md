@@ -99,15 +99,15 @@ entry for each group folder. There are two kinds of group folder:
   a skill by what the skill does, not by its source. Add a category folder only
   when no category folder fits the skill.
 - An upstream folder holds the skills copied from one upstream project whose
-  skills work together, for example `skills/ponytail/` and `skills/pua/`. Its
-  name is the name of the upstream project.
+  skills work together, for example `skills/pua/`. Its name is the name of the
+  upstream project.
 
 These rules apply to both kinds:
 
 - A group folder holds only skill directories. Do not put a `SKILL.md`, any
   other file, or another group folder directly in it. A skill with the same
   name as its group has its own directory, for example
-  `skills/ponytail/ponytail/SKILL.md`.
+  `skills/pua/pua/SKILL.md`.
 - The group is not part of the skill name. `skills/pua/pua-en/` is the skill
   `pua-en`, and each skill name must be different from every other skill name
   in `skills/`, in any group.
