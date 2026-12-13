@@ -275,12 +275,15 @@ def urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: fl
     except urllib.error.HTTPError as err:
         return HttpResponse(err.code, _lowercase_names(err.headers), err)
     except (OSError, http.client.HTTPException) as err:
-        reason = getattr(err, "reason", err)
-        # socket.timeout is TimeoutError from Python 3.10, and a class of its own before.
-        if isinstance(reason, (socket.timeout, TimeoutError)):
+        # urllib wraps a failure to connect or to send the request in URLError.
+        # A timeout that it does not wrap came after the request was sent,
+        # while the script waited for the answer. socket.timeout is
+        # TimeoutError from Python 3.10, and a class of its own before.
+        if isinstance(err, (socket.timeout, TimeoutError)):
             raise UnavailableError(
                 f"the server sent no answer in {timeout:g} seconds. A request for fewer results can be faster."
             ) from err
+        reason = getattr(err, "reason", err)
         raise UnavailableError(
             f"cannot reach the server: {reason}. A sandbox or a firewall can block network access."
         ) from err

@@ -22,7 +22,6 @@ import socket
 import sys
 import tempfile
 import threading
-import time
 import unittest
 import unittest.mock
 import urllib.error
@@ -737,17 +736,19 @@ class RefusalTests(unittest.TestCase):
 
 class _Handler(BaseHTTPRequestHandler):
     """Answers POST /mcp with JSON, POST /redirect with a redirect, and
-    POST /slow with nothing after a wait."""
+    POST /slow with nothing while the client waits."""
 
     seen: list[dict[str, str]] = []
+    # Set by the test of a slow server when the client has its timeout.
+    timed_out = threading.Event()
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", "0"))
         payload = json.loads(self.rfile.read(length))
         if self.path == "/slow":
-            # Longer than the timeout of the test, then no answer. The request
-            # is not put in ``seen``, which a later test could read.
-            time.sleep(0.5)
+            # No answer until the test has its timeout. The request is not
+            # put in ``seen``, which a later test could read.
+            type(self).timed_out.wait(10)
             return
         type(self).seen.append({"path": self.path, "user-agent": self.headers.get("User-Agent", "")})
         if self.path == "/redirect":
@@ -811,18 +812,25 @@ class UrllibTransportTests(unittest.TestCase):
         self.assertIn("cannot reach the server", str(raised.exception))
 
     def test_a_server_that_does_not_answer_in_time(self) -> None:
+        self.addCleanup(_Handler.timed_out.set)
         with self.assertRaises(hsl.UnavailableError) as raised:
-            hsl.urllib_transport(self.address("/slow"), {"Content-Type": "application/json"}, b'{"id": 1}', 0.1)
-        self.assertIn("the server sent no answer in 0.1 seconds", str(raised.exception))
+            hsl.urllib_transport(self.address("/slow"), {"Content-Type": "application/json"}, b'{"id": 1}', 0.3)
+        self.assertIn("the server sent no answer in 0.3 seconds", str(raised.exception))
 
-    def test_a_timeout_that_urllib_wraps_is_a_timeout(self) -> None:
-        for reason in (TimeoutError("timed out"), socket.timeout("timed out")):
-            with self.subTest(reason=type(reason).__name__):
-                failure = urllib.error.URLError(reason)
-                opening = unittest.mock.patch("urllib.request.OpenerDirector.open", side_effect=failure)
-                with opening, self.assertRaises(hsl.UnavailableError) as raised:
-                    hsl.urllib_transport("http://127.0.0.1:9/mcp", {}, b"{}", 30.0)
-                self.assertIn("the server sent no answer in 30 seconds", str(raised.exception))
+    def test_a_timeout_of_the_connection_is_not_a_slow_server(self) -> None:
+        # urllib wraps a timeout of the connection in URLError. A network that
+        # drops the packets gives this failure, so the message has the hint
+        # about a sandbox or a firewall.
+        for wait in (TimeoutError("timed out"), socket.timeout("timed out")):
+            for failure, message in (
+                (urllib.error.URLError(wait), "cannot reach the server: timed out. A sandbox or a firewall"),
+                (wait, "the server sent no answer in 30 seconds"),
+            ):
+                with self.subTest(failure=repr(failure)):
+                    opening = unittest.mock.patch("urllib.request.OpenerDirector.open", side_effect=failure)
+                    with opening, self.assertRaises(hsl.UnavailableError) as raised:
+                        hsl.urllib_transport("http://127.0.0.1:9/mcp", {}, b"{}", 30.0)
+                    self.assertIn(message, str(raised.exception))
 
 
 class DocTests(unittest.TestCase):
