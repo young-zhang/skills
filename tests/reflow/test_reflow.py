@@ -6647,7 +6647,7 @@ class CliTests(CliCase):
 
 @unittest.skipUnless(GIT, "git is not installed")
 class ChangedTests(CliCase):
-    def git(self, *args: str) -> None:
+    def git(self, *args: str, check: bool = True) -> None:
         subprocess.run(
             [
                 GIT,
@@ -6660,7 +6660,7 @@ class ChangedTests(CliCase):
                 *args,
             ],
             cwd=self.root,
-            check=True,
+            check=check,
             capture_output=True,
         )
 
@@ -6871,14 +6871,15 @@ class ChangedTests(CliCase):
         self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
 
     def test_changed_gives_the_lines_of_the_file_with_a_filter_for_every_file_of_the_user(self) -> None:
-        # The attribute file of the user gives the filter to every file,
-        # also to a file that is not in the repository.
+        # The attribute file and the configuration of the user give the
+        # filter to every file, also to a file that is not in a repository.
         with tempfile.TemporaryDirectory() as home:
             (Path(home) / "git").mkdir()
             (Path(home) / "git" / "attributes").write_bytes(b"* filter=strip\n")
-            with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home}):
-                self.git("init", "-q")
-                self.git("config", "filter.strip.clean", "git stripspace")
+            config = Path(home) / "git" / "config"
+            config.write_bytes(b'[filter "strip"]\n\tclean = git stripspace\n')
+            # With GIT_CONFIG_GLOBAL, Git reads no other file of the user.
+            with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home, "GIT_CONFIG_GLOBAL": str(config)}):
                 self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
                 self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
                 self.run_cli("--changed", str(self.path))
@@ -6986,8 +6987,11 @@ class ChangedTests(CliCase):
             self.write(LONG + "\n\n" + word + "\n")
             self.git("add", ".")
             self.git("commit", "-q", "-m", word)
-        merge = subprocess.run([GIT, "merge", "other"], cwd=self.root, capture_output=True)
-        self.assertNotEqual(merge.returncode, 0)
+        # --no-ff overrides the setting merge.ff=only of the user, with which
+        # Git stops before the merge.
+        self.git("merge", "--no-ff", "other", check=False)
+        conflict = subprocess.run([GIT, "ls-files", "-u"], cwd=self.root, capture_output=True, check=True)
+        self.assertNotEqual(conflict.stdout, b"")
         self.write(LONG + "\n\n" + LONG + " ours\n")
         code, _ = self.run_cli("--changed", str(self.path))
         self.assertEqual(code, 0)
