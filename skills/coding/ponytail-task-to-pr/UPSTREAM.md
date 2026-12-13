@@ -26,13 +26,16 @@ plugin by DietrichGebert.
   - Added the section "GitLab merge requests" at the end of the file. It
     picks the platform from the host of the `origin` remote, or from the link
     to an open PR or MR, but not from a ticket link. It gives the `glab`
-    command for each `gh` command in steps 1, 3, 4a, 4b, and 4c. Every `glab`
-    command runs in the worktree, so `:fullpath` in a `glab api` endpoint is
-    the project of the `origin` remote. For an MR in another project, such as
-    when `origin` is a fork, the section uses the URL-encoded project path in
-    place of `:fullpath`. Step 3 uses `glab mr create --description-file`,
-    because in PowerShell `--description "$(cat <file>)"` joins the lines of
-    the description. In step 4a, the review agent posts each finding as its
+    command for each `gh` command in steps 1, 3, 4a, 4b, and 4c. The host and
+    the project come from the MR URL. Each `glab mr` command gets
+    `-R <project URL>`, and each `glab api` command gets `--hostname <host>`
+    and the URL-encoded project path, not the `:fullpath` placeholder.
+    Otherwise `glab` can take the project or the host from another remote of
+    the repo, for example in a fork setup. Step 3 opens the MR with an
+    explicit target project (`-R`), and with `--head` when the branch is in a
+    fork. It uses `glab mr create --description-file`, because in
+    PowerShell `--description "$(cat <file>)"` joins the lines of the
+    description. In step 4a, the review agent posts each finding as its
     own diff thread with a `position` from the MR `versions` endpoint, then
     one summary comment. GitLab has no single review call with inline
     comments, as GitHub does. In step 4b, a discussion with

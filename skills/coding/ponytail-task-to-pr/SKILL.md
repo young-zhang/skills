@@ -196,58 +196,59 @@ ticket link does not pick the platform: read a GitHub issue with
 `glab issue view <issue number or url> --comments`, whatever the platform of
 the repo.
 
-- `<n>` is the MR number, which the GitLab API calls the IID. `glab mr`
-  commands take an MR number or a branch, not a link: for a link, pass the
-  number and `-R <project URL>`.
-- Run every `glab` command in the worktree. `glab` takes the GitLab host and
-  the project from its `origin` remote, and replaces `:fullpath` in a
-  `glab api` endpoint with that project. If the MR belongs to another
-  project, for example when `origin` is a fork, write the URL-encoded path of
-  the MR's project (`group%2Frepo`) in place of `:fullpath`, and pass
-  `-R <project URL>` to each `glab mr` command.
-- Step 1: read an open MR with `glab mr view <n> --comments`.
-- Step 3: write the description to a file and open the MR with
-  `glab mr create --title "<title>" --description-file "<file>" --target-branch <default branch> --yes`.
-  If the repo has MR templates in `.gitlab/merge_request_templates/`, follow
-  the one that fits.
-- Step 4a: in the agent's prompt, write "MR" for "PR", and replace items 3
-  to 6 with these. If the MR belongs to another project than `origin`, also
-  give the agent the project path and URL to use, as above.
+- `<n>` is the MR number, which the GitLab API calls the IID. Take the host,
+  the project path, and `<n>` from the MR URL,
+  `https://<host>/<project path>/-/merge_requests/<n>`: the link the user
+  gave, or the URL that `glab mr create` prints in step 3. `<project URL>` is
+  `https://<host>/<project path>`. `<project>` is the project path with each
+  `/` written as `%2F`, for example `group%2Fsub%2Frepo`.
+- Run every `glab` command in the worktree. Pass `-R <project URL>` to each
+  `glab mr` command and `--hostname <host>` to each `glab api` command, so
+  that `glab` does not take the project or the host from another remote.
+- Step 1: read an open MR with `glab mr view <n> -R <project URL> --comments`.
+- Step 3: write the description to a file and open the MR in the project
+  that it targets, usually the project of the `origin` remote. If the repo
+  has more than one remote and the target is not clear, ask the user. Run
+  `glab mr create -R <target project URL> --title "<title>" --description-file "<file>" --target-branch <default branch> --yes`.
+  If the branch is in a fork of the target project, also pass
+  `--head <fork project path>`. If the repo has MR templates in
+  `.gitlab/merge_request_templates/`, follow the one that fits.
+- Step 4a: in the agent's prompt, write "MR" for "PR", fill in `<host>`,
+  `<project>`, and `<project URL>`, and replace items 3 to 6 with these:
 
-  > 3. Run every `glab` command in `<worktree path>`, so that `glab` uses the
-  >    project of the MR. Post each finding as its own diff thread. First
-  >    read the diff versions:
-  >    `glab api projects/:fullpath/merge_requests/<n>/versions`. The first
-  >    entry is the latest. For each finding, write the JSON
+  > 3. Run every `glab` command in `<worktree path>`. Post each finding as
+  >    its own diff thread. First read the diff versions:
+  >    `glab api --hostname <host> projects/<project>/merge_requests/<n>/versions`.
+  >    The first entry is the latest. For each finding, write the JSON
   >    `{"body":"...","position":{"position_type":"text","base_sha":"<base_commit_sha>","start_sha":"<start_commit_sha>","head_sha":"<head_commit_sha>","old_path":"...","new_path":"...","new_line":N}}`
   >    to a temp file and run
-  >    `glab api --method POST projects/:fullpath/merge_requests/<n>/discussions --input <file>`.
+  >    `glab api --hostname <host> --method POST projects/<project>/merge_requests/<n>/discussions --input <file>`.
   >    Give `new_line` for an added line, `old_line` for a removed line, and
   >    both for an unchanged line. Every body starts with
   >    `**ponytail-review (round <N>): <Must fix|Should fix|Nice to have>**`
   >    and then has the four parts of the finding. Then post a summary of
   >    the review as one MR comment: write it to a temp file and run
-  >    `glab api --method POST projects/:fullpath/merge_requests/<n>/notes -F body=@<file>`.
+  >    `glab api --hostname <host> --method POST projects/<project>/merge_requests/<n>/notes -F body=@<file>`.
   > 4. GitLab rejects a thread whose line is not part of the MR diff. Check
-  >    each line against `glab mr diff <n> --raw`. A finding outside the
-  >    diff goes on the nearest changed line it belongs to, or into the
-  >    summary comment. If GitLab still rejects a thread, put its finding
-  >    into the summary comment.
+  >    each line against `glab mr diff <n> -R <project URL> --raw`. A
+  >    finding outside the diff goes on the nearest changed line it belongs
+  >    to, or into the summary comment. If GitLab still rejects a thread,
+  >    put its finding into the summary comment.
   > 5. No findings: post only the summary comment
   >    `ponytail-review (round <N>): no findings.`
   > 6. Answer with the number of findings per group and the MR URL.
 
 - Step 4b: collect all discussions with
-  `glab api --paginate projects/:fullpath/merge_requests/<n>/discussions`.
+  `glab api --hostname <host> --paginate projects/<project>/merge_requests/<n>/discussions`.
   Skip notes with `"system": true`. A discussion with
   `"individual_note": false` is a thread. It is unresolved when one of its
   notes has `"resolvable": true` and `"resolved": false`. A discussion with
   `"individual_note": true` is a plain MR comment. The author of a note is
   `author.username`.
 - Step 4c: write each answer to a file. Reply in a thread with
-  `glab api --method POST projects/:fullpath/merge_requests/<n>/discussions/<discussion id>/notes -F body=@<file>`.
+  `glab api --hostname <host> --method POST projects/<project>/merge_requests/<n>/discussions/<discussion id>/notes -F body=@<file>`.
   Answer a summary or a plain MR comment with a new MR comment:
-  `glab api --method POST projects/:fullpath/merge_requests/<n>/notes -F body=@<file>`.
+  `glab api --hostname <host> --method POST projects/<project>/merge_requests/<n>/notes -F body=@<file>`.
   Do not reply in its discussion: a reply turns the comment into a thread.
   Resolve a thread with
-  `glab api --method PUT projects/:fullpath/merge_requests/<n>/discussions/<discussion id> -F resolved=true`.
+  `glab api --hostname <host> --method PUT projects/<project>/merge_requests/<n>/discussions/<discussion id> -F resolved=true`.
