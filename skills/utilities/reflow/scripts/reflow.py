@@ -9627,21 +9627,27 @@ def changed_ranges(path: str) -> Ranges | None:
 
     A file that was moved has no file at its path in ``HEAD``. When Git
     finds the move, the ranges are the lines that differ from the file at
-    the old path. Git finds a move only when the new path is in the index,
-    as after ``git mv``, and most of the text is the same. A tracked file
-    that is not in ``HEAD`` and was not moved gives one range of all lines.
+    the old path. Git finds a move from the index: the new path is staged,
+    as after ``git mv``, and most of the staged text is the same. A tracked
+    file that is not in ``HEAD`` and was not moved gives one range of all
+    lines.
     """
     folder, name = os.path.split(os.path.abspath(path))
-    # Git reads a path argument as a pattern, so "[a].md" also finds "a.md".
-    # This form finds only the file with this name.
-    literal = ":(literal)" + name
+    # Git stops when one of these settings is on together with
+    # --literal-pathspecs.
+    env = dict(os.environ)
+    for key in ("GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"):
+        env.pop(key, None)
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
-        # With diff.relative, a diff leaves out the paths that are not in
-        # ``folder``, such as the old path of a file that was moved there.
+        # Without --literal-pathspecs, Git reads a path argument as a
+        # pattern, so "[a].md" also finds "a.md". With diff.relative, a diff
+        # leaves out the paths that are not in ``folder``, such as the old
+        # path of a file that was moved there.
         try:
             return subprocess.run(
-                ["git", "-C", folder, "-c", "diff.relative=false", *args],
+                ["git", "-C", folder, "--literal-pathspecs", "-c", "diff.relative=false", *args],
+                env=env,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -9654,25 +9660,31 @@ def changed_ranges(path: str) -> Ranges | None:
         raise GitError("--changed needs a file in a Git work tree")
 
     def diff(*args: str) -> str:
-        result = git("diff", "--no-color", "--no-ext-diff", "-M", *args)
+        # Without --text, Git gives no line numbers for a file that it reads
+        # as binary, for example because of a rule in .gitattributes.
+        result = git("diff", "--no-color", "--no-ext-diff", "--text", "-M", *args)
         if result.returncode != 0:
             raise GitError(f"Git diff failed: {result.stderr.strip()}")
         return result.stdout
 
-    tracked = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", literal)
+    tracked = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", name)
     if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or tracked.returncode != 0:
         return None
-    paths = [literal]
-    if git("cat-file", "-e", "HEAD:./" + name).returncode != 0:
-        # With one path, Git cannot pair the file with its old path, and
-        # each line counts as added. So the diff also gets the old path. The
-        # list of moves has a status, an old path, and a new path for each
-        # move, with the paths from the top of the work tree.
-        moves = diff("--name-status", "-z", "--diff-filter=R", "HEAD").split("\0")
+    base = "HEAD"
+    if git("cat-file", "-t", "HEAD:./" + name).stdout.strip() != "blob":
+        # A diff of this path with ``HEAD`` counts each line as added. So
+        # the diff is with the file at the old path, when the index has a
+        # move to this path. The index has the move also after a large edit
+        # in the work tree. The list of moves has three parts for each move:
+        # a line of facts, whose third word is the ID of the old file, then
+        # the old path, then the new path from the top of the work tree.
+        moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split("\0")
         new_path = tracked.stdout.rstrip("\0")
-        paths += [":(top,literal)" + old for old, new in zip(moves[1::3], moves[2::3]) if new == new_path]
+        for facts, new in zip(moves[0::3], moves[2::3]):
+            if new == new_path:
+                base = facts.split()[2]
     ranges: Ranges = []
-    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff("-U0", "HEAD", "--", *paths), re.M):
+    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff("-U0", base, "--", name), re.M):
         start = int(match.group(1))
         count = 1 if match.group(2) is None else int(match.group(2))
         if count:
