@@ -12,5 +12,5 @@
   "repository": "https://github.com/young-zhang/skills",
   "license": "MIT",
   "keywords": ["skills", "agent-skills", "claude-code", "codex", "antigravity"],
-  "skills": ["./skills/coding/", "./skills/health-science/", "./skills/learning/", "./skills/networking/", "./skills/planning/", "./skills/ponytail/", "./skills/principles/", "./skills/pua/", "./skills/utilities/", "./skills/writing/"]
+  "skills": ["./skills/coding/", "./skills/health-science/", "./skills/learning/", "./skills/networking/", "./skills/planning/", "./skills/principles/", "./skills/pua/", "./skills/utilities/", "./skills/writing/"]
 }

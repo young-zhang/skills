@@ -19,7 +19,6 @@
   - [Writing](#writing)
   - [Networking](#networking)
   - [Health and life sciences](#health-and-life-sciences)
-  - [ponytail skills](#ponytail-skills)
   - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
 - [Uninstall](#uninstall)
@@ -279,17 +278,23 @@ These skills are in `skills/planning/`.
 
 These skills are in `skills/coding/`.
 
-| Skill           | What it does                                                                  | Source                                                                   | License |
-| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
-| `arena`         | Runs several agents on one task, then merges. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
-| `blast-radius`  | Finds what a change can break outside its diff. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
-| `codex-consult` | Asks the Codex CLI for a read-only second opinion on one question.            | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
-| `commit-often`  | Does a task as small commits that Codex checks. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-| `duel-review`   | Claude and the Codex CLI each review a PR or GitLab MR, then debate.          | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)    | MIT     |
-| `how`           | Explains how a part of the codebase works. Runs only when you invoke it.      | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
-| `pony-review`   | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-| `rebase`        | Rebases the branch on the default branch of origin and resolves conflicts.    | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-| `why`           | Explains design choices from commits and PRs. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)          | MIT     |
+| Skill             | What it does                                                                  | Source                                                                                | License |
+| ----------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------- |
+| `arena`           | Runs several agents on one task, then merges. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
+| `blast-radius`    | Finds what a change can break outside its diff. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
+| `codex-consult`   | Asks the Codex CLI for a read-only second opinion on one question.            | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
+| `commit-often`    | Does a task as small commits that Codex checks. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
+| `duel-review`     | Claude and the Codex CLI each review a PR or GitLab MR, then debate.          | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
+| `how`             | Explains how a part of the codebase works. Runs only when you invoke it.      | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
+| `pony-review`     | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
+| `ponytail`        | Makes the agent write the smallest change that fully solves the task.         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
+| `ponytail-audit`  | Reviews a whole repository for the same problems as `ponytail-review`.        | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
+| `ponytail-debt`   | Lists every `shortcut:` comment as a ledger of deferred work.                 | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
+| `ponytail-gain`   | Shows the savings that the upstream ponytail benchmark measured.              | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
+| `ponytail-help`   | Shows a quick reference for the ponytail skills and levels.                   | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
+| `ponytail-review` | Reviews a change for bugs, security, load, tests, speed, and extra code.      | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
+| `rebase`          | Rebases the branch on the default branch of origin and resolves conflicts.    | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
+| `why`             | Explains design choices from commits and PRs. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
 
 ### Engineering principles
 
@@ -348,21 +353,6 @@ These skills are in `skills/health-science/`.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------- |
 | `health-science-lookup` | Looks up records on eight public servers: NPI Registry, CMS Coverage, ClinicalTrials.gov, PubMed, bioRxiv and medRxiv, ChEMBL, Open Targets, and Arca. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 | `icd10-lookup`          | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.                                                                                 | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-
-### ponytail skills
-
-These skills are in `skills/ponytail/`. Source: DietrichGebert,
-[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail).
-License: MIT.
-
-| Skill             | What it does                                                             |
-| ----------------- | ------------------------------------------------------------------------ |
-| `ponytail`        | Makes the agent write the smallest change that fully solves the task.    |
-| `ponytail-audit`  | Reviews a whole repository for the same problems as `ponytail-review`.   |
-| `ponytail-debt`   | Lists every `shortcut:` comment as a ledger of deferred work.            |
-| `ponytail-gain`   | Shows the savings that the upstream ponytail benchmark measured.         |
-| `ponytail-help`   | Shows a quick reference for the ponytail skills and levels.              |
-| `ponytail-review` | Reviews a change for bugs, security, load, tests, speed, and extra code. |
 
 ### pua skills
 
