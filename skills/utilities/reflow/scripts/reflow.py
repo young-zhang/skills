@@ -9640,9 +9640,12 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
 
     Git compares the text that it stores for the file. A filter or an
     encoding from ``.gitattributes`` can make the stored text different from
-    ``text``, with other line numbers. For a file with such an attribute,
-    the comparison is between ``text`` and the text that Git writes to the
-    work tree for the file in ``HEAD``.
+    ``text``, with other line numbers. Git also counts lines by line feeds,
+    but ``reflow`` reads a carriage return with no line feed after it as a
+    line end too. For a file with such an attribute, or with such a carriage
+    return in ``text`` or in a changed line of ``HEAD``, the comparison is
+    between ``text`` and the text that Git writes to the work tree for the
+    file in ``HEAD``.
     """
     folder, name = os.path.split(os.path.abspath(path))
     # Each path argument for Git starts with the mark ":(literal)". Without
@@ -9794,13 +9797,18 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             raise failure("Git cannot give the attributes of the file", result)
         return any(value not in (b"unspecified", b"unset") for value in result.stdout.split(b"\0")[2::3])
 
-    if hunk.search(hunks) and stored_text_differs():
-        # The line numbers above are those of the stored text. The numbers
-        # of the lines of the file come from a comparison of two texts with
-        # no relation to the repository: the text that Git writes to the
-        # work tree for the file in ``HEAD``, and ``text``. Both get a line
-        # feed as each line end, so that a line end which Git changes when
-        # it writes the file is not a change.
+    # ``hunks`` has the changed lines of the file in ``HEAD``, so the search
+    # in it finds a carriage return that is a line end only there.
+    carriage_return = re.search(r"\r(?!\n)", text) or re.search(rb"\r(?!\n)", hunks)
+    if hunk.search(hunks) and (carriage_return or stored_text_differs()):
+        # The line numbers above are those of the stored text, in lines that
+        # end with a line feed. The numbers of the lines of the file come
+        # from a comparison of two texts with no relation to the repository:
+        # the text that Git writes to the work tree for the file in
+        # ``HEAD``, and ``text``. Both get a line feed as each line end. So
+        # a line end that Git changes when it writes the file is not a
+        # change, and a carriage return that is a line end starts a new
+        # line for Git too.
         old = b""
         if source:
             result = git("cat-file", "--filters", *source)

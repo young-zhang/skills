@@ -6886,6 +6886,22 @@ class ChangedTests(CliCase):
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 14) + " words"
         self.assertEqual(self.read(), WRAPPED + "\n\n" + expected + "\n\n")
 
+    def test_changed_reads_a_carriage_return_as_a_line_end(self) -> None:
+        # For Git, this file is one line.
+        self.commit(LONG + "\r\r" + LONG + "\r")
+        self.write(LONG + "\r\r" + LONG + " word\r")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\r" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\r\r" + expected + "\r")
+
+    def test_changed_reads_a_carriage_return_in_head_as_a_line_end(self) -> None:
+        # For Git, the file in HEAD has one line, and each line of the new
+        # file is a changed line.
+        self.commit("# Old title\r\r" + LONG + "\n")
+        self.write("# New title\n\n" + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "# New title\n\n" + LONG + "\n")
+
     def test_changed_reflows_all_of_an_untracked_file(self) -> None:
         self.commit(LONG + "\n")
         other = self.root / "new.md"
