@@ -706,9 +706,11 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
     skill = path.resolve().parent.name
     code = 0
     sections: list[tuple[Entry, dict[str, Any] | None, str | None]] = []
-    for entry in record.entries:
+    # Read every snapshot first, so that a snapshot that is not valid stops
+    # the script before it writes a file.
+    olds = [load_snapshot(snapshots / skill / f"{entry.key}.json") for entry in record.entries]
+    for entry, old in zip(record.entries, olds):
         snapshot_path = snapshots / skill / f"{entry.key}.json"
-        old = load_snapshot(snapshot_path)
         try:
             new = server_state(entry.url, record.client_version, transport)
         except ServerError as err:

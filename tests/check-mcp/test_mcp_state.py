@@ -507,6 +507,17 @@ class InvalidRecordTests(RecordTestCase):
                 self.assertEqual(code, mcp_state.EXIT_INVALID, output)
                 self.assertIn("is not a snapshot that this script wrote", output)
 
+    def test_a_snapshot_that_is_not_valid_stops_write_before_any_file_changes(self) -> None:
+        self.run_script("--write")
+        before = self.text()
+        first = (self.snapshots / "my-skill" / "server-a.json").read_text(encoding="utf-8")
+        (self.snapshots / "my-skill" / "server-b.json").write_text("[]", encoding="utf-8")
+        self.a.server_info = {"name": "fake", "version": "2.0.0"}
+        code, output = self.run_script("--write", today="2026-12-14")
+        self.assertEqual(code, mcp_state.EXIT_INVALID, output)
+        self.assertEqual((self.snapshots / "my-skill" / "server-a.json").read_text(encoding="utf-8"), first)
+        self.assertEqual(self.text(), before)
+
 
 class RepositoryRecordTests(unittest.TestCase):
     """The MCP.md files of the repository match their snapshots and the
