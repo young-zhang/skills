@@ -187,7 +187,16 @@ class CodeCommandTests(unittest.TestCase):
         result = json.loads(run(server, "code", "0DTJ4ZZ")[1])
         (match,) = result["matches"]
         self.assertEqual((match["code_set"], match["code_used"]), ("ICD-10-PCS", "0DTJ4ZZ"))
+        # No diagnosis code starts with a digit, so only one code set is tried.
+        self.assertEqual(result["tried"], [{"code_set": "ICD-10-PCS", "code": "0DTJ4ZZ"}])
         self.assertEqual(server.calls("validate_code"), [{"code": "0DTJ4ZZ", "code_type": "procedure"}])
+
+    def test_every_code_is_looked_up_in_a_code_set(self) -> None:
+        for code in ("12", "1.2", "E", "E11", "0DTJ4ZZ", "S72001A", "A.1"):
+            server = FakeServer()
+            result = json.loads(run(server, "code", code)[1])
+            self.assertTrue(result["tried"], code)
+            self.assertEqual(len(server.calls("lookup_code")), len(result["tried"]), code)
 
     def test_a_code_in_both_code_sets_gives_two_matches(self) -> None:
         server = FakeServer()

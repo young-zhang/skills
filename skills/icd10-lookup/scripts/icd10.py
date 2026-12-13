@@ -21,9 +21,11 @@ not put a patient name, a record number, or a chart note in ``CODE`` or
 ``code`` looks up one code and validates it. The server finds a diagnosis
 code only in its dotted form, so for a code with no dot, such as ``E119``,
 the script also tries ``E11.9``. With no ``--type``, the script looks in the
-diagnosis codes and, for 7 letters and digits with no dot, also in the
-procedure codes, because such a code can be in either code set. It prints
-every match. With ``--type``, it looks in that code set only.
+diagnosis codes when the code starts with a letter, as every diagnosis code
+does, and in the procedure codes when it starts with a digit. For 7 letters
+and digits with no dot, it looks in the procedure codes in each case,
+because such a code can be in either code set. It prints every match. With
+``--type``, it looks in that code set only.
 
 ``search`` finds codes by the words of their description, or with
 ``--by code`` by the start of the code. ``--type`` is required, because the
@@ -471,20 +473,28 @@ def with_dot(code: str) -> str | None:
 def code_candidates(code: str, code_type: str | None) -> list[tuple[str, str]]:
     """Return the (code type, code) pairs to look up, in order.
 
+    With no code type, a code that starts with a digit is looked up only as a
+    procedure code, because every ICD-10-CM code starts with a letter.
+
     >>> code_candidates("E119", None)
     [('diagnosis', 'E119'), ('diagnosis', 'E11.9')]
     >>> code_candidates("S72001A", None)
     [('diagnosis', 'S72001A'), ('diagnosis', 'S72.001A'), ('procedure', 'S72001A')]
-    >>> code_candidates("0DTJ4ZZ", "procedure")
+    >>> code_candidates("0DTJ4ZZ", None)
     [('procedure', '0DTJ4ZZ')]
+    >>> code_candidates("001", None)
+    [('procedure', '001')]
+    >>> code_candidates("0DTJ4ZZ", "diagnosis")
+    [('diagnosis', '0DTJ4ZZ'), ('diagnosis', '0DT.J4ZZ')]
     """
+    starts_with_digit = code[0].isdigit()
     pairs: list[tuple[str, str]] = []
-    if code_type != "procedure":
+    if code_type == "diagnosis" or (code_type is None and not starts_with_digit):
         pairs.append(("diagnosis", code))
         dotted = with_dot(code)
         if dotted:
             pairs.append(("diagnosis", dotted))
-    if code_type == "procedure" or (code_type is None and PROCEDURE_CODE.fullmatch(code)):
+    if code_type == "procedure" or (code_type is None and (starts_with_digit or PROCEDURE_CODE.fullmatch(code))):
         pairs.append(("procedure", code))
     return pairs
 
