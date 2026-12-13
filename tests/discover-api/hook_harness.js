@@ -1,4 +1,4 @@
-// Run skills/discover-api/assets/capture-hook.js in Node with a made-up page,
+// Run skills/utilities/discover-api/assets/capture-hook.js in Node with a made-up page,
 // for test_hook.py.
 //
 // Usage: node hook_harness.js <origin of the made-up site>
@@ -20,7 +20,7 @@ const YEARS = {
    2023: [{ name: "Pat Example", value: 77 }, { name: "Pat Example", value: 78 }],
 };
 
-const source = fs.readFileSync(path.join(__dirname, "..", "..", "skills", "discover-api", "assets", "capture-hook.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "..", "..", "skills", "utilities", "discover-api", "assets", "capture-hook.js"), "utf8");
 // The browser runs the file in the same way, as an init script of each new
 // document: as one script.
 const runHook = () => vm.runInThisContext(source);

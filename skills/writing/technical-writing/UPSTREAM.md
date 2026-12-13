@@ -25,7 +25,7 @@ by Lauren Tan, in the Cursor plugins repository.
   `pstack` skills. The `yz` plugin manifests in this repository package the
   skill instead. `SKILL.md` refers to these `pstack` skills:
   - `unslop`, in "Voice and repo specifics": "Apply the **unslop** skill to
-    every doc this skill touches." It is in `skills/unslop/`.
+    every doc this skill touches." It is in `skills/writing/unslop/`.
   - `swarm`, in "Voice and repo specifics": "Do not paste swarm logs, SHA
     lists, or metric tables." The sentence only mentions the output of the
     skill. This repository does not have it.
@@ -33,11 +33,12 @@ by Lauren Tan, in the Cursor plugins repository.
 ## Known limits
 
 `SKILL.md` tells the agent to apply the `unslop` skill. This repository
-packages it in `skills/unslop/`. It sets `disable-model-invocation: true`, as
-upstream does. Claude Code removes such a skill from the agent's context, and
-Codex CLI does the same with `allow_implicit_invocation: false`, so the agent
-cannot invoke it with the skill tool of the harness. The agent can still read
-`SKILL.md` in the `unslop` directory, which is next to the `technical-writing`
-directory, and follow it. The upstream file `pstack/docs/harness/claude-code.md`
-uses this method in Claude Code. `SKILL.md` does not give this path, so the
-agent must find it. The user can also run `unslop` directly.
+packages it in `skills/writing/unslop/`. It sets
+`disable-model-invocation: true`, as upstream does. Claude Code removes such a
+skill from the agent's context, and Codex CLI does the same with
+`allow_implicit_invocation: false`, so the agent cannot invoke it with the
+skill tool of the harness. The agent can still read `SKILL.md` in the `unslop`
+directory, which is next to the `technical-writing` directory, and follow it.
+The upstream file `pstack/docs/harness/claude-code.md` uses this method in
+Claude Code. `SKILL.md` does not give this path, so the agent must find it.
+The user can also run `unslop` directly.

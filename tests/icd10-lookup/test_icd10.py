@@ -1,4 +1,4 @@
-"""Tests for skills/icd10-lookup/scripts/icd10.py.
+"""Tests for skills/health-science/icd10-lookup/scripts/icd10.py.
 
 The tests send nothing to the real server. A made-up server answers the
 JSON-RPC requests in the test process, and two tests use an HTTP server on
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "skills" / "icd10-lookup" / "scripts"))
+sys.path.insert(0, str(REPO / "skills" / "health-science" / "icd10-lookup" / "scripts"))
 
 import icd10
 

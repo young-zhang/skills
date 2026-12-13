@@ -28,15 +28,15 @@ Tan, in the Cursor plugins repository.
 ## Known limits
 
 `SKILL.md` tells the agent to run the `how`, `why`, and `unslop` skills. This
-repository packages them in `skills/how/`, `skills/why/`, and `skills/unslop/`.
-All three set `disable-model-invocation: true`, as upstream does. Claude Code
-removes such a skill from the agent's context, and Codex CLI does the same with
-`allow_implicit_invocation: false`, so the agent cannot invoke them with the
-skill tool of the harness. The agent can still read their `SKILL.md` files,
-which are in the directories next to the `teach` directory, and follow them.
-The upstream file `pstack/docs/harness/claude-code.md` uses this method in
-Claude Code. `SKILL.md` does not give these paths, so the agent must find them.
-The user can also run the three skills directly.
+repository packages them in `skills/coding/how/`, `skills/coding/why/`, and
+`skills/writing/unslop/`. All three set `disable-model-invocation: true`, as
+upstream does. Claude Code removes such a skill from the agent's context, and
+Codex CLI does the same with `allow_implicit_invocation: false`, so the agent
+cannot invoke them with the skill tool of the harness. The agent can still read
+their `SKILL.md` files, which are in those directories of the plugin, and
+follow them. The upstream file `pstack/docs/harness/claude-code.md` uses this
+method in Claude Code. `SKILL.md` does not give these paths, so the agent must
+find them. The user can also run the three skills directly.
 
 `SKILL.md` also tells the agent to use an image-generation tool, which most
 harnesses do not have.

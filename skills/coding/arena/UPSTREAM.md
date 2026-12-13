@@ -27,7 +27,7 @@ Tan, in the Cursor plugins repository.
   - `principle-separate-before-serializing-shared-state`,
     `principle-laziness-protocol` (as "the Laziness Protocol"),
     `principle-redesign-from-first-principles`, and `principle-prove-it-works`.
-    These are in the directories of the same names in `skills/`.
+    These are in the directories of the same names in `skills/principles/`.
   - `poteto-mode`, in Phase A, step 3: "Pick each subagent's reasoning level per
     the Subagents section of the **poteto-mode** skill." This repository does
     not have it. It has 41 files and 4,681 lines, and it refers to about 30
@@ -42,13 +42,13 @@ Tan, in the Cursor plugins repository.
   `gemini-4-neon-xhigh`. In another harness, the agent must pick the nearest
   models that it can start.
 - `SKILL.md` starts its subagents with the Cursor `Task` tool and the subagent
-  type `generalPurpose`. Other harnesses have other subagent tools. The
-  upstream file `pstack/docs/harness/claude-code.md` maps `generalPurpose` to
+  type `generalPurpose`. Other harnesses have other subagent tools. The upstream
+  file `pstack/docs/harness/claude-code.md` maps `generalPurpose` to
   `subagent_type: "general-purpose"` in Claude Code.
 - All the skills that `SKILL.md` refers to set `disable-model-invocation: true`.
   Claude Code and Codex CLI do not let the agent invoke such a skill with the
   skill tool of the harness. The agent can still read the `SKILL.md` file of
-  each principle skill, in the directories next to the `arena` directory, and
-  follow it. The upstream file `pstack/docs/harness/claude-code.md` uses this
-  method in Claude Code. `SKILL.md` does not give these paths, so the agent
-  must find them.
+  each principle skill, in `skills/principles/` of the plugin, and follow it.
+  The upstream file `pstack/docs/harness/claude-code.md` uses this method in
+  Claude Code. `SKILL.md` does not give these paths, so the agent must find
+  them.

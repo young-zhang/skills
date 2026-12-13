@@ -23,7 +23,8 @@ Lauren Tan, in the Cursor plugins repository.
 - Not copied: the `pstack` plugin manifests (`pstack/plugin.json` and
   `pstack/.cursor-plugin/plugin.json`), `pstack/README.md`, and the other
   `pstack` skills. `SKILL.md` refers to the `pstack` skills `how`, `why`,
-  `arena`, and `unslop`, which are in `skills/how/`, `skills/why/`,
-  `skills/arena/`, and `skills/unslop/`. `skills/arena/SKILL.md` refers to the
-  `pstack` skill `poteto-mode`, which this repository does not have. The `yz`
-  plugin manifests in this repository package the skill instead.
+  `arena`, and `unslop`, which are in `skills/coding/how/`,
+  `skills/coding/why/`, `skills/coding/arena/`, and `skills/writing/unslop/`.
+  `skills/coding/arena/SKILL.md` refers to the `pstack` skill `poteto-mode`,
+  which this repository does not have. The `yz` plugin manifests in this
+  repository package the skill instead.

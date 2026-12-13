@@ -86,15 +86,15 @@ If several match, list them and ask the user to pick.
 2. List its files: `git -C <up> ls-tree -r --name-only <ref> -- <dir>`.
 3. Read the frontmatter of `SKILL.md`. Check `name` against "Portable skill
    names" in `AGENTS.md`, and check that no skill directory with that name
-   exists in `skills/`, in a group folder of `skills/`, or in
-   `.agents/skills/`. If the name breaks a rule or is taken, propose a new
-   name and confirm it in step 5. A new name is a change to record in
-   `UPSTREAM.md`.
-4. Pick the target directory `<target>`. If a group folder in `skills/`
-   holds the skills from this upstream repository ("Group folders" in
-   `AGENTS.md`), `<target>` is `skills/<group>/<skill-name>`. Otherwise it is
-   `skills/<skill-name>`. Do not create a group folder unless the user asks
-   for one: a new group folder needs a change in two plugin manifests.
+   exists in a group folder of `skills/` or in `.agents/skills/`. If the name
+   breaks a rule or is taken, propose a new name and confirm it in step 5. A new
+   name is a change to record in `UPSTREAM.md`.
+4. Pick the target directory `<target>`. It is `skills/<group>/<skill-name>`
+   ("Group folders" in `AGENTS.md`). If an upstream folder in `skills/` holds
+   the skills from this upstream repository, `<group>` is that folder. Otherwise
+   `<group>` is the category folder that fits what the skill does. Do not create
+   a group folder unless the user asks for one: a new group folder needs a
+   change in two plugin manifests.
 5. Find the license file (`LICENSE*`, `COPYING*`): first in `<dir>`, then in
    each parent directory of `<dir>`, up to and including the repository root.
    Use the first directory that has one. In a repository that holds several
@@ -150,9 +150,9 @@ If several match, list them and ask the user to pick.
       most leading directories with `<dir>`. If two copies tie, list both in
       the report and ask the user which one is the dependency.
    3. For each skill found, check whether this repository already has it: a
-      skill in `skills/` or in a group folder, whose `UPSTREAM.md` has the
-      same repository and source path. A skill in `.agents/skills/` does not
-      count, because the plugin does not package it.
+      skill in a group folder of `skills/`, whose `UPSTREAM.md` has the same
+      repository and source path. A skill in `.agents/skills/` does not count,
+      because the plugin does not package it.
    4. Do steps 2 and 3 again for each skill found, with its upstream
       directory in place of `<dir>`, also for a skill that this repository
       already has, until no new skill appears. A skill that this repository

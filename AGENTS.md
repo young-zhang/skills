@@ -9,7 +9,6 @@ instructions apply to every agent and person that changes the repository.
 
 | Path                               | Purpose                                                       |
 | ---------------------------------- | ------------------------------------------------------------- |
-| `skills/<skill-name>/SKILL.md`     | One packaged skill.                                           |
 | `skills/<group>/<name>/SKILL.md`   | One packaged skill in a group folder.                         |
 | `tests/<skill-name>/`              | Tests for the scripts of one skill. Not needed at run time.   |
 | `Makefile`                         | Development targets for the scripts. `make help` lists them.  |
@@ -29,11 +28,11 @@ The repository root is the plugin root for all four harnesses. Each manifest
 refers to `skills/` with a relative path or with the harness default:
 
 - Claude Code and Copilot CLI: the `skills` field of
-  `.claude-plugin/plugin.json` lists `./skills/` and each group folder.
+  `.claude-plugin/plugin.json` lists each group folder.
 - Codex CLI: `"skills": "./skills/"`.
-- Antigravity: the `skills` field lists only the group folders. Antigravity
-  always loads `skills/` at the plugin root, and its `skills` field only adds
-  extra directories.
+- Antigravity: the `skills` field lists each group folder. Antigravity always
+  loads `skills/` at the plugin root, and its `skills` field only adds extra
+  directories.
 
 "Group folders" below explains why two manifests list the group folders.
 
@@ -45,10 +44,10 @@ It looks for a marketplace at `marketplace.json`, `.plugin/marketplace.json`,
 the same way. Do not add a file at any of the earlier paths. Copilot CLI would
 read it in place of the `.claude-plugin/` file.
 
-Do not add a directory of packaged skills outside `skills/`, a copy of a
-skill, or a symbolic link to a skill. A new skill directory is packaged for
-every harness with no manifest change when it is directly in `skills/` or in
-a group folder that the manifests already list.
+Do not add a directory of packaged skills outside `skills/`, a copy of a skill,
+or a symbolic link to a skill. A new skill directory is packaged for every
+harness with no manifest change when it is in a group folder that the manifests
+already list.
 
 ## Repository-only skills
 
@@ -83,16 +82,27 @@ Antigravity, and Copilot CLI) and has `agents/openai.yaml` with
 
 ### Where a skill lives
 
-Put each skill in its own directory: `skills/<skill-name>/SKILL.md`. Do not
-nest skills inside other skills. Do not put a `SKILL.md` at the repository
-root.
+Put each skill in its own directory in a group folder:
+`skills/<group>/<skill-name>/SKILL.md`. Do not put a skill directly in
+`skills/`. Do not nest skills inside other skills. Do not put a `SKILL.md` at
+the repository root.
 
 ### Group folders
 
-A group folder holds related skills, for example the skills copied from one
-upstream project. A skill in a group folder is at
-`skills/<group>/<skill-name>/SKILL.md`. The `skills` list in
-`.antigravity-plugin/plugin.json` has one entry for each group folder.
+A group folder holds related skills. Every packaged skill is in one group
+folder, at `skills/<group>/<skill-name>/SKILL.md`. The `skills` lists in
+`.claude-plugin/plugin.json` and `.antigravity-plugin/plugin.json` have one
+entry for each group folder. There are two kinds of group folder:
+
+- A category folder holds the skills for one purpose, from any source, for
+  example `skills/coding/` and `skills/writing/`. Choose the category folder of
+  a skill by what the skill does, not by its source. Add a category folder only
+  when no category folder fits the skill.
+- An upstream folder holds the skills copied from one upstream project whose
+  skills work together, for example `skills/ponytail/` and `skills/pua/`. Its
+  name is the name of the upstream project.
+
+These rules apply to both kinds:
 
 - A group folder holds only skill directories. Do not put a `SKILL.md`, any
   other file, or another group folder directly in it. A skill with the same
@@ -116,27 +126,26 @@ upstream project. A skill in a group folder is at
 ### README
 
 The "Skills" section of `README.md` lists every packaged skill in tables. Each
-table has a heading that tells the purpose of its skills. When you add, rename,
-or remove a skill in `skills/`, or change what it does, update its row in the
-same commit.
+group folder has one table. When you add, rename, move, or remove a skill in
+`skills/`, or change what it does, update its row in the same commit.
 
-- Put a skill directly in `skills/` in the table whose heading fits its purpose.
-  Add a table with a new heading if no heading fits.
-- Put a skill in a group folder in the table for that group. The heading is
-  `<group> skills`. A sentence above the table gives the folder, the source, and
-  the license once for all the skills in the table. Use this layout only when
-  every skill in the group has the same source and license. If they differ, give
-  the group table the same columns as the other tables.
-- In a table without that sentence, a row has the skill name, one line on what
-  it does, the source, and the license. In a group table with the sentence, a
-  row has only the skill name and one line on what it does.
+- The table of a category folder has a heading that tells the purpose of its
+  skills, for example "Coding workflow and review" for `skills/coding/`. A
+  sentence above the table gives the folder. A row has the skill name, one line
+  on what it does, the source, and the license. Use these columns even when
+  every skill in the table has the same source and license.
+- The table of an upstream folder has the heading `<group> skills`. A sentence
+  above the table gives the folder, the source, and the license once for all the
+  skills in the table. A row has only the skill name and one line on what it
+  does. If the skills in the folder do not all have the same source and license,
+  give the table the same columns as the table of a category folder.
 - For an original skill, the source is
   `Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)`.
   For an adapted skill, it is the upstream author with a link to the upstream
   repository.
 - Keep the rows of each table in alphabetical order by skill name. Sort a number
-  in a name by its value, so `pua-p9` comes before `pua-p10`. In a group table,
-  put the skill with the same name as the group first.
+  in a name by its value, so `pua-p9` comes before `pua-p10`. In the table of an
+  upstream folder, put the skill with the same name as the group first.
 - If a skill sets `disable-model-invocation: true`, end its line with "Runs only
   when you invoke it."
 - When you add or remove a table, update the table of contents at the top of
@@ -184,7 +193,7 @@ Instructions for the agent go here.
 Keep every file that a skill needs inside the skill directory:
 
 ```text
-skills/<skill-name>/
+skills/<group>/<skill-name>/
   SKILL.md
   scripts/      code the agent runs
   references/   documents the agent reads on demand
@@ -235,14 +244,13 @@ by hand:
    example, requires that you keep the `NOTICE` text.
 4. Keep every copyright, author, and attribution line from the upstream
    files. Do not remove or change them.
-5. Add `UPSTREAM.md` to the skill directory. `/check-upstream` reads it, so
-   use these labels as list items: `Repository:` (the Git URL),
-   `Source path:` (the upstream path of the skill's `SKILL.md`), `Commit:`
-   (the full commit SHA you copied from), `License:` (the SPDX license
-   identifier), and `Checkout key:` (the `.env` key for the repository, in
-   the form `UPSTREAM_<OWNER>_<REPO>` that `.env.example` explains). Under a
-   `## Changes` heading, list every change you made. See
-   `skills/reprompt/UPSTREAM.md` for an example.
+5. Add `UPSTREAM.md` to the skill directory. `/check-upstream` reads it, so use
+   these labels as list items: `Repository:` (the Git URL), `Source path:` (the
+   upstream path of the skill's `SKILL.md`), `Commit:` (the full commit SHA you
+   copied from), `License:` (the SPDX license identifier), and `Checkout key:`
+   (the `.env` key for the repository, in the form `UPSTREAM_<OWNER>_<REPO>`
+   that `.env.example` explains). Under a `## Changes` heading, list every
+   change you made. See `skills/planning/reprompt/UPSTREAM.md` for an example.
 6. If `.env.example` has no line for the checkout key, add one: a comment
    with the repository URL and the skills that use it, then the key with no
    value. Each person copies `.env.example` to `.env` (not committed) and sets
@@ -367,7 +375,7 @@ The settings are in `ruff.toml` and `mypy.ini`.
 `tests/discover-api/test_hook.py` runs the JavaScript page hook of the
 `discover-api` skill in Node.js. Its tests are skipped when `node` is not on the
 `PATH`, so run the targets on a system that has Node.js when you change
-`skills/discover-api/assets/capture-hook.js`.
+`skills/utilities/discover-api/assets/capture-hook.js`.
 
 The targets cover only the directories in `PY_PATHS` in the `Makefile`. When you
 add a script directory to a skill of your own, add it to `PY_PATHS`. Do not add

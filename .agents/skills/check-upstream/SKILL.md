@@ -29,14 +29,12 @@ Run it from the root of the Young's Skills repository. If `AGENTS.md` and
 
 ## 1. Find the copied skills
 
-List every `UPSTREAM.md` of a skill: `skills/<skill-name>/UPSTREAM.md` and,
-for a skill in a group folder, `skills/<group>/<skill-name>/UPSTREAM.md`
+List every `UPSTREAM.md` of a skill: `skills/<group>/<skill-name>/UPSTREAM.md`
 ("Group folders" in `AGENTS.md`). If there are none, say "No skill in skills/
 has an UPSTREAM.md" and stop. If the user named skills, check only those.
 
 The local skill directory is the directory that holds `UPSTREAM.md`. The steps
-below write it as `skills/<skill-name>/`. For a skill in a group folder, use
-`skills/<group>/<skill-name>/` in its place.
+below write it as `skills/<group>/<skill-name>/`.
 
 From each `UPSTREAM.md`, read these lines:
 
@@ -119,12 +117,12 @@ For each skill, with `<dir>` as the upstream skill directory:
    several plugins, the license file is often in the plugin directory, for
    example `pstack/LICENSE` for the skill `pstack/skills/unslop/`. Also find the
    `NOTICE*` files in `<dir>` and in each of these parent directories. Compare
-   each file at `<ref>` with the copy in `skills/<skill-name>/`. A changed or
-   removed license is always reported first, because it decides whether the
-   skill may stay here. A skill can have no license file on either side: the
-   `License:` line of its `UPSTREAM.md` then says so, and that state is not a
-   change. A license file that upstream added since the recorded commit is a
-   changed license. When the skill has no local license file, also read the
+   each file at `<ref>` with the copy in `skills/<group>/<skill-name>/`. A
+   changed or removed license is always reported first, because it decides
+   whether the skill may stay here. A skill can have no license file on either
+   side: the `License:` line of its `UPSTREAM.md` then says so, and that state
+   is not a change. A license file that upstream added since the recorded commit
+   is a changed license. When the skill has no local license file, also read the
    upstream README at `<ref>`. Compare the license that it states, or the fact
    that it states none, with the `License:` line. A license that was added,
    changed, or removed there is a changed license.
@@ -172,11 +170,11 @@ with steps 3 to 6 of `.agents/skills/import-skill/SKILL.md`.
 For each picked skill:
 
 1. Write each upstream file at `<ref>` from `<dir>` over the matching file in
-   `skills/<skill-name>/`. Read the files with
-   `git -C <up> show <ref>:<path>`; do not check them out in a local
-   checkout. Add new upstream files. Delete a local file only when it was
-   deleted upstream and it is not a local addition listed in `## Changes`.
-   Keep `UPSTREAM.md` and the files listed as local additions.
+   `skills/<group>/<skill-name>/`. Read the files with
+   `git -C <up> show <ref>:<path>`; do not check them out in a local checkout.
+   Add new upstream files. Delete a local file only when it was deleted upstream
+   and it is not a local addition listed in `## Changes`. Keep `UPSTREAM.md` and
+   the files listed as local additions.
 2. Apply each entry in `## Changes` again. If an entry no longer fits the new
    upstream text, stop and ask the user how to proceed.
 3. If the upstream license text changed, replace the local license file with it

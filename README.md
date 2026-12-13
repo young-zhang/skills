@@ -18,6 +18,7 @@
   - [Learning](#learning)
   - [Writing](#writing)
   - [Networking](#networking)
+  - [Health and life sciences](#health-and-life-sciences)
   - [ponytail skills](#ponytail-skills)
   - [pua skills](#pua-skills)
 - [Release changes](#release-changes)
@@ -30,12 +31,12 @@
 - [Documentation](#documentation)
 - [License](#license)
 
-A portable collection of agent skills and utilities for Claude Code, Codex
-CLI, Google Antigravity, and GitHub Copilot CLI. The repository packages one
-plugin, `yz`, for all four harnesses. Each skill follows the
-[Agent Skills specification](https://agentskills.io/specification) and lives
-at `skills/<skill-name>/SKILL.md`. Related skills are together in a group
-folder, at `skills/<group>/<skill-name>/SKILL.md`.
+A portable collection of agent skills and utilities for Claude Code, Codex CLI,
+Google Antigravity, and GitHub Copilot CLI. The repository packages one plugin,
+`yz`, for all four harnesses. Each skill follows the [Agent Skills
+specification](https://agentskills.io/specification) and lives at
+`skills/<group>/<skill-name>/SKILL.md`. A group is a folder of related skills.
+The group is not part of the skill name.
 
 The GitHub install commands below work after the repository is published at
 <https://github.com/young-zhang/skills>. The invocation examples are patterns:
@@ -258,11 +259,14 @@ CLI user settings (`~/.copilot/settings.json`).
 
 ## Skills
 
-The tables group the skills by purpose. Each table lists its skills in
-alphabetical order. A skill whose line ends with "Runs only when you invoke it."
-does not start on its own. You must invoke it by name.
+The tables group the skills by purpose. Each table is one group folder in
+`skills/`, and the line below the heading gives the folder. Each table lists its
+skills in alphabetical order. A skill whose line ends with "Runs only when you
+invoke it." does not start on its own. You must invoke it by name.
 
 ### Planning and prompts
+
+These skills are in `skills/planning/`.
 
 | Skill             | What it does                                                             | Source                                                                            | License |
 | ----------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------- |
@@ -272,6 +276,8 @@ does not start on its own. You must invoke it by name.
 | `reprompt`        | Rewrites a prompt to be more ambitious. Runs only when you invoke it.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)             | MIT     |
 
 ### Coding workflow and review
+
+These skills are in `skills/coding/`.
 
 | Skill           | What it does                                                                  | Source                                                                   | License |
 | --------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
@@ -287,6 +293,8 @@ does not start on its own. You must invoke it by name.
 
 ### Engineering principles
 
+These skills are in `skills/principles/`.
+
 | Skill                                                | What it does                                                                             | Source                                                          | License |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
 | `principle-laziness-protocol`                        | Prefers the smallest change and deletion over new layers. Runs only when you invoke it.  | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
@@ -296,16 +304,19 @@ does not start on its own. You must invoke it by name.
 
 ### Utilities and setup
 
+These skills are in `skills/utilities/`.
+
 | Skill              | What it does                                                                  | Source                                                                            | License |
 | ------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------- |
 | `discover-api`     | Finds the request behind a web page and checks it outside the browser.        | stafawashere, [stafawashere/webapp-re](https://github.com/stafawashere/webapp-re) | MIT     |
 | `find-python`      | Finds uv or Python on the system to run a Python script.                      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
-| `icd10-lookup`     | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.        | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `reflow`           | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `setup-playwright` | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 | `update-global`    | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
 
 ### Learning
+
+These skills are in `skills/learning/`.
 
 | Skill            | What it does                                                            | Source                                                                             | License |
 | ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
@@ -314,6 +325,8 @@ does not start on its own. You must invoke it by name.
 
 ### Writing
 
+These skills are in `skills/writing/`.
+
 | Skill               | What it does                                                                          | Source                                                          | License |
 | ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
 | `technical-writing` | Gives writing rules for docs, PRs, and commit messages. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
@@ -321,9 +334,19 @@ does not start on its own. You must invoke it by name.
 
 ### Networking
 
+These skills are in `skills/networking/`.
+
 | Skill       | What it does                                                                   | Source                                                                               | License      |
 | ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------ |
 | `tailscale` | Helps install, configure, and troubleshoot Tailscale and its related products. | Tailscale, [tailscale/tailscale-skill](https://github.com/tailscale/tailscale-skill) | BSD-3-Clause |
+
+### Health and life sciences
+
+These skills are in `skills/health-science/`.
+
+| Skill          | What it does                                                           | Source                                                                   | License |
+| -------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
+| `icd10-lookup` | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 
 ### ponytail skills
 
@@ -448,18 +471,20 @@ you add the local path, and add the GitHub source again when you are done.
 Copilot CLI also registers a marketplace by its name, so do the same with
 `copilot plugin marketplace remove young-zhang-skills --force`.
 
-To use one skill outside the plugin, without the `yz` prefix, link its
-directory into a harness skills directory. The examples use the Claude Code
-personal skills directory. Codex CLI reads `~/.agents/skills/`. The
-Antigravity CLI reads `~/.gemini/config/skills/`. Copilot CLI reads
-`~/.copilot/skills/` and `~/.agents/skills/`. For a skill in a group folder,
-the source path has the group in it, for example `skills/pua/pua-en`.
+To use one skill outside the plugin, without the `yz` prefix, link its directory
+into a harness skills directory. The examples use the Claude Code personal
+skills directory. Codex CLI reads `~/.agents/skills/`. The Antigravity CLI reads
+`~/.gemini/config/skills/`. Copilot CLI reads `~/.copilot/skills/` and
+`~/.agents/skills/`. The source path has the group folder of the skill in it,
+for example `skills/pua/pua-en`. In the commands, replace `group` and
+`skill-name`. If a link stops working because the skill is in another group
+folder now, remove the link and make it again with the new path.
 
 macOS and Linux:
 
 ```sh
 mkdir -p ~/.claude/skills
-ln -s "$PWD/skills/skill-name" ~/.claude/skills/skill-name
+ln -s "$PWD/skills/group/skill-name" ~/.claude/skills/skill-name
 ```
 
 Windows, in PowerShell. A directory junction needs no administrator rights
@@ -467,7 +492,7 @@ and no Developer Mode:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$HOME\.claude\skills" | Out-Null
-New-Item -ItemType Junction -Path "$HOME\.claude\skills\skill-name" -Target "$PWD\skills\skill-name"
+New-Item -ItemType Junction -Path "$HOME\.claude\skills\skill-name" -Target "$PWD\skills\group\skill-name"
 ```
 
 If links are not available, copy the directory instead, and copy it again
