@@ -6851,6 +6851,36 @@ class ChangedTests(CliCase):
         self.run_cli("--changed", str(other))
         self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
 
+    def test_changed_reflows_all_of_an_untracked_file_at_the_path_of_a_tracked_directory(self) -> None:
+        other = self.root / "sub dir" / "note.md"
+        other.mkdir(parents=True)
+        (other / "inner.md").write_bytes(b"text\n")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        shutil.rmtree(other)
+        other.write_bytes((LONG + "\n").encode("utf-8"))
+        self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_only_the_changed_blocks_of_a_file_with_a_merge_conflict(self) -> None:
+        self.path = self.root / "sub dir" / "doc.md"
+        self.path.parent.mkdir()
+        self.git("init", "-q")
+        for branch, word in (("", "base"), ("other", "theirs"), ("-", "ours")):
+            if branch:
+                self.git("checkout", "-q", *(["-b"] if branch != "-" else []), branch)
+            self.write(LONG + "\n\n" + word + "\n")
+            self.git("add", ".")
+            self.git("commit", "-q", "-m", word)
+        merge = subprocess.run([GIT, "merge", "other"], cwd=self.root, capture_output=True)
+        self.assertNotEqual(merge.returncode, 0)
+        self.write(LONG + "\n\n" + LONG + " ours\n")
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 14) + " ours"
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
     def test_changed_does_not_read_the_file_name_as_a_pattern(self) -> None:
         # As a Git pattern, "[d]oc file.md" is the committed file.
         self.commit(LONG + "\n")

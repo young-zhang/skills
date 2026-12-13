@@ -9668,8 +9668,12 @@ def changed_ranges(path: str) -> Ranges | None:
         except OSError as error:
             raise GitError(f"--changed needs Git: {error}") from error
 
-    if git("rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
+    # ``prefix`` is the path of ``folder`` from the top of the work tree. It
+    # is empty or ends with "/".
+    inside, _, prefix = git("rev-parse", "--is-inside-work-tree", "--show-prefix").stdout.partition("\n")
+    if inside != "true":
         raise GitError("--changed needs a file in a Git work tree")
+    prefix = prefix[:-1]
 
     def diff(*args: str) -> str:
         # A diff must give the numbers of the changed lines of the file, and
@@ -9702,16 +9706,21 @@ def changed_ranges(path: str) -> Ranges | None:
         except OSError:
             return False
 
-    def lookup(entry: str) -> subprocess.CompletedProcess[str]:
+    def lookup(entry: str) -> str | None:
+        """Return the path of the tracked file ``entry`` of ``folder`` from
+        the top of the work tree. None means that Git does not track it."""
         result = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", ":(literal)" + entry)
         # Exit code 1 means that Git does not track the file. Another code
         # that is not 0 means that Git cannot tell.
         if result.returncode not in (0, 1):
             raise GitError(f"Git cannot list the tracked files: {result.stderr.strip()}")
-        return result
+        # For a tracked directory, Git gives the files in it. The first path
+        # of the list shows which of the two it is.
+        found = result.stdout.split("\0")[0]
+        return found if result.returncode == 0 and "/" not in found[len(prefix) :] else None
 
-    tracked = lookup(name)
-    if tracked.returncode != 0:
+    new_path = lookup(name)
+    if new_path is None:
         # On a file system that ignores the case of a file name, Git can
         # have the file under a name with other capitalization. The Git
         # commands below need the name that Git has. The pattern "*" finds
@@ -9727,9 +9736,9 @@ def changed_ranges(path: str) -> Ranges | None:
             entries, others = [], []
         for other in others:
             if other.casefold() == name.casefold() and not (name in entries and other in entries) and same_file(other):
-                name, tracked = other, lookup(other)
+                name, new_path = other, lookup(other)
                 break
-    if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or tracked.returncode != 0:
+    if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or new_path is None:
         return None
     base = "HEAD"
     if git("cat-file", "-t", "HEAD:./" + name).stdout.strip() != "blob":
@@ -9740,7 +9749,6 @@ def changed_ranges(path: str) -> Ranges | None:
         # a line of facts, whose third word is the ID of the old file, then
         # the old path, then the new path from the top of the work tree.
         moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split("\0")
-        new_path = tracked.stdout.rstrip("\0")
         for facts, new in zip(moves[0::3], moves[2::3]):
             if new == new_path:
                 base = facts.split()[2]
