@@ -69,7 +69,8 @@ it gives the `glab` command for each `gh` command below.
 
 - Implement the task. Run the tests and linters the repo has. Gate on exit
   code.
-- Commit, push, and open the PR with `gh pr create --body-file "<file>"`.
+- Commit, push, and open the PR with
+  `gh pr create --title "<title>" --body-file "<file>"`.
   Follow the repo's PR template. Include what changed, why, how it was tested,
   and a link to the ticket if there is one.
 

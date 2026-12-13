@@ -61,6 +61,10 @@ plugin by DietrichGebert.
   - Step 2 starts with the case of a PR that the skill continues: use the
     worktree and branch from step 1, and create no branch. Upstream step 2
     says "Always create a feature branch", which contradicts step 1.
+  - Step 3 opens the PR with `gh pr create --title "<title>" --body-file
+    "<file>"`. Upstream gives no title. Without a terminal, `gh pr create`
+    cannot prompt for one and fails (gh 2.106.1 help: "Use `--title` and
+    `--body` to skip this").
   - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
