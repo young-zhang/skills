@@ -6901,19 +6901,66 @@ class ChangedTests(CliCase):
         other = self.capitals()
         if other.exists():
             self.skipTest("the file system ignores the case of a file name")
-        other.write_bytes((LONG + "\n").encode("utf-8"))
-        self.run_cli("--changed", str(other))
-        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
-        self.assertEqual(self.read(), LONG + "\n")
+        for tracked_file_exists in (True, False):
+            with self.subTest(tracked_file_exists=tracked_file_exists):
+                if not tracked_file_exists:
+                    self.path.unlink()
+                other.write_bytes((LONG + "\n").encode("utf-8"))
+                self.run_cli("--changed", str(other))
+                self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_finds_a_file_whose_name_changed_only_in_case_in_the_work_tree(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        # Git does not see this change of the name.
+        self.path.rename(self.capitals())
+        self.path = self.capitals()
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        code, _ = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
 
     def test_changed_reflows_all_of_an_untracked_hard_link_to_a_tracked_file(self) -> None:
+        self.commit(LONG + "\n")
+        # On a file system that ignores case, a name that differs only in
+        # case cannot be a second link.
+        for other in (self.root / "link.md", self.capitals()):
+            with self.subTest(name=other.name):
+                if other.exists():
+                    self.skipTest("the file system ignores the case of a file name")
+                self.write(LONG + "\n")
+                try:
+                    os.link(self.path, other)
+                except OSError:
+                    self.skipTest("the file system has no hard links")
+                self.run_cli("--changed", str(other))
+                self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_in_a_directory_that_it_cannot_list(self) -> None:
+        self.commit(LONG + "\n")
+        other = self.capitals()
+        if other.exists():
+            self.skipTest("the file system ignores the case of a file name")
+        try:
+            os.link(self.path, other)
+        except OSError:
+            self.skipTest("the file system has no hard links")
+        with unittest.mock.patch("os.listdir", side_effect=PermissionError):
+            self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_by_a_name_with_other_capitalization(self) -> None:
         self.commit(LONG + "\n")
         other = self.root / "link.md"
         try:
             os.link(self.path, other)
         except OSError:
             self.skipTest("the file system has no hard links")
-        self.run_cli("--changed", str(other))
+        if not other.with_name("LINK.MD").exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        self.run_cli("--changed", str(other.with_name("LINK.MD")))
         self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
 
     def test_changed_reflows_all_of_a_file_in_a_repository_with_no_commit(self) -> None:

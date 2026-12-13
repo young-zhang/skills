@@ -9632,9 +9632,9 @@ def changed_ranges(path: str) -> Ranges | None:
     file that is not in ``HEAD`` and was not moved gives one range of all
     lines.
 
-    ``path`` can have another name than the one that Git has for the file,
-    when the file system reads the two names as equal. An example is a name
-    with other capitalization on a file system that ignores case.
+    On a file system that ignores the case of a file name, the name in
+    ``path`` can have other capitalization than the name that Git has for
+    the file.
     """
     folder, name = os.path.split(os.path.abspath(path))
     # Each path argument for Git starts with the mark ":(literal)". Without
@@ -9695,8 +9695,10 @@ def changed_ranges(path: str) -> Ranges | None:
         return result.stdout
 
     def same_file(other: str) -> bool:
+        # A symbolic link to the file is not the file, so os.lstat and not
+        # os.path.samefile.
         try:
-            return os.path.samefile(path, os.path.join(folder, other))
+            return os.path.samestat(os.lstat(path), os.lstat(os.path.join(folder, other)))
         except OSError:
             return False
 
@@ -9705,20 +9707,23 @@ def changed_ranges(path: str) -> Ranges | None:
 
     tracked = lookup(name)
     if tracked.returncode != 0:
+        # On a file system that ignores the case of a file name, Git can
+        # have the file under a name with other capitalization. The Git
+        # commands below need the name that Git has. The pattern "*" finds
+        # the tracked files in ``folder``, and none in its subdirectories.
+        # When ``folder`` has an entry for each of the two names, they are
+        # two hard links, and only the other one is tracked. Without the
+        # list of the entries, this check is not possible, so no other name
+        # is tried.
+        others = git("ls-files", "-z", "--", ":(glob)*").stdout.split("\0")
         try:
             entries = os.listdir(folder)
         except OSError:
-            entries = [name]
-        # When ``folder`` has no entry ``name``, the file system reads
-        # ``name`` as equal to the name of another entry, for example a name
-        # with other capitalization. If Git tracks that entry, the Git
-        # commands below need the name that Git has. The pattern "*" finds
-        # the tracked files in ``folder``, and none in its subdirectories.
-        if name not in entries:
-            for other in git("ls-files", "-z", "--", ":(glob)*").stdout.split("\0"):
-                if same_file(other):
-                    name, tracked = other, lookup(other)
-                    break
+            entries, others = [], []
+        for other in others:
+            if other.casefold() == name.casefold() and not (name in entries and other in entries) and same_file(other):
+                name, tracked = other, lookup(other)
+                break
     if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or tracked.returncode != 0:
         return None
     base = "HEAD"
