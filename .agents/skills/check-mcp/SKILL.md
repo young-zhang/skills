@@ -111,9 +111,10 @@ Put each change in the first group that fits:
   After a new error of `initialize` or `tools/list`, every tool of the server
   shows as removed. Report the error, not the removal of each tool.
 - A tool that the skill uses was removed.
-- `tools/list: pages` shows a tool that `icd10-lookup` uses on a page after the
-  first. `icd10.py` reads only the first page of `tools/list`. `hsl.py` reads
-  every page.
+- `tools/list: pages` shows `lookup_code` or `search_codes` on a page after the
+  first. `icd10.py` reads only the first page of `tools/list`, to take the code
+  set release from these descriptions, and then gives `code_set_release` as
+  null. It calls each tool without the list. `hsl.py` reads every page.
 - In the `inputSchema` of a tool that the skill uses: an argument that the skill
   sends was removed or renamed, its type changed, or a new argument is required.
 - In the `outputSchema` of a tool whose result a bundled script reads: a field
