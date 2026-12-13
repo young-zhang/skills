@@ -111,7 +111,9 @@ Fields of `result`: `count` (items in this reply), `total`, `next_skip`, and
   match NPI-1 records only. `organization_name` matches NPI-2 records only.
   An organization can hold many NPIs (for example, one for each site or
   service line), so one name can give several NPI-2 records with the same
-  address.
+  address. The registry does not mark one of them as the main NPI. Show the
+  records, and say that the registry cannot tell which NPI the organization
+  uses for a given purpose.
 - Read the `name` of every item. A name search can return a record whose
   `name` does not contain the search text (a former or other name, or a
   middle name). Do not report such a record as a match.

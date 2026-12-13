@@ -344,9 +344,10 @@ These skills are in `skills/networking/`.
 
 These skills are in `skills/health-science/`.
 
-| Skill          | What it does                                                           | Source                                                                   | License |
-| -------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
-| `icd10-lookup` | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| Skill                   | What it does                                                                                                                                           | Source                                                                   | License |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------- |
+| `health-science-lookup` | Looks up records on eight public servers: NPI Registry, CMS Coverage, ClinicalTrials.gov, PubMed, bioRxiv and medRxiv, ChEMBL, Open Targets, and Arca. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
+| `icd10-lookup`          | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.                                                                                 | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
 
 ### ponytail skills
 

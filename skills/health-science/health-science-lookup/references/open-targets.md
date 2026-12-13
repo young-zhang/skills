@@ -144,7 +144,8 @@ above. `functionDescriptions` is long text from UniProt. The field
 
 - For a target, use `target(ensemblId: $id) { drugAndClinicalCandidates(...)
   { count rows { drugName maxClinicalStage drug { id name } } } }`. It
-  returned 99 rows for EGFR (`ENSG00000146648`) and 0 for BRCA1. An empty
+  returned 99 rows for EGFR (`ENSG00000146648`) and 0 for BRCA1. A row of a
+  target has `diseases`, a list. It does not have `diseaseName`. An empty
   list means only that the data has no drug or clinical candidate for the
   target in this list. It does not prove that no drug acts on the target.
 - `maxClinicalStage` of a row is the highest stage for that pair only.
