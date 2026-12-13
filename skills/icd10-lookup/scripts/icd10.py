@@ -189,19 +189,19 @@ def _lines(stream: Stream, deadline: float, clock: Callable[[], float]) -> Itera
     """Yield the lines of a response body, each with its line end.
 
     Raise when the body is larger than MAX_RESPONSE_BYTES, or when the clock
-    passes the deadline before the body ends. The clock is read between two
-    reads, so a read that blocks can end up to SOCKET_TIMEOUT seconds after
-    the deadline.
+    passes the deadline before the body ends. The clock is read after each
+    read, so a read that blocks can end after the deadline. The socket
+    timeout limits the wait for each part of the answer.
     """
     total = 0
     pending = b""
     while True:
-        if clock() > deadline:
-            raise UnavailableError(f"the server sent no complete answer in {REQUEST_DEADLINE:.0f} seconds.")
         try:
             chunk = stream.readline(65536)
         except (OSError, http.client.HTTPException) as err:
             raise UnavailableError(f"the connection failed while the script read the answer: {err}.") from err
+        if clock() > deadline:
+            raise UnavailableError(f"the server sent no complete answer in {REQUEST_DEADLINE:.0f} seconds.")
         if not chunk:
             if pending:
                 yield pending

@@ -458,6 +458,18 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual((code, out), (icd10.EXIT_ERROR, ""), tool)
             self.assertIn("lookup_code and validate_code for E11.9 do not agree", err)
 
+    def test_an_answer_that_ends_after_the_deadline_is_not_used(self) -> None:
+        now = [0.0]
+
+        class Slow(io.BytesIO):
+            def readline(self, size: int | None = -1, /) -> bytes:
+                now[0] += icd10.REQUEST_DEADLINE + 1
+                return super().readline(size)
+
+        # The line is complete, and the script must still not pass it on.
+        with self.assertRaises(icd10.UnavailableError):
+            next(icd10._lines(Slow(b"{}\n"), icd10.REQUEST_DEADLINE, lambda: now[0]))
+
     def test_a_response_must_be_json_rpc_2_with_the_number_of_the_request(self) -> None:
         answer = {"jsonrpc": "2.0", "id": 1, "result": {}}
         self.assertEqual(icd10._matching(answer, 1), answer)
