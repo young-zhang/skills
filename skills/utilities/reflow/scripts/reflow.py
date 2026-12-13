@@ -9717,10 +9717,16 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             raise GitError(f"--changed needs Git: {error}") from error
 
     def decode(raw: bytes) -> str:
-        return raw.decode("utf-8", "replace")
+        """Return a path or a name from the output of Git as an argument
+        for Git."""
+        # On POSIX, Python gives Git the bytes of os.fsencode for each
+        # argument. With the usual file system encoding UTF-8, os.fsdecode
+        # is its inverse, also for a name that is not UTF-8. Git for Windows
+        # gives UTF-8.
+        return raw.decode("utf-8", "replace") if os.name == "nt" else os.fsdecode(raw)
 
     def failure(message: str, result: subprocess.CompletedProcess[bytes]) -> GitError:
-        return GitError(f"{message}: {decode(result.stderr).strip()}")
+        return GitError(f"{message}: {result.stderr.decode('utf-8', 'replace').strip()}")
 
     # ``prefix`` is the path of ``folder`` from the top of the work tree. It
     # is empty or ends with "/".

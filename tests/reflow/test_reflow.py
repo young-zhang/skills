@@ -7458,6 +7458,22 @@ class ChangedTests(CliCase):
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
 
+    @unittest.skipIf(os.name == "nt", "Git for Windows has only UTF-8 file names")
+    def test_changed_gives_the_lines_of_a_file_whose_name_is_not_utf_8(self) -> None:
+        # The attribute eol=crlf is only for the exact name of the file.
+        # Another name gets eol=lf.
+        self.path = self.root / os.fsdecode(b"caf\xe9.md")
+        try:
+            self.write("")
+        except OSError:
+            self.skipTest("the file system needs UTF-8 file names")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip eol=lf\ncaf\xe9.md eol=crlf\n")
+        self.commit(LONG + "\r\n\r\n" + LONG + "\r\n")
+        self.write(LONG + "\r\n\r\n" + LONG + " word\r\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\r\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\r\n\r\n" + expected + "\r\n")
+
     def test_changed_reflows_all_of_a_file_in_a_repository_with_no_commit(self) -> None:
         self.write(LONG + "\n")
         self.git("init", "-q")
