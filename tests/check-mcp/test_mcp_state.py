@@ -670,6 +670,20 @@ class InvalidRecordTests(RecordTestCase):
                 self.assertEqual(code, mcp_state.EXIT_INVALID, output)
                 self.assertIn("is not a snapshot that this script wrote", output)
 
+    def test_a_file_that_is_not_utf_8_is_not_valid(self) -> None:
+        # An uncaught error would exit with 1, which means that the files
+        # differ from the servers.
+        self.run_script("--write")
+        snapshot = self.snapshots / "my-skill" / "server-a.json"
+        for path in (self.record, snapshot):
+            with self.subTest(path.name):
+                before = path.read_bytes()
+                path.write_bytes(b"\xff" + before)
+                code, output = self.run_script()
+                self.assertEqual(code, mcp_state.EXIT_INVALID, output)
+                self.assertIn("mcp_state.py: cannot read", output)
+                path.write_bytes(before)
+
     def test_a_snapshot_that_is_not_valid_stops_write_before_any_file_changes(self) -> None:
         self.run_script("--write")
         before = self.text()

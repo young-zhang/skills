@@ -724,11 +724,21 @@ def _is_pages(value: Any) -> bool:
     )
 
 
+def _read_text(path: Path) -> str:
+    """Return the text of a file in UTF-8. Raise RecordError when the file
+    cannot be read: an uncaught error would exit with 1, which means that the
+    files differ from the servers."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as err:
+        raise RecordError(f"cannot read {path}: {err}") from err
+
+
 def load_snapshot(path: Path) -> dict[str, Any] | None:
     """Return the snapshot in the file, or None when there is no file."""
     if not path.is_file():
         return None
-    value = _parse_json(path.read_text(encoding="utf-8"))
+    value = _parse_json(_read_text(path))
     valid = (
         isinstance(value, dict)
         and all(
@@ -763,10 +773,7 @@ def check_file(path: Path, snapshots: Path, write: bool, transport: Transport, t
     """Compare one MCP_FILE and its snapshots with the servers. Return the
     exit code for this file."""
     print(f"== {path.as_posix()}", file=out)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as err:
-        raise RecordError(f"cannot read {path}: {err}") from err
+    text = _read_text(path)
     record = parse_record(text)
     skill = path.resolve().parent.name
     code = 0
