@@ -696,9 +696,10 @@ def main(
                 args.as_of,
             )
     except Icd10Error as err:
-        # An error message of the system can have characters that the
-        # console of the user cannot print.
-        message = str(err).encode("ascii", "backslashreplace").decode("ascii")
+        # A message can have text of the server or of the system. Print it
+        # as one line of ASCII: the console of the user may not have the
+        # characters, and control characters could change the terminal.
+        message = "".join(ch if " " <= ch <= "~" else ch.encode("unicode_escape").decode("ascii") for ch in str(err))
         print(f"icd10.py: {message}", file=stderr or sys.stderr)
         return err.exit_code
     print(json.dumps(result, indent=2), file=stdout or sys.stdout)

@@ -458,6 +458,14 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual((code, out), (icd10.EXIT_ERROR, ""), tool)
             self.assertIn("lookup_code and validate_code for E11.9 do not agree", err)
 
+    def test_an_error_is_printed_as_one_line_of_ascii(self) -> None:
+        server = FakeServer()
+        result = {"content": [{"type": "text", "text": "bad\nicd10.py: fake line \x1b[2J"}], "isError": True}
+        server.replies["lookup_code"] = replying(result=result)
+        err = run(server, "code", "E11.9")[2]
+        self.assertEqual(err.count("\n"), 1)
+        self.assertIn("bad\\nicd10.py: fake line \\x1b[2J", err)
+
     def test_an_answer_that_ends_after_the_deadline_is_not_used(self) -> None:
         now = [0.0]
 
