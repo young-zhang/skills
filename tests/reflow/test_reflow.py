@@ -6870,6 +6870,98 @@ class ChangedTests(CliCase):
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
 
+    def test_changed_ignores_the_lines_that_a_filter_changed_when_git_stored_them(self) -> None:
+        # When Git stores the file, ``git stripspace`` removes the space at
+        # the end of each line, makes one empty line of two lines with only
+        # a space, and adds a line feed at the end. The file keeps them until
+        # the next checkout, and they are not changes.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit("alpha \n \n \n" + LONG + " ")
+        self.write("beta \n \n \n" + LONG + " ")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "beta\n \n \n" + LONG + " ")
+
+    def skip_filter(self, text: str) -> None:
+        """Commit ``text`` with a filter that removes each line that starts
+        with "SKIP" when Git stores the file."""
+        self.git("init", "-q")
+        self.git("config", "filter.skip.clean", "sed /^SKIP/d")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=skip\n")
+        self.commit(text)
+
+    def test_changed_ignores_a_line_that_a_filter_removes_next_to_a_removed_line(self) -> None:
+        self.skip_filter("# Old\nSKIP " + LONG + "\n# Keep\n")
+        self.write("SKIP " + LONG + "\n# Keep\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "SKIP " + LONG + "\n# Keep\n")
+
+    def test_changed_ignores_a_line_that_a_filter_removes_between_changed_lines(self) -> None:
+        self.skip_filter("# One\nSKIP " + LONG + "\n# Two\n")
+        self.write("# New one\nSKIP " + LONG + "\n# New two\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), "# New one\nSKIP " + LONG + "\n# New two\n")
+
+    def test_changed_reads_the_attributes_of_head_in_a_folder_whose_name_has_a_path_separator(self) -> None:
+        # With GIT_ATTR_SOURCE, Git 2.40 and later read the attributes from
+        # the objects of the repository, also for the text of the file in
+        # the temporary object store. Git reads the list of other object
+        # directories with os.pathsep between them.
+        self.root = self.root / ("a" + os.pathsep + "b")
+        self.root.mkdir()
+        self.path = self.root / "doc file.md"
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.git("add", ".gitattributes")
+        self.commit("alpha \n\n" + LONG + " \n")
+        self.write("beta \n\n" + LONG + " \n")
+        with unittest.mock.patch.dict(os.environ, {"GIT_ATTR_SOURCE": "HEAD"}):
+            code, err = self.run_cli("--changed", str(self.path))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(), "beta\n\n" + LONG + " \n")
+
+    def test_changed_gives_the_lines_of_a_file_whose_line_ends_git_converts(self) -> None:
+        # With core.autocrlf, a checkout writes a carriage return before
+        # each line feed. The file has no carriage return, and that is not
+        # a change.
+        self.git("init", "-q")
+        self.git("config", "core.autocrlf", "true")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip\n")
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_gives_the_lines_of_the_file_with_attributes_from_a_commit(self) -> None:
+        # With attr.tree, Git reads the attributes from a commit. With
+        # GIT_OBJECT_DIRECTORY, Git 2.43 reads that commit also for a file
+        # that is not in a repository.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"* filter=strip\n")
+        self.git("add", ".gitattributes")
+        self.commit("\n\n" + LONG + "\n\n" + LONG + "\n")
+        tree = subprocess.run(
+            [GIT, "rev-parse", "HEAD^{tree}"], cwd=self.root, capture_output=True, check=True
+        ).stdout.decode("ascii")
+        self.write("\n\n" + LONG + "\n\n" + LONG + " word\n")
+        settings = {
+            "GIT_OBJECT_DIRECTORY": str(self.root / ".git" / "objects"),
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "attr.tree",
+            "GIT_CONFIG_VALUE_0": tree.strip(),
+            "GIT_CONFIG_KEY_1": "filter.strip.clean",
+            "GIT_CONFIG_VALUE_1": "git stripspace",
+        }
+        with unittest.mock.patch.dict(os.environ, settings):
+            self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
+
     def test_changed_gives_the_lines_of_the_file_with_a_filter_for_every_file_of_the_user(self) -> None:
         # The attribute file and the configuration of the user give the
         # filter to every file, also to a file that is not in a repository.
@@ -6949,6 +7041,14 @@ class ChangedTests(CliCase):
         self.assertEqual(code, 0, err)
         expected = " ".join(["word"] * 16) + "\r" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), LONG + "\r\r" + expected + "\r")
+
+    def test_changed_counts_a_changed_line_end_as_a_change(self) -> None:
+        # Only the line end of the last line changed. Git counts that as a
+        # change, also for a file with a carriage return as a line end.
+        self.commit(LONG + "\r\r" + LONG + "\r")
+        self.write(LONG + "\r\r" + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), LONG + "\r\r" + WRAPPED + "\n")
 
     def test_changed_reads_a_carriage_return_in_head_as_a_line_end(self) -> None:
         # For Git, the file in HEAD has one line, and each line of the new

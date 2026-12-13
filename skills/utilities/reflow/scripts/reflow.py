@@ -9663,11 +9663,14 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     ):
         env.pop(key, None)
 
-    def git(*args: str, data: bytes | None = None, outside: str = "") -> subprocess.CompletedProcess[bytes]:
-        """Run Git in ``folder``. With ``outside``, run it in that directory
-        with no repository and no attribute file, so that no attribute
-        applies to a file there. A repository around ``outside``, or one
-        that GIT_DIR gives, has attribute files too."""
+    def git(
+        *args: str, data: bytes | None = None, outside: str = "", extra: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Run Git in ``folder``, with the variables in ``extra`` added to its
+        environment. With ``outside``, run it in that directory with no
+        repository, no attribute file, no configuration file, and no
+        variable of Git in its environment, so that no setting of the user
+        or of a repository applies to a file there."""
         # The output is bytes, because the text of a file can have bytes that
         # are not UTF-8, and a carriage return in it must stay one. With
         # diff.relative, a diff leaves out the paths that are not in
@@ -9675,12 +9678,29 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         command = ["git", "-C", outside or folder, "-c", "diff.relative=false"]
         run_env = env
         if outside:
-            command += ["-c", "core.attributesFile=" + os.path.join(outside, "no attributes")]
-            # GIT_DIR is relative to ``outside``, because Git for Windows
-            # stops when GIT_DIR is longer than about 220 characters. Without
-            # a repository, Git stops when GIT_ATTR_SOURCE is set.
-            run_env = {**env, "GIT_ATTR_NOSYSTEM": "1", "GIT_DIR": "no repository"}
-            run_env.pop("GIT_ATTR_SOURCE", None)
+            # A repository around ``outside``, or one that GIT_DIR gives, has
+            # attribute files, and GIT_OBJECT_DIRECTORY with attr.tree gives
+            # attributes from a commit. Without a repository, Git stops when
+            # GIT_ATTR_SOURCE is set. GIT_DIR is relative to ``outside``,
+            # because Git for Windows stops when GIT_DIR is longer than about
+            # 220 characters. Git before 2.32 does not read GIT_CONFIG_GLOBAL,
+            # and with core.autocrlf it changes the line ends of a file, but
+            # not of the text on its input.
+            command += [
+                "-c",
+                "core.attributesFile=" + os.path.join(outside, "no attributes"),
+                "-c",
+                "core.autocrlf=false",
+            ]
+            run_env = {key: value for key, value in env.items() if not key.startswith("GIT_")}
+            run_env.update(
+                GIT_DIR="no repository",
+                GIT_CONFIG_GLOBAL="no configuration",
+                GIT_CONFIG_NOSYSTEM="1",
+                GIT_ATTR_NOSYSTEM="1",
+            )
+        if extra:
+            run_env = {**run_env, **extra}
         try:
             return subprocess.run(
                 [*command, *args],
@@ -9798,7 +9818,18 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
                 break
         else:
             return None
-    hunk = re.compile(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
+    hunk = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
+
+    def groups(output: bytes) -> list[tuple[int, int, int, int]]:
+        """Return the groups of changed lines in the output of ``git diff
+        -U0``: the first line and the number of lines in the old text, then
+        in the new text. With 0 lines, the first line is the line before the
+        group."""
+        return [
+            (int(old), int(old_count or 1), int(new), int(new_count or 1))
+            for old, old_count, new, new_count in hunk.findall(output)
+        ]
+
     hunks = diff("-U0", base, "--", ":(literal)" + name)
 
     def stored_text_differs() -> bool:
@@ -9809,37 +9840,119 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             raise failure("Git cannot give the attributes of the file", result)
         return any(value not in (b"unspecified", b"unset") for value in result.stdout.split(b"\0")[2::3])
 
+    # ``changes`` are the groups of changed lines in the new text of a
+    # comparison, and ``lines_of_file()`` gives the line numbers of the file
+    # for those of the new text. Without the second comparison below, the
+    # new text is the file.
+    changes = groups(hunks)
+    file_groups: list[tuple[int, int, int, int]] = []
     # ``hunks`` has the changed lines of the file in ``HEAD``, so the search
     # in it finds a carriage return that is a line end only there.
     carriage_return = re.search(r"\r(?!\n)", text) or re.search(rb"\r(?!\n)", hunks)
-    if hunk.search(hunks) and (carriage_return or stored_text_differs()):
+    if changes and (carriage_return or stored_text_differs()):
         # The line numbers above are those of the stored text, in lines that
-        # end with a line feed. The numbers of the lines of the file come
-        # from a comparison of two texts with no relation to the repository:
-        # the text that Git writes to the work tree for the file in
-        # ``HEAD``, and ``text``. Both get a line feed as each line end. So
-        # a line end that Git changes when it writes the file is not a
-        # change, and a carriage return that is a line end starts a new
-        # line for Git too.
+        # end with a line feed. So the second comparison is between two texts
+        # that a checkout writes: ``old`` for the file in ``HEAD``, and
+        # ``checkout`` for the file as Git stores it now. Git gives
+        # ``checkout`` from a temporary object store, so it writes no object
+        # to the repository. A line of the file that a checkout writes in
+        # another way, for example with no space at its end, is then not a
+        # change. The third comparison, of ``checkout`` and the file, gives
+        # the line numbers of the file. ``git hash-object`` reads the path from ``folder``, and
+        # ``git cat-file`` reads it from the top of the work tree.
+        file = text.encode("utf-8")
         old = git("cat-file", "--filters", *source)
         if old.returncode != 0:
             raise failure("Git cannot give the text of the file in HEAD", old)
+        objects = git("rev-parse", "--git-path", "objects")
+        if objects.returncode != 0:
+            raise failure("Git cannot give its object directory", objects)
         with tempfile.TemporaryDirectory() as directory:
-            with open(os.path.join(directory, "new"), "wb") as target:
-                target.write(re.sub(rb"\r\n?", b"\n", text.encode("utf-8")))
-            hunks = diff(
-                "--no-index", "-U0", "--", "-", "new", data=re.sub(rb"\r\n?", b"\n", old.stdout), outside=directory
+            store = os.path.join(directory, "objects")
+            os.mkdir(store)
+            alternates = (
+                [env["GIT_ALTERNATE_OBJECT_DIRECTORIES"]] if env.get("GIT_ALTERNATE_OBJECT_DIRECTORIES") else []
             )
+            repository = os.path.join(folder, decode(objects.stdout.rstrip(b"\n")))
+            if os.pathsep in repository or repository.startswith('"'):
+                # Git splits the list at each os.pathsep, except in a path in
+                # double quotes with C escapes.
+                repository = '"' + repository.replace("\\", "\\\\").replace('"', '\\"') + '"'
+            extra = {
+                "GIT_OBJECT_DIRECTORY": store,
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.pathsep.join([repository, *alternates]),
+            }
+            stored = git("hash-object", "-w", "--stdin", "--path=" + name, data=file, extra=extra)
+            if stored.returncode != 0:
+                raise failure("Git cannot store the text of the file", stored)
+            checkout = git(
+                "cat-file", "--filters", "--path=" + decode(new_path), decode(stored.stdout).strip(), extra=extra
+            )
+            if checkout.returncode != 0:
+                raise failure("Git cannot give the text of the file", checkout)
+
+            def compare(first: bytes, second: bytes, *options: str) -> list[tuple[int, int, int, int]]:
+                with open(os.path.join(directory, "new"), "wb") as target:
+                    target.write(second)
+                return groups(diff("--no-index", "-U0", *options, "--", "-", "new", data=first, outside=directory))
+
+            # Git counts lines by line feeds, and ``reflow`` also by a
+            # carriage return with no line feed after it. For the changes,
+            # each such carriage return becomes "\r\r\n", so that Git counts
+            # the same lines, and a changed line end is a change. The third
+            # comparison only pairs the lines of the two texts, so there each
+            # line end is a line feed, and spaces do not count.
+            def kept(raw: bytes) -> bytes:
+                return re.sub(rb"\r(?!\n)", b"\r\r\n", raw)
+
+            def plain(raw: bytes) -> bytes:
+                return re.sub(rb"\r\n?", b"\n", raw)
+
+            changes = compare(kept(old.stdout), kept(checkout.stdout))
+            if changes and checkout.stdout != file:
+                file_groups = compare(plain(checkout.stdout), plain(file), "--ignore-all-space")
+
+    def lines_of_file(line: int) -> tuple[int, int]:
+        """Return the first and the last line of the file for ``line`` of the
+        new text. When the file has no such line, the first line is the line
+        after it, and the last line is the line before it."""
+        shift = 0
+        for old_line, old_count, new_line, new_count in file_groups:
+            if old_count and old_line <= line < old_line + old_count:
+                return (new_line, new_line + new_count - 1) if new_count else (new_line + 1, new_line)
+            old_end = old_line + old_count - 1 if old_count else old_line
+            if old_end >= line:
+                break
+            shift = (new_line + new_count - 1 if new_count else new_line) - old_end
+        return line + shift, line + shift
+
     ranges: Ranges = []
-    for match in hunk.finditer(hunks):
-        start = int(match.group(1))
-        count = 1 if match.group(2) is None else int(match.group(2))
-        if count:
-            ranges.append((start, start + count - 1, False))
+
+    def add(first: int, last: int) -> None:
+        if first > last:
+            # The block changed only if it contains both of these lines.
+            ranges.append((last, last + 1, True))
+        elif ranges and not ranges[-1][2] and ranges[-1][0] <= first <= ranges[-1][1] + 1:
+            ranges[-1] = (ranges[-1][0], max(ranges[-1][1], last), False)
         else:
-            # Lines were removed between ``start`` and the next line. The
-            # block changed only if it contains both of these lines.
-            ranges.append((start, start + 1, True))
+            ranges.append((first, last, False))
+
+    # The file can have lines that are not in the new text, for example lines
+    # that a filter removes when Git stores the file. A change next to such
+    # lines does not make them changed lines, so each changed line counts
+    # alone, and lines removed next to such lines count as removed before
+    # them and after them.
+    for _, _, start, count in changes:
+        for line in range(start, start + count):
+            add(*lines_of_file(line))
+        if not count:
+            before, after = lines_of_file(start)[1], lines_of_file(start + 1)[0]
+            if before < after:
+                add(before + 1, before)
+                if after - 1 > before:
+                    add(after, after - 1)
+            else:
+                add(after, before)
     return ranges
 
 
