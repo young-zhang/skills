@@ -261,7 +261,7 @@ step 6 for each skill.
    does not exist. If step 2 used a temporary clone, ask whether the user has
    a checkout; if they give a path, add it the same way.
 7. Add a row for the skill to the "Skills" section of `README.md`. Follow
-   "README" in `AGENTS.md` for the table, the columns, and the order.
+   "README" in `AGENTS.md` for the columns, the order, and the license sentence.
 8. If the `UPSTREAM.md` of another skill in this repository says that the
    new skill is missing, update that text: the skill is now in `<target>/`.
 9. Run the checks in "Checks before a commit" in `AGENTS.md`.

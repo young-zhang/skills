@@ -1,34 +1,7 @@
 # Young's Skills
 
-- [Install](#install)
-  - [Claude Code](#claude-code)
-  - [Codex CLI](#codex-cli)
-  - [Google Antigravity](#google-antigravity)
-  - [GitHub Copilot CLI](#github-copilot-cli)
-- [Update](#update)
-  - [Claude Code](#update-in-claude-code)
-  - [Codex CLI](#update-in-codex-cli)
-  - [Antigravity](#update-in-antigravity)
-  - [Copilot CLI](#update-in-copilot-cli)
-- [Skills](#skills)
-  - [Planning and prompts](#planning-and-prompts)
-  - [Coding workflow and review](#coding-workflow-and-review)
-  - [Engineering principles](#engineering-principles)
-  - [Utilities and setup](#utilities-and-setup)
-  - [Learning](#learning)
-  - [Writing](#writing)
-  - [Networking](#networking)
-  - [Health and life sciences](#health-and-life-sciences)
-  - [pua skills](#pua-skills)
-- [Release changes](#release-changes)
-- [Uninstall](#uninstall)
-  - [Codex CLI](#uninstall-from-codex-cli)
-  - [Antigravity](#uninstall-from-antigravity)
-  - [Copilot CLI](#uninstall-from-copilot-cli)
-- [Local development](#local-development)
-- [Contributing](#contributing)
-- [Documentation](#documentation)
-- [License](#license)
+[Install](#install) | [Update](#update) | [Skills](#skills) |
+[Uninstall](#uninstall) | [Contributing](#contributing) | [License](#license)
 
 A portable collection of agent skills and utilities for Claude Code, Codex CLI,
 Google Antigravity, and GitHub Copilot CLI. The repository packages one plugin,
@@ -37,21 +10,14 @@ specification](https://agentskills.io/specification) and lives at
 `skills/<group>/<skill-name>/SKILL.md`. A group is a folder of related skills.
 The group is not part of the skill name.
 
-The GitHub install commands below work after the repository is published at
-<https://github.com/young-zhang/skills>. The invocation examples are patterns:
-replace `skill-name` with the name of a skill from the list below.
+The invocation examples below are patterns: replace `skill-name` with the name
+of a skill from the [Skills](#skills) table.
 
 ## Install
 
-| Harness     | Plugin | Marketplace          |
-| ----------- | ------ | -------------------- |
-| Claude Code | `yz`   | `young-zhang-skills` |
-| Codex CLI   | `yz`   | `young-zhang-skills` |
-| Antigravity | `yz`   | none (GitHub URL)    |
-| Copilot CLI | `yz`   | `young-zhang-skills` |
-
-Versions use the form `yy.ddd.n`. See
-[AGENTS.md](AGENTS.md#versions-and-releases) for the rule.
+The plugin is `yz` in every harness. The marketplace is `young-zhang-skills` in
+Claude Code, Codex CLI, and Copilot CLI. Antigravity has no marketplace. It
+installs the plugin from the GitHub URL.
 
 ### Claude Code
 
@@ -81,9 +47,6 @@ Run these commands in the shell:
 
 ```sh
 codex plugin marketplace add young-zhang/skills
-```
-
-```sh
 codex plugin add yz@young-zhang-skills
 ```
 
@@ -111,15 +74,10 @@ description. Run `agy plugin list` to see the installed plugins.
 
 ### GitHub Copilot CLI
 
-Copilot CLI has no manifest of its own in this repository. It reads the Claude
-Code files `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
 Run these commands in the shell:
 
 ```sh
 copilot plugin marketplace add young-zhang/skills
-```
-
-```sh
 copilot plugin install yz@young-zhang-skills
 ```
 
@@ -135,10 +93,6 @@ Slash commands run only in an interactive session. `copilot -p` passes
 `/yz:skill-name` to the model as plain text and does not load the skill. Type
 `/skills list` in a session, or run `copilot skill list` in the shell, to see
 the loaded skills. Run `copilot plugin list` to see the installed plugins.
-
-`copilot plugin install young-zhang/skills` also installs the plugin, without
-a marketplace. Copilot CLI marks this direct install as deprecated, so use the
-marketplace commands above.
 
 ## Update
 
@@ -258,266 +212,103 @@ CLI user settings (`~/.copilot/settings.json`).
 
 ## Skills
 
-The tables group the skills by purpose. Each table is one group folder in
-`skills/`, and the line below the heading gives the folder. Each table lists its
-skills in alphabetical order. A skill whose line ends with "Runs only when you
-invoke it." does not start on its own. You must invoke it by name.
+The table lists every skill in alphabetical order. The `Group` column gives the
+folder of the skill in `skills/`. A skill whose line ends with "Runs only when
+you invoke it." does not start on its own. You must invoke it by name.
 
-### Planning and prompts
+Every skill has the MIT license, except `tailscale`, which has the BSD-3-Clause
+license. A skill copied from another project records its source, its license,
+and its changes in `UPSTREAM.md` in its own directory.
 
-These skills are in `skills/planning/`.
-
-| Skill             | What it does                                                             | Source                                                                            | License |
-| ----------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------- |
-| `duel-plan`       | Claude and the Codex CLI each plan a change, debate, and merge plans.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)             | MIT     |
-| `interview-me`    | Asks focused questions to clarify an unclear goal, scope, or constraint. | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills) | MIT     |
-| `problem-solving` | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.  | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
-| `reprompt`        | Rewrites a prompt to be more ambitious. Runs only when you invoke it.    | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)             | MIT     |
-
-### Coding workflow and review
-
-These skills are in `skills/coding/`.
-
-| Skill             | What it does                                                                  | Source                                                                                | License |
-| ----------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------- |
-| `arena`           | Runs several agents on one task, then merges. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
-| `blast-radius`    | Finds what a change can break outside its diff. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
-| `codex-consult`   | Asks the Codex CLI for a read-only second opinion on one question.            | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
-| `commit-often`    | Does a task as small commits that Codex checks. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `duel-review`     | Claude and the Codex CLI each review a PR or GitLab MR, then debate.          | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 | MIT     |
-| `how`             | Explains how a part of the codebase works. Runs only when you invoke it.      | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
-| `pony-review`     | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `ponytail`        | Makes the agent write the smallest change that fully solves the task.         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-audit`  | Reviews a whole repository for the same problems as `ponytail-review`.        | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-debt`   | Lists every `shortcut:` comment as a ledger of deferred work.                 | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-gain`   | Shows the savings that the upstream ponytail benchmark measured.              | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-help`   | Shows a quick reference for the ponytail skills and levels.                   | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `ponytail-review` | Reviews a change for bugs, security, load, tests, speed, and extra code.      | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT     |
-| `rebase`          | Rebases the branch on the default branch of origin and resolves conflicts.    | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              | MIT     |
-| `why`             | Explains design choices from commits and PRs. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       | MIT     |
-
-### Engineering principles
-
-These skills are in `skills/principles/`.
-
-| Skill                                                | What it does                                                                             | Source                                                          | License |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
-| `principle-laziness-protocol`                        | Prefers the smallest change and deletion over new layers. Runs only when you invoke it.  | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
-| `principle-prove-it-works`                           | Verifies the real result before saying a task is done. Runs only when you invoke it.     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
-| `principle-redesign-from-first-principles`           | Redesigns for a new requirement instead of adding it on. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
-| `principle-separate-before-serializing-shared-state` | Gives each concurrent writer its own state before locking. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
-
-### Utilities and setup
-
-These skills are in `skills/utilities/`.
-
-| Skill              | What it does                                                                  | Source                                                                            | License |
-| ------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------- |
-| `discover-api`     | Finds the request behind a web page and checks it outside the browser.        | stafawashere, [stafawashere/webapp-re](https://github.com/stafawashere/webapp-re) | MIT     |
-| `find-python`      | Finds uv or Python on the system to run a Python script.                      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
-| `reflow`           | Reflows Markdown prose to 80 columns and aligns Markdown tables.              | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
-| `setup-playwright` | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
-| `update-global`    | Adds the yz preferences to installed harnesses. Runs only when you invoke it. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)          | MIT     |
-
-### Learning
-
-These skills are in `skills/learning/`.
-
-| Skill            | What it does                                                            | Source                                                                             | License |
-| ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
-| `socratic-tutor` | Teaches a topic by asking questions, with a skill map and a final test. | Jane Street, [janestreet/agent_skills](https://github.com/janestreet/agent_skills) | MIT     |
-| `teach`          | Explains a change or subsystem plainly. Runs only when you invoke it.   | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                    | MIT     |
-
-### Writing
-
-These skills are in `skills/writing/`.
-
-| Skill               | What it does                                                                          | Source                                                          | License |
-| ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------- |
-| `technical-writing` | Gives writing rules for docs, PRs, and commit messages. Runs only when you invoke it. | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
-| `unslop`            | Removes AI writing patterns from text. Runs only when you invoke it.                  | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins) | MIT     |
-
-### Networking
-
-These skills are in `skills/networking/`.
-
-| Skill       | What it does                                                                   | Source                                                                               | License      |
-| ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------ |
-| `tailscale` | Helps install, configure, and troubleshoot Tailscale and its related products. | Tailscale, [tailscale/tailscale-skill](https://github.com/tailscale/tailscale-skill) | BSD-3-Clause |
-
-### Health and life sciences
-
-These skills are in `skills/health-science/`.
-
-| Skill                   | What it does                                                                                                                                           | Source                                                                   | License |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------- |
-| `health-science-lookup` | Looks up records on eight public servers: NPI Registry, CMS Coverage, ClinicalTrials.gov, PubMed, bioRxiv and medRxiv, ChEMBL, Open Targets, and Arca. | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-| `icd10-lookup`          | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.                                                                                 | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills) | MIT     |
-
-### pua skills
-
-These skills are in `skills/pua/`. Source: TanWei Security Lab,
-[tanweai/pua](https://github.com/tanweai/pua). License: MIT.
-
-| Skill      | What it does                                                            |
-| ---------- | ----------------------------------------------------------------------- |
-| `pua`      | Pushes the agent to retry, change approach, and prove work with output. |
-| `pua-ding` | Gives Ding-style workplace and delivery-process reminders.              |
-| `pua-en`   | English version of `pua`.                                               |
-| `pua-ja`   | Japanese version of `pua`.                                              |
-| `pua-mama` | Same rules as `pua`, in the voice of a nagging Chinese mother.          |
-| `pua-p7`   | Senior-engineer mode: plan, code, then a three-question self-review.    |
-| `pua-p9`   | Tech-lead mode: writes task prompts for parallel agents, not code.      |
-| `pua-p10`  | CTO mode: sets strategic direction and designs the agent team.          |
-| `pua-pro`  | Adds local progress notes, state recovery, and flavors to `pua`.        |
-| `pua-shot` | A compact all-in-one `pua` reference to give to subagents.              |
-| `pua-yes`  | Same rules as `pua`, in an encouraging voice instead of pressure.       |
-
-A skill copied from another project records its source and changes in
-`UPSTREAM.md` in its own directory.
-
-## Release changes
-
-1. Change or add skills under `skills/`.
-2. Set the next `yy.ddd.n` version in all three manifests in the same commit:
-   `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, and
-   `.antigravity-plugin/plugin.json`. Claude Code keeps every user on the
-   cached copy until this string changes, even after new commits. Copilot CLI
-   reads the version in `.claude-plugin/plugin.json`.
-3. Run the checks in [AGENTS.md](AGENTS.md#checks-before-a-commit).
-4. Commit and push to the default branch on GitHub.
+| Skill                                                | What it does                                                                             | Group            | Source                                                                                |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------- |
+| `arena`                                              | Runs several agents on one task, then merges. Runs only when you invoke it.              | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `blast-radius`                                       | Finds what a change can break outside its diff. Runs only when you invoke it.            | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `codex-consult`                                      | Asks the Codex CLI for a read-only second opinion on one question.                       | `coding`         | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
+| `commit-often`                                       | Does a task as small commits that Codex checks. Runs only when you invoke it.            | `coding`         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `discover-api`                                       | Finds the request behind a web page and checks it outside the browser.                   | `utilities`      | stafawashere, [stafawashere/webapp-re](https://github.com/stafawashere/webapp-re)     |
+| `duel-plan`                                          | Claude and the Codex CLI each plan a change, debate, and merge plans.                    | `planning`       | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
+| `duel-review`                                        | Claude and the Codex CLI each review a PR or GitLab MR, then debate.                     | `coding`         | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
+| `find-python`                                        | Finds uv or Python on the system to run a Python script.                                 | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `health-science-lookup`                              | Looks up health and life science records on eight public servers, such as PubMed.        | `health-science` | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `how`                                                | Explains how a part of the codebase works. Runs only when you invoke it.                 | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `icd10-lookup`                                       | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.                   | `health-science` | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `interview-me`                                       | Asks focused questions to clarify an unclear goal, scope, or constraint.                 | `planning`       | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills)     |
+| `pony-review`                                        | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.                  | `coding`         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `ponytail`                                           | Makes the agent write the smallest change that fully solves the task.                    | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
+| `ponytail-audit`                                     | Reviews a whole repository for the same problems as `ponytail-review`.                   | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
+| `ponytail-debt`                                      | Lists every `shortcut:` comment as a ledger of deferred work.                            | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
+| `ponytail-gain`                                      | Shows the savings that the upstream ponytail benchmark measured.                         | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
+| `ponytail-help`                                      | Shows a quick reference for the ponytail skills and levels.                              | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
+| `ponytail-review`                                    | Reviews a change for bugs, security, load, tests, speed, and extra code.                 | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
+| `principle-laziness-protocol`                        | Prefers the smallest change and deletion over new layers. Runs only when you invoke it.  | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `principle-prove-it-works`                           | Verifies the real result before saying a task is done. Runs only when you invoke it.     | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `principle-redesign-from-first-principles`           | Redesigns for a new requirement instead of adding it on. Runs only when you invoke it.   | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `principle-separate-before-serializing-shared-state` | Gives each concurrent writer its own state before locking. Runs only when you invoke it. | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `problem-solving`                                    | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.                  | `planning`       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `pua`                                                | Pushes the agent to retry, change approach, and prove work with output.                  | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-ding`                                           | Gives Ding-style workplace and delivery-process reminders.                               | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-en`                                             | English version of `pua`.                                                                | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-ja`                                             | Japanese version of `pua`.                                                               | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-mama`                                           | Same rules as `pua`, in the voice of a nagging Chinese mother.                           | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-p7`                                             | Senior-engineer mode: plan, code, then a three-question self-review.                     | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-p9`                                             | Tech-lead mode: writes task prompts for parallel agents, not code.                       | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-p10`                                            | CTO mode: sets strategic direction and designs the agent team.                           | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-pro`                                            | Adds local progress notes, state recovery, and flavors to `pua`.                         | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-shot`                                           | A compact all-in-one `pua` reference to give to subagents.                               | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `pua-yes`                                            | Same rules as `pua`, in an encouraging voice instead of pressure.                        | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
+| `rebase`                                             | Rebases the branch on the default branch of origin and resolves conflicts.               | `coding`         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `reflow`                                             | Reflows Markdown prose to 80 columns and aligns Markdown tables.                         | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `reprompt`                                           | Rewrites a prompt to be more ambitious. Runs only when you invoke it.                    | `planning`       | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
+| `setup-playwright`                                   | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome.            | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `socratic-tutor`                                     | Teaches a topic by asking questions, with a skill map and a final test.                  | `learning`       | Jane Street, [janestreet/agent_skills](https://github.com/janestreet/agent_skills)    |
+| `tailscale`                                          | Helps install, configure, and troubleshoot Tailscale and its related products.           | `networking`     | Tailscale, [tailscale/tailscale-skill](https://github.com/tailscale/tailscale-skill)  |
+| `teach`                                              | Explains a change or subsystem plainly. Runs only when you invoke it.                    | `learning`       | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `technical-writing`                                  | Gives writing rules for docs, PRs, and commit messages. Runs only when you invoke it.    | `writing`        | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `unslop`                                             | Removes AI writing patterns from text. Runs only when you invoke it.                     | `writing`        | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+| `update-global`                                      | Adds the yz preferences to installed harnesses. Runs only when you invoke it.            | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
+| `why`                                                | Explains design choices from commits and PRs. Runs only when you invoke it.              | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
 
 ## Uninstall
 
-### Uninstall from Codex CLI
+Run the commands for your harness in the shell, in the order shown. The first
+command removes the plugin. The second command removes the marketplace.
+Antigravity has no marketplace, so it has one command.
 
-Run these commands in the shell, in this order:
+Claude Code:
+
+```sh
+claude plugin uninstall yz@young-zhang-skills
+claude plugin marketplace remove young-zhang-skills
+```
+
+Codex CLI:
 
 ```sh
 codex plugin remove yz@young-zhang-skills
 codex plugin marketplace remove young-zhang-skills
 ```
 
-The first command uninstalls the plugin and deletes its cached copy. The
-second command removes the marketplace. Removing only the marketplace leaves
-the `yz` plugin entry in `~/.codex/config.toml` and its copy in
-`~/.codex/plugins/cache/`. Run `codex plugin marketplace list` to check what
-is still configured.
-
-### Uninstall from Antigravity
-
-Run this command in the shell:
+Antigravity:
 
 ```sh
 agy plugin uninstall yz
 ```
 
-The command removes the plugin and its copy in `~/.gemini/config/plugins/yz/`.
-Antigravity has no marketplace entry to remove for a plugin installed from a
-GitHub URL. Run `agy plugin list` to confirm that `yz` is gone.
-
-### Uninstall from Copilot CLI
-
-Run these commands in the shell, in this order:
+Copilot CLI:
 
 ```sh
 copilot plugin uninstall yz@young-zhang-skills
 copilot plugin marketplace remove young-zhang-skills
 ```
 
-The first command uninstalls the plugin and its skills. The second command
-removes the marketplace. Copilot CLI refuses to remove a marketplace while a
-plugin from it is still installed. `copilot plugin marketplace remove
-young-zhang-skills --force` removes the marketplace and uninstalls its plugins
-in one step. To turn the plugin off without removing it, run
-`copilot plugin disable yz@young-zhang-skills`.
-
-## Local development
-
-The plugin needs no links. Every manifest uses the real `skills/` directory
-through a relative path, so a plain clone works on Windows, macOS, and Linux.
-To test a working copy before you push, run these commands in the shell from
-the repository root:
-
-- Claude Code: `claude --plugin-dir .` loads the working copy for that session
-  only. After you edit a skill, run `/reload-plugins` in the session.
-- Codex CLI: `codex plugin marketplace add .`, then
-  `codex plugin add yz@young-zhang-skills`. Codex copies the plugin into its
-  cache. After you edit a skill, run `codex plugin add yz@young-zhang-skills`
-  again.
-- Antigravity: `agy plugin install .` copies the plugin into the Antigravity
-  profile. After you edit a skill, run the command again. Antigravity replaces
-  the installed copy.
-- Copilot CLI: `copilot --plugin-dir .` loads the working copy for that
-  session only. `copilot --plugin-dir . plugin list` shows it under "External
-  Plugins (via --plugin-dir)". To keep it installed instead, run
-  `copilot plugin marketplace add .`, then
-  `copilot plugin install yz@young-zhang-skills`. Copilot CLI does not copy a
-  plugin from a local marketplace. It loads the skills from the working copy,
-  so an edit takes effect in the next session.
-
-Codex keeps one marketplace per name. If the GitHub marketplace is already
-configured, run `codex plugin marketplace remove young-zhang-skills` before
-you add the local path, and add the GitHub source again when you are done.
-Copilot CLI also registers a marketplace by its name, so do the same with
-`copilot plugin marketplace remove young-zhang-skills --force`.
-
-To use one skill outside the plugin, without the `yz` prefix, link its directory
-into a harness skills directory. The examples use the Claude Code personal
-skills directory. Codex CLI reads `~/.agents/skills/`. The Antigravity CLI reads
-`~/.gemini/config/skills/`. Copilot CLI reads `~/.copilot/skills/` and
-`~/.agents/skills/`. The source path has the group folder of the skill in it,
-for example `skills/pua/pua-en`. In the commands, replace `group` and
-`skill-name`. If a link stops working because the skill is in another group
-folder now, remove the link and make it again with the new path.
-
-macOS and Linux:
-
-```sh
-mkdir -p ~/.claude/skills
-ln -s "$PWD/skills/group/skill-name" ~/.claude/skills/skill-name
-```
-
-Windows, in PowerShell. A directory junction needs no administrator rights
-and no Developer Mode:
-
-```powershell
-New-Item -ItemType Directory -Force -Path "$HOME\.claude\skills" | Out-Null
-New-Item -ItemType Junction -Path "$HOME\.claude\skills\skill-name" -Target "$PWD\skills\group\skill-name"
-```
-
-If links are not available, copy the directory instead, and copy it again
-after each change. Remove the link or copy when you are done, so that the
-skill does not load twice.
-
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) before you add a skill. It covers where skills
-live, portable skill names, supporting files, and attribution for adapted
-third-party skills.
-
-## Documentation
-
-- Agent Skills specification: <https://agentskills.io/specification>
-- Claude Code plugins: <https://code.claude.com/docs/en/plugins>
-- Claude Code plugin install and updates:
-  <https://code.claude.com/docs/en/discover-plugins>
-- Claude Code plugin marketplaces:
-  <https://code.claude.com/docs/en/plugin-marketplaces>
-- Claude Code skills: <https://code.claude.com/docs/en/skills>
-- Codex CLI plugins: <https://developers.openai.com/codex/plugins/build>
-- Codex CLI skills: <https://developers.openai.com/codex/skills>
-- Antigravity plugins: <https://antigravity.google/docs/plugins/>
-- Antigravity plugin manifest: <https://antigravity.google/docs/build-plugins/>
-- Antigravity skills: <https://antigravity.google/docs/skills/>
-- Copilot CLI plugin reference:
-  <https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference>
-- Copilot CLI plugin creation:
-  <https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-creating>
-- Copilot CLI plugin marketplaces:
-  <https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-marketplace>
-- Copilot CLI skills:
-  <https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills>
+Read [AGENTS.md](AGENTS.md) before you add or change a skill. It covers where
+skills live, portable skill names, supporting files, versions, and attribution
+for adapted third-party skills. [docs/development.md](docs/development.md) tells
+how to test a working copy before you push, and links to the documentation of
+each harness.
 
 ## License
 
