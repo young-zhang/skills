@@ -65,6 +65,17 @@ plugin by DietrichGebert.
     "<file>"`. Upstream gives no title. Without a terminal, `gh pr create`
     cannot prompt for one and fails (gh 2.106.1 help: "Use `--title` and
     `--body` to skip this").
+  - Step 4a, review prompt, item 3: `side` is `RIGHT` for an added or
+    unchanged line and `LEFT` for a removed line, and a range also gives
+    `start_line` and `start_side`. Upstream always uses `RIGHT` and gives no
+    `start_side`. Then a comment on a removed line either fails, and GitHub
+    rejects the whole review, or lands on the line with the same number in
+    the new file. Source:
+    <https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request>.
+  - Step 4a, review prompt, item 3: the `gh api` endpoint is in single
+    quotes, `'repos/{owner}/{repo}/pulls/<n>/reviews'`. PowerShell parses
+    an unquoted `{owner}` as a script block, so the upstream command fails
+    there. `gh` still fills in `{owner}` and `{repo}`.
   - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

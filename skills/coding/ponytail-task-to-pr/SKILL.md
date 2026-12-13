@@ -105,9 +105,11 @@ Its prompt:
 > 3. Post all findings as ONE GitHub review with event `COMMENT`: write the
 >    JSON `{"event":"COMMENT","body":"...","comments":[{"path":"...","line":N,"side":"RIGHT","body":"..."}]}`
 >    to a temp file and run
->    `gh api repos/{owner}/{repo}/pulls/<n>/reviews --input <file>`.
->    One inline comment per finding, on the line it is about (`start_line`
->    plus `line` for a range). Every comment body starts with
+>    `gh api 'repos/{owner}/{repo}/pulls/<n>/reviews' --input <file>`.
+>    One inline comment per finding, on the line it is about. `side` is
+>    `RIGHT` for an added or unchanged line and `LEFT` for a removed line.
+>    For a range, also give `start_line` and `start_side`. Every comment
+>    body starts with
 >    `**ponytail-review (round <N>): <Must fix|Should fix|Nice to have>**`
 >    and then has the four parts of the finding.
 > 4. GitHub rejects the whole review if one comment sits on a line that is
