@@ -6888,6 +6888,107 @@ class ChangedTests(CliCase):
                 expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
                 self.assertEqual(self.read(), "\n\n" + LONG + "\n\n" + expected + "\n")
 
+    def test_changed_ignores_the_object_id_that_a_checkout_writes_for_ident(self) -> None:
+        # With ``ident``, a checkout writes the ID of the stored text in
+        # "$Id$". Here only the second paragraph changed, also of a file
+        # that ``git mv`` moved.
+        top = self.root
+        for moved in (False, True):
+            with self.subTest(moved=moved):
+                self.root = top / str(moved)
+                self.root.mkdir()
+                self.path = self.root / "doc file.md"
+                self.git("init", "-q")
+                self.git("config", "filter.strip.clean", "git stripspace")
+                (self.root / ".gitattributes").write_bytes(b"*.md filter=strip ident\n")
+                self.commit("$Id$ " + LONG + "\n\n" + LONG + "\n")
+                self.path.unlink()
+                self.git("checkout", "--", self.path.name)
+                if moved:
+                    self.move()
+                first = self.read().split("\n\n")[0]
+                self.assertRegex(first, r"^\$Id: [0-9a-f]+ \$ word")
+                self.write(first + "\n\n" + LONG + " word\n")
+                self.run_cli("--changed", str(self.path))
+                expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+                self.assertEqual(self.read(), first + "\n\n" + expected + "\n")
+
+    def test_changed_gives_an_edit_of_an_id_that_git_does_not_write(self) -> None:
+        # ``ident=set`` gives ``ident`` a value, and Git writes an ID only
+        # when ``ident`` is set.
+        self.git("init", "-q")
+        self.git("config", "filter.strip.clean", "git stripspace")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=strip ident=set\n")
+        self.commit("$Id: old $ " + LONG + "\n")
+        self.write("$Id: new $ " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read().split("\n")[0], "$Id: new $ " + " ".join(["word"] * 14))
+
+    def test_changed_gives_an_edit_that_puts_ident_in_place_of_the_id(self) -> None:
+        # The filter stores "$Id$" as "@ID@" and writes "@ID@" as "$Id$". So
+        # "$Id$" in place of the ID that a checkout wrote is a change.
+        self.git("init", "-q")
+        self.git("config", "filter.literal.clean", "sed 's/[$]Id[$]/@ID@/g'")
+        self.git("config", "filter.literal.smudge", "sed 's/@ID@/$Id$/g'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=literal ident\n")
+        self.commit("$Id: old $ " + LONG + "\n")
+        self.write("$Id$ " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        rest = " ".join(["word"] * 15)
+        self.assertEqual(self.read(), "$Id$ " + rest + "\n" + rest + "\n")
+
+    def test_changed_pairs_the_lines_of_a_file_with_the_id_of_another_checkout(self) -> None:
+        # The file has the ID of the text in the index, which is neither
+        # the old nor the new text, and the filter removes the line after
+        # the heading.
+        self.git("init", "-q")
+        self.git("config", "filter.local.clean", "sed '/^LOCAL /d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md ident filter=local\n")
+        self.commit("# Old $Id$\n")
+        self.write("# New $Id$\n\n" + LONG + "\n")
+        self.git("add", "--", self.path.name)
+        self.path.unlink()
+        self.git("checkout", "--", self.path.name)
+        heading, rest = self.read().split("\n", 1)
+        self.assertRegex(heading, r"^# New \$Id: [0-9a-f]+ \$$")
+        local = "LOCAL " + LONG
+        self.write(heading + "\n" + local + "\n" + rest.replace(LONG, LONG + " word"))
+        self.run_cli("--changed", str(self.path))
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), heading + "\n" + local + "\n\n" + expected + "\n")
+
+    def test_changed_pairs_a_line_with_an_id_and_not_a_line_with_ident(self) -> None:
+        # The filter removes the indented line, which differs from the
+        # changed line only in its indent and in "$Id$" for the ID.
+        self.git("init", "-q")
+        self.git("config", "filter.code.clean", "sed '/^    /d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md ident filter=code\n")
+        self.commit("- $Id$ old\n")
+        self.path.unlink()
+        self.git("checkout", "--", self.path.name)
+        item = self.read().rstrip("\n").replace("old", LONG)
+        prefix = item[: item.index("word")]
+        self.assertRegex(prefix, r"^- \$Id: [0-9a-f]+ \$ $")
+        code = "    - $Id$ " + LONG
+        self.write(code + "\n" + item + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[:2], [code, prefix + " ".join(["word"] * ((81 - len(prefix)) // 5))])
+
+    def test_changed_pairs_lines_that_differ_only_in_text_like_an_id(self) -> None:
+        # The filter removes the first line, and the two lines differ only
+        # in the text of "$Id: ... $". Only the second line changed.
+        self.git("init", "-q")
+        self.git("config", "filter.public.clean", "sed '/internal/d'")
+        (self.root / ".gitattributes").write_bytes(b"*.md filter=public\n")
+        internal = "- $Id: internal $ " + LONG
+        self.commit(internal + "\n- $Id: public 1 $ " + LONG + "\n")
+        self.write(internal + "\n- $Id: public 2 $ " + LONG + "\n")
+        self.run_cli("--changed", str(self.path))
+        lines = self.read().split("\n")
+        self.assertEqual(lines[0], internal)
+        self.assertEqual(lines[1], "- $Id: public 2 $ " + " ".join(["word"] * 12))
+
     def test_changed_ignores_the_lines_that_a_filter_changed_when_git_stored_them(self) -> None:
         # When Git stores the file, ``git stripspace`` removes the space at
         # the end of each line, makes one empty line of two lines with only

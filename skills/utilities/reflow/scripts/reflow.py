@@ -9801,7 +9801,11 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
     listed = git("ls-tree", "-z", "HEAD", "--", ":(literal)" + name)
     if listed.returncode != 0:
         raise failure("Git cannot list the files of HEAD", listed)
-    if listed.stdout.split(b" ")[1:2] != [b"blob"]:
+    # A line of the list has the mode, the type, and the ID of the file,
+    # then a tab and the path.
+    fields = listed.stdout.split(b"\t")[0].split(b" ")
+    old_id = fields[-1]
+    if fields[1:2] != [b"blob"]:
         # Each line of a file that ``HEAD`` does not have is new. So the
         # comparison is with the file at the old path, when the index has a
         # move to this path. The index has the move also after a large edit
@@ -9811,7 +9815,8 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
         moves = diff("--cached", "--raw", "--no-abbrev", "-z", "--diff-filter=R", "HEAD").split(b"\0")
         for facts, new in zip(moves[0::3], moves[2::3]):
             if new == new_path:
-                base = facts.split()[2].decode("ascii")
+                old_id = facts.split()[2]
+                base = old_id.decode("ascii")
                 # The attributes of the new path apply to the old text,
                 # because the comparison is with the file at the new path.
                 source = ["--path=" + decode(new_path), base]
@@ -9888,11 +9893,14 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             stored = git("hash-object", "-w", "--stdin", "--path=" + name, data=file, extra=extra)
             if stored.returncode != 0:
                 raise failure("Git cannot store the text of the file", stored)
-            checkout = git(
-                "cat-file", "--filters", "--path=" + decode(new_path), decode(stored.stdout).strip(), extra=extra
-            )
+            stored_id = stored.stdout.strip()
+            checkout = git("cat-file", "--filters", "--path=" + decode(new_path), decode(stored_id), extra=extra)
             if checkout.returncode != 0:
                 raise failure("Git cannot give the text of the file", checkout)
+            # With the attribute ``ident``, a checkout writes "$Id: ", the ID
+            # of the stored text, and " $" for "$Id$". So in ``new_text``,
+            # the ID of the new text becomes the ID of the old text.
+            new_text = checkout.stdout.replace(b"$Id: " + stored_id + b" $", b"$Id: " + old_id + b" $")
 
             def compare(first: bytes, second: bytes, *options: str) -> list[tuple[int, int, int, int]]:
                 with open(os.path.join(directory, "new"), "wb") as target:
@@ -9904,16 +9912,20 @@ def changed_ranges(path: str, text: str) -> Ranges | None:
             # each such carriage return becomes "\r\r\n", so that Git counts
             # the same lines, and a changed line end is a change. The third
             # comparison only pairs the lines of the two texts, so there each
-            # line end is a line feed, and spaces do not count.
+            # line end is a line feed, and spaces do not count. Each ID that a
+            # checkout writes in "$Id: ... $" becomes the ID of the old text,
+            # because the file can have the ID from another checkout.
             def kept(raw: bytes) -> bytes:
                 return re.sub(rb"\r(?!\n)", b"\r\r\n", raw)
 
-            def plain(raw: bytes) -> bytes:
-                return re.sub(rb"\r\n?", b"\n", raw)
+            written_id = re.compile(rb"\$Id: [0-9a-f]{%d} \$" % len(old_id))
 
-            changes = compare(kept(old.stdout), kept(checkout.stdout))
-            if changes and checkout.stdout != file:
-                file_groups = compare(plain(checkout.stdout), plain(file), "--ignore-all-space")
+            def plain(raw: bytes) -> bytes:
+                return written_id.sub(b"$Id: " + old_id + b" $", re.sub(rb"\r\n?", b"\n", raw))
+
+            changes = compare(kept(old.stdout), kept(new_text))
+            if changes and new_text != file:
+                file_groups = compare(plain(new_text), plain(file), "--ignore-all-space")
 
     def lines_of_file(line: int) -> tuple[int, int]:
         """Return the first and the last line of the file for ``line`` of the
