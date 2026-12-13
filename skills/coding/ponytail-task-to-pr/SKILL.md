@@ -196,9 +196,11 @@ Then, in this order:
 
 - Done when the review agent of the last round reported no findings AND the
   only unresolved threads are human threads you answered and left open.
-- Otherwise: round counter plus 1, back to 4a.
-- After round 10 with something still open: stop. Tell the user what is
-  left and ask if you should run more rounds.
+- Otherwise, if the round counter is below 10: round counter plus 1, back
+  to 4a.
+- Otherwise, after round 10: stop, also when you fixed every finding of
+  round 10. Tell the user what is left, or that no review has checked the
+  fixes of round 10, and ask if you should run more rounds.
 
 ## 5. Report
 

@@ -96,6 +96,11 @@ plugin by DietrichGebert.
     leaves such a thread open, so upstream answers it again in every round.
     A human thread with a `Fixed in` answer that is still open only gets
     resolved.
+  - Step 4d stops after round 10 in every case, and asks the user before
+    more rounds. Upstream stops only "with something still open". When
+    round 10 has findings and all of them get fixed, nothing is open, the
+    done rule does not apply either, and upstream starts round 11 without
+    asking.
   - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
