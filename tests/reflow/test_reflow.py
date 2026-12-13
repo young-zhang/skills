@@ -6860,6 +6860,62 @@ class ChangedTests(CliCase):
         self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
         self.assertEqual(self.read(), LONG + "\n")
 
+    def capitals(self) -> Path:
+        """Return the path of the file with its name in capital letters."""
+        return self.path.with_name(self.path.name.upper())
+
+    def test_changed_finds_a_file_by_a_name_with_other_capitalization(self) -> None:
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        for setting in ("0", "1"):
+            with self.subTest(setting=setting), unittest.mock.patch.dict(os.environ, {"GIT_ICASE_PATHSPECS": setting}):
+                self.write(LONG + "\n\n" + LONG + " word\n")
+                code, _ = self.run_cli("--changed", str(self.capitals()))
+                self.assertEqual(code, 0)
+                self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_finds_a_file_by_other_capitalization_of_a_letter_with_an_accent(self) -> None:
+        self.path = self.root / "\u00e9t\u00e9.md"
+        self.commit(LONG + "\n\n" + LONG + "\n")
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        self.write(LONG + "\n\n" + LONG + " word\n")
+        code, _ = self.run_cli("--changed", str(self.capitals()))
+        self.assertEqual(code, 0)
+        expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
+
+    def test_changed_finds_a_moved_file_by_a_name_with_other_capitalization(self) -> None:
+        self.commit(LONG + "\n")
+        self.move()
+        if not self.capitals().exists():
+            self.skipTest("the file system does not ignore the case of a file name")
+        code, _ = self.run_cli("--changed", str(self.capitals()))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_file_with_the_name_of_a_tracked_file_in_capitals(self) -> None:
+        self.commit(LONG + "\n")
+        other = self.capitals()
+        if other.exists():
+            self.skipTest("the file system ignores the case of a file name")
+        other.write_bytes((LONG + "\n").encode("utf-8"))
+        self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+        self.assertEqual(self.read(), LONG + "\n")
+
+    def test_changed_reflows_all_of_an_untracked_hard_link_to_a_tracked_file(self) -> None:
+        self.commit(LONG + "\n")
+        other = self.root / "link.md"
+        try:
+            os.link(self.path, other)
+        except OSError:
+            self.skipTest("the file system has no hard links")
+        self.run_cli("--changed", str(other))
+        self.assertEqual(other.read_bytes().decode("utf-8"), WRAPPED + "\n")
+
     def test_changed_reflows_all_of_a_file_in_a_repository_with_no_commit(self) -> None:
         self.write(LONG + "\n")
         self.git("init", "-q")

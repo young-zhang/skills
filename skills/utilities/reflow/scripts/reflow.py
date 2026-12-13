@@ -9631,23 +9631,34 @@ def changed_ranges(path: str) -> Ranges | None:
     as after ``git mv``, and most of the staged text is the same. A tracked
     file that is not in ``HEAD`` and was not moved gives one range of all
     lines.
+
+    ``path`` can have another name than the one that Git has for the file,
+    when the file system reads the two names as equal. An example is a name
+    with other capitalization on a file system that ignores case.
     """
     folder, name = os.path.split(os.path.abspath(path))
-    # Git stops when one of the three pathspec settings is on together with
-    # --literal-pathspecs. GIT_DIFF_OPTS adds unchanged lines to each group
+    # Each path argument for Git starts with the mark ":(literal)". Without
+    # the mark, Git reads the argument as a pattern, so "[a].md" also finds
+    # "a.md". With GIT_LITERAL_PATHSPECS, Git does not read the mark, and
+    # each of the three other pathspec settings changes the files that a
+    # path argument finds. GIT_DIFF_OPTS adds unchanged lines to each group
     # of changed lines in a diff.
     env = dict(os.environ)
-    for key in ("GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "GIT_DIFF_OPTS"):
+    for key in (
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+        "GIT_DIFF_OPTS",
+    ):
         env.pop(key, None)
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
-        # Without --literal-pathspecs, Git reads a path argument as a
-        # pattern, so "[a].md" also finds "a.md". With diff.relative, a diff
-        # leaves out the paths that are not in ``folder``, such as the old
-        # path of a file that was moved there.
+        # With diff.relative, a diff leaves out the paths that are not in
+        # ``folder``, such as the old path of a file that was moved there.
         try:
             return subprocess.run(
-                ["git", "-C", folder, "--literal-pathspecs", "-c", "diff.relative=false", *args],
+                ["git", "-C", folder, "-c", "diff.relative=false", *args],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -9683,7 +9694,31 @@ def changed_ranges(path: str) -> Ranges | None:
             raise GitError(f"Git diff failed: {result.stderr.strip()}")
         return result.stdout
 
-    tracked = git("ls-files", "--full-name", "-z", "--error-unmatch", "--", name)
+    def same_file(other: str) -> bool:
+        try:
+            return os.path.samefile(path, os.path.join(folder, other))
+        except OSError:
+            return False
+
+    def lookup(entry: str) -> subprocess.CompletedProcess[str]:
+        return git("ls-files", "--full-name", "-z", "--error-unmatch", "--", ":(literal)" + entry)
+
+    tracked = lookup(name)
+    if tracked.returncode != 0:
+        try:
+            entries = os.listdir(folder)
+        except OSError:
+            entries = [name]
+        # When ``folder`` has no entry ``name``, the file system reads
+        # ``name`` as equal to the name of another entry, for example a name
+        # with other capitalization. If Git tracks that entry, the Git
+        # commands below need the name that Git has. The pattern "*" finds
+        # the tracked files in ``folder``, and none in its subdirectories.
+        if name not in entries:
+            for other in git("ls-files", "-z", "--", ":(glob)*").stdout.split("\0"):
+                if same_file(other):
+                    name, tracked = other, lookup(other)
+                    break
     if git("rev-parse", "--verify", "--quiet", "HEAD").returncode != 0 or tracked.returncode != 0:
         return None
     base = "HEAD"
@@ -9700,7 +9735,7 @@ def changed_ranges(path: str) -> Ranges | None:
             if new == new_path:
                 base = facts.split()[2]
     ranges: Ranges = []
-    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff("-U0", base, "--", name), re.M):
+    for match in re.finditer(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff("-U0", base, "--", ":(literal)" + name), re.M):
         start = int(match.group(1))
         count = 1 if match.group(2) is None else int(match.group(2))
         if count:
