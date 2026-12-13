@@ -296,6 +296,10 @@ class SearchCommandTests(unittest.TestCase):
         (call,) = server.calls("search_codes")
         self.assertEqual((call["query"], call["search_by"], call["exact"]), ("00", "code", True))
         self.assertEqual(result["query_used"], "00")
+        # The server does not filter a code search, so the output must not
+        # say that the results are billable codes only.
+        self.assertNotIn("valid_for_hipaa_only", call)
+        self.assertFalse(result["billable_only"])
 
     def test_a_diagnosis_prefix_with_no_dot_is_searched_with_the_dot(self) -> None:
         server = FakeServer()

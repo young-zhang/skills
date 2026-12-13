@@ -92,7 +92,9 @@ The script needs Python 3.9 or later and no packages.
 - `search` returns at most 20 results. `--limit N` changes the number. The
   largest value is 200.
 - A search by description returns only billable codes. Add
-  `--include-non-billable` to get the category headers too.
+  `--include-non-billable` to get the category headers too. A search with
+  `--by code` returns the category headers in each case. In each result,
+  `valid_for_hipaa_transactions` tells whether the code is billable.
 - `--exact`, with `--by code`, finds only the code that equals `PREFIX`.
 - `--as-of YYYY-MM-DD` also works with `search`. Each result then tells whether
   the code was in effect on that date.

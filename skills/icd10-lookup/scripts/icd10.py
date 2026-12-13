@@ -33,7 +33,8 @@ server searches the diagnosis codes when no type is given. ``--exact`` finds
 only the code that equals ``QUERY``. The server returns at most ``--limit``
 results (default 20, maximum 200). A description search returns only codes
 that are valid for HIPAA transactions unless ``--include-non-billable`` is
-given.
+given. A code search returns every code that fits, and ``billable_only`` is
+false in its output.
 
 ``--as-of`` is the date of service. With it, the server also reports whether
 each code was in effect on that date.
@@ -562,6 +563,9 @@ def run_search(
 ) -> dict[str, Any]:
     """Search one code set. Return the object to print."""
     release = release_of(client.tool_description("search_codes"))
+    # The server filters only a description search. A code search also
+    # returns the category headers.
+    billable_only = billable_only and search_by == "description"
     queries = [query]
     dotted = with_dot(query) if search_by == "code" and code_type == "diagnosis" else None
     if dotted:
@@ -574,7 +578,7 @@ def run_search(
                 code_type=code_type,
                 search_by=search_by,
                 exact=exact if search_by == "code" else None,
-                valid_for_hipaa_only=billable_only,
+                valid_for_hipaa_only=billable_only if search_by == "description" else None,
                 limit=limit,
                 as_of=as_of,
             ),
