@@ -177,8 +177,9 @@ def verify_graphql(done: Completed) -> None:
 def verify_graphql_error(done: Completed) -> None:
     # check_graphql_answer of hsl.py gives this error when the result has
     # status "error": error_type in parentheses, then message. A tool error of
-    # MCP (isError) gives another error, and does not pass.
-    for text in (GRAPHQL_ERROR_START, 'Unknown field "genomicLocations"'):
+    # MCP (isError) gives another error, and does not pass. The message must
+    # give the wrong field, in any words.
+    for text in (GRAPHQL_ERROR_START, "genomicLocations"):
         if text not in done.stderr:
             raise CheckError(f"the error message has no {text}")
 

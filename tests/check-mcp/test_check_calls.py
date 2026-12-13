@@ -197,8 +197,8 @@ class CheckCallsTests(unittest.TestCase):
             ),
             "no error message": (
                 "graphql_error",
-                check_calls.Completed(1, "", GRAPHQL_ERROR.replace("Unknown field", "None")),
-                'the error message has no Unknown field "genomicLocations"',
+                check_calls.Completed(1, "", GRAPHQL_ERROR.split(": {")[0] + ": None\n"),
+                "the error message has no genomicLocations",
             ),
             "a wrong field that runs": (
                 "graphql_error",
