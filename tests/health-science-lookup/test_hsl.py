@@ -1,7 +1,7 @@
 """Tests for skills/health-science/health-science-lookup/scripts/hsl.py.
 
 The tests send nothing to a real server. A made-up server answers the
-JSON-RPC requests in the test process, and three tests use an HTTP server on
+JSON-RPC requests in the test process, and four tests use an HTTP server on
 127.0.0.1 to check the urllib transport.
 
 Run from the repository root:
@@ -18,11 +18,14 @@ from __future__ import annotations
 import doctest
 import io
 import json
+import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
+import urllib.error
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -338,6 +341,11 @@ class GraphqlTests(unittest.TestCase):
         )
         return code, err, server
 
+    def run_query(self, server: FakeServer) -> tuple[int, str, str]:
+        return run(
+            server, "call", "open-targets", "query_open_targets_graphql", "--arg", "query_string={ target { id } }"
+        )
+
     def test_a_query_is_sent(self) -> None:
         for document in (
             '{ target(ensemblId: "ENSG00000012048") { id } }',
@@ -368,6 +376,46 @@ class GraphqlTests(unittest.TestCase):
                 code, err, server = self.call(document)
                 self.assertEqual((code, server.requests), (2, []))
                 self.assertIn("sends only queries", err)
+
+    def test_a_document_that_the_server_cannot_run_is_an_error(self) -> None:
+        server = FakeServer()
+        failure = {
+            "status": "error",
+            "data": None,
+            "message": 'Unknown field "genomicLocations" on type "Target".\nDid you mean "genomicLocation"?',
+            "error_type": "TransportQueryError",
+        }
+        text = [{"type": "text", "text": json.dumps(failure)}]
+        for result in ({"content": text, "structuredContent": failure}, {"content": text}):
+            with self.subTest(result=sorted(result)):
+                server.replies["query_open_targets_graphql"] = replying(result=result)
+                code, out, err = self.run_query(server)
+                self.assertEqual((code, out), (1, ""))
+                self.assertEqual(
+                    err,
+                    "hsl.py: the server did not run the GraphQL document (TransportQueryError): "
+                    'Unknown field "genomicLocations" on type "Target". Did you mean "genomicLocation"?\n',
+                )
+
+    def test_a_status_other_than_error_is_an_answer(self) -> None:
+        server = FakeServer()
+        # "error" as a value in the data is not the status of the answer.
+        for answer in (
+            {"status": "warning", "data": {"target": None}, "message": "partial"},
+            {"status": "success", "data": {"status": "error"}, "message": None},
+        ):
+            with self.subTest(answer=answer):
+                server.replies["query_open_targets_graphql"] = replying(
+                    result={"content": [], "structuredContent": answer}
+                )
+                code, out, _ = self.run_query(server)
+                self.assertEqual((code, json.loads(out)["result"]), (0, answer))
+
+    def test_a_status_field_in_the_result_of_another_tool_is_data(self) -> None:
+        server = FakeServer()
+        server.replies["npi_validate"] = replying(result={"content": [], "structuredContent": {"status": "error"}})
+        code, out, _ = run(server, "call", "npi", "npi_validate")
+        self.assertEqual((code, json.loads(out)["result"]), (0, {"status": "error"}))
 
     def test_the_document_must_be_a_string(self) -> None:
         server = FakeServer()
@@ -688,13 +736,19 @@ class RefusalTests(unittest.TestCase):
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """Answers POST /mcp with JSON and POST /redirect with a redirect."""
+    """Answers POST /mcp with JSON, POST /redirect with a redirect, and
+    POST /slow with nothing after a wait."""
 
     seen: list[dict[str, str]] = []
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", "0"))
         payload = json.loads(self.rfile.read(length))
+        if self.path == "/slow":
+            # Longer than the timeout of the test, then no answer. The request
+            # is not put in ``seen``, which a later test could read.
+            time.sleep(0.5)
+            return
         type(self).seen.append({"path": self.path, "user-agent": self.headers.get("User-Agent", "")})
         if self.path == "/redirect":
             self.send_response(302)
@@ -755,6 +809,20 @@ class UrllibTransportTests(unittest.TestCase):
         with self.assertRaises(hsl.UnavailableError) as raised:
             client._request("ping")
         self.assertIn("cannot reach the server", str(raised.exception))
+
+    def test_a_server_that_does_not_answer_in_time(self) -> None:
+        with self.assertRaises(hsl.UnavailableError) as raised:
+            hsl.urllib_transport(self.address("/slow"), {"Content-Type": "application/json"}, b'{"id": 1}', 0.1)
+        self.assertIn("the server sent no answer in 0.1 seconds", str(raised.exception))
+
+    def test_a_timeout_that_urllib_wraps_is_a_timeout(self) -> None:
+        for reason in (TimeoutError("timed out"), socket.timeout("timed out")):
+            with self.subTest(reason=type(reason).__name__):
+                failure = urllib.error.URLError(reason)
+                opening = unittest.mock.patch("urllib.request.OpenerDirector.open", side_effect=failure)
+                with opening, self.assertRaises(hsl.UnavailableError) as raised:
+                    hsl.urllib_transport("http://127.0.0.1:9/mcp", {}, b"{}", 30.0)
+                self.assertIn("the server sent no answer in 30 seconds", str(raised.exception))
 
 
 class DocTests(unittest.TestCase):

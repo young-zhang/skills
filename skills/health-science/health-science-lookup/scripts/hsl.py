@@ -41,7 +41,8 @@ in the list in this file, the tool is in the list of reviewed tools of that
 server, and the server marks the tool as read-only. A tool that a server
 adds later is not available until it is in the list here. For the Open
 Targets tool that runs a GraphQL document, the script refuses a document that
-has a mutation or a subscription.
+has a mutation or a subscription, and it reports a document that the server
+cannot run as an error.
 
 A tool that finds nothing gives an answer, not an error: the exit code is 0.
 When a request fails, the script prints no result, so that a failure is
@@ -67,6 +68,7 @@ import argparse
 import http.client
 import json
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -274,6 +276,11 @@ def urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: fl
         return HttpResponse(err.code, _lowercase_names(err.headers), err)
     except (OSError, http.client.HTTPException) as err:
         reason = getattr(err, "reason", err)
+        # socket.timeout is TimeoutError from Python 3.10, and a class of its own before.
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            raise UnavailableError(
+                f"the server sent no answer in {timeout:g} seconds. A request for fewer results can be faster."
+            ) from err
         raise UnavailableError(
             f"cannot reach the server: {reason}. A sandbox or a firewall can block network access."
         ) from err
@@ -671,6 +678,19 @@ def check_graphql(document: Any) -> None:
         )
 
 
+def check_graphql_answer(answer: dict[str, Any]) -> None:
+    """Raise when the result of a GraphQL tool says that the document failed.
+
+    The Open Targets server reports a document that it cannot run in a normal
+    tool result: ``status`` is ``error``, ``data`` is null, and ``message``
+    has the cause. ``answer`` is a return value of ``read_result``.
+    """
+    result = answer.get("result")
+    if isinstance(result, dict) and result.get("status") == "error":
+        kind = _one_line(str(result.get("error_type") or "error"), 80)
+        raise HslError(f"the server did not run the GraphQL document ({kind}): {_one_line(str(result.get('message')))}")
+
+
 def _pair(value: str, option: str) -> tuple[str, str]:
     name, separator, text = value.partition("=")
     if not separator or not ARGUMENT_NAME.fullmatch(name):
@@ -815,7 +835,10 @@ def run_tools(client: McpClient, key: str, name: str | None) -> dict[str, Any]:
 def run_call(client: McpClient, key: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     tool = offered(client, SERVERS[key], name)
     check_arguments(tool, arguments)
-    return {"server": key, "tool": name, **client.call_tool(name, arguments)}
+    answer = client.call_tool(name, arguments)
+    if (key, name) in GRAPHQL_ARGUMENTS:
+        check_graphql_answer(answer)
+    return {"server": key, "tool": name, **answer}
 
 
 def build_parser() -> argparse.ArgumentParser:
