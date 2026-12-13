@@ -6811,6 +6811,39 @@ class ChangedTests(CliCase):
         expected = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
         self.assertEqual(self.read(), LONG + "\n\n" + expected + "\n")
 
+    def edit_two_of_three_paragraphs(self) -> str:
+        """Commit three paragraphs, then edit the first one and the last one.
+
+        Return the text that ``--changed`` must give: the paragraph in the
+        middle stays as it is.
+        """
+        self.commit(LONG + "\n\n" + LONG + "\n\n" + LONG + "\n")
+        self.write(LONG + " word\n\n" + LONG + "\n\n" + LONG + " word\n")
+        wrapped = " ".join(["word"] * 16) + "\n" + " ".join(["word"] * 15)
+        return wrapped + "\n\n" + LONG + "\n\n" + wrapped + "\n"
+
+    def test_changed_ignores_the_inter_hunk_context_setting(self) -> None:
+        expected = self.edit_two_of_three_paragraphs()
+        self.git("config", "diff.interHunkContext", "3")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), expected)
+
+    def test_changed_ignores_the_diff_options_in_the_environment(self) -> None:
+        expected = self.edit_two_of_three_paragraphs()
+        with unittest.mock.patch.dict(os.environ, {"GIT_DIFF_OPTS": "--unified=3"}):
+            self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), expected)
+
+    def test_changed_ignores_a_text_conversion_filter(self) -> None:
+        # The filter gives one line for each version of the file, the ID that
+        # Git gives to its text. So a diff of the filter output shows a
+        # change in line 1 only.
+        expected = self.edit_two_of_three_paragraphs()
+        (self.root / ".gitattributes").write_bytes(b"*.md diff=name\n")
+        self.git("config", "diff.name.textconv", "git hash-object")
+        self.run_cli("--changed", str(self.path))
+        self.assertEqual(self.read(), expected)
+
     def test_changed_reflows_all_of_an_untracked_file(self) -> None:
         self.commit(LONG + "\n")
         other = self.root / "new.md"

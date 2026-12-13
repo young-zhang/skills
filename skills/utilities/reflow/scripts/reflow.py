@@ -9633,10 +9633,11 @@ def changed_ranges(path: str) -> Ranges | None:
     lines.
     """
     folder, name = os.path.split(os.path.abspath(path))
-    # Git stops when one of these settings is on together with
-    # --literal-pathspecs.
+    # Git stops when one of the three pathspec settings is on together with
+    # --literal-pathspecs. GIT_DIFF_OPTS adds unchanged lines to each group
+    # of changed lines in a diff.
     env = dict(os.environ)
-    for key in ("GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"):
+    for key in ("GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "GIT_DIFF_OPTS"):
         env.pop(key, None)
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -9660,9 +9661,24 @@ def changed_ranges(path: str) -> Ranges | None:
         raise GitError("--changed needs a file in a Git work tree")
 
     def diff(*args: str) -> str:
-        # Without --text, Git gives no line numbers for a file that it reads
-        # as binary, for example because of a rule in .gitattributes.
-        result = git("diff", "--no-color", "--no-ext-diff", "--text", "-M", *args)
+        # A diff must give the numbers of the changed lines of the file, and
+        # of no other line. Without --text, Git gives no line numbers for a
+        # file that it reads as binary, for example because of a rule in
+        # .gitattributes. Without --no-textconv, a text conversion filter of
+        # the user gives the line numbers of its output. Without
+        # --inter-hunk-context=0, the setting diff.interHunkContext puts two
+        # groups of changed lines, and the unchanged lines between them, in
+        # one group.
+        result = git(
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--text",
+            "--no-textconv",
+            "--inter-hunk-context=0",
+            "-M",
+            *args,
+        )
         if result.returncode != 0:
             raise GitError(f"Git diff failed: {result.stderr.strip()}")
         return result.stdout
