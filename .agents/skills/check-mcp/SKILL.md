@@ -159,14 +159,38 @@ answers a question that the skill cannot answer now.
 ## 4. Check the results of the tools
 
 `tools/list` gives the descriptions and the schemas of the tools, not their
-results. A tool that has no `outputSchema` can change the fields of its result
-with no change in `tools/list`.
+results. A server can return a result that does not match the `outputSchema` of
+its tool, and a tool that has no `outputSchema` can change the fields of its
+result with no change in `tools/list`.
 
-For each server with a change in `initialize: serverInfo` or in a tool that the
-skill uses, call each tool that the skill uses on that server one time. Use the
-bundled script of the skill and an example from the reference file of the
-server, or from `SKILL.md` when the skill has no reference file. Put each file
-that an example writes, for example with `--out`, in a temporary directory.
+On every run, run `.agents/skills/check-mcp/scripts/check_calls.py` in the same
+way as `mcp_state.py` in step 2. Give it the names of the skills that you check,
+for example `check_calls.py icd10-lookup`. With no names, it checks every skill
+that it has checks for, and `--help` lists them. It runs the bundled scripts
+with fixed public examples, and checks each result that a script reads:
+`lookup_code`, `validate_code`, and `search_codes` through `icd10.py`, and the
+GraphQL tool of `open-targets` through `hsl.py`. It changes no file. Do not give
+it a skill when `mcp_state.py` reports that one of the tools that it checks for
+that skill was removed, or does not have `readOnlyHint: true`. Report the checks
+of that skill as skipped, with the reason.
+
+Each line of its output ends with `ok`, or gives the cause: `failed:`,
+`the server did not answer:`, or `the script could not run:`. A failed check is
+in the group "The skill breaks", also when `mcp_state.py` reports no change for
+the server.
+
+| Exit code | Meaning                                                           |
+|-----------|-------------------------------------------------------------------|
+| 0         | Every check passed.                                               |
+| 1         | A check failed.                                                   |
+| 2         | The arguments are not valid, for example a skill with no checks.  |
+| 3         | A server did not answer, or a script could not run. Run it again. |
+
+Also, for each server with a change in `initialize: serverInfo` or in a tool
+that the skill uses, call each tool that the skill uses on that server one time.
+Use the bundled script of the skill and an example from the reference file of
+the server, or from `SKILL.md` when the skill has no reference file. Put each
+file that an example writes, for example with `--out`, in a temporary directory.
 Compare the fields of the result with the fields that the reference file and
 `SKILL.md` name. Report each field that they name and the result does not have,
 and each new field that changes how to read the result. A field that the bundled
@@ -205,6 +229,10 @@ For each skill and each server, give one of these results:
   server, or signs in.
 - **Cannot check:** an `MCP.md` or a snapshot is not valid. Give the error.
 
+Also give the result of each check of `check_calls.py`. A check that failed is a
+problem of the server that it calls, in the group "The skill breaks", also when
+that server has no change.
+
 When every server has no change but the script exits with 1, `MCP.md` is not the
 text that the script writes. Show the diff, and offer to write the file.
 
@@ -213,13 +241,13 @@ and wait for the answer.
 
 Write an `MCP.md` file only when the skill handles each problem of its servers:
 each change in the groups "The skill breaks" and "The skill can give wrong
-instructions" of step 3, and each field that step 4 reports. The skill handles a
-problem when its fix is part of the same change. A change in the second group
+instructions" of step 3, and each problem that step 4 reports. The skill handles
+a problem when its fix is part of the same change. A change in the second group
 needs no fix when the comparison of step 3 shows that the text of the skill is
 still correct. `--write` writes every server of the file. After it, the script
-reports `no change` for the server, and step 4 does not call its tools again, so
-a record without the fix hides a broken skill. If the user does not pick the fix
-of a problem, do not write the file, and say why.
+reports `no change` for the server, and step 4 calls its tools again only
+through `check_calls.py`, so a record without the fix hides a broken skill. If
+the user does not pick the fix of a problem, do not write the file, and say why.
 
 ## 6. Update the skills and the records
 
@@ -234,6 +262,11 @@ For each change that the user picked:
    `Client protocol version` line of the `MCP.md` of the skill.
 4. Call each tool that you changed in the skill one time with the bundled
    script, with an example from the reference file.
+5. Run `check_calls.py` again for the skill. Each check must end with `ok`. If
+   you changed which fields of a result a bundled script reads, or example 1 of
+   `references/open-targets.md`, first change the checks in
+   `.agents/skills/check-mcp/scripts/check_calls.py` and its tests in
+   `tests/check-mcp/test_check_calls.py`.
 
 Then write the records that the user picked:
 

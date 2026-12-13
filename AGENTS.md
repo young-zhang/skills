@@ -299,6 +299,12 @@ offers to update the skill and the record.
   its snapshots give, and that no snapshot is left over. For the health science
   skills, it also checks that `MCP.md` has the servers and the protocol version
   of the bundled script.
+- `.agents/skills/check-mcp/scripts/check_calls.py` runs the bundled scripts
+  with fixed public examples, and checks each result field that a script reads.
+  A server can return a result that does not match the `outputSchema` of its
+  tool, and `tools/list` does not show that. When you change which fields of a
+  result a bundled script reads, change the checks of `check_calls.py` and
+  `tests/check-mcp/test_check_calls.py`.
 
 ## Versions and releases
 
