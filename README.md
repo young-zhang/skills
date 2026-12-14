@@ -11,7 +11,7 @@ specification](https://agentskills.io/specification) and lives at
 The group is not part of the skill name.
 
 The invocation examples below are patterns: replace `skill-name` with the name
-of a skill from the [Skills](#skills) table.
+of a skill from the [Skills](#skills) section.
 
 ## Install
 
@@ -211,64 +211,247 @@ CLI user settings (`~/.copilot/settings.json`).
 
 ## Skills
 
-The table lists every skill in alphabetical order. The `Group` column gives the
-folder of the skill in `skills/`. A skill whose line ends with "Runs only when
-you invoke it." does not start on its own. You must invoke it by name.
+The skills are in one list for each group. The heading of a group is the name of
+its folder in `skills/`. The groups, and the skills in each group, are in
+alphabetical order. The name of a skill is a link to its `SKILL.md` file. The
+line in italics below a skill gives its source. The `pua` group gives its source
+one time, below its heading, because all its skills are from one project. A
+skill whose description ends with "Runs only when you invoke it." does not start
+on its own. You must invoke it by name.
 
 Every skill has the MIT license, except `tailscale`, which has the BSD-3-Clause
 license. A skill copied from another project records its source, its license,
 and its changes in `UPSTREAM.md` in its own directory.
 
-| Skill                                                | What it does                                                                             | Group            | Source                                                                                |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------- |
-| `arena`                                              | Runs several agents on one task, then merges. Runs only when you invoke it.              | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `blast-radius`                                       | Finds what a change can break outside its diff. Runs only when you invoke it.            | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `codex-consult`                                      | Asks the Codex CLI for a read-only second opinion on one question.                       | `coding`         | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
-| `commit-often`                                       | Does a task as small commits that Codex checks. Runs only when you invoke it.            | `coding`         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `discover-api`                                       | Finds the request behind a web page and checks it outside the browser.                   | `utilities`      | stafawashere, [stafawashere/webapp-re](https://github.com/stafawashere/webapp-re)     |
-| `duel-plan`                                          | Claude and the Codex CLI each plan a change, debate, and merge plans.                    | `planning`       | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
-| `duel-review`                                        | Claude and the Codex CLI each review a PR or GitLab MR, then debate.                     | `coding`         | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
-| `find-python`                                        | Finds uv or Python on the system to run a Python script.                                 | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `health-science-lookup`                              | Looks up health and life science records on eight public servers, such as PubMed.        | `health-science` | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `how`                                                | Explains how a part of the codebase works. Runs only when you invoke it.                 | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `icd10-lookup`                                       | Looks up, validates, and searches U.S. ICD-10-CM and ICD-10-PCS codes.                   | `health-science` | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `interview-me`                                       | Asks focused questions to clarify an unclear goal, scope, or constraint.                 | `planning`       | SuperCorks, [SuperCorks/agent-skills](https://github.com/SuperCorks/agent-skills)     |
-| `pony-review`                                        | Reviews a change with `ponytail-review`, then `duel-review`, and fixes.                  | `coding`         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `ponytail`                                           | Makes the agent write the smallest change that fully solves the task.                    | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `ponytail-audit`                                     | Reviews a whole repository for the same problems as `ponytail-review`.                   | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `ponytail-debt`                                      | Lists every `shortcut:` comment as a ledger of deferred work.                            | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `ponytail-gain`                                      | Shows the savings that the upstream ponytail benchmark measured.                         | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `ponytail-help`                                      | Shows a quick reference for the ponytail skills and levels.                              | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `ponytail-review`                                    | Reviews a change for bugs, security, load, tests, speed, and extra code.                 | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `ponytail-task-to-pr`                                | Takes a task to a reviewed GitHub PR or GitLab MR. Runs only when you invoke it.         | `coding`         | DietrichGebert, [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `principle-laziness-protocol`                        | Prefers the smallest change and deletion over new layers. Runs only when you invoke it.  | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `principle-prove-it-works`                           | Verifies the real result before saying a task is done. Runs only when you invoke it.     | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `principle-redesign-from-first-principles`           | Redesigns for a new requirement instead of adding it on. Runs only when you invoke it.   | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `principle-separate-before-serializing-shared-state` | Gives each concurrent writer its own state before locking. Runs only when you invoke it. | `principles`     | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `problem-solving`                                    | Runs 2 to 4 thinking frameworks in parallel and gives a decision brief.                  | `planning`       | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `pua`                                                | Pushes the agent to retry, change approach, and prove work with output.                  | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-ding`                                           | Gives Ding-style workplace and delivery-process reminders.                               | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-en`                                             | English version of `pua`.                                                                | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-ja`                                             | Japanese version of `pua`.                                                               | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-mama`                                           | Same rules as `pua`, in the voice of a nagging Chinese mother.                           | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-p7`                                             | Senior-engineer mode: plan, code, then a three-question self-review.                     | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-p9`                                             | Tech-lead mode: writes task prompts for parallel agents, not code.                       | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-p10`                                            | CTO mode: sets strategic direction and designs the agent team.                           | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-pro`                                            | Adds local progress notes, state recovery, and flavors to `pua`.                         | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-shot`                                           | A compact all-in-one `pua` reference to give to subagents.                               | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `pua-yes`                                            | Same rules as `pua`, in an encouraging voice instead of pressure.                        | `pua`            | TanWei Security Lab, [tanweai/pua](https://github.com/tanweai/pua)                    |
-| `rebase`                                             | Rebases the branch on the default branch of origin and resolves conflicts.               | `coding`         | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `reflow`                                             | Reflows Markdown prose to 80 columns and aligns Markdown tables.                         | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `reprompt`                                           | Rewrites a prompt to be more ambitious. Runs only when you invoke it.                    | `planning`       | Roman Pronskiy, [pronskiy/skills](https://github.com/pronskiy/skills)                 |
-| `setup-playwright`                                   | Sets up Playwright MCP in Claude Code or Codex CLI to use your normal Chrome.            | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `socratic-tutor`                                     | Teaches a topic by asking questions, with a skill map and a final test.                  | `learning`       | Jane Street, [janestreet/agent_skills](https://github.com/janestreet/agent_skills)    |
-| `tailscale`                                          | Helps install, configure, and troubleshoot Tailscale and its related products.           | `networking`     | Tailscale, [tailscale/tailscale-skill](https://github.com/tailscale/tailscale-skill)  |
-| `teach`                                              | Explains a change or subsystem plainly. Runs only when you invoke it.                    | `learning`       | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `teach-course`                                       | Builds a course of lessons in the current directory. Runs only when you invoke it.       | `learning`       | Matt Pocock, [mattpocock/skills](https://github.com/mattpocock/skills)                |
-| `technical-writing`                                  | Gives writing rules for docs, PRs, and commit messages. Runs only when you invoke it.    | `writing`        | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `unslop`                                             | Removes AI writing patterns from text. Runs only when you invoke it.                     | `writing`        | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
-| `update-global`                                      | Adds the yz preferences to installed harnesses. Runs only when you invoke it.            | `utilities`      | Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)              |
-| `why`                                                | Explains design choices from commits and PRs. Runs only when you invoke it.              | `coding`         | Lauren Tan, [cursor/plugins](https://github.com/cursor/plugins)                       |
+[`coding`](#coding) | [`health-science`](#health-science) |
+[`learning`](#learning) | [`networking`](#networking) |
+[`planning`](#planning) | [`principles`](#principles) | [`pua`](#pua) |
+[`utilities`](#utilities) | [`writing`](#writing)
+
+### `coding`
+
+- **[`arena`]**: Runs several agents on one task, then merges. Runs only when
+  you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`blast-radius`]**: Finds what a change can break outside its diff. Runs
+  only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`codex-consult`]**: Asks the Codex CLI for a read-only second opinion on
+  one question.\
+  *Roman Pronskiy, [pronskiy/skills]*
+- **[`commit-often`]**: Does a task as small commits that Codex checks. Runs
+  only when you invoke it.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`duel-review`]**: Claude and the Codex CLI each review a PR or GitLab MR,
+  then debate.\
+  *Roman Pronskiy, [pronskiy/skills]*
+- **[`how`]**: Explains how a part of the codebase works. Runs only when you
+  invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`pony-review`]**: Reviews a change with `ponytail-review`, then
+  `duel-review`, and fixes.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`ponytail`]**: Makes the agent write the smallest change that fully solves
+  the task.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`ponytail-audit`]**: Reviews a whole repository for the same problems as
+  `ponytail-review`.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`ponytail-debt`]**: Lists every `shortcut:` comment as a ledger of deferred
+  work.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`ponytail-gain`]**: Shows the savings that the upstream ponytail benchmark
+  measured.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`ponytail-help`]**: Shows a quick reference for the ponytail skills and
+  levels.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`ponytail-review`]**: Reviews a change for bugs, security, load, tests,
+  speed, and extra code.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`ponytail-task-to-pr`]**: Takes a task to a reviewed GitHub PR or GitLab
+  MR. Runs only when you invoke it.\
+  *DietrichGebert, [DietrichGebert/ponytail]*
+- **[`rebase`]**: Rebases the branch on the default branch of origin and
+  resolves conflicts.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`why`]**: Explains design choices from commits and PRs. Runs only when you
+  invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+
+[`arena`]: skills/coding/arena/SKILL.md
+[`blast-radius`]: skills/coding/blast-radius/SKILL.md
+[`codex-consult`]: skills/coding/codex-consult/SKILL.md
+[`commit-often`]: skills/coding/commit-often/SKILL.md
+[`duel-review`]: skills/coding/duel-review/SKILL.md
+[`how`]: skills/coding/how/SKILL.md
+[`pony-review`]: skills/coding/pony-review/SKILL.md
+[`ponytail`]: skills/coding/ponytail/SKILL.md
+[`ponytail-audit`]: skills/coding/ponytail-audit/SKILL.md
+[`ponytail-debt`]: skills/coding/ponytail-debt/SKILL.md
+[`ponytail-gain`]: skills/coding/ponytail-gain/SKILL.md
+[`ponytail-help`]: skills/coding/ponytail-help/SKILL.md
+[`ponytail-review`]: skills/coding/ponytail-review/SKILL.md
+[`ponytail-task-to-pr`]: skills/coding/ponytail-task-to-pr/SKILL.md
+[`rebase`]: skills/coding/rebase/SKILL.md
+[`why`]: skills/coding/why/SKILL.md
+
+### `health-science`
+
+- **[`health-science-lookup`]**: Looks up health and life science records on
+  eight public servers, such as PubMed.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`icd10-lookup`]**: Looks up, validates, and searches U.S. ICD-10-CM and
+  ICD-10-PCS codes.\
+  *Young Zhang, [young-zhang/skills]*
+
+[`health-science-lookup`]: skills/health-science/health-science-lookup/SKILL.md
+[`icd10-lookup`]: skills/health-science/icd10-lookup/SKILL.md
+
+### `learning`
+
+- **[`socratic-tutor`]**: Teaches a topic by asking questions, with a skill map
+  and a final test.\
+  *Jane Street, [janestreet/agent_skills]*
+- **[`teach`]**: Explains a change or subsystem plainly. Runs only when you
+  invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`teach-course`]**: Builds a course of lessons in the current directory.
+  Runs only when you invoke it.\
+  *Matt Pocock, [mattpocock/skills]*
+
+[`socratic-tutor`]: skills/learning/socratic-tutor/SKILL.md
+[`teach`]: skills/learning/teach/SKILL.md
+[`teach-course`]: skills/learning/teach-course/SKILL.md
+
+### `networking`
+
+- **[`tailscale`]**: Helps install, configure, and troubleshoot Tailscale and
+  its related products.\
+  *Tailscale, [tailscale/tailscale-skill]*
+
+[`tailscale`]: skills/networking/tailscale/SKILL.md
+
+### `planning`
+
+- **[`duel-plan`]**: Claude and the Codex CLI each plan a change, debate, and
+  merge plans.\
+  *Roman Pronskiy, [pronskiy/skills]*
+- **[`interview-me`]**: Asks focused questions to clarify an unclear goal,
+  scope, or constraint.\
+  *SuperCorks, [SuperCorks/agent-skills]*
+- **[`problem-solving`]**: Runs 2 to 4 thinking frameworks in parallel and gives
+  a decision brief.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`reprompt`]**: Rewrites a prompt to be more ambitious. Runs only when you
+  invoke it.\
+  *Roman Pronskiy, [pronskiy/skills]*
+
+[`duel-plan`]: skills/planning/duel-plan/SKILL.md
+[`interview-me`]: skills/planning/interview-me/SKILL.md
+[`problem-solving`]: skills/planning/problem-solving/SKILL.md
+[`reprompt`]: skills/planning/reprompt/SKILL.md
+
+### `principles`
+
+- **[`principle-laziness-protocol`]**: Prefers the smallest change and deletion
+  over new layers. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`principle-prove-it-works`]**: Verifies the real result before saying a
+  task is done. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`principle-redesign-from-first-principles`]**: Redesigns for a new
+  requirement instead of adding it on. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`principle-separate-before-serializing-shared-state`]**: Gives each
+  concurrent writer its own state before locking. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+
+[`principle-laziness-protocol`]: skills/principles/principle-laziness-protocol/SKILL.md
+[`principle-prove-it-works`]: skills/principles/principle-prove-it-works/SKILL.md
+[`principle-redesign-from-first-principles`]: skills/principles/principle-redesign-from-first-principles/SKILL.md
+[`principle-separate-before-serializing-shared-state`]: skills/principles/principle-separate-before-serializing-shared-state/SKILL.md
+
+### `pua`
+
+*Every skill in this group is from TanWei Security Lab, [tanweai/pua].*
+
+- **[`pua`]**: Pushes the agent to retry, change approach, and prove work with
+  output.
+- **[`pua-ding`]**: Gives Ding-style workplace and delivery-process reminders.
+- **[`pua-en`]**: English version of `pua`.
+- **[`pua-ja`]**: Japanese version of `pua`.
+- **[`pua-mama`]**: Same rules as `pua`, in the voice of a nagging Chinese
+  mother.
+- **[`pua-p7`]**: Senior-engineer mode: plan, code, then a three-question
+  self-review.
+- **[`pua-p9`]**: Tech-lead mode: writes task prompts for parallel agents, not
+  code.
+- **[`pua-p10`]**: CTO mode: sets strategic direction and designs the agent
+  team.
+- **[`pua-pro`]**: Adds local progress notes, state recovery, and flavors to
+  `pua`.
+- **[`pua-shot`]**: A compact all-in-one `pua` reference to give to subagents.
+- **[`pua-yes`]**: Same rules as `pua`, in an encouraging voice instead of
+  pressure.
+
+[`pua`]: skills/pua/pua/SKILL.md
+[`pua-ding`]: skills/pua/pua-ding/SKILL.md
+[`pua-en`]: skills/pua/pua-en/SKILL.md
+[`pua-ja`]: skills/pua/pua-ja/SKILL.md
+[`pua-mama`]: skills/pua/pua-mama/SKILL.md
+[`pua-p7`]: skills/pua/pua-p7/SKILL.md
+[`pua-p9`]: skills/pua/pua-p9/SKILL.md
+[`pua-p10`]: skills/pua/pua-p10/SKILL.md
+[`pua-pro`]: skills/pua/pua-pro/SKILL.md
+[`pua-shot`]: skills/pua/pua-shot/SKILL.md
+[`pua-yes`]: skills/pua/pua-yes/SKILL.md
+
+### `utilities`
+
+- **[`discover-api`]**: Finds the request behind a web page and checks it
+  outside the browser.\
+  *stafawashere, [stafawashere/webapp-re]*
+- **[`find-python`]**: Finds uv or Python on the system to run a Python script.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`reflow`]**: Reflows Markdown prose to 80 columns and aligns Markdown
+  tables.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`setup-playwright`]**: Sets up Playwright MCP in Claude Code or Codex CLI
+  to use your normal Chrome.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`update-global`]**: Adds the yz preferences to installed harnesses. Runs
+  only when you invoke it.\
+  *Young Zhang, [young-zhang/skills]*
+
+[`discover-api`]: skills/utilities/discover-api/SKILL.md
+[`find-python`]: skills/utilities/find-python/SKILL.md
+[`reflow`]: skills/utilities/reflow/SKILL.md
+[`setup-playwright`]: skills/utilities/setup-playwright/SKILL.md
+[`update-global`]: skills/utilities/update-global/SKILL.md
+
+### `writing`
+
+- **[`technical-writing`]**: Gives writing rules for docs, PRs, and commit
+  messages. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`unslop`]**: Removes AI writing patterns from text. Runs only when you
+  invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+
+[`technical-writing`]: skills/writing/technical-writing/SKILL.md
+[`unslop`]: skills/writing/unslop/SKILL.md
+
+[cursor/plugins]: https://github.com/cursor/plugins
+[DietrichGebert/ponytail]: https://github.com/DietrichGebert/ponytail
+[janestreet/agent_skills]: https://github.com/janestreet/agent_skills
+[mattpocock/skills]: https://github.com/mattpocock/skills
+[pronskiy/skills]: https://github.com/pronskiy/skills
+[stafawashere/webapp-re]: https://github.com/stafawashere/webapp-re
+[SuperCorks/agent-skills]: https://github.com/SuperCorks/agent-skills
+[tailscale/tailscale-skill]: https://github.com/tailscale/tailscale-skill
+[tanweai/pua]: https://github.com/tanweai/pua
+[young-zhang/skills]: https://github.com/young-zhang/skills
 
 ## Uninstall
 
