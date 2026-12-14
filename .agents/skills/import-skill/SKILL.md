@@ -260,8 +260,9 @@ step 6 for each skill.
    `<KEY>=<checkout root>` to `.env`, with forward slashes. Create `.env` if it
    does not exist. If step 2 used a temporary clone, ask whether the user has
    a checkout; if they give a path, add it the same way.
-7. Add a row for the skill to the "Skills" section of `README.md`. Follow
-   "README" in `AGENTS.md` for the columns, the order, and the license sentence.
+7. Add an item for the skill to the list of its group in the "Skills" section of
+   `README.md`. Follow "README" in `AGENTS.md` for the format of the item, the
+   link definitions, the order, and the license sentence.
 8. If the `UPSTREAM.md` of another skill in this repository says that the
    new skill is missing, update that text: the skill is now in `<target>/`.
 9. Run the checks in "Checks before a commit" in `AGENTS.md`.

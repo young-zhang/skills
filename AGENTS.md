@@ -127,24 +127,43 @@ These rules apply to both kinds:
 
 ### README
 
-The "Skills" section of `README.md` lists every packaged skill in one table.
-When you add, rename, move, or remove a skill in `skills/`, or change what it
-does, update its row in the same commit.
+The "Skills" section of `README.md` lists every packaged skill, in one bulleted
+list for each group folder. When you add, rename, move, or remove a skill in
+`skills/`, or change what it does, update its item in the same commit.
 
-- A row has the skill name, one line on what it does, the group folder, and the
-  source.
-- For an original skill, the source is
-  `Young Zhang, [young-zhang/skills](https://github.com/young-zhang/skills)`.
+- Each group folder has a level-3 heading that is the folder name in code
+  format, for example `` ### `coding` ``. Keep the headings in alphabetical
+  order. A line above the first heading has one link to each heading. When you
+  add or remove a group folder, update that line.
+- An item has the skill name, one line on what it does, and the source:
+
+  ```markdown
+  - **[`example-skill`]**: Converts X to Y.\
+    *Young Zhang, [young-zhang/skills]*
+
+  [`example-skill`]: skills/utilities/example-skill/SKILL.md
+  ```
+
+  The skill name is bold, in code format, and a reference link to the `SKILL.md`
+  of the skill. The backslash at the end of the description puts the source on
+  its own line. The source is in italics.
+- Put the link definition of each skill below the list of its group, in the
+  order of the list. Put the link definition of each source repository at the
+  end of the section, one time, in alphabetical order.
+- For an original skill, the source is `*Young Zhang, [young-zhang/skills]*`.
   For an adapted skill, it is the upstream author with a link to the upstream
   repository.
-- Keep the rows in alphabetical order by skill name, whatever the group. Sort a
-  number in a name by its value, so `pua-p9` comes before `pua-p10`.
-- If a skill sets `disable-model-invocation: true`, end its line with "Runs only
-  when you invoke it."
-- A sentence above the table gives the license of the skills. It says that the
-  license is MIT, and it lists each skill that has another license, or no
-  license, with that license. When you add such a skill, or the license of a
-  skill changes, update the sentence.
+- In a category folder, each item has its source. In an upstream folder, give
+  the source one time, in a line in italics below the heading, and give no
+  source and no backslash in the items. See the `pua` group for an example.
+- Keep the items of a group in alphabetical order by skill name. Sort a number
+  in a name by its value, so `pua-p9` comes before `pua-p10`.
+- If a skill sets `disable-model-invocation: true`, end its description with
+  "Runs only when you invoke it."
+- A sentence above the first group heading gives the license of the skills. It
+  says that the license is MIT, and it lists each skill that has another
+  license, or no license, with that license. When you add such a skill, or the
+  license of a skill changes, update the sentence.
 
 ### Portable skill names
 
