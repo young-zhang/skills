@@ -128,7 +128,7 @@ side did.
   Then skip step 5, because there is nothing to check: only restore the stash if
   you made one (see "Restore the stash"). Then go to the report.
 
-  If one of the two is not true, you can use
+  If one or both of those conditions are false, you can use
   `git rebase --onto <base> <last such commit>` to leave out the commits that
   the squash merge holds, but only when both of these are true:
   - They are the oldest commits of the branch, with no merge commit, so the
