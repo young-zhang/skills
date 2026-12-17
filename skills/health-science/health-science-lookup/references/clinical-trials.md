@@ -233,8 +233,10 @@ identifier of a person.
   has not been confirmed for a long time (the server does not define it). 119
   of 1000 asthma trials had it. Do not offer such a trial as open.
   `search_trials` has no default status filter, so set `status` when the user
-  wants a trial to join. `locations_count` and `locations` do not say whether a
-  site near the user is open.
+  wants a trial to join. A trial that is `RECRUITING` can have sites that are
+  not open. When the user asks for a site, read the `status` of each site in
+  `locations` of `get_trial_details`. It can be `null`. `locations_count` counts
+  all sites, open or not.
 - A search by eligibility returns candidates. The criteria are free text that a
   person and the study team must check. The keyword match is loose: the keywords
   `HER2 positive` returned a HER2-negative trial. The match can also be in an
