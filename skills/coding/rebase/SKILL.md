@@ -15,6 +15,11 @@ Run every step without a pause for progress reports or for permission. The
 user asked for a finished rebase and usually does not watch it. Stop only for
 a decision that only the user can make (see "When to ask").
 
+Do not run a step that cannot change the result. Before a slow step (a full test
+run, a build), find out whether its input differs from an input that was already
+checked. If it does not, skip the step and give the reason in the report. Do not
+run a step only because the list of steps contains it.
+
 The request permits a new history for the checked-out branch. It does not
 permit a push or a change to any other branch (see "Limits").
 
@@ -111,6 +116,20 @@ side did.
     `git log --oneline <merge-base>..<last such commit>`.
   - The tip of the base still has each of their changes. Read the commits one
     at a time. The base can have reverted the squash merge.
+
+  If the whole branch was squash-merged, there is nothing to replay. This is the
+  case when both of these are true:
+  - The tree of the base tip is equal to the tree of the branch tip:
+    `git rev-parse "<base>^{tree}" "<old-tip>^{tree}"` prints the same SHA two
+    times.
+  - The parent of the base tip (`git rev-parse "<base>^"`) is the merge base.
+
+  The base then already holds every change of the branch. Say so in the report.
+  Save uncommitted changes (item 1 of step 4), and run
+  `git rebase --onto <base> <old-tip>` with the options of step 4. This moves
+  the branch to the base and replays nothing. Skip step 5, because there is
+  nothing to check: only restore the stash if you made one (see "Restore the
+  stash"). Then go to the report.
 - **Merge commits.** `git log --merges --oneline <base>..HEAD` lists them. A
   plain rebase removes merge commits. That is correct for a merge of the base
   into the branch, but first read the merge (`git show <merge>`): a change
@@ -217,6 +236,14 @@ the abort to try a different command, not to end the run.
 A rebase with no conflict can still break the code. For example, the base
 renamed a function, and a branch commit adds a new call with the old name.
 
+Before item 1, compare the file tree of the new tip with the tree of the old
+tip: `git rev-parse "HEAD^{tree}"` and `git rev-parse "<old-tip>^{tree}"`. If
+they are equal, do not run the build, the tests, or the linters, and go to
+item 3. These checks read only the files, and the files did not change, so the
+result is already known. In the report, write "checks not run: the tree <SHA> is
+the same as the old tip's", and give the result of the last check run on the old
+tip if you know it. Run the checks only when the trees differ.
+
 1. Find the checks of the repository: its instruction files (`AGENTS.md`,
    `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`), `Makefile`, `package.json`,
    and CI configuration. Run the build, the tests, and the linters that it
@@ -237,7 +264,8 @@ renamed a function, and a branch commit adds a new call with the old name.
    that you know: a resolved conflict, a dropped commit, or a fix. A commit
    that is missing with no record, or a difference with no reason, is a
    change that the rebase lost or added. Correct it.
-4. Run the checks again after the last change.
+4. If you changed a file after the comparison of the trees or after the last run
+   of the checks, run the checks again.
 5. If step 4 made a stash, restore it last (see "Restore the stash").
 
 ### Put a fix in its commit
@@ -333,8 +361,12 @@ End with a short report:
   dropped, with the reason.
 - Each conflict: the file, and one line on the resolution.
 - The fixes for the new base, and the commit that holds each one.
-- The checks that you ran, and their result. Failures that the rebase did
-  not cause, and checks that could not run.
+- The checks that you ran, and their result. Failures that the rebase did not
+  cause, and checks that could not run. If the trees are equal, write "checks
+  not run: the tree <SHA> is the same as the old tip's", and give the result of
+  the last check run on the old tip if you know it.
+- Each other step that you skipped because it could not change the result, with
+  the reason.
 - The defaults that you chose without a question.
 - How to go back: `git reset --hard <old-tip>` returns the branch to the old
   commits. Say that this command also discards uncommitted changes, so the
