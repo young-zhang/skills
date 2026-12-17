@@ -18,7 +18,9 @@ a decision that only the user can make (see "When to ask").
 Do not run a step that cannot change the result. Before a slow step (a full test
 run, a build), find out whether its input differs from an input that was already
 checked. If it does not, skip the step and give the reason in the report. Do not
-run a step only because the list of steps contains it.
+run a step only because the list of steps contains it. This rule never permits
+you to skip the fetch of the base (step 2) or the comparison of the old and new
+commits (item 3 of step 5).
 
 The request permits a new history for the checked-out branch. It does not
 permit a push or a change to any other branch (see "Limits").
@@ -127,9 +129,10 @@ side did.
   The base then already holds every change of the branch. Say so in the report.
   Save uncommitted changes (item 1 of step 4), and run
   `git rebase --onto <base> <old-tip>` with the options of step 4. This moves
-  the branch to the base and replays nothing. Skip step 5, because there is
-  nothing to check: only restore the stash if you made one (see "Restore the
-  stash"). Then go to the report.
+  the branch to the base and replays nothing. If the command fails, follow item
+  5 of step 4. Confirm that `git rev-parse HEAD` prints the SHA of `<base>`.
+  Then skip step 5, because there is nothing to check: only restore the stash if
+  you made one (see "Restore the stash"). Then go to the report.
 - **Merge commits.** `git log --merges --oneline <base>..HEAD` lists them. A
   plain rebase removes merge commits. That is correct for a merge of the base
   into the branch, but first read the merge (`git show <merge>`): a change
@@ -239,10 +242,10 @@ renamed a function, and a branch commit adds a new call with the old name.
 Before item 1, compare the file tree of the new tip with the tree of the old
 tip: `git rev-parse "HEAD^{tree}"` and `git rev-parse "<old-tip>^{tree}"`. If
 they are equal, do not run the build, the tests, or the linters, and go to
-item 3. These checks read only the files, and the files did not change, so the
-result is already known. In the report, write "checks not run: the tree <SHA> is
-the same as the old tip's", and give the result of the last check run on the old
-tip if you know it. Run the checks only when the trees differ.
+item 3. The reason is that the files are the same as in the old tip. If no check
+runs later, write in the report "checks not run: the tree <SHA> is the same as
+the old tip's", and give the result of the last check run on the old tip if you
+know it. Run the checks only when the trees differ.
 
 1. Find the checks of the repository: its instruction files (`AGENTS.md`,
    `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`), `Makefile`, `package.json`,
@@ -265,7 +268,7 @@ tip if you know it. Run the checks only when the trees differ.
    that is missing with no record, or a difference with no reason, is a
    change that the rebase lost or added. Correct it.
 4. If you changed a file after the comparison of the trees or after the last run
-   of the checks, run the checks again.
+   of the checks, go back to item 1.
 5. If step 4 made a stash, restore it last (see "Restore the stash").
 
 ### Put a fix in its commit
@@ -362,9 +365,9 @@ End with a short report:
 - Each conflict: the file, and one line on the resolution.
 - The fixes for the new base, and the commit that holds each one.
 - The checks that you ran, and their result. Failures that the rebase did not
-  cause, and checks that could not run. If the trees are equal, write "checks
-  not run: the tree <SHA> is the same as the old tip's", and give the result of
-  the last check run on the old tip if you know it.
+  cause, and checks that could not run. If no check ran because the trees are
+  equal, write "checks not run: the tree <SHA> is the same as the old tip's",
+  and give the result of the last check run on the old tip if you know it.
 - Each other step that you skipped because it could not change the result, with
   the reason.
 - The defaults that you chose without a question.
