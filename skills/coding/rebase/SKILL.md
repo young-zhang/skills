@@ -15,6 +15,13 @@ Run every step without a pause for progress reports or for permission. The
 user asked for a finished rebase and usually does not watch it. Stop only for
 a decision that only the user can make (see "When to ask").
 
+Do not run a step that cannot change the result. Before a slow step (a full test
+run, a build), find out whether its input differs from an input that was already
+checked. If it does not, skip the step and give the reason in the report. Do not
+run a step only because the list of steps contains it. This rule never permits
+you to skip the fetch of the base (step 2) or the comparison of the old and new
+commits (item 3 of step 5).
+
 The request permits a new history for the checked-out branch. It does not
 permit a push or a change to any other branch (see "Limits").
 
@@ -100,17 +107,35 @@ side did.
   belong to the branch, ask.
 - **Changes on both sides.** For the files that both sides changed, read the
   base side: `git log -p <merge-base>..<base> -- <file>`.
-- **Commits that the base already has.** Git replays each commit and drops
-  one that becomes empty because the base has its change. A squash merge is
-  harder: the base then has one commit that holds the changes of several
-  branch commits, and those commits can conflict. You can leave them out with
-  `git rebase --onto <base> <last such commit>`, but only when both of these
-  are true:
+- **Commits that the base already has.** Git replays each commit and drops one
+  that becomes empty because the base has its change. A squash merge is harder:
+  the base then has one commit that holds the changes of several branch commits,
+  and those commits can conflict.
+
+  First find out if the whole branch was squash-merged. This is the case when
+  both of these are true:
+  - The tree of the base tip is equal to the tree of the branch tip:
+    `git rev-parse "<base>^{tree}" "<old-tip>^{tree}"` prints the same SHA two
+    times.
+  - The base tip has one parent, which is the merge base:
+    `git rev-parse "<base>^@"` prints only the SHA of the merge base.
+
+  The base then already holds every change of the branch. Say so in the report.
+  Save uncommitted changes (item 1 of step 4), and run
+  `git rebase --onto <base> <old-tip>` with the options of step 4. This moves
+  the branch to the base and replays nothing. If the command fails, follow item
+  5 of step 4. Confirm that `git rev-parse HEAD` prints the SHA of `<base>`.
+  Then skip step 5, because there is nothing to check: only restore the stash if
+  you made one (see "Restore the stash"). Then go to the report.
+
+  If one or both of those conditions are false, you can use
+  `git rebase --onto <base> <last such commit>` to leave out the commits that
+  the squash merge holds, but only when both of these are true:
   - They are the oldest commits of the branch, with no merge commit, so the
     command leaves out nothing else. This command shows what it leaves out:
     `git log --oneline <merge-base>..<last such commit>`.
-  - The tip of the base still has each of their changes. Read the commits one
-    at a time. The base can have reverted the squash merge.
+  - The tip of the base still has each of their changes. Read the commits one at
+    a time. The base can have reverted the squash merge.
 - **Merge commits.** `git log --merges --oneline <base>..HEAD` lists them. A
   plain rebase removes merge commits. That is correct for a merge of the base
   into the branch, but first read the merge (`git show <merge>`): a change
@@ -217,6 +242,13 @@ the abort to try a different command, not to end the run.
 A rebase with no conflict can still break the code. For example, the base
 renamed a function, and a branch commit adds a new call with the old name.
 
+Before item 1, compare the file tree of the new tip with the tree of the old
+tip: `git rev-parse "HEAD^{tree}"` and `git rev-parse "<old-tip>^{tree}"`. If
+they are equal, do not run the build, the tests, or the linters, and go to
+item 3. The reason is that the files are the same as in the old tip. Run the
+checks only when the trees differ. The section "Report" gives the text to write
+when no check ran for this reason.
+
 1. Find the checks of the repository: its instruction files (`AGENTS.md`,
    `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`), `Makefile`, `package.json`,
    and CI configuration. Run the build, the tests, and the linters that it
@@ -237,7 +269,9 @@ renamed a function, and a branch commit adds a new call with the old name.
    that you know: a resolved conflict, a dropped commit, or a fix. A commit
    that is missing with no record, or a difference with no reason, is a
    change that the rebase lost or added. Correct it.
-4. Run the checks again after the last change.
+4. Compare the tree of `HEAD` with the tree of the old tip and, if you ran item
+   1, with the tree at the start of your last pass through item 1. If it is
+   equal to neither of them, go back to item 1.
 5. If step 4 made a stash, restore it last (see "Restore the stash").
 
 ### Put a fix in its commit
@@ -333,8 +367,12 @@ End with a short report:
   dropped, with the reason.
 - Each conflict: the file, and one line on the resolution.
 - The fixes for the new base, and the commit that holds each one.
-- The checks that you ran, and their result. Failures that the rebase did
-  not cause, and checks that could not run.
+- The checks that you ran, and their result. Failures that the rebase did not
+  cause, and checks that could not run. If no check ran because the trees are
+  equal, write "checks not run: the tree <SHA> is the same as the old tip's",
+  and give the result of the last check run on the old tip if you know it.
+- Each other step that you skipped because it could not change the result, with
+  the reason.
 - The defaults that you chose without a question.
 - How to go back: `git reset --hard <old-tip>` returns the branch to the old
   commits. Say that this command also discards uncommitted changes, so the
