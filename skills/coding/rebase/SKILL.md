@@ -243,10 +243,9 @@ renamed a function, and a branch commit adds a new call with the old name.
 Before item 1, compare the file tree of the new tip with the tree of the old
 tip: `git rev-parse "HEAD^{tree}"` and `git rev-parse "<old-tip>^{tree}"`. If
 they are equal, do not run the build, the tests, or the linters, and go to
-item 3. The reason is that the files are the same as in the old tip. If no check
-ran because the trees are equal, write in the report "checks not run: the
-tree <SHA> is the same as the old tip's", and give the result of the last check
-run on the old tip if you know it. Run the checks only when the trees differ.
+item 3. The reason is that the files are the same as in the old tip. Run the
+checks only when the trees differ. The section "Report" gives the text to write
+when no check ran for this reason.
 
 1. Find the checks of the repository: its instruction files (`AGENTS.md`,
    `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`), `Makefile`, `package.json`,
