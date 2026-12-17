@@ -1,12 +1,13 @@
 # Clinical Trials (`clinical-trials`)
 
-This server gives access to the study records of ClinicalTrials.gov, the
-trial registry of the U.S. National Library of Medicine. Anthropic operates the
-MCP server. A record is what the sponsor or investigator reported. The server
-has no trial results data, no last-update date, no drug approvals, and no
-trial registries other than ClinicalTrials.gov (for example EU CTIS or ISRCTN
-trials that are not also on ClinicalTrials.gov). Tell the user when the
-answer needs such data.
+This server gives access to the study records of ClinicalTrials.gov, the trial
+registry of the U.S. National Library of Medicine. Anthropic operates the MCP
+server. A record is what the sponsor or investigator reported. The only results
+data that the server has are the counts of deaths and of participants with
+serious adverse events. It has no outcome results, no last-update date, no drug
+approvals, and no trial registries other than ClinicalTrials.gov (for example EU
+CTIS or ISRCTN trials that are not also on ClinicalTrials.gov). Tell the user
+when the answer needs such data.
 
 ## Tools
 
@@ -85,10 +86,17 @@ Result: `found` and `trial`. `trial` has `nct_id`, `title`, `brief_title`,
 `references`, `note`, `url`, and `has_results`.
 
 - `has_results` is `true` when the registry holds a results record. The tool
-  does not return the results values (effect sizes, counts, p-values). Send the
-  user to `url` for them.
-- `adverse_events` has only a time frame and a description. It has no event
-  counts.
+  does not return the outcome results (effect sizes, p-values). Send the user to
+  `url` for them.
+- `adverse_events` is `null` when the record has no such results. Else it has
+  `time_frame`, `description`, `deaths_comment`, and `groups`. Each group has
+  `title`, `description`, `deaths_from_any_cause`, `deaths_counted_among`,
+  `participants_with_serious_events`, and `serious_events_counted_among`. Give
+  each count together with its "counted among" number. A count that is `null`
+  was not reported: it is not zero. One participant can be in more than one
+  group, for example after a switch to the other treatment, so do not add the
+  groups. The tool does not return single event types or events that are not
+  serious.
 - `enrollment_type` is `ACTUAL`, `ESTIMATED`, or `null`. Say "planned" for an
   estimated number.
 - `allocation`, `intervention_model`, and `masking` give the study design, for
@@ -214,7 +222,8 @@ identifier of a person.
 - A registration is not a result. The status of a trial, also `COMPLETED`, does
   not tell whether results exist. Check `has_results` in `get_trial_details`
   (search items do not have it). `true` means only that results data exist in
-  the registry. The tool does not return them. A journal article with the
+  the registry. The tool returns only the counts of deaths and of participants
+  with serious adverse events, in `adverse_events`. A journal article with the
   results is a separate record: look for it in `references` of
   `get_trial_details`, and search `pubmed` for the NCT ID.
 - A registry entry is not evidence that a treatment works. Do not write that a
