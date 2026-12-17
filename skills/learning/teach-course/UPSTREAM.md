@@ -4,7 +4,7 @@ This skill is copied from the `teach` skill by Matt Pocock.
 
 - Repository: <https://github.com/mattpocock/skills>
 - Source path: `skills/productivity/teach/SKILL.md`
-- Commit: `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf` (2026-12-13)
+- Commit: `0cf239c83ccd814b53e8d526dd7bef0e9a49aca3` (2026-12-16)
 - License: MIT. The upstream license text is in `LICENSE` in this directory.
   It is copied from `LICENSE` at the root of the upstream repository. The
   upstream skill directory has no license file.

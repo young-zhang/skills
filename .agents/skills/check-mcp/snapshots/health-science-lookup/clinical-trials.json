@@ -547,6 +547,18 @@
                       "default": null,
                       "description": "Deaths and serious adverse events in each group. Null if the record has no such results."
                     },
+                    "allocation": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "How participants were assigned to study groups. Values: RANDOMIZED, NON_RANDOMIZED, NA (not applicable). Null when the record doesn't state it, as for observational studies"
+                    },
                     "arms": {
                       "anyOf": [
                         {
@@ -640,6 +652,72 @@
                       "default": null,
                       "description": "Brief title - shorter, more accessible version of the study title"
                     },
+                    "central_contacts": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "How to reach a contact listed on a trial's record.",
+                            "properties": {
+                              "email": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Contact's email address, null when the record doesn't list one"
+                              },
+                              "name": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Contact's name, null when the record doesn't list one"
+                              },
+                              "phone": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Contact's phone number as the record gives it, null when the record doesn't list one"
+                              },
+                              "phone_ext": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Phone extension, null when the record doesn't list one"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Contacts for the whole study whose phone or email the record lists"
+                    },
                     "collaborators": {
                       "anyOf": [
                         {
@@ -717,6 +795,18 @@
                       ],
                       "default": null,
                       "description": "Target or actual number of participants to enroll in the study"
+                    },
+                    "enrollment_type": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Whether the enrollment number is actual or an estimate. Values: ACTUAL, ESTIMATED"
                     },
                     "has_results": {
                       "anyOf": [
@@ -811,6 +901,18 @@
                       "default": null,
                       "description": "Description and other names of each intervention"
                     },
+                    "intervention_model": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "How study groups receive the interventions (e.g., SINGLE_GROUP, PARALLEL, CROSSOVER, SEQUENTIAL). Null when the record doesn't state it, as for observational studies"
+                    },
                     "interventions": {
                       "anyOf": [
                         {
@@ -843,6 +945,72 @@
                                 ],
                                 "default": null,
                                 "description": "City where the facility is located (e.g., 'Rochester', 'Baltimore')"
+                              },
+                              "contact_details": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "description": "How to reach a contact listed on a trial's record.",
+                                      "properties": {
+                                        "email": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null,
+                                          "description": "Contact's email address, null when the record doesn't list one"
+                                        },
+                                        "name": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null,
+                                          "description": "Contact's name, null when the record doesn't list one"
+                                        },
+                                        "phone": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null,
+                                          "description": "Contact's phone number as the record gives it, null when the record doesn't list one"
+                                        },
+                                        "phone_ext": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null,
+                                          "description": "Phone extension, null when the record doesn't list one"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Site contacts whose phone or email the record lists. Null when it lists neither for this site, or when more than 50 of the trial's sites list one, so check central_contacts or the record at url"
                               },
                               "contacts": {
                                 "anyOf": [
@@ -931,6 +1099,18 @@
                       "default": null,
                       "description": "List of clinical sites where the study is being conducted"
                     },
+                    "masking": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "How many of four roles (participant, care provider, investigator, outcomes assessor) are blinded to the assigned treatment. Values: NONE (open label), SINGLE, DOUBLE, TRIPLE, QUADRUPLE. Null when the record doesn't state it, as for observational studies"
+                    },
                     "maximum_age": {
                       "anyOf": [
                         {
@@ -941,7 +1121,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "Maximum age requirement for eligibility (e.g., '75 Years', 'N/A' for no limit)"
+                      "description": "Maximum age requirement for eligibility (e.g., '75 Years'), null if the record doesn't list one"
                     },
                     "minimum_age": {
                       "anyOf": [
@@ -953,11 +1133,23 @@
                         }
                       ],
                       "default": null,
-                      "description": "Minimum age requirement for eligibility (e.g., '18 Years', '6 Months')"
+                      "description": "Minimum age requirement for eligibility (e.g., '18 Years', '6 Months'), null if the record doesn't list one"
                     },
                     "nct_id": {
                       "description": "NCT identifier - unique ClinicalTrials.gov ID (e.g., 'NCT04567890')",
                       "type": "string"
+                    },
+                    "note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Says which site contact details or references this reply leaves out, and warns about any articles it lists. Null when none of these applies"
                     },
                     "other_outcomes": {
                       "anyOf": [
@@ -1118,6 +1310,102 @@
                       "default": null,
                       "description": "List of primary outcome measures - the main endpoints the study is designed to evaluate"
                     },
+                    "references": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "description": "An article listed on a trial's record.",
+                            "properties": {
+                              "citation": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Citation of the article as the record gives it, null when the record doesn't list one"
+                              },
+                              "pmid": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "PubMed ID of the article, null when the record doesn't list one"
+                              },
+                              "retractions": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "description": "A retraction listed on a trial's record for one of its articles.",
+                                      "properties": {
+                                        "pmid": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null,
+                                          "description": "PubMed ID given for the retraction, null when the record doesn't list one"
+                                        },
+                                        "source": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "default": null,
+                                          "description": "Source given for the retraction, null when the record doesn't list one"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "Retractions the record lists for this article, null when it doesn't list any. An article with null here may still have been retracted, so check PubMed"
+                              },
+                              "type": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "default": null,
+                                "description": "How the article relates to the trial (e.g., BACKGROUND, DERIVED), null when the record doesn't list one"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Up to 50 articles listed on the record. It may not list every article about the trial, and a listed article may since have been retracted, so check PubMed for a full list or a retraction"
+                    },
                     "secondary_outcomes": {
                       "anyOf": [
                         {
@@ -1232,6 +1520,18 @@
                       "default": null,
                       "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
                     },
+                    "status_verified_date": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "When whoever registered the study last confirmed its record, usually as YYYY-MM. An old date means the trial's status field may be out of date"
+                    },
                     "study_type": {
                       "anyOf": [
                         {
@@ -1314,7 +1614,7 @@
           "readOnlyHint": true,
           "title": "Search by Eligibility Criteria"
         },
-        "description": "Find clinical trials matching specific patient eligibility criteria. Use this for patient-trial matching and finding trials a specific patient might qualify for.\n\nDEFAULT STATUS: Only searches RECRUITING trials. To include completed, upcoming, or all trials, explicitly set the status parameter.\n\nWHEN TO USE:\n- Patient matching: 'Find trials for a 65-year-old female with diabetes'\n- Specific criteria: 'Trials requiring HbA1c > 8%' or 'BRCA positive trials'\n- Age-restricted searches: 'Pediatric cancer trials' or 'Trials for elderly patients'\n- Finding trials by inclusion/exclusion criteria\n\nUSE search_trials FOR:\n- General disease/condition searches\n- When patient demographics don't matter\n\nELIGIBILITY KEYWORDS TIPS:\n- Use medical abbreviations: 'ECOG', 'HbA1c', 'BMI', 'eGFR'\n- Search criteria text: 'prior chemotherapy', 'treatment naive'\n- Biomarkers: 'BRCA mutation', 'HER2 positive', 'PD-L1'\n- Lab values: 'creatinine', 'ALT', 'bilirubin'\n\n- ICD-10 codes indicate specific subtypes (E10.x=Type 1, E11.x=Type 2, etc.)\n- Disease subtypes matter: Type 1 vs Type 2 diabetes, HER2+ vs HER2- cancer, etc.\nEXAMPLES:\n- '65yo diabetic patient' -> condition='diabetes', min_age='18 Years', max_age='70 Years'\n- 'Breast cancer with BRCA' -> condition='breast cancer', eligibility_keywords='BRCA'\n- 'Recruiting trials for men with prostate cancer' -> condition='prostate cancer', sex='MALE'",
+        "description": "Find clinical trials matching specific patient eligibility criteria. Use this for patient-trial matching and finding trials a specific patient might qualify for.\n\nDEFAULT STATUS: Only searches RECRUITING trials. To include completed, upcoming, or all trials, explicitly set the status parameter.\n\nWHEN TO USE:\n- Patient matching: 'Find trials for a 65-year-old female with diabetes'\n- Specific criteria: 'Trials requiring HbA1c > 8%' or 'BRCA positive trials'\n- Age-restricted searches: 'Pediatric cancer trials' or 'Trials for elderly patients'\n- Finding trials by inclusion/exclusion criteria\n\nUSE search_trials FOR:\n- General disease/condition searches\n- When patient demographics don't matter\n\nELIGIBILITY KEYWORDS TIPS:\n- Use medical abbreviations: 'ECOG', 'HbA1c', 'BMI', 'eGFR'\n- Search criteria text: 'prior chemotherapy', 'treatment naive'\n- Biomarkers: 'BRCA mutation', 'HER2 positive', 'PD-L1'\n- Lab values: 'creatinine', 'ALT', 'bilirubin'\n\n- ICD-10 codes indicate specific subtypes (E10.x=Type 1, E11.x=Type 2, etc.)\n- Disease subtypes matter: Type 1 vs Type 2 diabetes, HER2+ vs HER2- cancer, etc.\nEXAMPLES:\n- '65yo diabetic patient' -> condition='diabetes', min_age='65 Years', max_age='65 Years'\n- 'Pediatric cancer trials' -> condition='cancer', min_age='17 Years'. This keeps trials whose minimum age is 17 or under, or isn't listed, so some adult trials appear. Check ages with get_trial_details.\n- 'Trials for elderly patients' -> max_age='65 Years'. This includes general adult trials that accept age 65. Check ages with get_trial_details.\n- 'Breast cancer with BRCA' -> condition='breast cancer', eligibility_keywords='BRCA'\n- 'Recruiting trials for men with prostate cancer' -> condition='prostate cancer', sex='MALE'",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -1340,7 +1640,7 @@
                 }
               ],
               "default": null,
-              "description": "Keywords to search in inclusion/exclusion criteria text. Examples: 'HbA1c > 8', 'BRCA mutation', 'ECOG 0-1', 'treatment naive', 'prior chemotherapy'. Searches the full eligibility criteria text for these terms."
+              "description": "Keywords to search in inclusion/exclusion criteria text. Examples: 'HbA1c > 8', 'BRCA mutation', 'ECOG 0-1', 'treatment naive', 'prior chemotherapy'. Searches the eligibility criteria text, plus titles, summaries and similar fields. A match can be an exclusion criterion, so check the trial's criteria with get_trial_details."
             },
             "max_age": {
               "anyOf": [
@@ -1352,7 +1652,7 @@
                 }
               ],
               "default": null,
-              "description": "Patient's age (upper bound for matching). Format: 'X Years' or 'X Months'. Examples: '75 Years', '12 Years'. Finds trials where the trial's MaximumAge requirement is at or above this value, meaning the patient meets the maximum age requirement."
+              "description": "Drops trials whose maximum age is below this value. Keeps trials that don't list a maximum age. If max_age is above min_age, a trial must accept every age between them. Format: 'X Years' or 'X Months'. Examples: '65 Years', '6 Months'."
             },
             "min_age": {
               "anyOf": [
@@ -1364,7 +1664,7 @@
                 }
               ],
               "default": null,
-              "description": "Patient's age (lower bound for matching). Format: 'X Years' or 'X Months'. Examples: '18 Years', '65 Years', '6 Months'. Finds trials where the trial's MinimumAge requirement is at or below this value, meaning the patient meets the minimum age requirement."
+              "description": "Drops trials whose minimum age is above this value. Keeps trials that don't list a minimum age. For one patient, pass their age as both min_age and max_age. Format: 'X Years' or 'X Months'. Examples: '65 Years', '6 Months'."
             },
             "page_size": {
               "default": 10,
@@ -1581,6 +1881,18 @@
                     ],
                     "default": null,
                     "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                  },
+                  "status_verified_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "When whoever registered the study last confirmed its record, usually as YYYY-MM. An old date means the trial's status field may be out of date"
                   },
                   "study_type": {
                     "anyOf": [
@@ -1910,6 +2222,18 @@
                     ],
                     "default": null,
                     "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                  },
+                  "status_verified_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "When whoever registered the study last confirmed its record, usually as YYYY-MM. An old date means the trial's status field may be out of date"
                   },
                   "study_type": {
                     "anyOf": [
@@ -2250,7 +2574,7 @@
                 }
               ],
               "default": null,
-              "description": "Advanced query using Essie expression syntax. Only use when basic parameters are insufficient. Syntax: AREA[FieldName]value or AREA[FieldName]RANGE[min,max]. Examples:\n- Date filter: 'AREA[StartDate]RANGE[2023-01-01,MAX]' (trials started after Jan 2023)\n- Enrollment: 'AREA[EnrollmentCount]RANGE[100,MAX]' (100+ participants)\n- List size: 'AREA[Phase:size]2' (trials with exactly 2 phases)\n- Geo proximity: Use filter.geo parameter instead for distance-based searches"
+              "description": "Advanced query using Essie expression syntax. Only use when basic parameters are insufficient. Syntax: AREA[FieldName]value or AREA[FieldName]RANGE[min,max]. Examples:\n- Date filter: 'AREA[StartDate]RANGE[2023-01-01,MAX]' (trials started after Jan 2023)\n- Enrollment: 'AREA[EnrollmentCount]RANGE[100,MAX]' (100+ participants)\n- List size: 'AREA[Phase:size]2' (trials with exactly 2 phases)"
             },
             "condition": {
               "anyOf": [
@@ -2547,6 +2871,18 @@
                     ],
                     "default": null,
                     "description": "Overall recruitment status. Values: NOT_YET_RECRUITING, RECRUITING, ENROLLING_BY_INVITATION, ACTIVE_NOT_RECRUITING, COMPLETED, SUSPENDED, TERMINATED, WITHDRAWN"
+                  },
+                  "status_verified_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "When whoever registered the study last confirmed its record, usually as YYYY-MM. An old date means the trial's status field may be out of date"
                   },
                   "study_type": {
                     "anyOf": [

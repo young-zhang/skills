@@ -1,12 +1,13 @@
 # Clinical Trials (`clinical-trials`)
 
-This server gives access to the study records of ClinicalTrials.gov, the
-trial registry of the U.S. National Library of Medicine. Anthropic operates the
-MCP server. A record is what the sponsor or investigator reported. The server
-has no trial results data, no last-update date, no drug approvals, and no
-trial registries other than ClinicalTrials.gov (for example EU CTIS or ISRCTN
-trials that are not also on ClinicalTrials.gov). Tell the user when the
-answer needs such data.
+This server gives access to the study records of ClinicalTrials.gov, the trial
+registry of the U.S. National Library of Medicine. Anthropic operates the MCP
+server. A record is what the sponsor or investigator reported. The only results
+data that the server has are the counts of deaths and of participants with
+serious adverse events. It has no outcome results, no last-update date, no drug
+approvals, and no trial registries other than ClinicalTrials.gov (for example EU
+CTIS or ISRCTN trials that are not also on ClinicalTrials.gov). Tell the user
+when the answer needs such data.
 
 ## Tools
 
@@ -17,7 +18,7 @@ answer needs such data.
 | `search_by_sponsor` | Which trials a company or institution sponsors |
 | `search_investigators` | Which investigators and sites run trials in an area |
 | `analyze_endpoints` | Which outcome measures one trial or a set of trials lists |
-| `search_by_eligibility` | Which recruiting trials accept a given age, sex, and condition |
+| `search_by_eligibility` | Which recruiting trials match a condition and do not exclude a given age and sex |
 
 Arguments of type string use `--arg`. Numbers, booleans, and lists use
 `--json-arg`.
@@ -47,10 +48,10 @@ Result fields: `count` (items on this page), `total` (a number only when
 page), and `items`. Each item has `nct_id`, `title`, `status`, `phase` (a list,
 or `null` for studies without a phase), `conditions`, `interventions`,
 `sponsor`, `enrollment`, `start_date`, `primary_completion_date`,
-`locations_count`, and `study_type`. Dates can have only year and month (for
-example `2027-06`). An item has no results flag, no last-update date, and no
-eligibility text. `get_trial_details` has the results flag and the eligibility
-text. No tool returns the last-update date.
+`locations_count`, `study_type`, and `status_verified_date`. Dates can have only
+year and month (for example `2027-06`). An item has no results flag, no
+last-update date, and no eligibility text. `get_trial_details` has the results
+flag and the eligibility text. No tool returns the last-update date.
 
 Essie queries: `AREA[StartDate]RANGE[2025-01-01,MAX]` and
 `AREA[LastUpdatePostDate]RANGE[2026-01-01,MAX]` both work as filters, and
@@ -76,17 +77,45 @@ python scripts/hsl.py call clinical-trials get_trial_details --arg nct_id=NCT021
 Result: `found` and `trial`. `trial` has `nct_id`, `title`, `brief_title`,
 `acronym`, `status`, `why_stopped`, `phase`, `study_type`, `conditions`,
 `interventions`, `intervention_details`, `arms`, `sponsor`, `collaborators`,
-`enrollment`, `start_date`, `primary_completion_date`, `completion_date`,
-`brief_summary`, `detailed_description`, `eligibility_criteria` (free text),
-`minimum_age`, `maximum_age`, `sex`, `healthy_volunteers`, `primary_outcomes`,
-`secondary_outcomes`, `other_outcomes`, `adverse_events`, `locations`, `url`,
-and `has_results`.
+`enrollment`, `enrollment_type`, `allocation`, `intervention_model`, `masking`,
+`start_date`, `primary_completion_date`, `completion_date`,
+`status_verified_date`, `brief_summary`, `detailed_description`,
+`eligibility_criteria` (free text), `minimum_age`, `maximum_age`, `sex`,
+`healthy_volunteers`, `primary_outcomes`, `secondary_outcomes`,
+`other_outcomes`, `adverse_events`, `locations`, `central_contacts`,
+`references`, `note`, `url`, and `has_results`.
 
 - `has_results` is `true` when the registry holds a results record. The tool
-  does not return the results values (effect sizes, counts, p-values). Send the
-  user to `url` for them.
-- `adverse_events` has only a time frame and a description. It has no event
-  counts.
+  does not return the outcome results (effect sizes, p-values). Send the user to
+  `url` for them.
+- `adverse_events` is `null` when the record has no such results. Else it has
+  `time_frame`, `description`, `deaths_comment`, and `groups`. Each group has
+  `title`, `description`, `deaths_from_any_cause`, `deaths_counted_among`,
+  `participants_with_serious_events`, and `serious_events_counted_among`. Give
+  each count together with its "counted among" number and the `time_frame`, and
+  give each limit from `description`, for example when it leaves out some
+  events. A count that is `null` was not reported: it is not zero. One
+  participant can be in more than one group, for example after a switch to the
+  other treatment, so do not add the groups. The tool does not return single
+  event types or events that are not serious.
+- `enrollment_type` is `ACTUAL`, `ESTIMATED`, or `null`. Say "planned" for an
+  estimated number.
+- `allocation`, `intervention_model`, and `masking` give the study design, for
+  example `RANDOMIZED`, `PARALLEL`, and `DOUBLE`. They are `null` when the
+  record does not state them, as for an observational study. `masking` `NONE`
+  means open label.
+- `minimum_age` or `maximum_age` is `null` when the record lists no such limit.
+- `central_contacts` has the contacts for the whole study: `name`, `phone`,
+  `phone_ext`, and `email`. Each site in `locations` has the same fields in
+  `contact_details`. It is `null` when the record lists no phone and no email
+  for the site, and for every site when more than 50 sites list one. Then use
+  `central_contacts` or `url`.
+- `references` has at most 50 articles of the record, each with `pmid`, `type`
+  (for example `RESULT`, `DERIVED`, or `BACKGROUND`), `citation`, and
+  `retractions`. The list can be incomplete. `retractions` `null` does not prove
+  that an article was not retracted. Check the article in `pubmed`.
+- `note` says which site contacts or articles the answer leaves out, and gives a
+  warning about the articles. It is `null` when there is nothing to say.
 - An NCT ID that has the right form but no record fails with exit 1
   ("Resource not found in upstream API"). A wrong form (for example `garbage`)
   fails with exit 1 ("nct_id must be 'NCT' followed by 8 digits").
@@ -162,16 +191,23 @@ a small `page_size`.
 
 ## `search_by_eligibility`
 
-Finds recruiting trials whose age and sex fields accept a given profile.
+Finds recruiting trials whose age and sex fields do not exclude a given profile.
 
 | Argument | Type | Meaning |
 | -------- | ---- | ------- |
 | `condition` | `--arg` | Condition. |
-| `eligibility_keywords` | `--arg` | Words to find in the criteria text. |
-| `min_age`, `max_age` | `--arg` | Text such as `45 Years` or `6 Months`. Other text fails (exit 1). |
+| `eligibility_keywords` | `--arg` | Words to find in the criteria text, the title, the summary, and similar fields. |
+| `min_age`, `max_age` | `--arg` | Text such as `45 Years` or `6 Months`. Other text fails (exit 1). See below. |
 | `sex` | `--arg` | `ALL`, `MALE`, or `FEMALE`. |
 | `status` | as in `search_trials` | The tool description says the default is `RECRUITING` only. |
 | `page_size`, `page_token` | as in `search_trials` | Paging. There is no `count_total`, and `total` is `null`. |
+
+`min_age` drops trials whose minimum age is above it. `max_age` drops trials
+whose maximum age is below it. For one person, give the same age in both. With a
+range, a trial must accept every age in the range. A trial that lists no minimum
+age passes `min_age`, and a trial that lists no maximum age passes `max_age`.
+With only one of the two arguments, the results also have trials for other age
+groups: `min_age` `17 Years` alone also returns trials that accept adults.
 
 ```sh
 python scripts/hsl.py call clinical-trials search_by_eligibility --arg condition="type 2 diabetes" --arg min_age="45 Years" --arg max_age="45 Years" --arg sex=FEMALE --json-arg page_size=10
@@ -184,17 +220,21 @@ identifier of a person.
 
 ## Read the results
 
-- A registration is not a result. The status of a trial, also `COMPLETED`,
-  does not tell whether results exist. Check `has_results` in
-  `get_trial_details` (search items do not have it). `true` means only that
-  results data exist in the registry. The tool does not return them. A journal
-  article with the results is a separate record: search `pubmed` for the NCT
-  ID.
+- A registration is not a result. The status of a trial, also `COMPLETED`, does
+  not tell whether results exist. Check `has_results` in `get_trial_details`
+  (search items do not have it). `true` means only that results data exist in
+  the registry. The tool returns only the counts of deaths and of participants
+  with serious adverse events, in `adverse_events`. A journal article with the
+  results is a separate record: look for it in `references` of
+  `get_trial_details`, and search `pubmed` for the NCT ID.
 - A registry entry is not evidence that a treatment works. Do not write that a
   drug "was shown to" help because a trial exists.
-- A record is what the sponsor reported. No tool returns the last update date.
-  A trial can be out of date. Say this when status matters. To find recently
-  updated records, filter with `AREA[LastUpdatePostDate]RANGE[...]`.
+- A record is what the sponsor reported. No tool returns the last update date. A
+  trial can be out of date. `status_verified_date` tells when the record was
+  last confirmed, usually as a year and a month. It can be `null`. When status
+  matters, give this date, and say that the status can be out of date when the
+  date is old. To find recently updated records, filter with
+  `AREA[LastUpdatePostDate]RANGE[...]`.
 - Only some statuses can enroll a person. `RECRUITING` is open.
   `NOT_YET_RECRUITING` has not started to recruit, and it is possible that it
   never starts. `ENROLLING_BY_INVITATION` is closed to the public.
@@ -203,13 +243,17 @@ identifier of a person.
   has not been confirmed for a long time (the server does not define it). 119
   of 1000 asthma trials had it. Do not offer such a trial as open.
   `search_trials` has no default status filter, so set `status` when the user
-  wants a trial to join. `locations_count` and `locations` do not say whether a
-  site near the user is open.
+  wants a trial to join. A trial that is `RECRUITING` can have sites that are
+  not open. When the user asks for a site, read the `status` of each site in
+  `locations` of `get_trial_details`. It can be `null`. `locations_count` counts
+  all sites, open or not.
 - A search by eligibility returns candidates. The criteria are free text that a
   person and the study team must check. The keyword match is loose: the keywords
-  `HER2 positive` returned a HER2-negative trial. Never tell a user that a
-  patient is eligible. Say that the trial may fit and that the study team
-  decides. Show `nct_id` and `url` so that the user can contact the team.
+  `HER2 positive` returned a HER2-negative trial. The match can also be in an
+  exclusion criterion. Read `eligibility_criteria` in `get_trial_details`. Never
+  tell a user that a patient is eligible. Say that the trial may fit and that
+  the study team decides. Show `nct_id` and `url`, and the contacts from
+  `get_trial_details`, so that the user can contact the team.
 - `total` is a count only with `count_total=true`. It is `null` otherwise. A
   `null` is not zero. `count` is the size of the page only.
 - Page forward with `next_page_token` as `page_token`, and repeat the other
