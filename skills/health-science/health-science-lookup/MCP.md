@@ -61,7 +61,7 @@ Edit only these lines: the client protocol version, and the heading and the
 ## clinical-trials
 
 - URL: `https://hcls.mcp.claude.com/clinical_trials/mcp`
-- Recorded: 2026-12-13
+- Recorded: 2026-12-16
 - Server: `clinical_trials`, version `3.2.0`
 - Answer to `initialize` with `2025-06-18`: `2025-06-18`
 - Answer to `initialize` with `2026-07-28`: `2025-11-25`
@@ -70,11 +70,11 @@ Edit only these lines: the client protocol version, and the heading and the
 - Instructions: SHA-256 `5586fe03870b`
 - Tools: 6
   - `analyze_endpoints`: SHA-256 `f1bbd57c1c18`
-  - `get_trial_details`: SHA-256 `ffff8a7e2e5d`
-  - `search_by_eligibility`: SHA-256 `066d96854f9d`
-  - `search_by_sponsor`: SHA-256 `a514829b515b`
+  - `get_trial_details`: SHA-256 `a5b20f72bf71`
+  - `search_by_eligibility`: SHA-256 `b8d7966fbc88`
+  - `search_by_sponsor`: SHA-256 `7f98306410d2`
   - `search_investigators`: SHA-256 `5197f6b46174`
-  - `search_trials`: SHA-256 `0740db897ba4`
+  - `search_trials`: SHA-256 `72223d31b141`
 
 ## pubmed
 
@@ -155,14 +155,15 @@ Edit only these lines: the client protocol version, and the heading and the
 ## arca
 
 - URL: `https://app.arca.inc/api/public/mcp`
-- Recorded: 2026-12-13
+- Recorded: 2026-12-16
 - Server: `arca-life-sciences`, version `0.1.0`
 - Answer to `initialize` with `2025-06-18`: `2025-06-18`
 - Answer to `initialize` with `2026-07-28`: `2025-11-25`
 - Answer to `server/discover` with `2026-07-28`: the versions `2026-07-28`
-- Instructions: SHA-256 `0d4ce5efb042`
-- Tools: 4
-  - `fetch_source_record`: SHA-256 `97b45c037114`
-  - `list_datasets`: SHA-256 `875af4b7aa19`
-  - `search_medical`: SHA-256 `a05f7eceee7a`
-  - `search_papers`: SHA-256 `e896f9c7578e`
+- Instructions: SHA-256 `5ec23bf9c1df`
+- Tools: 5
+  - `fetch_source_record`: SHA-256 `ca435c2c836e`
+  - `list_datasets`: SHA-256 `6dd8e4d936b7`
+  - `search_medical`: SHA-256 `ed58773fc37c`
+  - `search_papers`: SHA-256 `ad586a8bcb4a`
+  - `send_feedback`: SHA-256 `1d3ffdde8e24`
