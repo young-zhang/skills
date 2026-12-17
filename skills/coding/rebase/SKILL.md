@@ -107,33 +107,35 @@ side did.
   belong to the branch, ask.
 - **Changes on both sides.** For the files that both sides changed, read the
   base side: `git log -p <merge-base>..<base> -- <file>`.
-- **Commits that the base already has.** Git replays each commit and drops
-  one that becomes empty because the base has its change. A squash merge is
-  harder: the base then has one commit that holds the changes of several
-  branch commits, and those commits can conflict. You can leave them out with
-  `git rebase --onto <base> <last such commit>`, but only when both of these
-  are true:
-  - They are the oldest commits of the branch, with no merge commit, so the
-    command leaves out nothing else. This command shows what it leaves out:
-    `git log --oneline <merge-base>..<last such commit>`.
-  - The tip of the base still has each of their changes. Read the commits one
-    at a time. The base can have reverted the squash merge.
+- **Commits that the base already has.** Git replays each commit and drops one
+  that becomes empty because the base has its change. A squash merge is harder:
+  the base then has one commit that holds the changes of several branch commits,
+  and those commits can conflict.
 
-  If the whole branch was squash-merged, there is nothing to replay. This is the
-  case when both of these are true:
+  First find out if the whole branch was squash-merged. This is the case when
+  both of these are true:
   - The tree of the base tip is equal to the tree of the branch tip:
     `git rev-parse "<base>^{tree}" "<old-tip>^{tree}"` prints the same SHA two
     times.
   - The base tip has one parent, which is the merge base:
     `git rev-parse "<base>^@"` prints only the SHA of the merge base.
 
-  The base then already holds every change of the branch. Say so in the report.
-  Save uncommitted changes (item 1 of step 4), and run
-  `git rebase --onto <base> <old-tip>` with the options of step 4. This moves
-  the branch to the base and replays nothing. If the command fails, follow item
-  5 of step 4. Confirm that `git rev-parse HEAD` prints the SHA of `<base>`.
-  Then skip step 5, because there is nothing to check: only restore the stash if
-  you made one (see "Restore the stash"). Then go to the report.
+  The base then already holds every change of the branch, and there is nothing
+  to replay. Say so in the report. Save uncommitted changes (item 1 of step 4),
+  and run `git rebase --onto <base> <old-tip>` with the options of step 4. This
+  moves the branch to the base and replays nothing. If the command fails, follow
+  item 5 of step 4. Confirm that `git rev-parse HEAD` prints the SHA of
+  `<base>`. Then skip step 5, because there is nothing to check: only restore
+  the stash if you made one (see "Restore the stash"). Then go to the report.
+
+  If one of the two is not true, you can leave out the commits that the squash
+  merge holds with `git rebase --onto <base> <last such commit>`, but only when
+  both of these are true:
+  - They are the oldest commits of the branch, with no merge commit, so the
+    command leaves out nothing else. This command shows what it leaves out:
+    `git log --oneline <merge-base>..<last such commit>`.
+  - The tip of the base still has each of their changes. Read the commits one at
+    a time. The base can have reverted the squash merge.
 - **Merge commits.** `git log --merges --oneline <base>..HEAD` lists them. A
   plain rebase removes merge commits. That is correct for a merge of the base
   into the branch, but first read the merge (`git show <merge>`): a change
