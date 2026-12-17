@@ -124,7 +124,8 @@ side did.
   - The tree of the base tip is equal to the tree of the branch tip:
     `git rev-parse "<base>^{tree}" "<old-tip>^{tree}"` prints the same SHA two
     times.
-  - The parent of the base tip (`git rev-parse "<base>^"`) is the merge base.
+  - The base tip has one parent, which is the merge base:
+    `git rev-parse "<base>^@"` prints only the SHA of the merge base.
 
   The base then already holds every change of the branch. Say so in the report.
   Save uncommitted changes (item 1 of step 4), and run
@@ -243,9 +244,9 @@ Before item 1, compare the file tree of the new tip with the tree of the old
 tip: `git rev-parse "HEAD^{tree}"` and `git rev-parse "<old-tip>^{tree}"`. If
 they are equal, do not run the build, the tests, or the linters, and go to
 item 3. The reason is that the files are the same as in the old tip. If no check
-runs later, write in the report "checks not run: the tree <SHA> is the same as
-the old tip's", and give the result of the last check run on the old tip if you
-know it. Run the checks only when the trees differ.
+ran because the trees are equal, write in the report "checks not run: the
+tree <SHA> is the same as the old tip's", and give the result of the last check
+run on the old tip if you know it. Run the checks only when the trees differ.
 
 1. Find the checks of the repository: its instruction files (`AGENTS.md`,
    `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`), `Makefile`, `package.json`,
@@ -267,8 +268,9 @@ know it. Run the checks only when the trees differ.
    that you know: a resolved conflict, a dropped commit, or a fix. A commit
    that is missing with no record, or a difference with no reason, is a
    change that the rebase lost or added. Correct it.
-4. If you changed a file after the comparison of the trees or after the last run
-   of the checks, go back to item 1.
+4. Compare the tree of `HEAD` with the tree of the old tip and, if you ran item
+   1, with the tree at the start of your last pass through item 1. If it is
+   equal to neither of them, go back to item 1.
 5. If step 4 made a stash, restore it last (see "Restore the stash").
 
 ### Put a fix in its commit
