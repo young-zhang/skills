@@ -68,12 +68,16 @@ to test it, because the shim can show that prompt.
 Find the real Copilot CLI this way, without running any candidate:
 
 1. List the candidates:
-   - every `copilot` command on `PATH`: `type -a copilot` in a POSIX shell,
-     or `Get-Command copilot -All -CommandType Application` in PowerShell;
+   - every `copilot` command on `PATH`: `type -a copilot` in bash or zsh, or
+     `Get-Command copilot -All -CommandType Application` in PowerShell;
    - on macOS and Linux, `$HOME/.local/bin/copilot` and
      `/usr/local/bin/copilot`, where the official install script puts it;
-   - on Windows, `%LOCALAPPDATA%\GitHubCopilotCLI\copilot.exe`, where the
-     GitHub installer puts it.
+   - on Windows, `%LOCALAPPDATA%\GitHubCopilotCLI\copilot.exe`, where the GitHub
+     installer puts it;
+   - the copy that `gh copilot` downloads: `$XDG_DATA_HOME/gh/copilot/copilot`
+     if that variable is set, else `~/.local/share/gh/copilot/copilot`, or on
+     Windows `%LOCALAPPDATA%\GitHub CLI\copilot\copilot.exe`. On Windows, the
+     file name is `copilot.exe` in both cases.
 2. Resolve each symbolic link to its final target, for example with
    `readlink -f <path>`.
 3. Reject a candidate that is part of VS Code:
@@ -81,12 +85,14 @@ Find the real Copilot CLI this way, without running any candidate:
    - its target is at most 16 MiB and contains one of these strings:
      `VSCODE_COPILOT_RUST_SHIM_V1` (the native shim, about 1 MB),
      `vscode-copilot-launcher` (the shim launcher for WSL and Git Bash),
-     `copilotCLIShim` or `Windows GitHub Copilot CLI bootstrapper` (older
-     script shims of the Copilot extension). The native Copilot CLI program
-     is about 200 MB, so do not search a file over 16 MiB.
+     `copilotCLIShim`, `Windows GitHub Copilot CLI bootstrapper`, `copilot.ps1`,
+     or `copilot.bat` (older script shims of the Copilot extension, and the
+     wrapper scripts that start them). The native Copilot CLI program is about
+     200 MB, so do not search a file over 16 MiB.
 
-Copilot CLI is installed only when a candidate is left after step 3. In that
-case, create the home folder if it does not exist.
+Copilot CLI is installed only when a candidate is left after step 3, or when it
+is the harness that runs this skill. In that case, create the home folder if it
+does not exist.
 
 Remove from the selection each harness that is not installed, and do not
 create its home folder. Do not delete a home folder or a file in it. The later
@@ -185,15 +191,25 @@ tool in Plan mode. In Default mode, it has the tool only when the feature
 
 ## 8. Report
 
-For each harness, list the files that you created or changed. For each harness
-that step 2 removed from the selection, say that it is not installed, and give
-the path of the home folder that was not found. If the home folder exists but is
-empty or holds only the files of this skill, give its path and its files, and
-say that the user can delete the folder if the harness is not installed. If
-Copilot CLI is not installed and its home folder holds other files, say that VS
-Code can write them, and do not suggest that the user delete the folder. If step
-2 rejected `copilot` commands as part of VS Code, give their paths, and say that
-they are not Copilot CLI. Claude Code, Codex CLI, and Copilot CLI read their
-global instructions when a session starts, so tell the user to start a new
-session for them. Antigravity reads its rules again before each turn and needs
-no new session.
+For each harness, list the files that you created or changed.
+
+For each harness that step 2 removed from the selection, say that it is not
+installed, and give the path of its home folder and the state of the folder:
+
+- The folder does not exist: say so.
+- The folder is empty, or holds only the files of this skill with no text
+  outside the block: list its files, and say that the user can delete the folder
+  if the harness is not installed.
+- The folder of Copilot CLI holds anything else: say that VS Code uses the same
+  folder.
+
+If Copilot CLI is not installed and its `copilot-instructions.md` has the block,
+say that an earlier run wrote the block, that this run did not update it, and
+that Copilot in VS Code reads the file.
+
+If step 2 rejected `copilot` commands as part of VS Code, give their paths, and
+say that they are not Copilot CLI.
+
+Claude Code, Codex CLI, and Copilot CLI read their global instructions when a
+session starts, so tell the user to start a new session for them. Antigravity
+reads its rules again before each turn and needs no new session.

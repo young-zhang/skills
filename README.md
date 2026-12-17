@@ -120,7 +120,7 @@ installs the new version. The third command starts a new session that runs
 `/yz:update-global all`, which copies the new preferences file into the
 global instructions of each of the four harnesses that is installed: Claude
 Code, Codex CLI, Antigravity, and Copilot CLI. The skill skips every harness
-whose home folder does not exist. The default home folders are `~/.claude`,
+that is not installed. The default home folders are `~/.claude`,
 `~/.codex`, `~/.gemini`, and `~/.copilot`. To change only Claude Code, leave
 out `all`. Exit that session when the skill finishes, and start a new one,
 because Claude Code reads the global instructions only when a session
