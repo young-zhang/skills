@@ -18,7 +18,7 @@ when the answer needs such data.
 | `search_by_sponsor` | Which trials a company or institution sponsors |
 | `search_investigators` | Which investigators and sites run trials in an area |
 | `analyze_endpoints` | Which outcome measures one trial or a set of trials lists |
-| `search_by_eligibility` | Which recruiting trials accept a given age, sex, and condition |
+| `search_by_eligibility` | Which recruiting trials match a condition and do not exclude a given age and sex |
 
 Arguments of type string use `--arg`. Numbers, booleans, and lists use
 `--json-arg`.
@@ -92,11 +92,12 @@ Result: `found` and `trial`. `trial` has `nct_id`, `title`, `brief_title`,
   `time_frame`, `description`, `deaths_comment`, and `groups`. Each group has
   `title`, `description`, `deaths_from_any_cause`, `deaths_counted_among`,
   `participants_with_serious_events`, and `serious_events_counted_among`. Give
-  each count together with its "counted among" number. A count that is `null`
-  was not reported: it is not zero. One participant can be in more than one
-  group, for example after a switch to the other treatment, so do not add the
-  groups. The tool does not return single event types or events that are not
-  serious.
+  each count together with its "counted among" number and the `time_frame`, and
+  give each limit from `description`, for example when it leaves out some
+  events. A count that is `null` was not reported: it is not zero. One
+  participant can be in more than one group, for example after a switch to the
+  other treatment, so do not add the groups. The tool does not return single
+  event types or events that are not serious.
 - `enrollment_type` is `ACTUAL`, `ESTIMATED`, or `null`. Say "planned" for an
   estimated number.
 - `allocation`, `intervention_model`, and `masking` give the study design, for
