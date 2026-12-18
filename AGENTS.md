@@ -19,7 +19,6 @@ instructions apply to every agent and person that changes the repository.
 | `.agents/plugins/marketplace.json` | Codex CLI marketplace `young-zhang-skills`.                   |
 | `.antigravity-plugin/plugin.json`  | Antigravity plugin manifest.                                  |
 | `AGENTS.md`                        | These shared instructions.                                    |
-| `CLAUDE.md`                        | Imports `AGENTS.md` for Claude Code.                          |
 | `.agents/skills/<name>/SKILL.md`   | Repository-only skill. Not packaged.                          |
 | `.claude/skills/<name>/SKILL.md`   | Claude Code pointer to a repository-only skill.               |
 | `.env.example`                     | Template for `.env`: local upstream checkouts.                |
@@ -415,12 +414,10 @@ If Copilot CLI is installed, also run `copilot --plugin-dir . plugin list`.
 Copilot CLI has no validate command. The output must list `yz` with the
 version in the manifests under "External Plugins (via --plugin-dir)".
 
-`claude plugin validate .` reports a warning that `CLAUDE.md` at the plugin
-root is not loaded as plugin context. `agy plugin validate .` reports a
-warning that `AGENTS.md` is never loaded, because Antigravity plugins load
-rules only from `rules/`. Both warnings are expected. `AGENTS.md` and
-`CLAUDE.md` are for people and agents that work in this repository, not for
-plugin users.
+`agy plugin validate .` reports a warning that `AGENTS.md` is never loaded,
+because Antigravity plugins load rules only from `rules/`. The warning is
+expected. `AGENTS.md` is for people and agents that work in this repository,
+not for plugin users.
 
 If you changed a Python script of a skill, or a test, also run these targets.
 They need GNU Make and uv:

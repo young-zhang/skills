@@ -1,6 +1,6 @@
 # Local agent settings. The plugin manifests (.claude-plugin/, .codex-plugin/,
 # .agents/plugins/, .antigravity-plugin/) and the shared instructions
-# (AGENTS.md, CLAUDE.md) stay tracked.
+# (AGENTS.md) stay tracked.
 .claude/settings.local.json
 CLAUDE.local.md
 AGENTS.override.md
