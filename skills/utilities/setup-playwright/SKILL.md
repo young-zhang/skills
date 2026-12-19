@@ -132,9 +132,10 @@ claude mcp add -s user playwright -e "PLAYWRIGHT_MCP_EXTENSION_TOKEN=$env:PLAYWR
 In POSIX shells, use the reference command with the delivered token variable; do
 not paste a literal secret into an `INPUT=` assignment in a tool call.
 
-After registration, ask the user to restart Claude Code and to invoke this skill
-again for verification. This replaces the messages in "Steps for the user" in
-the reference. Those messages refer to a file name that the user does not have.
+After registration, do "Optional: block `browser_close`". Then ask the user to
+restart Claude Code and to invoke this skill again for verification. This
+replaces the messages in "Steps for the user" in the reference. Those messages
+refer to a file name that the user does not have.
 
 ### Codex
 
@@ -183,10 +184,10 @@ Adapt the reference as follows:
    matching token, and any required profile/executable variables. Emit a
    redacted summary only. A connected server status does not establish that the
    extension token works.
-7. Ask the user to restart the actual Codex client owning the MCP connection,
-   then invoke this skill again for verification. Restarting a separate CLI need
-   not refresh an IDE or desktop session. Stop until the restarted session
-   exposes the server's tools.
+7. Do "Optional: block `browser_close`". Then ask the user to restart the actual
+   Codex client owning the MCP connection, and to invoke this skill again for
+   verification. Restarting a separate CLI need not refresh an IDE or desktop
+   session. Stop until the restarted session exposes the server's tools.
 
 ## Add the option to an existing registration
 
@@ -225,8 +226,40 @@ in another scope, use the scope instructions of the client branch.
    the entry is the `[mcp_servers.playwright]` table in `config.toml`. Do not
    display these files: they hold the token.
 5. Check that the stored entry has the same command, arguments, and settings as
-   before, with `--close-tabs-on-disconnect` after `--extension`. Then ask for
-   the restart.
+   before, with `--close-tabs-on-disconnect` after `--extension`. Then do
+   "Optional: block `browser_close`", and ask for the restart.
+
+## Optional: block `browser_close`
+
+`browser_close` ends the connection. The next browser tool call then makes a new
+connection, with a new blank tab in a new tab group. The pages of the old group
+are closed, or without `--close-tabs-on-disconnect` they stay in a gray group.
+An agent does not need the tool: it closes an extra tab with `browser_tabs`, it
+keeps the last tab of the session open, and the connection ends with the
+session.
+
+Ask the user if the client must block the tool, also when the registration is
+already correct. If the user agrees, do this after the registration and before
+the restart:
+
+- Claude Code: add `mcp__playwright__browser_close` to the `permissions.deny`
+  list of the user settings file. The file is `~/.claude/settings.json`, or
+  `settings.json` in the directory that `CLAUDE_CONFIG_DIR` gives. Keep every
+  other key and every other rule. The file can hold secrets in `env`, so change
+  it with a command that displays nothing from the file, or ask the user to add
+  the rule with `/permissions`. The rule applies in a new session, also in the
+  `bypassPermissions` mode. The tool is then not in the tool list.
+- Codex: add `disabled_tools = ["browser_close"]` to the
+  `[mcp_servers.playwright]` table in `config.toml`, directly below the table
+  header, with a command that displays nothing from the file. First read
+  `disabled_tools` and `enabled_tools` from `codex mcp get playwright --json`.
+  If `disabled_tools` has a list, add `browser_close` to that list. If the tool
+  is in that list already, or `enabled_tools` has a list without the tool, the
+  tool is blocked: change nothing. Then check with
+  `codex mcp get playwright --json` that one of these two conditions is true.
+  `codex mcp add` replaces the table and removes both lists. Before a
+  registration replaces an entry, capture both lists, and put them back in the
+  table after the registration.
 
 ## Verification after restart
 
@@ -245,12 +278,13 @@ listing, and ask the user to confirm the tab is in their normal Chrome window
 and selected profile. An empty separate profile is a failure. Do not call
 `browser_close`, and do not close the last tab of the session: after either one,
 the next browser tool call opens a new tab group. On a new connection, leave the
-test tab open. It is the first tab of the session. If the registration has
-`--close-tabs-on-disconnect`, tell the user that the tab group of the session
-closes when this session ends, and that a group that stays is a failure in the
-reference's failure table. Report setup complete only after these checks pass;
-otherwise report configured and awaiting restart or browser verification.
-Approve no browser permission prompt on the user's behalf.
+test tab open. It is the first tab of the session. If the user asked for the
+block of `browser_close`, check that the session has no `browser_close` tool. If
+the registration has `--close-tabs-on-disconnect`, tell the user that the tab
+group of the session closes when this session ends, and that a group that stays
+is a failure in the reference's failure table. Report setup complete only after
+these checks pass; otherwise report configured and awaiting restart or browser
+verification. Approve no browser permission prompt on the user's behalf.
 
 Token rotation, connection timeouts, missing extensions, wrong profiles, and
 nonstandard Chrome paths follow the reference's failure table, using the

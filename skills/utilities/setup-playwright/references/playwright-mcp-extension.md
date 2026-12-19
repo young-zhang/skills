@@ -302,6 +302,20 @@ with a blank tab when no group is left. These results were observed:
   in a temporary `CODEX_HOME`. The new entry had the same token and the same
   profile variable.
 
+The setup skill can block the `browser_close` tool in the client. With the same
+versions, these results were observed:
+
+- Claude Code in the `bypassPermissions` mode, with
+  `mcp__playwright__browser_close` in `permissions.deny`: the session had the
+  other Playwright tools and did not have `browser_close`.
+- Codex CLI stored `disabled_tools = ["browser_close"]` in the
+  `[mcp_servers.playwright]` table and showed it in
+  `codex mcp get playwright --json`. A later `codex mcp add` for the same server
+  removed the setting.
+
+A Codex session with the setting was not checked for the tool. The Codex source
+code removes each tool in `disabled_tools` from the tools of the server.
+
 These items about the option were not run. Their descriptions come from the code
 of Playwright Extension 0.7.0:
 
