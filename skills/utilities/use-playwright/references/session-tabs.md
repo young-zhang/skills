@@ -114,10 +114,21 @@ more tab group.
   and to stop the process only if it does not exit. In the test, the server
   exited about 200 ms after its standard input closed.
 - Wait for the server process to exit, with a time limit. If the time limit
-  passes, stop the whole process tree of the server. `npx` starts the server as
-  a child process. On Windows, the test found a chain of four processes:
-  `cmd.exe`, `node.exe`, `cmd.exe`, and `node.exe`. A stop of only the first
-  process can leave the last one, and that one has the connection.
+  passes, stop the server process and the processes between the script and it.
+  `npx` starts the server as a child process. On Windows, the test found a chain
+  of four processes: `cmd.exe`, `node.exe`, `cmd.exe`, and `node.exe`. The last
+  one is the server. A stop of only the first process can leave the server, and
+  the server has the connection.
+- Do not stop the child processes of the server, for example with `taskkill /T`.
+  The server starts the Chrome program to open the connect page. If Chrome was
+  not open, that process becomes the browser of the user, and it is a child
+  process of the server.
+- A job must not take over a tab group that another connection left. The server
+  reads its options in this order: the file that `--config` gives, the
+  environment, and the command line. A later source overrides an earlier one.
+  For this reason, the job leaves out `--resume-session` and sets
+  `PLAYWRIGHT_MCP_RESUME_SESSION=false`, which also overrides `resumeSession` in
+  a configuration file.
 - If the process that started the server is killed, the standard input of the
   server closes, and the server exits. In the test, the server processes were
   gone within a few seconds, and the tab was closed.
@@ -129,10 +140,12 @@ more tab group.
 
 To check a job:
 
-1. Look at the tab groups in Chrome before the run.
+1. Ask the user to look at the tab groups in Chrome before the run. An agent
+   cannot see the tabs of another connection.
 2. Run the job one time.
-3. Check that Chrome has no new tab and no new gray tab group, and that no
-   server process of the job is left.
+3. Ask the user to check that Chrome has no new tab and no new gray tab group.
+   Check with the commands in "Find a leftover server" that no server process of
+   the job is left.
 
 ## Find a leftover server
 
@@ -144,8 +157,9 @@ it: the session loses its browser tools.
 A server whose list of parents has no client program can be a leftover. It can
 also be a server that the user started on purpose, for example a server with
 `--port`. Stop it only when you know which job started it and that the job is
-finished, or when the user confirms. With `--close-tabs-on-disconnect`, the tabs
-of the server close when it stops.
+finished, or when the user confirms. Stop only the server process, not its child
+processes: Chrome can be one of them. With `--close-tabs-on-disconnect`, the
+tabs of the server close when it stops.
 
 Windows, in PowerShell:
 
@@ -249,7 +263,9 @@ help text. They were not tested:
   restart of the service worker of the extension.
 - A `--resume-session` server when two free gray groups have the title.
 - The HTTP server, `--shared-browser-context`, and `playwright-cli`.
-- A stop of only the first process of a server.
+- A stop of only the first process of a server, and a server that starts Chrome
+  because Chrome is not open.
+- The order of the option sources, and `PLAYWRIGHT_MCP_RESUME_SESSION=false`.
 - A page with a `beforeunload` dialog.
 - A server on Linux or macOS.
 

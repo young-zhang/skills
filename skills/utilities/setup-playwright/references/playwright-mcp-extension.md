@@ -123,10 +123,10 @@ claude mcp get playwright
 If the command finds no server, go to step 5.
 
 The actions below remove the entry. If the user gave no new token, and the entry
-in the user config works and only lacks `--close-tabs-on-disconnect`, keep its
-values. In the same shell call, read the token and each `PLAYWRIGHT_MCP_`
-variable from the output before you remove the entry, and use them in step 5. Do
-not print them. A token from step 1 replaces the stored token.
+in the user config works and only lacks `--close-tabs-on-disconnect`, do not use
+the actions below. Use "Add the option to an existing registration" in
+`SKILL.md`. That section keeps the token, the other arguments, and the other
+settings of the entry.
 
 Read the `Scope` line and do the action for that scope:
 
@@ -198,15 +198,18 @@ Run these checks in the new session:
 1. Load `mcp__playwright__browser_navigate` and `mcp__playwright__browser_tabs`.
    If the tools are deferred, use ToolSearch. If they do not exist, run
    `claude mcp list` and use the failure table below.
-2. Call `mcp__playwright__browser_navigate` with `https://example.com`. The
-   result must show `Page URL: https://example.com/` and `Page Title: Example
-   Domain`.
+2. Call `mcp__playwright__browser_tabs` with `action: "list"`. If the list has a
+   page that is not blank, open a new tab with `action: "new"` for this test. A
+   navigation replaces the page in the current tab. Then call
+   `mcp__playwright__browser_navigate` with `https://example.com`. The result
+   must show `Page URL: https://example.com/` and `Page Title: Example Domain`.
 3. Call `mcp__playwright__browser_tabs` with `action: "list"`. The result must
    list the Example Domain tab.
 4. Ask the user to confirm that the Example Domain tab appears in their normal
    Chrome window, with their usual extensions and profile. An empty, separate
    Chrome window means that the setup failed.
-5. Leave the Example Domain tab open. Do not call
+5. Leave the Example Domain tab open. If you opened it as a new tab in step 2,
+   close only that tab with `action: "close"`. Do not call
    `mcp__playwright__browser_close`, and do not close the last tab of the
    session. After either one, the next browser tool call opens a new tab group.
    With `--close-tabs-on-disconnect`, the tab closes when the session ends.
@@ -216,16 +219,16 @@ prompt can appear at the first tool call. The user must approve it.
 
 ## Failures
 
-| Symptom                                              | Cause                                                                                                                                                        | Action                                                                                                                                             |
-|------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Playwright extension did not connect within 30s`    | The token does not match, the extension is disabled, the wrong profile opened, or the server has no token and the user did not allow the connection in time. | Check `chrome://extensions`. Run step 6. Copy the token again, then repeat steps 4 to 7.                                                           |
-| The connect page shows `Invalid token provided.`     | The token does not match the token in this extension installation.                                                                                           | Copy the token from the status page, then repeat steps 4 to 7.                                                                                     |
-| `Playwright Extension not found in ...`              | The extension is not in the selected profile, or Chrome uses a nonstandard directory.                                                                        | Install the extension in Default. For a nonstandard location, add `-e PLAYWRIGHT_MCP_EXECUTABLE_PATH=<path>` in step 5.                            |
-| `executable not found`                               | Chrome is not at a standard location.                                                                                                                        | Add `-e PLAYWRIGHT_MCP_EXECUTABLE_PATH=<path>` in step 5.                                                                                          |
-| A tab picker appears and the tool call waits         | The server process has no token.                                                                                                                             | Run step 6. Without a token, the user must allow the connection on the connect page before the connection timeout, which is 30 seconds by default. |
-| A separate Chrome window opens with an empty profile | The active server has no `--extension`.                                                                                                                      | Run `claude plugin list --json` and `claude mcp get playwright`. Repeat steps 3 to 7.                                                              |
-| The Playwright tools are not in the session          | The session started before the change, or the server failed to start.                                                                                        | Restart Claude Code. Run `claude mcp list`.                                                                                                        |
-| Blank tabs in gray tab groups stay after a session   | The server ran without `--close-tabs-on-disconnect`, or the user disconnected the session in the extension.                                                  | Wait some seconds. Run step 6. If the option is missing and the user wants it, repeat steps 4 to 7.                                                |
+| Symptom                                              | Cause                                                                                                                                                        | Action                                                                                                                                                |
+|------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Playwright extension did not connect within 30s`    | The token does not match, the extension is disabled, the wrong profile opened, or the server has no token and the user did not allow the connection in time. | Check `chrome://extensions`. Run step 6. Copy the token again, then repeat steps 4 to 7.                                                              |
+| The connect page shows `Invalid token provided.`     | The token does not match the token in this extension installation.                                                                                           | Copy the token from the status page, then repeat steps 4 to 7.                                                                                        |
+| `Playwright Extension not found in ...`              | The extension is not in the selected profile, or Chrome uses a nonstandard directory.                                                                        | Install the extension in Default. For a nonstandard location, add `-e PLAYWRIGHT_MCP_EXECUTABLE_PATH=<path>` in step 5.                               |
+| `executable not found`                               | Chrome is not at a standard location.                                                                                                                        | Add `-e PLAYWRIGHT_MCP_EXECUTABLE_PATH=<path>` in step 5.                                                                                             |
+| A tab picker appears and the tool call waits         | The server process has no token.                                                                                                                             | Run step 6. Without a token, the user must allow the connection on the connect page before the connection timeout, which is 30 seconds by default.    |
+| A separate Chrome window opens with an empty profile | The active server has no `--extension`.                                                                                                                      | Run `claude plugin list --json` and `claude mcp get playwright`. Repeat steps 3 to 7.                                                                 |
+| The Playwright tools are not in the session          | The session started before the change, or the server failed to start.                                                                                        | Restart Claude Code. Run `claude mcp list`.                                                                                                           |
+| Blank tabs in gray tab groups stay after a session   | The server ran without `--close-tabs-on-disconnect`, or the user disconnected the session in the extension.                                                  | Wait some seconds. Read the arguments of the entry with the command of step 6. If the option is missing and the user wants it, add it as step 4 says. |
 
 If the user clicks "Generate new token" on the status page, the stored token
 stops working. Copy the new token and repeat steps 4 to 7.

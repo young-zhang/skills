@@ -94,11 +94,19 @@ server.
    runs after an error. Close the MCP client, or close the standard input of the
    server. Then wait for the server process to exit, with a time limit. The tabs
    close when the server exits.
-4. If the server does not exit in the time limit, stop its whole process tree,
-   not only the first process. `npx` starts the server as a child process, and a
-   child process that stays keeps the connection and its tabs.
-5. After the first runs, check that no server process of the job is left, and
-   that Chrome has no tab of the job. The reference has the commands.
-6. Do not add `--resume-session`. With `--close-tabs-on-disconnect`, a run
-   leaves no tab group that the next run can take over. The reference describes
-   the case of a job that keeps its tabs between runs.
+4. If the server does not exit in the time limit, stop the server process
+   itself, and the `npx` and shell processes between the script and it. The
+   server is the `node` process that runs `@playwright/mcp`. A stop of only the
+   first process can leave the server, and the server keeps the connection and
+   its tabs. Do not stop the child processes of the server: if Chrome was not
+   open, the server started Chrome, and Chrome is then a child process of the
+   server.
+5. After the first runs, check with the commands in the reference that no server
+   process of the job is left. Ask the user to check that Chrome has no tab of
+   the job.
+6. Do not let a job take over a tab group. Leave out `--resume-session`, also
+   when the registration has it, and set `PLAYWRIGHT_MCP_RESUME_SESSION=false`
+   in the environment of the job. With `--close-tabs-on-disconnect`, a server
+   that takes over a gray tab group closes the tabs of that group when the run
+   ends. The reference describes the case of a job that keeps its tabs between
+   runs.

@@ -67,10 +67,22 @@ option closes, and ask the user to confirm:
 - It does not close a tab outside the group. To keep a page, the user moves its
   tab out of the group before the connection ends.
 
+A registration can also set the option, and the resume option, without an
+argument: through the variables `PLAYWRIGHT_MCP_CLOSE_TABS_ON_DISCONNECT` and
+`PLAYWRIGHT_MCP_RESUME_SESSION`, and through a configuration file that
+`--config` or `PLAYWRIGHT_MCP_CONFIG` gives. The server reads the file first,
+then the environment, then the arguments, and a later source overrides an
+earlier one. If a registration has one of these variables or a configuration
+file, its arguments alone do not show what the server does. Keep such a
+registration as it is, and do not apply the checks for the argument in this
+skill and in the reference to it. Tell the user which of these sources the
+registration has, without their values, and ask the user how to continue.
+
 If the user declines, leave `--close-tabs-on-disconnect` out of each command and
 each check in this skill and in the reference, and leave a registration that
 works as it is. A gray tab group that stays after a session is then the expected
-result, not a failure. Tell the user this.
+result, not a failure. Tell the user this. If the registration already has the
+argument, tell the user that the tabs still close, and ask before you remove it.
 
 ## Secret handling for both clients
 
@@ -158,10 +170,13 @@ Adapt the reference as follows:
    `@playwright/mcp@latest --extension --close-tabs-on-disconnect`. For an entry
    that works and only lacks `--close-tabs-on-disconnect`, use "Add the option
    to an existing registration". Remove an incorrect user entry with
-   `codex mcp remove playwright`. Treat only an explicit not-found result as
-   absence. Preserve unrelated configuration. If the installed CLI differs,
-   check `codex mcp add --help`; if unavailable, report the limitation rather
-   than configuring Claude instead.
+   `codex mcp remove playwright`. Before you remove an entry, read
+   `disabled_tools` and `enabled_tools` from the output of step 2.
+   `codex mcp add` replaces the `[mcp_servers.playwright]` table and removes
+   both lists, so put them back in the table after step 4. Treat only an
+   explicit not-found result as absence. Preserve unrelated configuration. If
+   the installed CLI differs, check `codex mcp add --help`; if unavailable,
+   report the limitation rather than configuring Claude instead.
 4. Register the server with the securely delivered token. On Windows:
 
    ```powershell
@@ -216,11 +231,12 @@ in another scope, use the scope instructions of the client branch.
      list the key names of the table with a command that prints no values.
 3. For a standard entry, run one process that reads the entry, removes it, and
    adds it again with the same command, the same environment values, and
-   `--close-tabs-on-disconnect` after `--extension`. The values stay in the
-   memory of that process, and the process prints none of them. If the add
-   fails, add the entry again with the original arguments in the same process.
-   If that also fails, the registration is gone: tell the user, and start the
-   setup again with a new copy of the token.
+   `--close-tabs-on-disconnect` after `--extension`. The process prints no
+   value. It gives the values only to the `mcp add` command of the client, as
+   arguments, in the same way as the first registration. If the add fails, add
+   the entry again with the original arguments in the same process. If that also
+   fails, the registration is gone: tell the user, and start the setup again
+   with a new copy of the token.
 4. For any other entry, and when you cannot establish that the entry is
    standard, do not remove it: a remove and an add lose its other arguments and
    settings. Ask the user to add `"--close-tabs-on-disconnect"` after
@@ -260,10 +276,9 @@ the restart:
   If `disabled_tools` has a list, add `browser_close` to that list. If the tool
   is in that list already, or `enabled_tools` has a list without the tool, the
   tool is blocked: change nothing. Then check with
-  `codex mcp get playwright --json` that one of these two conditions is true.
-  `codex mcp add` replaces the table and removes both lists. Before a
-  registration replaces an entry, capture both lists, and put them back in the
-  table after the registration.
+  `codex mcp get playwright --json` that one of these two conditions is true. A
+  later `codex mcp add` removes both lists. Step 3 of the Codex branch keeps
+  them.
 
 ## Verification after restart
 
@@ -273,9 +288,11 @@ Discover the Playwright `browser_navigate` and `browser_tabs` tools. If
 unavailable, inspect `claude mcp list` or `codex mcp list` with redaction. Do
 not use a different browser integration to claim success.
 
-If the session already controls a tab, a navigation replaces the page in that
-tab. In that case, open a new tab for the test with `browser_tabs` and
-`action: "new"`, and afterward close only that tab with `action: "close"`.
+Before the navigation, call `browser_tabs` with `action: "list"`. If the list
+has a page that is not blank, the session already controls a tab, and a
+navigation replaces the page in that tab. In that case, open a new tab for the
+test with `browser_tabs` and `action: "new"`, and afterward close only that tab
+with `action: "close"`.
 
 Navigate to `https://example.com`, check the `Example Domain` title and tab
 listing, and ask the user to confirm the tab is in their normal Chrome window
