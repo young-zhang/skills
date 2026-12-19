@@ -1,6 +1,6 @@
 ---
 name: use-playwright
-description: Rules for controlling the user's normal Chrome with the Playwright MCP server in extension mode, as the setup-playwright skill registers it. Use before the first Playwright MCP browser tool call of a session, before another agent gets browser work, and before writing a script or a scheduled job that starts its own Playwright MCP server, so that the work stays in one tab group, no blank tabs stay in Chrome, and no second server starts.
+description: Rules for controlling the user's normal Chrome with the Playwright MCP server in extension mode, as the setup-playwright skill registers it. Use before the first Playwright MCP browser tool call of a session, before another agent gets browser work, and before writing a script or a scheduled job that starts its own Playwright MCP server, so that the work stays in one tab group, no blank tabs stay in Chrome, and no second server starts for the browser work of a session.
 ---
 
 # Use Playwright MCP in extension mode
@@ -32,10 +32,12 @@ write a script that starts its own server.
 
 ## Rules in an agent session
 
-1. Use the browser tools that the client registered. Load them if they are
-   deferred. While they are available, do not start another Playwright MCP
-   server from a shell or a script. If they are missing, use the
-   `setup-playwright` skill.
+1. For the browser work of the session, use the browser tools that the client
+   registered. Load them if they are deferred. While they are available, do not
+   start another Playwright MCP server for that work from a shell or a script.
+   If they are missing, use the `setup-playwright` skill. A job script that you
+   write or test is a different case: it starts its own server, by the rules for
+   a script below.
 2. Keep one work tab for the life of the connection, and navigate in it for each
    request. On a new connection, the work tab is the blank tab. When you do not
    know which tabs the connection has, for example at the first request or after
@@ -50,8 +52,9 @@ write a script that starts its own server.
    then close the other tab.
 5. Do not close the work tab at the end of a task. With
    `--close-tabs-on-disconnect`, the tabs close when the session ends. If the
-   user reports gray tab groups that stay after sessions, the registration does
-   not have the option. Use the `setup-playwright` skill to add it.
+   user reports gray tab groups that stay after sessions, use the
+   `setup-playwright` skill to check the registration. Add the option only if it
+   is missing and the user wants it.
 6. Let one agent at a time use a connection. Agents that use the same server,
    for example subagents in one agent process, use the same tabs and the same
    current tab. Let one agent finish its browser task before another agent
