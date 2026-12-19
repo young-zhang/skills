@@ -418,10 +418,15 @@ and its changes in `UPSTREAM.md` in its own directory.
   tables.\
   *Young Zhang, [young-zhang/skills]*
 - **[`setup-playwright`]**: Sets up Playwright MCP in Claude Code or Codex CLI
-  to use your normal Chrome.\
+  to use your normal Chrome, with options to close its tabs when a session ends
+  and to block the `browser_close` tool.\
   *Young Zhang, [young-zhang/skills]*
 - **[`update-global`]**: Adds the yz preferences to installed harnesses. Runs
   only when you invoke it.\
+  *Young Zhang, [young-zhang/skills]*
+- **[`use-playwright`]**: Gives the rules for agents and scripts that control
+  your normal Chrome with Playwright MCP: keep the work in one tab group, and
+  leave no tab and no server process after a job.\
   *Young Zhang, [young-zhang/skills]*
 
 [`discover-api`]: skills/utilities/discover-api/SKILL.md
@@ -429,6 +434,7 @@ and its changes in `UPSTREAM.md` in its own directory.
 [`reflow`]: skills/utilities/reflow/SKILL.md
 [`setup-playwright`]: skills/utilities/setup-playwright/SKILL.md
 [`update-global`]: skills/utilities/update-global/SKILL.md
+[`use-playwright`]: skills/utilities/use-playwright/SKILL.md
 
 ### `writing`
 
