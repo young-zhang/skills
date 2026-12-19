@@ -418,7 +418,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   tables.\
   *Young Zhang, [young-zhang/skills]*
 - **[`setup-playwright`]**: Sets up Playwright MCP in Claude Code or Codex CLI
-  to use your normal Chrome.\
+  to use your normal Chrome, and to close its tabs when a session ends.\
   *Young Zhang, [young-zhang/skills]*
 - **[`update-global`]**: Adds the yz preferences to installed harnesses. Runs
   only when you invoke it.\
