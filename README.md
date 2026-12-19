@@ -423,12 +423,17 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`update-global`]**: Adds the yz preferences to installed harnesses. Runs
   only when you invoke it.\
   *Young Zhang, [young-zhang/skills]*
+- **[`use-playwright`]**: Gives the rules for agents and scripts that control
+  your normal Chrome with Playwright MCP: keep the work in one tab group, and
+  leave no tab and no server process after a job.\
+  *Young Zhang, [young-zhang/skills]*
 
 [`discover-api`]: skills/utilities/discover-api/SKILL.md
 [`find-python`]: skills/utilities/find-python/SKILL.md
 [`reflow`]: skills/utilities/reflow/SKILL.md
 [`setup-playwright`]: skills/utilities/setup-playwright/SKILL.md
 [`update-global`]: skills/utilities/update-global/SKILL.md
+[`use-playwright`]: skills/utilities/use-playwright/SKILL.md
 
 ### `writing`
 

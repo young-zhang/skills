@@ -51,6 +51,10 @@ agent session ends, when the client stops or restarts the server process, and
 when the agent calls `browser_close`. Without the option, the tabs stay in a
 gray tab group after each connection, and these groups add up.
 
+The `use-playwright` skill has the rules for browser work after the setup: how
+an agent keeps its work in one tab group, and how a script or a scheduled job
+starts and stops its own server.
+
 Before you register the server or change a registration, tell the user what the
 option closes, and ask the user to confirm:
 
