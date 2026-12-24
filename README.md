@@ -337,6 +337,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`duel-plan`]**: Claude and the Codex CLI each plan a change, debate, and
   merge plans.\
   *Roman Pronskiy, [pronskiy/skills]*
+- **[`in-your-own-words`]**: Restates your goal and the problem that you want to
+  solve. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`interview-me`]**: Asks focused questions to clarify an unclear goal,
   scope, or constraint.\
   *SuperCorks, [SuperCorks/agent-skills]*
@@ -348,6 +351,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   *Roman Pronskiy, [pronskiy/skills]*
 
 [`duel-plan`]: skills/planning/duel-plan/SKILL.md
+[`in-your-own-words`]: skills/planning/in-your-own-words/SKILL.md
 [`interview-me`]: skills/planning/interview-me/SKILL.md
 [`problem-solving`]: skills/planning/problem-solving/SKILL.md
 [`reprompt`]: skills/planning/reprompt/SKILL.md
