@@ -19,6 +19,8 @@ Tan, in the Cursor plugins repository.
   "a chart or diagram from `/visualize`" is now "a chart or diagram", and "a
   `/visualize` chart" is now "a chart". This repository does not have this
   command, and the upstream repository has no file for it.
+- `SKILL.md`: wrapped at 80 columns the two paragraphs that the entry above
+  changes.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

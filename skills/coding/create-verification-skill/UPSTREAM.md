@@ -23,6 +23,8 @@ plugin by Lauren Tan, in the Cursor plugins repository.
   `maintain-verification-skill` skill". In this plugin, the command that the
   user types is different in each harness, for example
   `/yz:maintain-verification-skill` in Claude Code.
+- `SKILL.md`: wrapped at 80 columns each paragraph that the entries above
+  change.
 - The rest of `SKILL.md`, and the files in `references/`, are unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
