@@ -44,6 +44,16 @@ This skill is copied from the `pua` skill of the PUA plugin by
 - `references/platform.md`: the text said that `evals/test-no-telemetry.sh`
   finds each telemetry function that comes back. It now says that this plugin
   does not have that script, and that the agent must follow the rule itself.
+- `SKILL.md`: replaced the commands `/pua:pro`, `/pua:p7`, `/pua:p9`, and
+  `/pua:p10`, and the plugin skill `pua:pro`, with the names of the skills here,
+  such as `pua-pro`, and removed `/pua:flavor`.
+- `references/platform.md`: the command table had `/pua:` slash commands, which
+  this plugin does not have. The user now asks for a command in plain text, for
+  example "KPI". The text also says that no hook updates the state files here.
+- `references/flavors.md`: replaced `/pua:flavor` with "when the user asks to
+  change the flavor".
+- `references/evolution-protocol.md`: replaced `/pua:kpi` with "KPI command".
+- `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

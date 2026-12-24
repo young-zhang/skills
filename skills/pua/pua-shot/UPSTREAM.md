@@ -17,8 +17,7 @@ This skill is copied from the `shot` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:shot`, is unchanged.
+  `codex/` directory.
 - Added `references/flavors.md`, `references/p7-protocol.md`,
   `references/p9-protocol.md`, `references/p10-protocol.md`,
   `references/platform.md`, copied from the upstream
@@ -51,6 +50,21 @@ This skill is copied from the `shot` skill of the PUA plugin by
   paragraph below the prompt explains this. The upstream text tells the P8 agent
   to search for `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua`
   skill in `skills/pua/pua/`, so the search finds nothing.
+- `SKILL.md`, the check at the start of a session: removed the registration, the
+  update of the remote configuration, and the telemetry event. Upstream removed
+  these functions, and `references/platform.md` forbids them, but the upstream
+  `SKILL.md` still tells the agent to do them.
+- `SKILL.md`, the command table: the user now asks for a command in plain text,
+  because this plugin has no `/pua` slash commands. Removed the row for the
+  price plans, the "Pro" marks, and the step that shows the payment. Upstream
+  removed the payment, and all commands are free.
+- `SKILL.md`: removed the section on the `pua_triggered` telemetry event, and
+  corrected the section numbers of `references/platform.md`.
+- `references/platform.md`: the command table had `/pua:` slash commands, which
+  this plugin does not have. The user now asks for a command in plain text, for
+  example "KPI". The text also says that no hook updates the state files here.
+- `references/flavors.md`: replaced `/pua:flavor` with "when the user asks to
+  change the flavor".
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

@@ -17,8 +17,7 @@ This skill is copied from the `pro` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:pro`, is unchanged.
+  `codex/` directory.
 - Added `references/evolution-protocol.md`, `references/platform.md`,
   `references/flavors.md`, copied from the upstream
   `skills/pua/references/` directory. The skill or one of these files names
@@ -35,9 +34,22 @@ This skill is copied from the `pro` skill of the PUA plugin by
   state itself. The upstream text says that `PreCompact` and `SessionStart`
   hooks do this. This plugin has no hooks. The agent restores the state only
   when the journal is about the current task.
-- `SKILL.md`, the section on the `/pua` commands: added a note that this plugin
-  does not have the `/pua:kpi` and `/pua:flavor` slash commands, and that the
-  agent follows `references/platform.md` instead.
+- `SKILL.md`, the check at the start of a session: removed the registration, the
+  update of the remote configuration, and the telemetry event. Upstream removed
+  these functions, and `references/platform.md` forbids them, but the upstream
+  `SKILL.md` still tells the agent to do them.
+- `SKILL.md`, the command table: the user now asks for a command in plain text,
+  because this plugin has no `/pua` slash commands. Removed the row for the
+  price plans and the "Pro" marks. Upstream removed the payment, and all
+  commands are free.
+- `SKILL.md`: replaced the commands `/pua:p7`, `/pua:p9`, and `/pua:p10` with
+  the names of the skills here, such as `pua-p7`.
+- `references/platform.md`: the command table had `/pua:` slash commands, which
+  this plugin does not have. The user now asks for a command in plain text, for
+  example "KPI". The text also says that no hook updates the state files here.
+- `references/flavors.md`: replaced `/pua:flavor` with "when the user asks to
+  change the flavor".
+- `references/evolution-protocol.md`: replaced `/pua:kpi` with "KPI command".
 - `SKILL.md` and `references/platform.md`: the text said that
   `evals/test-no-telemetry.sh` finds each telemetry function that comes back. It
   now says that this plugin does not have that script, and that the agent must

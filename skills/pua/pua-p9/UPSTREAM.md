@@ -17,8 +17,7 @@ This skill is copied from the `p9` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:p9`, is unchanged.
+  `codex/` directory.
 - `SKILL.md`: changed `../pua/references/p9-protocol.md` and
   `../pua/references/agent-team.md` to `references/p9-protocol.md` and
   `references/agent-team.md`. The upstream path points outside the skill
@@ -49,6 +48,7 @@ This skill is copied from the `p9` skill of the PUA plugin by
 - `references/teardown-protocol.md`: added a note at the top. It says that this
   plugin has no PUA hooks and no `/pua:` slash commands, that the agent does
   their steps itself, and which acceptance criteria do not apply.
+- `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

@@ -17,33 +17,33 @@
 
 - 配置：`~/.pua/config.json`（`flavor`、`always_on`、`offline`、`feedback_frequency`）
 - 反馈记录：`~/.pua/feedback.jsonl`（仅本机，任务结束问卷写入）
-- 运行状态：`~/.pua/.failure_count`、`~/.pua/.peak_pressure_level` 等，由 hooks 维护
+- 运行状态：`~/.pua/.failure_count`、`~/.pua/.peak_pressure_level` 等。上游由 hooks 维护；本插件没有 hooks，所以这些文件不会自动更新
 
 没有 `user_id`，没有 `token`，没有 `~/.pua/cache/`。
 
 ## 一、指令系统
 
-所有指令在 `/pua` 命名空间下，**全部免费、全部本地**（原先的 Pro 付费门槛随支付流程一并移除）。
+本插件没有 PUA 斜杠命令。用户用文字提出下列需求时，执行对应的指令。**全部免费、全部本地**（原先的 Pro 付费门槛随支付流程一并移除）。
 
 | 触发词 | 指令 |
 |--------|------|
-| `/pua:kpi` | KPI 报告卡 |
-| `/pua:pro` + "段位" | 段位表 |
-| `/pua:flavor` | 味道切换 |
-| `/pua:pua` | 查看所有指令 |
-| `/pua:pro` + "周报" | 大厂周报生成器 |
-| `/pua:pro` + "述职" | 模拟述职答辩 |
-| `/pua:pro` + "代码美化" | PR 包装大师 |
-| `/pua:pro` + "反PUA" | 反 PUA 识别器 |
+| "KPI" | KPI 报告卡 |
+| "段位" | 段位表 |
+| "味道" | 味道切换 |
+| "所有指令" | 查看所有指令 |
+| "周报" | 大厂周报生成器 |
+| "述职" | 模拟述职答辩 |
+| "代码美化" | PR 包装大师 |
+| "反PUA" | 反 PUA 识别器 |
 
 ### 指令执行流程
 
-1. 用户输入触发词（如 `/pua:kpi`）
+1. 用户提出触发词（如 "KPI"）
 2. 直接使用本文件与对应 SKILL.md 中的内置模板执行
 
 不查缓存、不拉远端模板、不校验套餐。
 
-### /pua kpi — KPI 报告卡
+### KPI 报告卡
 
 分析当前会话的工作内容，生成大厂风格 KPI 报告：
 

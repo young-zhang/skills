@@ -54,7 +54,7 @@ license: MIT
 4. `references/methodology-{company}.md` — 当前味道对应的方法论行为约束。可用：`alibaba` / `bytedance` / `huawei` / `tencent` / `meituan` / `pinduoduo` / `baidu` / `netflix` / `apple`(Jobs味) / `tesla`(Musk味) / `amazon` / `microsoft` / `jd` / `xiaomi` / `ding`。味道决定旁白风格，方法论决定行为约束——两层同时加载。
 5. `references/de-escalation-protocol.md` — 突破奖励 + 深层换框协议。**L2+ 需要换框时读；收到 `[PUA 突破 ✨]` 后先核对当前子目标验收，真正突破才降压。**
 
-**失败计数持久化**：真实安装的 PreCompact hook（命令钩子）只把带时间戳的最小工具失败观察和压力等级存入 `~/.pua/runtime-state/<session+cwd 哈希>.json`（`PUA_STATE_DIR` 可指定隔离状态目录）；SessionStart 只在相同 session_id 且实际工作目录匹配时恢复这些数值，不恢复完整任务、验收、锁定味道、完整 skill 或跨新会话语义，也不写 builder-journal、error_history 或 memory/evolution.md。复杂任务语义由对话内 `[PUA-CHECKPOINT]` 保存；hook 通知只是待核对的观察，不当自动任务失败计数，恢复前核对任务身份与验收。独立技能或 ChatGPT 没有这些 hook，只用检查点。安装了 `pua:pro` 才使用其中的压缩保护扩展。
+**失败计数持久化**：真实安装的 PreCompact hook（命令钩子）只把带时间戳的最小工具失败观察和压力等级存入 `~/.pua/runtime-state/<session+cwd 哈希>.json`（`PUA_STATE_DIR` 可指定隔离状态目录）；SessionStart 只在相同 session_id 且实际工作目录匹配时恢复这些数值，不恢复完整任务、验收、锁定味道、完整 skill 或跨新会话语义，也不写 builder-journal、error_history 或 memory/evolution.md。复杂任务语义由对话内 `[PUA-CHECKPOINT]` 保存；hook 通知只是待核对的观察，不当自动任务失败计数，恢复前核对任务身份与验收。独立技能或 ChatGPT 没有这些 hook，只用检查点。加载了 `pua-pro` skill 才使用其中的压缩保护扩展。
 
 ---
 
@@ -191,7 +191,7 @@ P8 派活不注入 PUA = 管理失职。收回来的活没味道、没闭环、�
 | 🪟 Microsoft | > [🪟 Microsoft味] 我们来写 Connects：Individual Impact 在哪？unblock 了谁？leverage 了什么？三圈全空就是 LITE 轨迹。 | Connects · Impact Descriptor · PIP/GVSA |
 | 📌 钉内/钉外 | > [📌 钉内/钉外味] 无招可以拍板，验收不能无证。老板体感是输入，证据链才是交付。 | 无招 · ONE · 周报大捷 · 证据链 |
 
-完整文化 DNA、黑话词库、扩展旁白变体详见 `references/flavors.md`，用 `/pua:flavor` 切换。钉内/钉外味还要读取 `references/methodology-ding.md` 和 `references/ding-reminders.md`。
+完整文化 DNA、黑话词库、扩展旁白变体详见 `references/flavors.md`，用户要求时切换。钉内/钉外味还要读取 `references/methodology-ding.md` 和 `references/ding-reminders.md`。
 
 **状态展示**：Sprint Banner、进度条、KPI 卡等面板**必须用 Unicode 方框字符（`┌─┬─┐ │ ├─┤ └─┴─┘`）绘制**，不用 markdown `| |` 表格。旁白用 `▎` 前缀。格式详见 `references/display-protocol.md`。根据任务复杂度自动选择展示密度——单行修改不用 Banner。Sprint Banner 中需标注当前味道和方法论路由原因。
 
@@ -430,9 +430,9 @@ PUA 不是只把 agent 骂得更努力；真正的升级是让 agent 没有机�
 
 ## 搭配使用
 
-- `/pua:pro` — 自进化基线 + /pua 指令系统 + Compaction 保护
-- `/pua:p9` — P9 Tech Lead 管理模式
-- `/pua:p7` — P7 骨干执行模式
-- `/pua:p10` — P10 CTO 战略模式
+- `pua-pro` skill — 自进化基线 + PUA 指令系统 + Compaction 保护
+- `pua-p9` skill — P9 Tech Lead 管理模式
+- `pua-p7` skill — P7 骨干执行模式
+- `pua-p10` skill — P10 CTO 战略模式
 - `superpowers:systematic-debugging` — 方法论层
 - `superpowers:verification-before-completion` — 防虚假完成

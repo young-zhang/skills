@@ -17,8 +17,7 @@ This skill is copied from the `mama` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:mama`, is unchanged.
+  `codex/` directory.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the
@@ -31,6 +30,8 @@ This skill is copied from the `mama` skill of the PUA plugin by
   to its own directory. The upstream text searches for
   `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua` skill in
   `skills/pua/pua/`, so the search finds nothing.
+- `SKILL.md`: replaced `/pua:yes` with `pua-yes`, the name of the skill here, and
+  `pua:pua` with `../pua/SKILL.md`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
