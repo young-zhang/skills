@@ -14,8 +14,29 @@ Tan, in the Cursor plugins repository.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, Phase A, step 3, and Phase C: removed the text that only applies
+  to Cursor, because this repository does not support Cursor. That text read the
+  models from `~/.cursor/rules/pstack-models.mdc`, a file that the upstream
+  `setup-pstack` skill writes, and it gave Cursor model names and rules for
+  them. The skill now gives its default models by product name and effort level.
+- `SKILL.md`, Phase A, step 3, and Phase C: changed the default Claude Opus
+  model from `claude-opus-5-5-high-fast` (Opus 5.5, high effort, fast mode) to
+  Claude Opus 5.6 at high effort, without fast mode. The other default models
+  are the same as upstream.
+- `SKILL.md`, Phase A, step 3, and Phase C: added the Codex CLI as a fallback
+  when no Gemini model can start. The subagent tool of Claude Code starts only
+  Claude models, so without the fallback the skill has no judge from another
+  vendor there. A parent that is an OpenAI model does not use Codex as the
+  judge, because the judge must be from another vendor.
+- `SKILL.md`, Phase A, step 3: added that one model runs twice when no other
+  model starts, so that the skill keeps its minimum of two runners.
+- `SKILL.md`, Phase A, step 3: removed the last sentence, "Pick each subagent's
+  reasoning level per the Subagents section of the **poteto-mode** skill." This
+  repository does not have `poteto-mode`. It has 41 files and 4,681 lines, and
+  it refers to about 30 other `pstack` skills that this repository does not
+  have. Each default model already has an effort level.
+- The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
@@ -24,27 +45,19 @@ Tan, in the Cursor plugins repository.
   `pstack/.cursor-plugin/plugin.json`), `pstack/README.md`, and the other
   `pstack` skills. The `yz` plugin manifests in this repository package the
   skill instead. `SKILL.md` refers to these `pstack` skills:
-  - `principle-separate-before-serializing-shared-state`,
-    `principle-laziness-protocol` (as "the Laziness Protocol"),
-    `principle-redesign-from-first-principles`, and `principle-prove-it-works`.
-    These are in the directories of the same names in `skills/principles/`.
-  - `poteto-mode`, in Phase A, step 3: "Pick each subagent's reasoning level per
-    the Subagents section of the **poteto-mode** skill." This repository does
-    not have it. It has 41 files and 4,681 lines, and it refers to about 30
-    other `pstack` skills that this repository does not have.
+  `principle-separate-before-serializing-shared-state`,
+  `principle-laziness-protocol` (as "the Laziness Protocol"),
+  `principle-redesign-from-first-principles`, and `principle-prove-it-works`.
+  These are in the directories of the same names in `skills/principles/`. The
+  upstream `SKILL.md` also refers to `poteto-mode`, and it reads the file that
+  `setup-pstack` writes. This repository has neither skill. The changes above
+  remove both references.
 
 ## Known limits
 
-- `SKILL.md` reads the model names for its runners and its cross-judge from
-  `~/.cursor/rules/pstack-models.mdc`. The upstream `setup-pstack` skill writes
-  that file, and only Cursor loads it. Without the file, the skill uses its
-  default model names, which are Cursor model names, for example
-  `gemini-4-neon-xhigh`. In another harness, the agent must pick the nearest
-  models that it can start.
-- `SKILL.md` starts its subagents with the Cursor `Task` tool and the subagent
-  type `generalPurpose`. Other harnesses have other subagent tools. The upstream
-  file `pstack/docs/harness/claude-code.md` maps `generalPurpose` to
-  `subagent_type: "general-purpose"` in Claude Code.
+- The Codex fallback needs the `codex` CLI, installed and logged in. Without it,
+  in a harness that cannot start Gemini models, the skill drops that runner and
+  can skip the cross-judge, and says so.
 - All the skills that `SKILL.md` refers to set `disable-model-invocation: true`.
   Claude Code and Codex CLI do not let the agent invoke such a skill with the
   skill tool of the harness. The agent can still read the `SKILL.md` file of

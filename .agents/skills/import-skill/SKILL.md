@@ -242,8 +242,8 @@ step 6 for each skill.
    ```
 
    For example, `blast-radius` refers to `arena`, which this repository has,
-   and `arena` refers to `poteto-mode`, which it does not have. List
-   `poteto-mode` for `blast-radius`. `technical-writing` refers to `swarm`,
+   and the upstream `arena` refers to `poteto-mode`, which it does not have.
+   List `poteto-mode` for `blast-radius`. `technical-writing` refers to `swarm`,
    which this repository does not have, and `swarm` refers to `poteto-mode`.
    List `swarm` for `technical-writing`, but not `poteto-mode`.
 
