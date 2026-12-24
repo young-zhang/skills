@@ -43,6 +43,8 @@ UPSTREAM = {
     "plugin/skills/absent/SKILL.md": "Absent.\n",
     "plugin/skills/absent-helper/SKILL.md": "Use the first skill.\n",
     "plugin/skills/rule-check-each-result/SKILL.md": "Rule.\n",
+    "plugin/skills/other-check-first-thing/SKILL.md": "The end is the name of another skill.\n",
+    "plugin/skills/check-first-thing/SKILL.md": "Check.\n",
     "plugin/skills/twice/SKILL.md": "Closest copy.\n",
     "other/skills/twice/SKILL.md": "Other copy.\n",
     "plugin/agents/reviewer-one.md": "Agent.\n",
@@ -50,8 +52,11 @@ UPSTREAM = {
     "plugin/commands/stop.md": "Command.\n",
     "plugin/hooks/save-state.sh": "exit 0\n",
     "docs/\u6307\u5357.md": "Name with other letters.\n",
+    "SKILL.md": "Use `absent`. Read docs/more.md, `more.md`, and [all](./).\n",
+    "docs/more.md": "More.\n",
     "tie/one/same/SKILL.md": "Same.\n",
     "tie/two/same/SKILL.md": "Same.\n",
+    "tie/above/SKILL.md": "See [a](../), [b](../../), and [c](./).\n",
     "tie/user/SKILL.md": "Use the `same` skill, `new-name`, and references/link.md.\n",
     "plugin/skills/new-name/SKILL.md": "Not the copy with this name.\n",
 }
@@ -95,7 +100,9 @@ class CheckRefsTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        write(self.root, {".env": f"SECRET=value\n{KEY}={self.upstream.as_posix()}\n"})
+        write(self.root, {".env": f"SECRET=value\n{KEY}={self.upstream.as_posix()}\n", ".gitignore": "*.log\n"})
+        # These files are an empty Git repository. `git init` for each test is slow on Windows.
+        write(self.root, {".git/HEAD": "ref: refs/heads/main\n", ".git/objects/README": "", ".git/refs/README": ""})
         self.add_copy("group/first", "plugin/skills/first/SKILL.md", {"references/guide.md": "Guide.\n"})
         self.add_copy("group/new-name", "plugin/skills/renamed")
 
@@ -148,12 +155,19 @@ class CheckRefsTest(unittest.TestCase):
     def test_finds_a_marked_name_without_its_first_part(self) -> None:
         self.assertEqual(self.references("Per the **check-each-result** rule."), [("skill", "rule-check-each-result")])
         self.assertEqual(self.references("You must check-each-result here."), [])
+        self.add_copy("group/check-first-thing", "plugin/skills/check-first-thing/SKILL.md")
+        self.assertEqual(self.references("Use `check-first-thing`."), [])
+
+    def test_the_exact_name_of_a_missing_skill_comes_first(self) -> None:
+        self.assertEqual(self.references("Use `check-first-thing`."), [("skill", "check-first-thing")])
+        self.add_copy("group/check-each-result", "plugin/skills/renamed", url="https://example.com/owner/other")
+        self.assertEqual(self.references("Use `check-each-result`."), [])
 
     def test_finds_a_command_only_after_a_slash(self) -> None:
         for text in ("Run /stop to end.", "Run /stop.", "(/stop)"):
             with self.subTest(text):
                 self.assertEqual(self.references(text), [("command", "stop")])
-        self.assertEqual(self.references("Read /stop.md and /stop/a."), [])
+        self.assertEqual(self.references("Read /stop.md, /stop/a, </stop>, and </svg:rect>."), [])
 
     def test_ignores_the_skill_itself_and_present_skills(self) -> None:
         self.assertEqual(self.references("Use `first`, `new-name`, and the new-name skill."), [])
@@ -162,6 +176,12 @@ class CheckRefsTest(unittest.TestCase):
         write(self.root / "skills/group/first", {"SKILL.md": "Use the `renamed` skill.\n"})
         _, output = self.run_script("skills/group/first")
         self.assertIn("`renamed` in `SKILL.md` (1): line 1; here: new-name", output)
+
+    def test_reports_the_upstream_name_of_a_renamed_skill_in_the_skill_itself(self) -> None:
+        write(self.root / "skills/group/new-name", {"SKILL.md": "Run /renamed or /new-name.\n"})
+        _, output = self.run_script("skills/group/new-name")
+        self.assertIn("`renamed` in `SKILL.md` (1): line 1; here: new-name", output)
+        self.assertIn(" 1 references", output)
 
     def test_a_copy_from_another_repository_does_not_count(self) -> None:
         self.add_copy("group/absent", "plugin/skills/absent/SKILL.md", url="https://example.com/owner/fork")
@@ -187,8 +207,10 @@ class CheckRefsTest(unittest.TestCase):
         self.assertEqual(self.references("Use `project:first`."), [("plugin", "project:first")])
 
     def test_ignores_key_and_value_text(self) -> None:
-        text = "Use `tag:prod-app`, `yz:some-skill`, `width:full`, and `http://host:some-port`."
+        text = "Use `tag:prod-app`, `yz:new-name`, `yz:first`, `width:full`, and `http://host:some-port`."
         self.assertEqual(self.references(text), [])
+        text = "Use `yz:some-skill` and `yz:unknown`."
+        self.assertEqual(self.references(text), [("plugin", "yz:some-skill"), ("plugin", "yz:unknown")])
 
     def test_finds_hooks_and_text_for_other_harnesses(self) -> None:
         text = (
@@ -228,11 +250,29 @@ class CheckRefsTest(unittest.TestCase):
 
     def test_finds_a_link_that_does_not_resolve(self) -> None:
         for path in ("FORMAT.md", "../new-name/none.md"):
-            for link in (f"See [the format]({path}).", f'See [a]({path}#part "Title").', f"[a]: {path}"):
+            for link in (
+                f"See [the format]({path}).",
+                f'See [a]({path}#part "Title").',
+                f"[a]: {path}",
+                f"See [a]( {path} ).",
+                f"See [a](<{path}#part>).",
+            ):
                 with self.subTest(link):
                     self.assertEqual(self.references(link), [("file", path)])
         self.assertEqual(self.references("See [a](https://example.com/a.md), [b](#part), and [c](<url>)."), [])
         self.assertEqual(self.references("[a]: references/guide.md\n[b]: https://example.com/a.md\n"), [])
+
+    def test_a_link_must_resolve_from_its_file(self) -> None:
+        for link, file in (("[a](new-name/SKILL.md)", "SKILL.md"), ("[a](references/guide.md)", "references/b.md")):
+            with self.subTest(link):
+                self.assertEqual(self.references(link, file), [("file", link[4:-1])])
+                write(self.root / "skills/group/first", {file: "Text.\n"})
+        self.assertEqual(self.references("[a](guide.md), [b](../SKILL.md), and [c](./)", "references/b.md"), [])
+
+    def test_a_file_that_git_ignores_is_not_packaged(self) -> None:
+        write(self.root / "skills/group/first", {"assets/debug.log": "Text.\n", "assets/debug.txt": "Text.\n"})
+        text = "See [a](assets/debug.log) and [b](assets/debug.txt)."
+        self.assertEqual(self.references(text), [("file", "assets/debug.log")])
 
     def test_searches_a_script_with_a_name_like_a_license(self) -> None:
         self.assertEqual(self.references("Use `absent`.\n", "LICENSE.txt"), [])
@@ -308,6 +348,22 @@ class CheckRefsTest(unittest.TestCase):
         code, _ = self.run_script("--checkout", f"{KEY}={self.upstream}", "skills/group/new-name")
         self.assertEqual(code, 1)
 
+    def test_a_copy_without_its_skill_file_or_source_is_an_error(self) -> None:
+        self.write_record("group/first", "plugin/skills/none/SKILL.md")
+        code, output = self.run_script("skills/group/first")
+        self.assertEqual(code, 3)
+        self.assertIn("plugin/skills/none has no SKILL.md at", output)
+        (self.root / "skills/group/new-name/SKILL.md").unlink()
+        code, output = self.run_script("skills/group/new-name")
+        self.assertEqual(code, 3)
+        self.assertIn("the copy has no SKILL.md", output)
+
+    def test_a_copy_without_its_skill_file_does_not_count(self) -> None:
+        self.add_copy("group/absent", "plugin/skills/absent")
+        self.assertEqual(self.references("Use `absent`."), [])
+        (self.root / "skills/group/absent/SKILL.md").unlink()
+        self.assertEqual(self.references("Use `absent`."), [("skill", "absent")])
+
     def test_an_unknown_skill_directory_is_an_error(self) -> None:
         self.assertEqual(self.run_script("skills/group/none")[0], 2)
         self.assertEqual(self.run_script("skills/group/first")[0], 0)
@@ -349,6 +405,23 @@ class CheckRefsTest(unittest.TestCase):
         self.assertIn("`same` in `SKILL.md` (1): line 1; here: same; upstream: tie/one/same, tie/two/same", output)
         self.assertIn("`new-name` in `SKILL.md` (1): line 1; upstream: plugin/skills/new-name", output)
         self.assertIn("`references/link.md`", output)
+
+    def test_a_directory_above_the_skill_is_not_reachable_before_an_import(self) -> None:
+        _, output = self.run_upstream("tie/above")
+        for path in ("../", "../../"):
+            self.assertIn(f"`{path}` in `SKILL.md` (1): line 1", output)
+        self.assertNotIn("`./`", output)
+
+    def test_a_skill_at_the_root_of_the_upstream_repository(self) -> None:
+        for directory in (".", "SKILL.md"):
+            with self.subTest(directory):
+                code, output = self.run_upstream(directory)
+                self.assertEqual(code, 1)
+                self.assertIn("`absent` in `SKILL.md` (1): line 1", output)
+                self.assertNotIn("more.md", output)
+                self.assertNotIn("`./`", output)
+        self.add_copy("group/root", "SKILL.md", {"docs/more.md": "More.\n"})
+        self.assertEqual(self.run_script("skills/group/root")[0], 0)
 
     def test_the_output_has_no_control_characters(self) -> None:
         reference = check_refs.Reference("file", "a\n  ERROR    b\x1b[0m", "SKILL.md", [1])

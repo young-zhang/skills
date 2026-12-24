@@ -14,7 +14,8 @@ The second form checks skills as they are in the upstream repository at REF.
 URL is the ``Repository:`` value of ``UPSTREAM.md``. The skills that the call
 gives together count as present for each other. This form reports each path that
 leads out of the skill directory, because the import can put the other skill in
-another group folder.
+another group folder. For a skill at the root of the repository, UPSTREAM_DIR is
+``.``.
 
 The script runs only Git commands that read, and it changes no file.
 
@@ -27,7 +28,8 @@ Kinds of references:
     plugin   A skill of another plugin, such as ``other-plugin:some-skill``.
     hook     A hook event. This plugin has no hooks.
     file     A path that does not resolve from its file, from the skill
-             directory, or from the directory that holds the skill.
+             directory, or from the directory that holds the skill. A Markdown
+             link must resolve from its file.
     harness  Text for a harness that this repository does not support.
 
 The script does not understand sentences. It does not find a skill that the
@@ -55,6 +57,7 @@ Exit codes. When more than one applies, the script exits with the highest:
 from __future__ import annotations
 
 import argparse
+import functools
 import posixpath
 import re
 import subprocess
@@ -73,12 +76,12 @@ URL = re.compile(r"(?<![a-z])[a-z]+://\S+")
 # between a name and the next word.
 WORD = r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*"
 HYPHENATED = re.compile(r"(?<![A-Za-z0-9_/.-])([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)+)(?![A-Za-z0-9_/-]|\.[a-z])")
-SLASH = re.compile(rf"(?<![A-Za-z0-9_./*>-])/({WORD})(?![A-Za-z0-9_/:-]|\.[A-Za-z0-9])")
+SLASH = re.compile(rf"(?<![A-Za-z0-9_./*<>-])/({WORD})(?![A-Za-z0-9_/:-]|\.[A-Za-z0-9])")
 MARKED = re.compile(rf"`({WORD})`|\*\*({WORD})\*\*|(?<![A-Za-z0-9_/.-])({WORD}) skill\b")
-SLASH_WITH_PREFIX = re.compile(rf"(?<![A-Za-z0-9_./-])/([a-z][a-z0-9-]*):({WORD})(?![A-Za-z0-9_/-])")
+SLASH_WITH_PREFIX = re.compile(rf"(?<![A-Za-z0-9_./<-])/([a-z][a-z0-9-]*):({WORD})(?![A-Za-z0-9_/-])")
 OTHER_PLUGIN = re.compile(r"`\$?([a-z][a-z0-9-]*):([a-z0-9]+(?:-[a-z0-9]+)*)`")
 # `key:value` text with one of these keys is not a skill of a plugin.
-NOT_A_PLUGIN = {"file", "group", "role", "tag", "type", "user", "yz"}
+NOT_A_PLUGIN = {"file", "group", "role", "tag", "type", "user"}
 HOOK = re.compile(
     r"\b(PreCompact|SessionStart|SessionEnd|SubagentStop|PreToolUse|PostToolUse|UserPromptSubmit|Stop hook)\b"
 )
@@ -90,8 +93,12 @@ PATH = re.compile(
     r"(?<![A-Za-z0-9_./~*$<>{}-])((?:\*\*|\.{1,2}|[A-Za-z0-9_.-]+)(?:/[A-Za-z0-9_.-]+)+)(?![A-Za-z0-9_/<{*-])"
 )
 FILE_NAME = re.compile(r"`([A-Za-z0-9_-]+\.(?:md|mdc|py|sh|js|mjs|json|toml|ya?ml|ps1|html))`")
-# The target in `[text](target "title")` and in `[label]: target`.
-LINK = re.compile(r"(?:\]\(|^ {0,3}\[[^\]]+\]: *)([A-Za-z0-9_.][A-Za-z0-9_./-]*)(?:#[^)\s]*)?(?= *\)| +[\"']|\s*$)")
+# The target in `[text](target "title")` and in `[label]: target`. A target in
+# angle brackets needs a dot or a slash, because `[text](<url>)` is a placeholder.
+LINK = re.compile(
+    r"(?:\]\( *|^ {0,3}\[[^\]]+\]: *)(?:<(?=[^>\s]*[./]))?([A-Za-z0-9_.][A-Za-z0-9_./-]*)(?:#[^)>\s]*)?>?"
+    r"(?= *\)| +[\"']|\s*$)"
+)
 # The directories of a plugin or a skill. A path that starts with one of them,
 # or with the name of a skill, is a path in the plugin and not in the project of
 # the user.
@@ -102,8 +109,6 @@ PLACEHOLDERS = {"FILE", "FILENAME", "NAME", "SCRIPT"}
 COMMON_FILES = {"config.json", "package.json", "plugin.json", "settings.json"}
 RECORD = re.compile(r"- `([^`]+)` in ((?:`[^`]+` \(\d+\)(?:, and |, | and )?)+): \S")
 RECORD_FILE = re.compile(r"`([^`]+)` \((\d+)\)")
-
-
 CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
@@ -131,7 +136,7 @@ class Copy:
 class Upstream:
     """What the upstream repository has, and which of its skills are here."""
 
-    files: set[str] = field(default_factory=set)
+    files: frozenset[str] = frozenset()
     # The directory of each upstream skill that is here, with its local name.
     installed: dict[str, str] = field(default_factory=dict)
     # True when the text of the skill is the upstream text, so that each name in
@@ -174,20 +179,31 @@ def git(repo: str, *args: str) -> bytes:
     return result.stdout
 
 
-def list_files(repo: str, ref: str) -> set[str]:
+@functools.cache
+def list_files(repo: str, ref: str) -> frozenset[str]:
     """Return the path of each regular file at ref. A symbolic link has a mode that starts with 12."""
     files = set()
     for entry in git(repo, "ls-tree", "-r", "-z", ref, "--").decode("utf-8", "replace").split("\0"):
         details, _, path = entry.partition("\t")
         if details.startswith("100"):
             files.add(path)
-    return files
+    return frozenset(files)
 
 
 def skill_directory(source: str) -> str:
-    """Return the directory of a ``Source path:`` value, which can be the path of a SKILL.md file."""
-    source = source.rstrip("/")
-    return posixpath.dirname(source) if posixpath.basename(source) == "SKILL.md" else source
+    """Return the directory of a ``Source path:`` value, which can be the path of a SKILL.md file.
+
+    >>> skill_directory("./a/b/SKILL.md"), skill_directory("a/b/"), skill_directory("SKILL.md"), skill_directory("")
+    ('a/b', 'a/b', '.', '')
+    """
+    if posixpath.basename(source) == "SKILL.md":
+        source = posixpath.dirname(source) or "."
+    return posixpath.normpath(source) if source else ""
+
+
+def path_prefix(directory: str) -> str:
+    """Return the text that the path of each file in the directory starts with. ``.`` is the root."""
+    return "" if directory == "." else directory + "/"
 
 
 def read_copies(root: Path) -> list[Copy]:
@@ -277,19 +293,18 @@ class Checker:
         self.names = upstream_names(upstream.files)
         self.missing = self.missing_names()
         # The last part of `principle-prove-it-works` is `prove-it-works`.
+        real_names = self.names.keys() | skill.local_names
         self.short = {
             name.split("-", 1)[1]: name
             for name, (kind, _) in self.missing.items()
-            if kind == "skill" and name.count("-") > 1
+            if kind == "skill" and name.count("-") > 1 and name.split("-", 1)[1] not in real_names
         }
-        self.reachable_dirs = {
-            directory for path in skill.reachable for directory in self.parents(path) if directory != "."
-        }
-        self.own_names = {
-            posixpath.basename(path)
-            for path in skill.reachable
-            if path.startswith(skill.directory + "/") or not skill.directory
-        }
+        prefix = path_prefix(skill.directory)
+        # Before an import, a directory above the skill is not reachable.
+        inside = prefix if upstream.before_import else ""
+        parents = {".", *(directory for path in skill.reachable for directory in self.parents(path))}
+        self.reachable_dirs = {directory for directory in parents if f"{directory}/".startswith(inside)}
+        self.own_names = {posixpath.basename(path) for path in skill.reachable if path.startswith(prefix)}
         self.upstream_paths = {"/" + path for path in upstream.files}
         self.upstream_base_names = {posixpath.basename(path) for path in upstream.files}
 
@@ -305,10 +320,10 @@ class Checker:
         renamed = {name for path, name in installed.items() if name != posixpath.basename(path)}
         if self.upstream.before_import:
             renamed = set()
-        own = {posixpath.basename(self.skill.directory), posixpath.basename(self.skill.source)}
+        own = posixpath.basename(self.skill.directory)
         missing = {}
         for name, candidates in self.names.items():
-            if name in own or name in renamed:
+            if name == own or name in renamed:
                 continue
             best = closest(candidates, self.skill.source)
             here = [installed[path] for _, path in best if path in installed]
@@ -345,17 +360,19 @@ class Checker:
             if name in self.missing and self.missing[name][0] == "skill":
                 self.add_name(name, file, number)
 
+    def leads_to_file(self, base: str, path: str) -> bool:
+        """Say if the path leads to a file or a directory from the directory base."""
+        target = posixpath.normpath(posixpath.join(base, path))
+        return target in self.skill.reachable or target in self.reachable_dirs
+
     def resolves(self, path: str, file: str) -> bool:
         """Say if the path leads to a file or directory from the file, the skill directory, or its parent.
 
         The parent is for text such as "`<skill>/SKILL.md`, in the same folder as this skill".
         """
         directory = self.skill.directory
-        for base in (posixpath.dirname(posixpath.join(directory, file)), directory, posixpath.dirname(directory)):
-            target = posixpath.normpath(posixpath.join(base, path))
-            if target in self.skill.reachable or target in self.reachable_dirs:
-                return True
-        return False
+        bases = (posixpath.dirname(posixpath.join(directory, file)), directory, posixpath.dirname(directory))
+        return any(self.leads_to_file(base, path) for base in bases)
 
     def is_upstream(self, path: str) -> bool:
         """Say if the upstream repository has a file with this path or with the end of this path."""
@@ -363,7 +380,7 @@ class Checker:
 
     def check_paths(self, line: str, file: str, number: int) -> None:
         for match in LINK.finditer(line):
-            if not self.resolves(match.group(1), file):
+            if not self.leads_to_file(posixpath.dirname(posixpath.join(self.skill.directory, file)), match.group(1)):
                 self.add("file", match.group(1), file, number)
         for match in PATH.finditer(line):
             path = match.group(1).rstrip(".")
@@ -401,8 +418,10 @@ class Checker:
                 self.add("command", f"/{prefix}:{name}", file, number)
         for match in OTHER_PLUGIN.finditer(line):
             prefix, name = match.groups()
+            if prefix in NOT_A_PLUGIN or (prefix == "yz" and name in self.skill.local_names):
+                continue
             # A single word is a skill only when upstream has one with that name: `key:value` is no skill.
-            if prefix not in NOT_A_PLUGIN and ("-" in name or name in self.names):
+            if prefix == "yz" or "-" in name or name in self.names:
                 self.add("plugin", f"{prefix}:{name}", file, number)
         self.check_paths(line, file, number)
         self.check_names(SLASH_WITH_PREFIX.sub(" ", line), file, number)
@@ -464,12 +483,14 @@ def compare(references: list[Reference], record: str, complete: bool) -> list[st
 
 
 def local_files(root: Path) -> set[str]:
-    """Return the path of each file that the plugin packages in skills/."""
-    return {
-        path.relative_to(root).as_posix()
-        for path in (root / "skills").rglob("*")
-        if path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts
-    }
+    """Return the path of each file that the plugin packages in skills/.
+
+    A file that Git ignores is never committed, so the plugin does not have it.
+    """
+    listed = git(str(root), "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", "skills")
+    files = {path.relative_to(root).as_posix() for path in (root / "skills").rglob("*") if not path.is_symlink()}
+    files -= set(listed.decode("utf-8", "replace").split("\0"))
+    return {path for path in files if (root / path).is_file()}
 
 
 def installed_from(url: str, copies: list[Copy]) -> dict[str, str]:
@@ -481,11 +502,17 @@ def check_copy(root: Path, copy: Copy, copies: list[Copy], files: set[str], chec
     error = ""
     upstream = Upstream()
     try:
+        if f"{copy.directory}/SKILL.md" not in files:
+            raise CheckError("the copy has no SKILL.md")
         if not (copy.url and copy.source and copy.commit):
             raise CheckError("UPSTREAM.md has no `Repository:`, `Source path:`, or `Commit:` value")
         if copy.key not in checkouts:
             raise CheckError(f"no checkout for {copy.url}: set {copy.key or 'its key'} in .env, or use --checkout")
-        upstream = Upstream(list_files(checkouts[copy.key], copy.commit), installed_from(copy.url, copies))
+        upstream_files = list_files(checkouts[copy.key], copy.commit)
+        if f"{path_prefix(copy.source)}SKILL.md" not in upstream_files:
+            raise CheckError(f"{copy.source} has no SKILL.md at {copy.commit}")
+        present = [other for other in copies if f"{other.directory}/SKILL.md" in files]
+        upstream = Upstream(upstream_files, installed_from(copy.url, present))
     except CheckError as problem:
         error = f"{problem}. The names of the upstream skills, agents, and commands were not checked."
     prefix = copy.directory + "/"
@@ -501,7 +528,7 @@ def check_copy(root: Path, copy: Copy, copies: list[Copy], files: set[str], chec
 
 def check_upstream_skill(repo: str, ref: str, directory: str, upstream: Upstream, local_names: set[str]) -> Checked:
     """Check one skill as it is in the upstream repository."""
-    prefix = directory + "/"
+    prefix = path_prefix(directory)
     own = {path for path in upstream.files if path.startswith(prefix)}
     texts = {
         path[len(prefix) :]: decode(git(repo, "cat-file", "blob", f"{ref}:{path}"))
@@ -527,7 +554,7 @@ def run_upstream(root: Path, repo: str, url: str, ref: str, directories: list[st
     files = list_files(repo, ref)
     directories = [skill_directory(directory.replace("\\", "/")) for directory in directories]
     for directory in directories:
-        if f"{directory}/SKILL.md" not in files:
+        if f"{path_prefix(directory)}SKILL.md" not in files:
             raise CheckError(f"{directory}/SKILL.md does not exist at {ref}")
     installed = {directory: posixpath.basename(directory) for directory in directories}
     installed.update(installed_from(url, read_copies(root)))
@@ -572,7 +599,11 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             print(f"error: no UPSTREAM.md in skills/<group>/<name>/ for: {unknown}", file=sys.stderr)
             return 2
         checkouts = {**read_checkouts(root / ".env"), **dict(item.split("=", 1) for item in args.checkout)}
-        files = local_files(root)
+        try:
+            files = local_files(root)
+        except CheckError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 3
         results = [
             check_copy(root, copy, copies, files, checkouts)
             for copy in copies
