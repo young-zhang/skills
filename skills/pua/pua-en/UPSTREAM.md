@@ -21,6 +21,10 @@ This skill is copied from the `pua-en` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- `SKILL.md`, "Role Identification": the PIP Enforcer is now a general-purpose
+  agent that the Leader starts with the role in its prompt. The upstream text
+  refers to `agents/pua-enforcer.md`, which upstream does not have at this
+  commit.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

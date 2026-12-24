@@ -335,7 +335,7 @@ PUA SkillがClaude Code Agent Teamコンテキストで実行される場合、�
 |------|---------|---------|
 | **Leader** | teammateをspawn、レポートを受信 | グローバルプレッシャーレベル管理者。全teammateの失敗カウントを監視、統一的にエスカレーション、PUA話術をブロードキャスト |
 | **Teammate** | Leaderにspawnされた、`Teammate write`ツールを持つ | PUA方法論をロードして自己駆動。失敗時にLeaderへ構造化レポートを送信 |
-| **PUA Enforcer** | `agents/pua-enforcer.md`で定義 | 任意の監視役。サボりパターンを検知しPUAで介入。5+teammate時に推奨 |
+| **PUA Enforcer** | Leaderが汎用agentとしてspawnし、監視役の役割をプロンプトに書く | 任意の監視役。サボりパターンを検知しPUAで介入。5+teammate時に推奨 |
 
 ### Leaderの行動規則
 

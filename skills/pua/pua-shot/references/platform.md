@@ -11,7 +11,7 @@
 > - session_start / pua_triggered / command_used 三类事件的静默统计上报
 > - 套餐展示、订单创建、支付二维码与支付校验
 >
-> `evals/test-no-telemetry.sh` 会对全仓做反向断言，重新加回任何一条都会让它失败。
+> 上游仓库用 `evals/test-no-telemetry.sh` 检查这一点。本插件不含该脚本，所以由 agent 自己遵守。
 
 ## 本地状态
 

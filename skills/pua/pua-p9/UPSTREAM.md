@@ -44,6 +44,11 @@ This skill is copied from the `p9` skill of the PUA plugin by
 - `references/agent-team.md`, the task template for P7: P8 now writes the
   absolute path of `references/p7-protocol.md` into the prompt. A subagent does
   not know the directory of the skill, so it cannot find the relative path.
+- `references/agent-team.md`: removed the agents `cto-p10`, `tech-lead-p9`, and
+  `senior-engineer-p7` from the role table. This plugin does not have them.
+- `references/teardown-protocol.md`: added a note at the top. It says that this
+  plugin has no PUA hooks and no `/pua:` slash commands, that the agent does
+  their steps itself, and which acceptance criteria do not apply.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

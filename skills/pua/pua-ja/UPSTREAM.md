@@ -21,6 +21,9 @@ This skill is copied from the `pua-ja` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- `SKILL.md`, the role table: the PUA Enforcer is now a general-purpose agent
+  that the Leader starts with the role in its prompt. The upstream text refers
+  to `agents/pua-enforcer.md`, which upstream does not have at this commit.
 - `SKILL.md`, the first rule for the Leader: replaced the path
   `.claude/skills/pua/SKILL.md` with the absolute path of the `pua` skill, which
   the Leader fills in. The upstream path does not exist in a plugin install.

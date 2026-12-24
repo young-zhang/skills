@@ -39,6 +39,13 @@ This skill is copied from the `shot` skill of the PUA plugin by
   `**/pua/skills/pua/SKILL.md` and
   `**/pua/skills/pua/references/p7-protocol.md`. This repository keeps the `pua`
   skill in `skills/pua/pua/`, so the searches find nothing.
+- `SKILL.md`: removed the references to the agents `cto-p10`, `tech-lead-p9`,
+  and `senior-engineer-p7`, which this plugin does not have. The text now tells
+  the agent to start a general-purpose agent that reads the protocol file of the
+  role.
+- `references/platform.md`: the text said that `evals/test-no-telemetry.sh`
+  finds each telemetry function that comes back. It now says that this plugin
+  does not have that script, and that the agent must follow the rule itself.
 - `references/p9-protocol.md`, the fixed end of the P8 spawn prompt: P9 now
   writes the absolute path of the core `SKILL.md` into the prompt, and the
   paragraph below the prompt explains this. The upstream text tells the P8 agent

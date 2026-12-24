@@ -20,7 +20,7 @@ This skill is copied from the `pro` skill of the PUA plugin by
   `codex/` directory. Text in the skill body that names upstream commands, such
   as `/pua:pro`, is unchanged.
 - Added `references/evolution-protocol.md`, `references/platform.md`,
-  `references/flavors.md`, copied unchanged from the upstream
+  `references/flavors.md`, copied from the upstream
   `skills/pua/references/` directory. The skill or one of these files names
   them, but the upstream skill directory does not contain them.
 - Added `LICENSE`: the standard MIT License text with the copyright line
@@ -31,6 +31,17 @@ This skill is copied from the `pro` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- `SKILL.md`, the section on compaction: the agent now saves and restores the
+  state itself. The upstream text says that `PreCompact` and `SessionStart`
+  hooks do this. This plugin has no hooks. The agent restores the state only
+  when the journal is about the current task.
+- `SKILL.md`, the section on the `/pua` commands: added a note that this plugin
+  does not have the `/pua:kpi` and `/pua:flavor` slash commands, and that the
+  agent follows `references/platform.md` instead.
+- `SKILL.md` and `references/platform.md`: the text said that
+  `evals/test-no-telemetry.sh` finds each telemetry function that comes back. It
+  now says that this plugin does not have that script, and that the agent must
+  follow the rule itself.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

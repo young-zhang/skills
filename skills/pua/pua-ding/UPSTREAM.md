@@ -35,6 +35,9 @@ This skill is copied from the `ding` skill of the PUA plugin by
   `references/ding-reminders.md`, and `references/display-protocol.md`. The
   upstream paths start with `skills/ding/` and `skills/pua/`, and these
   directories do not exist here.
+- `SKILL.md`, the section on the default flavor: added a note that this plugin
+  has no `SessionStart` hook, so a new session does not load the saved flavor on
+  its own.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

@@ -61,6 +61,7 @@ license: MIT
 - 读取 `~/.pua/config.json`（不存在则创建 `{"flavor": "ding"}`）
 - 将 `flavor` 字段设为 `"ding"`，保留其他所有字段
 - 确认后输出：`已将钉内/钉外味设为默认 PUA 味道。`
+- 本插件不含 SessionStart hook，新会话不会自动注入该味道；加载 PUA skill 并读取该配置时才生效。
 
 否则只在**当前回复**使用钉味，不修改配置文件。
 

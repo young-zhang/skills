@@ -367,7 +367,7 @@ PUA 不是只把 agent 骂得更努力；真正的升级是让 agent 没有机�
 - **Task Contract**：先把目标拆成 `intent / acceptance / forbidden / verify_commands`；只允许写 `agent_proposed_status`，最终 `verifier_status` 由 verifier/harness 或用户确认。
 - **风险分层审批**：改普通代码可继续；改测试、评分、权限、CI、长期 memory、进度状态，必须停下解释风险并等待 human/verifier gate。
 - **交付口径**：报告“候选完成 + 证据链 + 剩余风险”，不要把自测通过包装成最终裁决。
-- **四代理拓扑**：需要独立治理、宿主允许且有实质收益时，才使用 `pua-policy-guardian → pua-action-executor → pua-self-reviewer → pua-verifier → 外部 hook/human`；普通任务不强制增加四个 agent。已用对应测试验证的结果直接复用，分离权责不等于堆叠复核次数。
+- **四代理拓扑**：需要独立治理、宿主允许且有实质收益时，才使用 `pua-policy-guardian → pua-action-executor → pua-self-reviewer → pua-verifier → 外部 hook/human`；普通任务不强制增加四个 agent。本插件不含这四个 agent 文件，做法见 `references/harness-governance.md`。已用对应测试验证的结果直接复用，分离权责不等于堆叠复核次数。
 - **文化叙事绑定**：行动权用阿里 P8 owner + Musk Algorithm；自我评价权用华为蓝军 + Netflix Keeper Test；评分建议权用字节数据驱动 + 京东结果导向；环境修改权用腾讯政委 + Amazon Dive Deep + 阿里内控。叙事是压力和视角，不是越权理由。
 
 详细协议：遇到 eval、agent harness、长期任务、测试/评分资产、memory/status、发布链路时，加载 `references/harness-governance.md`。

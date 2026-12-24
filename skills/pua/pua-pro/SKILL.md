@@ -30,12 +30,14 @@ license: MIT
 
 ### Compaction 状态保护
 
-PreCompact hook 自动注入指令，要求 dump 运行时状态到 `~/.pua/builder-journal.md`：
+本插件不含 PreCompact 和 SessionStart hook，所以由 agent 自己保存和恢复状态。长任务的每个里程碑和交接前，把运行时状态写入 `~/.pua/builder-journal.md`：
 `pressure_level, failure_count, current_flavor, pua_triggered_count, active_task, tried_approaches, excluded_possibilities, next_hypothesis, key_context`
 
-SessionStart hook 自动检测 builder-journal.md，存在且 <2h 则注入 [Calibration] 恢复状态。
+加载本 skill 时检查 builder-journal.md，存在且 <2h 则按上文“会话启动前置检查”第 2 条恢复状态。其中的 `active_task` 不是当前任务时，不恢复。
 
 ### /pua 指令系统
+
+本插件不含 `/pua:kpi` 和 `/pua:flavor` 斜杠命令。用户用文字提出对应需求时，按 `references/platform.md` 执行。
 
 | 触发词 | 功能 | 类型 |
 |--------|------|------|
@@ -66,4 +68,4 @@ PUA Skill 不再包含任何联网上报能力。以下四类功能已删除，�
 
 反馈问卷仍然保留，但**只写入本机** `~/.pua/feedback.jsonl`，不出网。
 
-**不要重新引入上报。** 不要为上述任何一项构造 HTTP 请求，不要重建接收端。`evals/test-no-telemetry.sh` 会对全仓做反向断言，任何回归都会被拦下。
+**不要重新引入上报。** 不要为上述任何一项构造 HTTP 请求，不要重建接收端。上游仓库用 `evals/test-no-telemetry.sh` 检查这一点；本插件不含该脚本，所以由 agent 自己遵守。

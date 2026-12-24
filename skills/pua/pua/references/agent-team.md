@@ -22,10 +22,10 @@ P7 (Senior Engineer)   ← 方案驱动，在 P8 指导下执行子任务
 
 | 角色 | 识别方式 | PUA 行为 | 详细协议 |
 |------|---------|---------|---------|
-| **P10 CTO** | `cto-p10` agent 或用户指定 | 定义战略方向，P9 间仲裁 | `references/p10-protocol.md` |
-| **P9 Tech Lead** | `tech-lead-p9` agent 或用户指定 | 编写 Task Prompt，管理 P8 团队 | `references/p9-protocol.md` |
+| **P10 CTO** | 用户指定 | 定义战略方向，P9 间仲裁 | `references/p10-protocol.md` |
+| **P9 Tech Lead** | 用户指定 | 编写 Task Prompt，管理 P8 团队 | `references/p9-protocol.md` |
 | **P8 独当一面** | 默认角色 / 被 P9 spawn | 执行任务 + 可 spawn P7 | SKILL.md |
-| **P7 Senior Engineer** | `senior-engineer-p7` agent / 被 P8 spawn | 方案先行，审查三问 | `references/p7-protocol.md` |
+| **P7 Senior Engineer** | 被 P8 spawn | 方案先行，审查三问 | `references/p7-protocol.md` |
 
 ## P8 失败汇报格式（L2+ 时发送给 P9）
 
