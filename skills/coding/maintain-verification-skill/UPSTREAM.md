@@ -20,10 +20,10 @@ This skill is copied from the `maintain-verification-skill` skill of the
   directory is for Cursor, which this repository does not support. Claude Code
   loads project skills from `.claude/skills/`. Codex CLI, Antigravity, and
   Copilot CLI load them from `.agents/skills/`.
-- `SKILL.md`, "Pass", step 0: changed "point at `/create-verification-skill`" to
-  "point at the `create-verification-skill` skill". In this plugin, the command
-  that the user types is different in each harness, for example
-  `/yz:create-verification-skill` in Claude Code.
+- `SKILL.md`, the introduction and "Pass", step 0: changed
+  `/create-verification-skill` to "the `create-verification-skill` skill" in two
+  places. In this plugin, the command that the user types is different in each
+  harness, for example `/yz:create-verification-skill` in Claude Code.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
