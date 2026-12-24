@@ -22,6 +22,10 @@ Tan, in the Cursor plugins repository.
 - `SKILL.md`, last paragraph: the rule not to edit a skill under
   `plugins/cache/` now applies to the directory where the harness installs
   plugins. Copilot CLI and Antigravity use directories with other names.
+- `SKILL.md`, last paragraph: added two rules for the copy. The agent does not
+  copy over a skill that is already at the destination, because that would
+  delete earlier edits. It rewrites each instruction or link with a relative
+  path to another skill, because the other skill is not next to the copy.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
@@ -35,6 +39,4 @@ Tan, in the Cursor plugins repository.
 ## Known limits
 
 The skill edits a copy of a plugin skill, not the plugin. The copy no longer
-gets the updates of the plugin. A relative path from the copy to another skill
-of the plugin, such as `../bro/SKILL.md`, does not work, because the other skill
-is not next to the copy.
+gets the updates of the plugin.
