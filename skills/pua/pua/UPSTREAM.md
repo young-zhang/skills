@@ -25,21 +25,6 @@ This skill is copied from the `pua` skill of the PUA plugin by
   is now `references/harness-governance.md`, relative to the skill directory.
   This repository keeps the skill in `skills/pua/pua/`, so the upstream path
   does not exist here.
-- `references/p9-protocol.md`, the fixed end of the P8 spawn prompt: P9 now
-  writes the absolute path of the core `SKILL.md` into the prompt, and the
-  paragraph below the prompt explains this. The upstream text tells the P8 agent
-  to search for `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua`
-  skill in `skills/pua/pua/`, so the search finds nothing.
-- `references/agent-team.md`, the task template for P7: P8 now writes the
-  absolute path of `references/p7-protocol.md` into the prompt. A subagent does
-  not know the directory of the skill, so it cannot find the relative path.
-- `references/agent-team.md`: removed the agents `cto-p10`, `tech-lead-p9`, and
-  `senior-engineer-p7` from the role table. This plugin does not have them.
-- `references/teardown-protocol.md`: added a note at the top. It says that this
-  plugin has no PUA hooks and no `/pua:` slash commands, that the agent does
-  their steps itself, and which acceptance criteria do not apply. It also says
-  to confirm that the changes in a worktree are accepted and merged before the
-  worktree is removed, because rule R3 forces the removal.
 - `SKILL.md` and `references/harness-governance.md`: added notes that this
   plugin does not have the four `pua-*` agent files, the PUA hooks, and PUA
   Loop, and what to do instead.
@@ -59,10 +44,16 @@ This skill is copied from the `pua` skill of the PUA plugin by
   example "KPI". The text also says that no hook updates the state files here.
 - `references/flavors.md`: replaced `/pua:flavor` with "when the user asks to
   change the flavor".
-- `references/evolution-protocol.md`: replaced `/pua:kpi` with "KPI command".
-- `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
+- Not copied: six files of the upstream `references/` directory, because nothing
+  in this skill refers to them. Other skills here have five of them:
+  `agent-team.md`, `p9-protocol.md`, and `teardown-protocol.md` are in
+  `skills/pua/pua-p9/references/`, `p10-protocol.md` is in
+  `skills/pua/pua-p10/references/`, and `evolution-protocol.md` is in
+  `skills/pua/pua-pro/references/`. The sixth is `survey.md`. Only the upstream
+  slash commands `/pua` and `/pua:survey` read it, and this plugin does not have
+  them.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
   `hooks/`, the slash commands in `commands/`, the agents in `agents/`, the
   scripts in `scripts/`, the files for other harnesses (`codex/`, `kimi/`,
@@ -76,40 +67,25 @@ This skill is copied from the `pua` skill of the PUA plugin by
 These references have no target in this repository. None is needed, for the
 reason that each item gives.
 
-- `/pua:cancel-pua-loop` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
 - `/pua:flavor` in `references/runtime-contract.md` (1): a part of the upstream
   plugin. A note in the file says that this plugin does not have it.
-- `/pua:off` in `references/teardown-protocol.md` (1): a part of the upstream
+- `/pua:on` in `references/runtime-contract.md` (1): a part of the upstream
   plugin. A note in the file says that this plugin does not have it.
-- `/pua:on` in `references/runtime-contract.md` (1),
-  `references/teardown-protocol.md` (1): a part of the upstream plugin. A note
-  in the file says that this plugin does not have it.
 - `/pua:pro` in `references/runtime-contract.md` (1): a part of the upstream
   plugin. A note in the file says that this plugin does not have it.
-- `/pua:reap-orphans` in `references/teardown-protocol.md` (5): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `/pua:team-status` in `references/teardown-protocol.md` (4): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `/pua:teardown-all` in `references/teardown-protocol.md` (3): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
 - `PostToolUse` in `SKILL.md` (2), `references/de-escalation-protocol.md` (1),
-  `references/runtime-contract.md` (1), `references/teardown-protocol.md` (1):
-  the text applies only when the hook is installed, or a note says that this
-  plugin has no hooks.
+  `references/runtime-contract.md` (1): the text applies only when the hook is
+  installed, or a note says that this plugin has no hooks.
 - `PreCompact` in `SKILL.md` (1), `references/de-escalation-protocol.md` (1),
-  `references/runtime-contract.md` (1), `references/teardown-protocol.md` (1):
+  `references/runtime-contract.md` (1): the text applies only when the hook is
+  installed, or a note says that this plugin has no hooks.
+- `SessionStart` in `SKILL.md` (3), `references/de-escalation-protocol.md` (1),
+  `references/methodology-router.md` (1), `references/runtime-contract.md` (1):
   the text applies only when the hook is installed, or a note says that this
   plugin has no hooks.
-- `SessionStart` in `SKILL.md` (3), `references/de-escalation-protocol.md` (1),
-  `references/methodology-router.md` (1), `references/runtime-contract.md` (1),
-  `references/teardown-protocol.md` (2): the text applies only when the hook is
-  installed, or a note says that this plugin has no hooks.
-- `Stop hook` in `SKILL.md` (1), `references/harness-governance.md` (2),
-  `references/teardown-protocol.md` (1): the text applies only when the hook is
-  installed, or a note says that this plugin has no hooks.
-- `SubagentStop` in `references/teardown-protocol.md` (4): the text applies only
-  when the hook is installed, or a note says that this plugin has no hooks.
+- `Stop hook` in `SKILL.md` (1), `references/harness-governance.md` (2): the
+  text applies only when the hook is installed, or a note says that this plugin
+  has no hooks.
 - `ding` in `SKILL.md` (1): the name of a methodology file,
   `references/methodology-ding.md`, and not the skill.
 - `evals/test-no-telemetry.sh` in `references/platform.md` (1): the text says
@@ -119,8 +95,6 @@ reason that each item gives.
 - `pua-action-executor` in `SKILL.md` (1),
   `references/harness-governance.md` (2): the text says that this plugin does
   not have it, and what to do instead.
-- `pua-loop-hook.sh` in `references/teardown-protocol.md` (4): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
 - `pua-policy-guardian` in `SKILL.md` (1),
   `references/harness-governance.md` (2): the text says that this plugin does
   not have it, and what to do instead.
@@ -128,13 +102,7 @@ reason that each item gives.
   the text says that this plugin does not have it, and what to do instead.
 - `pua-verifier` in `SKILL.md` (1), `references/harness-governance.md` (2): the
   text says that this plugin does not have it, and what to do instead.
-- `session-restore.sh` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `subagent-teardown.sh` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
 - `superpowers:systematic-debugging` in `SKILL.md` (1): an optional skill of the
   Superpowers plugin that works well with this one.
 - `superpowers:verification-before-completion` in `SKILL.md` (1): an optional
   skill of the Superpowers plugin that works well with this one.
-- `teardown-all` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
