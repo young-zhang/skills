@@ -450,6 +450,9 @@ and its changes in `UPSTREAM.md` in its own directory.
   *stafawashere, [stafawashere/webapp-re]*
 - **[`find-python`]**: Finds uv or Python on the system to run a Python script.\
   *Young Zhang, [young-zhang/skills]*
+- **[`reflect`]**: Proposes edits to your skills from the lessons of a session,
+  and waits for your approval. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`reflow`]**: Reflows Markdown prose to 80 columns and aligns Markdown
   tables.\
   *Young Zhang, [young-zhang/skills]*
@@ -467,6 +470,7 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 [`discover-api`]: skills/utilities/discover-api/SKILL.md
 [`find-python`]: skills/utilities/find-python/SKILL.md
+[`reflect`]: skills/utilities/reflect/SKILL.md
 [`reflow`]: skills/utilities/reflow/SKILL.md
 [`setup-playwright`]: skills/utilities/setup-playwright/SKILL.md
 [`update-global`]: skills/utilities/update-global/SKILL.md
