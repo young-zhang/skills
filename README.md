@@ -446,6 +446,12 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `writing`
 
+- **[`bro`]**: Restates the last message in plain words. Runs only when you
+  invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`ketchup`]**: Tells you what changed in the chat since your last message,
+  and what you must decide. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`technical-writing`]**: Gives writing rules for docs, PRs, and commit
   messages. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -453,6 +459,8 @@ and its changes in `UPSTREAM.md` in its own directory.
   invoke it.\
   *Lauren Tan, [cursor/plugins]*
 
+[`bro`]: skills/writing/bro/SKILL.md
+[`ketchup`]: skills/writing/ketchup/SKILL.md
 [`technical-writing`]: skills/writing/technical-writing/SKILL.md
 [`unslop`]: skills/writing/unslop/SKILL.md
 
