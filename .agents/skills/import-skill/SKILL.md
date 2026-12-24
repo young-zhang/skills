@@ -1,6 +1,6 @@
 ---
 name: import-skill
-description: Imports a skill from another project into skills/ with its license, required notices, UPSTREAM.md, checkout key, and .env.example line, following the adapted-skill rules in AGENTS.md. Lists the skills that it depends on and that this repository does not have, and offers to import them. Use when asked to import, copy, adopt, or port a third-party skill into this repository. Works only in the Young's Skills repository.
+description: Imports a skill from another project into skills/ with its license, required notices, UPSTREAM.md, checkout key, and .env.example line, following the adapted-skill rules in AGENTS.md. Finds each reference to a skill or resource that this repository does not have, and offers to import the skill or to change the text. Use when asked to import, copy, adopt, or port a third-party skill into this repository. Works only in the Young's Skills repository.
 argument-hint: "[skill description, with the local checkout path if you have one]"
 disable-model-invocation: true
 ---
@@ -171,6 +171,31 @@ If several match, list them and ask the user to pick.
      CLI do not let the agent invoke such a skill with the skill tool of the
      harness. The agent can only read its `SKILL.md` file and follow it, or
      the user can run it.
+9. Find every other reference that does not work here. The `yz` plugin packages
+   only skills: it has no agent files, slash commands, or hooks. Run this
+   command from the root of this repository:
+
+   ```sh
+   uv run --no-project .agents/skills/import-skill/scripts/check_refs.py --repo <up> --url <repository URL> --ref <ref> <dir>
+   ```
+
+   Give only `<dir>`. The directories of one run count as present for each
+   other, so a run with a dependency hides that the dependency is missing.
+
+   When uv is not installed, use `py -3` on Windows, or `python3` on macOS and
+   Linux, in place of `uv run --no-project`. The script runs only Git commands
+   that read. The text at the start of the script explains its output. Exit code
+   1 means that it found references. Exit code 3 means that it could not check a
+   skill: correct the cause and run it again.
+
+   The script does not understand sentences. Read each file, and also note each
+   instruction that needs something that this repository or a supported harness
+   does not have, for example:
+   - An agent, a tool, or a command that the text mentions in ordinary words.
+   - A section or a step that the text refers to and that does not exist.
+   - A tool, a parameter, a model name, or a settings file of a harness that
+     this repository does not support. `AGENTS.md` lists the four harnesses that
+     it supports.
 
 ## 4. Plan the changes
 
@@ -182,10 +207,31 @@ list every one of them in `UPSTREAM.md`:
   already there.
 - Add `agents/openai.yaml` if step 3 found `disable-model-invocation: true`.
 - Rename the skill if step 3 found a problem with its name.
+- Change each reference that does not work here, by the rules below.
 - Add a change notice to each changed file if the license requires one.
 
 Do not copy the upstream plugin manifests, marketplace files, or test files
 outside `<dir>`.
+
+### References that do not work here
+
+`/check-upstream` uses these rules too. After the change, no instruction may
+need something that is not there. A note in `UPSTREAM.md` is not enough, because
+the agent that runs the skill does not read that file.
+
+| Reference                                      | Change                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| The target is here, with another path or name  | Correct the path or the name. Write a path relative to the skill directory.                            |
+| A path in the prompt of a subagent             | Let the parent agent write the absolute path. A subagent does not know the directory of the skill.     |
+| A skill that this repository does not have     | Import the skill, or change the text so that the skill works without it.                               |
+| An agent file, a slash command, or a hook      | Change the text so that the agent does the step itself, or remove the step.                            |
+| A file that the copy does not have             | Copy the file into the skill directory if the skill needs it. If not, change the text.                 |
+| Text for a harness that is not supported       | Rewrite it for the supported harnesses. Do not keep the old text as an alternative.                    |
+| Only a mention, for example the source of data | Keep the text, and add a record to `## Missing references` in `UPSTREAM.md`. Step 6 shows its form.    |
+
+Make the smallest change that does this, in the language of the file. Do not
+change anything else in the text. When the skill cannot do its main task without
+the missing thing, say so in step 5 and let the user decide.
 
 ## 5. Confirm with the user
 
@@ -206,11 +252,16 @@ Show the plan and stop until the user confirms it:
   dependencies, only the direct ones, or none. For each choice, give the
   number of skills and lines that it adds. Do not leave this question out,
   also when you recommend "none".
+- Each reference from step 3 that does not work here, with its file and line and
+  the change from step 4. Include the references to the dependencies that the
+  import leaves out. Ask the user to confirm these changes.
 
 For each dependency that the user picks, do steps 3 to 5 in the same run.
 Keep one list of the skills to import and one list of the skills already
-searched, and search each skill once. Confirm the combined plan. Then do
-step 6 for each skill.
+searched, and search each skill once. Then run the script from step 3, item 9,
+once with the directories of all the skills to import. It reports the references
+that are left when these skills are here. Confirm the combined plan with these
+references. Then do step 6 for each skill.
 
 ## 6. Write the files
 
@@ -239,11 +290,23 @@ step 6 for each skill.
 
    - <one entry for each change from step 4>
    - Not copied: <upstream files left out, if any, and each skill that is still missing after this import and that this skill refers to, directly or through a chain of skills that this repository has after this import, with the file that refers to the missing skill>
+
+   ## Missing references
+
+   - `<reference>` in `<file>` (<number of lines>): <why the text stays>.
    ```
 
+   Leave out the last section when the text of the copy has no such reference.
+   `check_refs.py` reads this section. Add an item only for a reference that the
+   script reports for the new copy (item 9), with the text, the file, and the
+   number that it prints. One item can list several files:
+   `` - `x` in `SKILL.md` (2), `references/a.md` (1): <reason>. `` "Not copied"
+   is a list for people. It also has the indirect dependencies, and it does not
+   count as a record.
+
    For example, `blast-radius` refers to `arena`, which this repository has,
-   and `arena` refers to `poteto-mode`, which it does not have. List
-   `poteto-mode` for `blast-radius`. `technical-writing` refers to `swarm`,
+   and the upstream `arena` refers to `poteto-mode`, which it does not have.
+   List `poteto-mode` for `blast-radius`. `technical-writing` refers to `swarm`,
    which this repository does not have, and `swarm` refers to `poteto-mode`.
    List `swarm` for `technical-writing`, but not `poteto-mode`.
 
@@ -265,8 +328,21 @@ step 6 for each skill.
    link definitions, the order, and the license sentence.
 8. If the `UPSTREAM.md` of another skill in this repository says that the
    new skill is missing, update that text: the skill is now in `<target>/`.
-9. Run the checks in "Checks before a commit" in `AGENTS.md`.
-10. Show `git status --short` and `git diff --stat`. Say what remains for
+9. Check the references of the new copies, after you have written all of them.
+   Add `--checkout <KEY>=<up>` if `.env` has no path for the key:
+
+   ```sh
+   uv run --no-project .agents/skills/import-skill/scripts/check_refs.py <target> ...
+   ```
+
+   Also check each skill whose `UPSTREAM.md` changed in item 8. The import is
+   not complete until the exit code is 0. If the script reports a reference that
+   the confirmed plan does not have, show it with the change from step 4, and
+   ask the user before you change the text. Add a record only for a mention, and
+   never to make the script pass. Also read the new text at each place that you
+   changed, because the script does not find a reference in ordinary words.
+10. Run the checks in "Checks before a commit" in `AGENTS.md`.
+11. Show `git status --short` and `git diff --stat`. Say what remains for
     the user: review the diff, set the version, and commit. List the
     dependencies from step 3 that are still missing.
 

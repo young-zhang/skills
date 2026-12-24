@@ -91,3 +91,25 @@ Two rules of `SKILL.md` follow the `reverse-api-engineer` project by kalil0321
 `276e37667de5e290487c97c351c09ea53b11b468`): state the data that is wanted and
 not the clicks, and let the user complete a login or a challenge. This skill has
 no text and no code of that project, so `/check-upstream` does not compare it.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `assets/install-hook.js` in `scripts/workdir.py` (1): a file that the script
+  writes at run time, before the skill uses it.
+- `plugin/assets/capture-hook.js` in `assets/capture-hook.js` (1): the upstream
+  path that the file comes from.
+- `plugin/references/capture.md` in `references/capture.md` (1): the upstream
+  path that the file comes from.
+- `plugin/references/failure-classification.md` in
+  `references/failure-classification.md` (1): the upstream path that the file
+  comes from.
+- `plugin/references/pacing-and-safety.md` in
+  `references/pacing-and-safety.md` (1): the upstream path that the file comes
+  from.
+- `webapp-re` in `assets/capture-hook.js` (1), `references/capture.md` (1),
+  `references/failure-classification.md` (1),
+  `references/pacing-and-safety.md` (1): the upstream plugin that the file comes
+  from.

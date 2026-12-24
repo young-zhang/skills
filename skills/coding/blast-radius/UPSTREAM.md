@@ -25,6 +25,7 @@ Lauren Tan, in the Cursor plugins repository.
   `pstack` skills. `SKILL.md` refers to the `pstack` skills `how`, `why`,
   `arena`, and `unslop`, which are in `skills/coding/how/`,
   `skills/coding/why/`, `skills/coding/arena/`, and `skills/writing/unslop/`.
-  `skills/coding/arena/SKILL.md` refers to the `pstack` skill `poteto-mode`,
-  which this repository does not have. The `yz` plugin manifests in this
-  repository package the skill instead.
+  The upstream `arena` skill refers to the `pstack` skill `poteto-mode`, which
+  this repository does not have. The copy in `skills/coding/arena/` does not
+  refer to it. The `yz` plugin manifests in this repository package the skill
+  instead.

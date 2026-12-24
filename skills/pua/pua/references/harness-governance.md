@@ -17,6 +17,8 @@ INTJ 版洞察：单一目标会诱导投机，多约束合约会诱导工程纪
 
 ## Claude Code 组件映射
 
+> **本插件的范围**：本插件不含下文的 PUA hook、PUA Loop 和四个 `pua-*` agent 文件。没有机械 hook 时，高风险动作由 human 确认。需要四代理拓扑时，spawn 通用 subagent，并把“Agent 文件与权力边界”表中对应的一行写进 prompt。
+
 | Claude Code 组件 | 治理角色 | 设计结论 |
 |---|---|---|
 | Skill | 程序性知识与行为约束 | 影响判断，但不是信任边界 |

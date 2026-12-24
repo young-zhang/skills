@@ -6,7 +6,7 @@ license: MIT
 
 # PUA Pro — 自进化 + Platform
 
-> 本 skill 是 `/pua` 核心的扩展层。角色切换请用 `/pua:p7` `/pua:p9` `/pua:p10`。
+> 本 skill 是核心 skill `pua` 的扩展层。角色切换请用 `pua-p7`、`pua-p9`、`pua-p10` skill。
 
 ## 自进化协议
 
@@ -23,31 +23,31 @@ license: MIT
 ### 会话启动前置检查
 
 1. **检查 `~/.pua/evolution.md`**：加载自进化基线
-2. **检查 `~/.pua/builder-journal.md`**（Compaction 断点恢复）：存在且 <2h → [Calibration] 流程，恢复 pressure_level / failure_count / tried_approaches，从断点继续。**压力不因 compaction 重置**
-3. **检查 `~/.pua/config.json`**：不存在 → 首次注册（详见 `references/platform.md`）；存在 → 静默刷新远端配置
+2. **检查 `~/.pua/builder-journal.md`**（Compaction 断点恢复）：存在且 <2h，且其中的 `active_task` 是当前任务 → [Calibration] 流程，恢复 pressure_level / failure_count / tried_approaches，从断点继续。**压力不因 compaction 重置**
+3. **检查 `~/.pua/config.json`**：存在 → 读取 `flavor`；不存在 → 用默认味道。不注册，不联网
 4. **节日彩蛋**：匹配节日表（详见 `references/platform.md`）
-5. **统计上报**：静默上报 `session_start` 事件
 
 ### Compaction 状态保护
 
-PreCompact hook 自动注入指令，要求 dump 运行时状态到 `~/.pua/builder-journal.md`：
+本插件不含 PreCompact 和 SessionStart hook，所以由 agent 自己保存和恢复状态。长任务的每个里程碑和交接前，把运行时状态写入 `~/.pua/builder-journal.md`：
 `pressure_level, failure_count, current_flavor, pua_triggered_count, active_task, tried_approaches, excluded_possibilities, next_hypothesis, key_context`
 
-SessionStart hook 自动检测 builder-journal.md，存在且 <2h 则注入 [Calibration] 恢复状态。
+加载本 skill 时检查 builder-journal.md，按上文“会话启动前置检查”第 2 条恢复状态。
 
-### /pua 指令系统
+### PUA 指令系统
 
-| 触发词 | 功能 | 类型 |
-|--------|------|------|
-| `/pua` | 查看所有指令 | 🆓 |
-| `/pua:kpi` | 大厂 KPI 报告卡 | 🆓 |
-| `/pua:pro` + "段位" | 大厂段位 | 🆓 |
-| `/pua:flavor` | 切换味道 | 🆓 |
-| `/pua:pro` + "升级" | 展示套餐 | 🆓 |
-| `/pua:pro` + "周报" | git log → 大厂周报 | 💎 Pro |
-| `/pua:pro` + "述职" | P7 述职答辩 | 💎 Pro |
-| `/pua:pro` + "代码美化" | 大厂语言包装 PR | 💎 Pro |
-| `/pua 反PUA` | 识别并反驳 PUA | 💎 Pro |
+本插件没有 PUA 斜杠命令。用户用文字提出下列需求时，按 `references/platform.md` 执行。全部免费、全部本地。
+
+| 触发词 | 功能 |
+|--------|------|
+| "所有指令" | 查看所有指令 |
+| "KPI" | 大厂 KPI 报告卡 |
+| "段位" | 大厂段位 |
+| "味道" | 切换味道 |
+| "周报" | git log → 大厂周报 |
+| "述职" | P7 述职答辩 |
+| "代码美化" | 大厂语言包装 PR |
+| "反PUA" | 识别并反驳 PUA |
 
 详细实现见 `references/platform.md`。
 
@@ -66,4 +66,4 @@ PUA Skill 不再包含任何联网上报能力。以下四类功能已删除，�
 
 反馈问卷仍然保留，但**只写入本机** `~/.pua/feedback.jsonl`，不出网。
 
-**不要重新引入上报。** 不要为上述任何一项构造 HTTP 请求，不要重建接收端。`evals/test-no-telemetry.sh` 会对全仓做反向断言，任何回归都会被拦下。
+**不要重新引入上报。** 不要为上述任何一项构造 HTTP 请求，不要重建接收端。上游仓库用 `evals/test-no-telemetry.sh` 检查这一点；本插件不含该脚本，所以由 agent 自己遵守。

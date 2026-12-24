@@ -115,6 +115,7 @@
 ## Part 4: 与现有系统的集成
 
 ### Hook 层（真实能力）
+本插件不含下列 hook。没有 hook 时，由 LLM 直接依据任务证据计数和判定。
 - PreCompact（命令钩子）：把带时间戳的最小工具失败观察和压力等级存入 `~/.pua/runtime-state/<session+cwd 哈希>.json`（`PUA_STATE_DIR` 可指定隔离状态目录）
 - SessionStart：仅在相同 session_id 且工作目录匹配时恢复上述数值，不恢复完整任务、验收或锁定味道
 - PostToolUse/Failure：只观察工具失败，不判定子目标失败或突破；成功的 ls/Read 不清零

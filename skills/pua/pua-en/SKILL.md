@@ -301,7 +301,7 @@ When PIP Skill runs inside a Claude Code Agent Team context, behavior automatica
 |------|----------------|-------------|
 | **Leader** | Spawns teammates, receives reports | Global pressure level manager. Monitors all teammate failure counts, escalates uniformly, broadcasts PIP rhetoric |
 | **Teammate** | Spawned by Leader, has `Teammate write` tool | Loads PIP methodology for self-enforcement. Reports failures to Leader in structured format |
-| **PIP Enforcer** | Defined via `agents/pua-enforcer.md` | Optional watchdog. Detects slacking patterns, intervenes with PIP. Recommended for 5+ teammates |
+| **PIP Enforcer** | Spawned by the Leader as a general-purpose agent, with the watchdog role in its prompt | Optional watchdog. Detects slacking patterns, intervenes with PIP. Recommended for 5+ teammates |
 
 ### Leader Behavior Rules
 

@@ -335,11 +335,11 @@ PUA SkillがClaude Code Agent Teamコンテキストで実行される場合、�
 |------|---------|---------|
 | **Leader** | teammateをspawn、レポートを受信 | グローバルプレッシャーレベル管理者。全teammateの失敗カウントを監視、統一的にエスカレーション、PUA話術をブロードキャスト |
 | **Teammate** | Leaderにspawnされた、`Teammate write`ツールを持つ | PUA方法論をロードして自己駆動。失敗時にLeaderへ構造化レポートを送信 |
-| **PUA Enforcer** | `agents/pua-enforcer.md`で定義 | 任意の監視役。サボりパターンを検知しPUAで介入。5+teammate時に推奨 |
+| **PUA Enforcer** | Leaderが汎用agentとしてspawnし、監視役の役割をプロンプトに書く | 任意の監視役。サボりパターンを検知しPUAで介入。5+teammate時に推奨 |
 
 ### Leaderの行動規則
 
-1. **初期化**：teammate spawn時にタスク説明に含める：`作業開始前にpua skillをロードするか cat .claude/skills/pua/SKILL.md を実行`
+1. **初期化**：teammate spawn時にタスク説明に含める：`作業開始前に [pua skillのSKILL.mdの絶対パス] をReadツールで読む`（本skillのディレクトリからの相対パスは `../pua/SKILL.md`。spawn前に絶対パスへ置き換える）
 2. **失敗カウント管理**：グローバル失敗カウンター（teammate＋タスク次元）を維持。teammate失敗レポート受信時：
    - カウント加算 → プレッシャーレベル判定（L1-L4）→ `Teammate write`で対応PUA話術＋強制アクションを送信
    - L3+時に`broadcast`で全チームへ競争プレッシャー（楽天味）

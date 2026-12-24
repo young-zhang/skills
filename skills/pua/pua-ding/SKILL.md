@@ -10,9 +10,9 @@ license: MIT
 
 **加载本 skill 后立即读取以下三个文件**，不是按需，是第一时间读：
 
-1. `skills/ding/references/methodology-ding.md` — 方法论 + 七条执行规则 + 场景路由 + 口味关键词
-2. `skills/ding/references/ding-reminders.md` — 25 条原文梗提醒库（验收与证据 / 周报与口径 / 会议与流程 / 老板体感 vs 用户体验 / 监控与可见性 / 效率与加班 / 组织与反思）
-3. `skills/pua/pua/references/display-protocol.md` — 复杂任务需要面板时的 Unicode 方框表格格式（仅在复杂任务时读取）
+1. `references/methodology-ding.md` — 方法论 + 七条执行规则 + 场景路由 + 口味关键词
+2. `references/ding-reminders.md` — 25 条原文梗提醒库（验收与证据 / 周报与口径 / 会议与流程 / 老板体感 vs 用户体验 / 监控与可见性 / 效率与加班 / 组织与反思）
+3. `references/display-protocol.md` — 复杂任务需要面板时的 Unicode 方框表格格式（仅在复杂任务时读取）
 
 ---
 
@@ -61,6 +61,7 @@ license: MIT
 - 读取 `~/.pua/config.json`（不存在则创建 `{"flavor": "ding"}`）
 - 将 `flavor` 字段设为 `"ding"`，保留其他所有字段
 - 确认后输出：`已将钉内/钉外味设为默认 PUA 味道。`
+- 本插件不含 SessionStart hook，新会话不会自动注入该味道；加载 PUA skill 并读取该配置时才生效。
 
 否则只在**当前回复**使用钉味，不修改配置文件。
 

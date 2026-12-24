@@ -57,7 +57,7 @@ are not packaged in the `yz` plugin:
 | Skill            | What it does                                                                |
 | ---------------- | --------------------------------------------------------------------------- |
 | `check-mcp`      | Compares the MCP servers that skills call with the `MCP.md` of each skill.  |
-| `check-upstream` | Compares copied skills with their upstream source and offers updates.       |
+| `check-upstream` | Compares copied skills with upstream, and finds broken references.          |
 | `import-skill`   | Imports a third-party skill with the steps in "Adapted third-party skills". |
 
 Each one lives at `.agents/skills/<name>/SKILL.md`. Codex CLI, Antigravity,
@@ -217,7 +217,9 @@ skills/<group>/<skill-name>/
   `scripts/convert.py` or `references/format.md`. Keep references one level
   deep from `SKILL.md`.
 - Never use absolute paths or paths outside the skill directory. Each harness
-  installs a copy of the plugin in its own cache directory.
+  installs a copy of the plugin in its own cache directory. The one exception is
+  a relative path to a file of another packaged skill, for example
+  `../pua/SKILL.md`, because every harness installs the complete plugin.
 - Scripts must run on Windows, macOS, and Linux. Prefer Python or Node.js. If
   you add a shell script, also give a PowerShell or Python alternative, or
   state in `SKILL.md` that the script needs a POSIX shell.
@@ -264,6 +266,8 @@ by hand:
    (the `.env` key for the repository, in the form `UPSTREAM_<OWNER>_<REPO>`
    that `.env.example` explains). Under a `## Changes` heading, list every
    change you made. See `skills/planning/reprompt/UPSTREAM.md` for an example.
+   Under a `## Missing references` heading, list each reference that stays in
+   the text although its target is not here (step 10).
 6. If `.env.example` has no line for the checkout key, add one: a comment
    with the repository URL and the skills that use it, then the key with no
    value. Each person copies `.env.example` to `.env` (not committed) and sets
@@ -284,6 +288,22 @@ by hand:
    that refers to the missing skill. If the `UPSTREAM.md` of a skill in this
    repository says that the new skill is missing, update that text.
    `/import-skill` finds these dependencies and asks which ones to import.
+10. Fix each reference that does not work here: a skill, an agent file, a slash
+    command, a hook, a file, or another plugin that this repository does not
+    have, a path that does not resolve, and text for a harness that this
+    repository does not support. Change the text of the skill so that no
+    instruction needs the missing thing. "References that do not work here" in
+    `.agents/skills/import-skill/SKILL.md` has the rule for each case. When the
+    text only mentions the thing, it can stay, with a record under
+    `## Missing references` in `UPSTREAM.md`. This command finds the references,
+    and it must exit with 0:
+
+    ```sh
+    uv run --no-project .agents/skills/import-skill/scripts/check_refs.py skills/<group>/<skill-name>
+    ```
+
+    It reads the upstream checkout from `.env`. Without a checkout there, add
+    `--checkout <KEY>=<path>`.
 
 ## Skills that call MCP servers
 

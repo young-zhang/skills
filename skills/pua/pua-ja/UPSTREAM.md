@@ -21,6 +21,14 @@ This skill is copied from the `pua-ja` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- `SKILL.md`, the role table: the PUA Enforcer is now a general-purpose agent
+  that the Leader starts with the role in its prompt. The upstream text refers
+  to `agents/pua-enforcer.md`, which upstream does not have at this commit.
+- `SKILL.md`, the first rule for the Leader: replaced the path
+  `.claude/skills/pua/SKILL.md` with the absolute path of the `pua` skill, which
+  the Leader fills in. The upstream path does not exist in a plugin install.
+  Also removed the choice to load the skill with the skill tool, because
+  `skills/pua/pua/SKILL.md` tells subagents not to do that.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
@@ -30,3 +38,13 @@ This skill is copied from the `pua-ja` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `superpowers:systematic-debugging` in `SKILL.md` (1): an optional skill of the
+  Superpowers plugin that works well with this one.
+- `superpowers:verification-before-completion` in `SKILL.md` (1): an optional
+  skill of the Superpowers plugin that works well with this one.

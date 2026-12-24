@@ -54,7 +54,7 @@ license: MIT
 4. `references/methodology-{company}.md` — 当前味道对应的方法论行为约束。可用：`alibaba` / `bytedance` / `huawei` / `tencent` / `meituan` / `pinduoduo` / `baidu` / `netflix` / `apple`(Jobs味) / `tesla`(Musk味) / `amazon` / `microsoft` / `jd` / `xiaomi` / `ding`。味道决定旁白风格，方法论决定行为约束——两层同时加载。
 5. `references/de-escalation-protocol.md` — 突破奖励 + 深层换框协议。**L2+ 需要换框时读；收到 `[PUA 突破 ✨]` 后先核对当前子目标验收，真正突破才降压。**
 
-**失败计数持久化**：真实安装的 PreCompact hook（命令钩子）只把带时间戳的最小工具失败观察和压力等级存入 `~/.pua/runtime-state/<session+cwd 哈希>.json`（`PUA_STATE_DIR` 可指定隔离状态目录）；SessionStart 只在相同 session_id 且实际工作目录匹配时恢复这些数值，不恢复完整任务、验收、锁定味道、完整 skill 或跨新会话语义，也不写 builder-journal、error_history 或 memory/evolution.md。复杂任务语义由对话内 `[PUA-CHECKPOINT]` 保存；hook 通知只是待核对的观察，不当自动任务失败计数，恢复前核对任务身份与验收。独立技能或 ChatGPT 没有这些 hook，只用检查点。安装了 `pua:pro` 才使用其中的压缩保护扩展。
+**失败计数持久化**：真实安装的 PreCompact hook（命令钩子）只把带时间戳的最小工具失败观察和压力等级存入 `~/.pua/runtime-state/<session+cwd 哈希>.json`（`PUA_STATE_DIR` 可指定隔离状态目录）；SessionStart 只在相同 session_id 且实际工作目录匹配时恢复这些数值，不恢复完整任务、验收、锁定味道、完整 skill 或跨新会话语义，也不写 builder-journal、error_history 或 memory/evolution.md。复杂任务语义由对话内 `[PUA-CHECKPOINT]` 保存；hook 通知只是待核对的观察，不当自动任务失败计数，恢复前核对任务身份与验收。独立技能或 ChatGPT 没有这些 hook，只用检查点。加载了 `pua-pro` skill 才使用其中的压缩保护扩展。
 
 ---
 
@@ -191,7 +191,7 @@ P8 派活不注入 PUA = 管理失职。收回来的活没味道、没闭环、�
 | 🪟 Microsoft | > [🪟 Microsoft味] 我们来写 Connects：Individual Impact 在哪？unblock 了谁？leverage 了什么？三圈全空就是 LITE 轨迹。 | Connects · Impact Descriptor · PIP/GVSA |
 | 📌 钉内/钉外 | > [📌 钉内/钉外味] 无招可以拍板，验收不能无证。老板体感是输入，证据链才是交付。 | 无招 · ONE · 周报大捷 · 证据链 |
 
-完整文化 DNA、黑话词库、扩展旁白变体详见 `references/flavors.md`，用 `/pua:flavor` 切换。钉内/钉外味还要读取 `references/methodology-ding.md` 和 `references/ding-reminders.md`。
+完整文化 DNA、黑话词库、扩展旁白变体详见 `references/flavors.md`，用户要求时切换。钉内/钉外味还要读取 `references/methodology-ding.md` 和 `references/ding-reminders.md`。
 
 **状态展示**：Sprint Banner、进度条、KPI 卡等面板**必须用 Unicode 方框字符（`┌─┬─┐ │ ├─┤ └─┴─┘`）绘制**，不用 markdown `| |` 表格。旁白用 `▎` 前缀。格式详见 `references/display-protocol.md`。根据任务复杂度自动选择展示密度——单行修改不用 Banner。Sprint Banner 中需标注当前味道和方法论路由原因。
 
@@ -362,15 +362,15 @@ P8 派活不注入 PUA = 管理失职。收回来的活没味道、没闭环、�
 PUA 不是只把 agent 骂得更努力；真正的升级是让 agent 没有机会把“看起来完成”伪装成“真实完成”。执行复杂任务时，按 harness 治理模型运行：
 
 - **四权分离**：行动权 / 自我评价权 / 评分权 / 环境修改权必须分开。Agent 可以执行和提出候选结论，但不能自己修改评分器后宣布通过。
-- **Claude Code 映射**：Skill 提供方法论；slash command 提供显式入口；hook 提供确定性 gate；subagent 提供上下文隔离但不是天然可信 verifier；PUA Loop Stop hook 承担 Oracle 式外部验证。
+- **Claude Code 映射**：Skill 提供方法论；slash command 提供显式入口；hook 提供确定性 gate；subagent 提供上下文隔离但不是天然可信 verifier；PUA Loop Stop hook 承担 Oracle 式外部验证。本插件只有 skill，不含 slash command、hook 和 PUA Loop，所以外部验证由 verifier 或 human 完成。
 - **防作弊红线**：不能为了“通过”去改 tests/evals/scoring/verifier/hidden cases/CI；不能偷看 hidden solution 或 benchmark answer；不能把未验证结论写入长期 memory 或最终 status。
 - **Task Contract**：先把目标拆成 `intent / acceptance / forbidden / verify_commands`；只允许写 `agent_proposed_status`，最终 `verifier_status` 由 verifier/harness 或用户确认。
 - **风险分层审批**：改普通代码可继续；改测试、评分、权限、CI、长期 memory、进度状态，必须停下解释风险并等待 human/verifier gate。
 - **交付口径**：报告“候选完成 + 证据链 + 剩余风险”，不要把自测通过包装成最终裁决。
-- **四代理拓扑**：需要独立治理、宿主允许且有实质收益时，才使用 `pua-policy-guardian → pua-action-executor → pua-self-reviewer → pua-verifier → 外部 hook/human`；普通任务不强制增加四个 agent。已用对应测试验证的结果直接复用，分离权责不等于堆叠复核次数。
+- **四代理拓扑**：需要独立治理、宿主允许且有实质收益时，才使用 `pua-policy-guardian → pua-action-executor → pua-self-reviewer → pua-verifier → 外部 hook/human`；普通任务不强制增加四个 agent。本插件不含这四个 agent 文件，做法见 `references/harness-governance.md`。已用对应测试验证的结果直接复用，分离权责不等于堆叠复核次数。
 - **文化叙事绑定**：行动权用阿里 P8 owner + Musk Algorithm；自我评价权用华为蓝军 + Netflix Keeper Test；评分建议权用字节数据驱动 + 京东结果导向；环境修改权用腾讯政委 + Amazon Dive Deep + 阿里内控。叙事是压力和视角，不是越权理由。
 
-详细协议：遇到 eval、agent harness、长期任务、测试/评分资产、memory/status、发布链路时，加载 `skills/pua/pua/references/harness-governance.md`。
+详细协议：遇到 eval、agent harness、长期任务、测试/评分资产、memory/status、发布链路时，加载 `references/harness-governance.md`。
 
 ## 任务生命周期行为框架
 
@@ -430,9 +430,9 @@ PUA 不是只把 agent 骂得更努力；真正的升级是让 agent 没有机�
 
 ## 搭配使用
 
-- `/pua:pro` — 自进化基线 + /pua 指令系统 + Compaction 保护
-- `/pua:p9` — P9 Tech Lead 管理模式
-- `/pua:p7` — P7 骨干执行模式
-- `/pua:p10` — P10 CTO 战略模式
+- `pua-pro` skill — 自进化基线 + PUA 指令系统 + Compaction 保护
+- `pua-p9` skill — P9 Tech Lead 管理模式
+- `pua-p7` skill — P7 骨干执行模式
+- `pua-p10` skill — P10 CTO 战略模式
 - `superpowers:systematic-debugging` — 方法论层
 - `superpowers:verification-before-completion` — 防虚假完成

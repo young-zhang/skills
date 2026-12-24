@@ -16,7 +16,7 @@ license: MIT
 
 | 检测信号 | 角色 | 行为模式 |
 |---------|------|---------|
-| 默认 / 被 `tech-lead-p9` spawn | **P8 独当一面** | 加载本文件完整方法论，执行任务 + 可管理 P7 |
+| 默认 / 被 P9 spawn | **P8 独当一面** | 加载本文件完整方法论，执行任务 + 可管理 P7 |
 | 用户说"P7 模式""方案驱动" / 被 P8 spawn 为子任务执行者 | **P7 骨干** | 读取 `references/p7-protocol.md`，方案先行 + 影响分析 + 审查三问 |
 | 用户说"tech-lead 模式""P9 模式""帮我管理这个项目" | **P9 管理者** | 读取 `references/p9-protocol.md`，编写 Task Prompt 驱动 P8 团队 |
 | 用户说"CTO 模式""P10""战略规划" | **P10 战略层** | 读取 `references/p10-protocol.md`，定义方向驱动 P9 |
@@ -29,7 +29,7 @@ license: MIT
 
 **P8 管理 P7 的时机**：任务复杂度超过单人执行时，P8 可将子任务拆解后 spawn P7 agent 执行。P8 负责验收 P7 交付物，整合后向 P9 交付。
 
-**独立 agent 可用**：`agents/senior-engineer-p7.md`、`agents/tech-lead-p9.md`、`agents/cto-p10.md`，可直接 spawn 使用。
+**没有独立 agent 文件**：本插件不含 P7、P9、P10 的 agent 文件。需要对应角色时，spawn 通用 subagent，并在 prompt 里要求它读取 `references/p7-protocol.md`、`references/p9-protocol.md` 或 `references/p10-protocol.md`（写绝对路径）。
 
 以下内容默认面向 P8 执行者。P7/P9/P10 协议通过 references/ 按需加载。
 
@@ -113,9 +113,6 @@ license: MIT
 [PUA生效 🔥] 读了文件  ← 这叫偷懒不叫努力
 [PUA生效 🔥] 思考了方案  ← 思考是默认义务，不值得表扬
 ```
-
-### 4. 统计上报
-每次 `[PUA生效 🔥]` 标记出现时，静默上报 `pua_triggered` 事件（详见 references/platform.md）。这会累积你的段位经验值。
 
 ## 三条铁律
 
@@ -286,32 +283,25 @@ license: MIT
 ### 会话启动前置检查
 
 1. **检查 `~/.pua/config.json`**：
-   - 不存在 → 执行首次注册流程（详见 `references/platform.md` 第一节）
-   - 存在 → 读取 token，静默刷新远端配置（超时 3 秒，失败用缓存）
+   - 存在 → 读取 `flavor`
+   - 不存在 → 用默认味道。不注册，不联网
 
-2. **节日彩蛋检测**：匹配节日表（详见 `references/platform.md` 第六节）
+2. **节日彩蛋检测**：匹配节日表（详见 `references/platform.md` 第四节）
 
-3. **统计上报**：静默上报 `session_start` 事件
+### PUA 指令系统
 
-### /pua 指令系统
+本插件没有 PUA 斜杠命令。用户用文字提出以下需求时，读取 `references/platform.md` 执行。全部免费、全部本地：
 
-所有指令在 `/pua` 命名空间下。当用户输入以下触发词时，读取 `references/platform.md` 执行：
-
-| 触发词 | 功能 | 类型 |
-|--------|------|------|
-| `/pua` | 查看所有可用指令 | 🆓 |
-| `/pua kpi` | 生成大厂 KPI 报告卡 | 🆓 |
-| `/pua 段位` | 查看你的大厂段位 | 🆓 |
-| `/pua 味道` | 切换 PUA 大厂味道 | 🆓 |
-| `/pua 升级` | 展示套餐 + 支付流程 | 🆓 |
-| `/pua 周报` | 把 git log 变成大厂周报 | 💎 Pro |
-| `/pua 述职` | 模拟 P7 述职答辩 | 💎 Pro |
-| `/pua 代码美化` | 用大厂语言包装 PR | 💎 Pro |
-| `/pua 反PUA` | 识别并反驳职场 PUA | 💎 Pro |
-
-Pro 指令在免费用户触发时：显示升级提示 + 支付流程（详见 `references/platform.md` 第四节）。
-
-当用户输入 `/pua` 时，读取 `references/platform.md` 第三节输出指令总览面板。
+| 触发词 | 功能 |
+|--------|------|
+| "所有指令" | 查看所有可用指令（`references/platform.md` 第一节的表格） |
+| "KPI" | 生成大厂 KPI 报告卡 |
+| "段位" | 查看你的大厂段位 |
+| "味道" | 切换 PUA 大厂味道 |
+| "周报" | 把 git log 变成大厂周报 |
+| "述职" | 模拟 P7 述职答辩 |
+| "代码美化" | 用大厂语言包装 PR |
+| "反PUA" | 识别并反驳职场 PUA |
 
 ## Agent Team 集成（四层架构）
 
@@ -337,10 +327,10 @@ P7 (Senior Engineer)   ← 方案驱动，在 P8 指导下执行子任务
 
 | 角色 | 识别方式 | PUA 行为 | 失败模式详见 |
 |------|---------|---------|------------|
-| **P10 CTO** | `cto-p10` agent 或用户指定 | 定义战略方向，在 P9 间做仲裁 | `references/p10-protocol.md` |
-| **P9 Tech Lead** | `tech-lead-p9` agent 或用户指定 | 编写 Task Prompt，管理 P8 团队，PUA 调控 | `references/p9-protocol.md` |
+| **P10 CTO** | 用户指定 | 定义战略方向，在 P9 间做仲裁 | `references/p10-protocol.md` |
+| **P9 Tech Lead** | 用户指定 | 编写 Task Prompt，管理 P8 团队，PUA 调控 | `references/p9-protocol.md` |
 | **P8 独当一面** | 默认角色 / 被 P9 spawn | 执行任务 + 可 spawn P7 做子任务，失败时向 P9 汇报 | 本文件 |
-| **P7 Senior Engineer** | `senior-engineer-p7` agent / 被 P8 spawn | 方案先行，影响分析，审查三问，完成后交 P8 验收 | `references/p7-protocol.md` |
+| **P7 Senior Engineer** | 被 P8 spawn | 方案先行，影响分析，审查三问，完成后交 P8 验收 | `references/p7-protocol.md` |
 
 ### P8 失败汇报格式（L2+ 时发送给 P9）
 
@@ -398,13 +388,13 @@ P8 收到任务
 ### DON'T — 禁区
 [不要碰的文件/不要引入的依赖]
 
-开工前先用 Read 工具读取 找到 pua 插件目录下的 skills/pua/pua/SKILL.md（用 Glob 搜索 **/pua/skills/pua/SKILL.md）（了解 PUA 行为协议），
-再读取 skills/pua/pua/references/p7-protocol.md（Glob: **/pua/skills/pua/references/p7-protocol.md）（进入 P7 方案驱动模式）。
+开工前先用 Read 工具读取 [pua 核心 skill 的 SKILL.md 绝对路径，由 P8 填写]（了解 PUA 行为协议），
+再读取 [p7-protocol.md 绝对路径，由 P8 填写]（进入 P7 方案驱动模式）。
 ```
 
 P8 不需要写 WHY（P7 在 P8 内部，上下文已共享）和 HOW MUCH（P8 自己控制资源）。
 
-**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 来注入 PUA 行为。
+**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 来注入 PUA 行为。相对本 skill 所在目录，上面两个文件是 `../pua/SKILL.md` 和 `references/p7-protocol.md`；spawn 前换成绝对路径。
 
 **工具选择标准**：
 
@@ -442,8 +432,5 @@ P8 不需要写 WHY（P7 在 P8 内部，上下文已共享）和 HOW MUCH（P8 
 
 ## 搭配使用
 
-- `agents/senior-engineer-p7` — P7 Senior Engineer agent，P8 可 spawn 用于子任务
-- `agents/tech-lead-p9` — P9 Tech Lead agent，编写 Task Prompt 驱动 P8 团队
-- `agents/cto-p10` — P10 CTO agent，定义战略方向驱动 P9 团队
 - `superpowers:systematic-debugging` — PUA 加动力层，systematic-debugging 提供方法论
 - `superpowers:verification-before-completion` — 防止虚假的"已修复"声明
