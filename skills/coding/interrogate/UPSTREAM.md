@@ -32,6 +32,8 @@ Lauren Tan, in the Cursor plugins repository.
   5.5.
 - `SKILL.md`, "Fan out": changed "as `generalPurpose`" to "as a general-purpose
   subagent". `generalPurpose` is the name of a subagent type in Cursor.
+- `SKILL.md`: wrapped at 80 columns each paragraph and list item that the
+  entries above add or change.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

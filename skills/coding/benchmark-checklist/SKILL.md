@@ -15,7 +15,11 @@ For a quick ballpark the user asked for, one run is enough. Still check question
 
 - Write down the claim you expect to make, in the words you would ship ("export is 30% faster at p50 on the 60k-row dataset"). The questions test that sentence.
 - Read the measurement script. Note what it times, counts, and ignores.
-- Check the load average with `uptime` and the core count with `nproc`. On a system without them, such as Windows, use its own tools to find the CPU load and the core count. If the machine is busy, find out what is running. If you cannot stop it, interleave the sides so both see the same noise, and say so in the report.
+- Check the load average with `uptime` and the core count with `nproc`. On a
+  system without them, such as Windows, use its own tools to find the CPU load
+  and the core count. If the machine is busy, find out what is running. If you
+  cannot stop it, interleave the sides so both see the same noise, and say so in
+  the report.
 
 ## The questions
 
@@ -36,5 +40,8 @@ For a quick ballpark the user asked for, one run is enough. Still check question
 
 ## Other perf material
 
-- Vet the baseline of a performance fix before you plan from it, and every number after that.
-- Vet the harness of an optimization loop before you freeze it, and make it print its error count and a count of the work done. Then each keep-or-revert checks questions 4 and 7 for free.
+- Vet the baseline of a performance fix before you plan from it, and every
+  number after that.
+- Vet the harness of an optimization loop before you freeze it, and make it
+  print its error count and a count of the work done. Then each keep-or-revert
+  checks questions 4 and 7 for free.

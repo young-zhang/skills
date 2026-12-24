@@ -26,6 +26,8 @@ by Lauren Tan, in the Cursor plugins repository.
   an optimization loop. The upstream text says that the frozen harness prints
   error and work counts, because the "Hillclimb" playbook tells the agent to add
   them. The second item now tells the agent to do this.
+- `SKILL.md`: wrapped at 80 columns each paragraph and list item that the
+  entries above add or change.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

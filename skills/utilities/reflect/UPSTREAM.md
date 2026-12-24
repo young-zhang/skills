@@ -26,6 +26,8 @@ Tan, in the Cursor plugins repository.
   copy over a skill that is already at the destination, because that would
   delete earlier edits. It rewrites each instruction or link with a relative
   path to another skill, because the other skill is not next to the copy.
+- `SKILL.md`: wrapped at 80 columns each paragraph and list item that the
+  entries above add or change.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

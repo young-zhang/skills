@@ -20,6 +20,8 @@ Tan, in the Cursor plugins repository.
   Code, because it sets `disable-model-invocation`, or of Codex CLI, because its
   `agents/openai.yaml` sets `allow_implicit_invocation` to `false`. The agent
   must read the file.
+- `SKILL.md`: wrapped at 80 columns each paragraph and list item that the
+  entries above add or change.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
