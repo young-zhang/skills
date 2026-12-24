@@ -242,11 +242,17 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`commit-often`]**: Does a task as small commits that Codex checks. Runs
   only when you invoke it.\
   *Young Zhang, [young-zhang/skills]*
+- **[`create-verification-skill`]**: Writes a project skill that runs the real
+  app and collects proof of how it behaves. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`duel-review`]**: Claude and the Codex CLI each review a PR or GitLab MR,
   then debate.\
   *Roman Pronskiy, [pronskiy/skills]*
 - **[`how`]**: Explains how a part of the codebase works. Runs only when you
   invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`maintain-verification-skill`]**: Updates a verification skill and its
+  feature list when the app changes. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
 - **[`pony-review`]**: Reviews a change with `ponytail-review`, then
   `duel-review`, and fixes.\
@@ -286,8 +292,10 @@ and its changes in `UPSTREAM.md` in its own directory.
 [`blast-radius`]: skills/coding/blast-radius/SKILL.md
 [`codex-consult`]: skills/coding/codex-consult/SKILL.md
 [`commit-often`]: skills/coding/commit-often/SKILL.md
+[`create-verification-skill`]: skills/coding/create-verification-skill/SKILL.md
 [`duel-review`]: skills/coding/duel-review/SKILL.md
 [`how`]: skills/coding/how/SKILL.md
+[`maintain-verification-skill`]: skills/coding/maintain-verification-skill/SKILL.md
 [`pony-review`]: skills/coding/pony-review/SKILL.md
 [`ponytail`]: skills/coding/ponytail/SKILL.md
 [`ponytail-audit`]: skills/coding/ponytail-audit/SKILL.md
