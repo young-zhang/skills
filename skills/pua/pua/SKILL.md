@@ -362,7 +362,7 @@ P8 派活不注入 PUA = 管理失职。收回来的活没味道、没闭环、�
 PUA 不是只把 agent 骂得更努力；真正的升级是让 agent 没有机会把“看起来完成”伪装成“真实完成”。执行复杂任务时，按 harness 治理模型运行：
 
 - **四权分离**：行动权 / 自我评价权 / 评分权 / 环境修改权必须分开。Agent 可以执行和提出候选结论，但不能自己修改评分器后宣布通过。
-- **Claude Code 映射**：Skill 提供方法论；slash command 提供显式入口；hook 提供确定性 gate；subagent 提供上下文隔离但不是天然可信 verifier；PUA Loop Stop hook 承担 Oracle 式外部验证。
+- **Claude Code 映射**：Skill 提供方法论；slash command 提供显式入口；hook 提供确定性 gate；subagent 提供上下文隔离但不是天然可信 verifier；PUA Loop Stop hook 承担 Oracle 式外部验证。本插件只有 skill，不含 slash command、hook 和 PUA Loop，所以外部验证由 verifier 或 human 完成。
 - **防作弊红线**：不能为了“通过”去改 tests/evals/scoring/verifier/hidden cases/CI；不能偷看 hidden solution 或 benchmark answer；不能把未验证结论写入长期 memory 或最终 status。
 - **Task Contract**：先把目标拆成 `intent / acceptance / forbidden / verify_commands`；只允许写 `agent_proposed_status`，最终 `verifier_status` 由 verifier/harness 或用户确认。
 - **风险分层审批**：改普通代码可继续；改测试、评分、权限、CI、长期 memory、进度状态，必须停下解释风险并等待 human/verifier gate。
