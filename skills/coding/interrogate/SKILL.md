@@ -9,6 +9,8 @@ disable-model-invocation: true
 
 Adversaries try to break a change or a design. A finding survives only when a run proves it. Report the findings. Do not apply fixes.
 
+This skill uses two other skills. To use one, read its file, relative to the directory of this skill, and follow it: `../arena/SKILL.md` and `../../planning/in-your-own-words/SKILL.md`.
+
 ## Frame
 
 The scope is what the user names. Otherwise it is the branch diff from its merge base with the base branch, through the working tree. State the intent with the **in-your-own-words** skill, from the user's message, the commits, and the PR description. Ask the user when the intent is unclear.

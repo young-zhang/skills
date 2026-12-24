@@ -14,8 +14,13 @@ Tan, in the Cursor plugins repository.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, last paragraph: added a sentence that gives the path of the
+  `arena` skill. The agent cannot start that skill with the skill tool of Claude
+  Code, because it sets `disable-model-invocation`, or of Codex CLI, because its
+  `agents/openai.yaml` sets `allow_implicit_invocation` to `false`. The agent
+  must read the file.
+- The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
@@ -27,12 +32,3 @@ Tan, in the Cursor plugins repository.
   `skills/coding/arena/`. The upstream `arena` skill refers to the `pstack`
   skill `poteto-mode`, which this repository does not have. The copy in
   `skills/coding/arena/` does not refer to it.
-
-## Known limits
-
-`SKILL.md` tells the agent to run the `arena` skill. This repository packages it
-in `skills/coding/arena/`. It sets `disable-model-invocation: true`, as upstream
-does. Claude Code and Codex CLI do not let the agent invoke such a skill with
-the skill tool of the harness. The agent can still read the `SKILL.md` file in
-this directory of the plugin and follow it. `SKILL.md` does not give the path,
-so the agent must find it.

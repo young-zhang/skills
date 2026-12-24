@@ -15,6 +15,12 @@ Lauren Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, the introduction: added a paragraph that gives the paths of the
+  `arena` and `in-your-own-words` skills. The agent cannot start these skills
+  with the skill tool of Claude Code, because they set
+  `disable-model-invocation`, or of Codex CLI, because their
+  `agents/openai.yaml` files set `allow_implicit_invocation` to `false`. The
+  agent must read the files.
 - `SKILL.md`, "Fan out": removed the sentence "Read the `interrogate reviewers`
   line in place of `arena runners`", and changed "four changes" to "three
   changes". The two names are lines of `~/.cursor/rules/pstack-models.mdc`, a
@@ -41,13 +47,3 @@ Lauren Tan, in the Cursor plugins repository.
   and the change above removes the reference. The upstream `arena` skill refers
   to the `pstack` skill `poteto-mode`, which this repository does not have. The
   copy in `skills/coding/arena/` does not refer to it.
-
-## Known limits
-
-`SKILL.md` tells the agent to use the `arena` and `in-your-own-words` skills.
-This repository packages them in `skills/coding/arena/` and
-`skills/planning/in-your-own-words/`. Both set `disable-model-invocation: true`,
-as upstream does. Claude Code and Codex CLI do not let the agent invoke such a
-skill with the skill tool of the harness. The agent can still read the
-`SKILL.md` files in these directories of the plugin and follow them. `SKILL.md`
-does not give the paths, so the agent must find them.
