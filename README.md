@@ -275,6 +275,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`rebase`]**: Rebases the branch on the default branch of origin and
   resolves conflicts.\
   *Young Zhang, [young-zhang/skills]*
+- **[`verify-this`]**: Tests a claim with before and after evidence, then gives
+  a verdict.\
+  *Eric Zakariasson, [cursor/plugins]*
 - **[`why`]**: Explains design choices from commits and PRs. Runs only when you
   invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -294,6 +297,7 @@ and its changes in `UPSTREAM.md` in its own directory.
 [`ponytail-review`]: skills/coding/ponytail-review/SKILL.md
 [`ponytail-task-to-pr`]: skills/coding/ponytail-task-to-pr/SKILL.md
 [`rebase`]: skills/coding/rebase/SKILL.md
+[`verify-this`]: skills/coding/verify-this/SKILL.md
 [`why`]: skills/coding/why/SKILL.md
 
 ### `health-science`
