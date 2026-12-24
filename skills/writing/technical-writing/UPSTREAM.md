@@ -14,8 +14,14 @@ by Lauren Tan, in the Cursor plugins repository.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, "Voice and repo specifics": added a sentence that gives the path
+  of the `unslop` skill, and wrapped the list item at 80 columns. The agent
+  cannot start this skill with the skill tool of Claude Code, because it sets
+  `disable-model-invocation`, or of Codex CLI, because its `agents/openai.yaml`
+  file sets `allow_implicit_invocation` to `false`. The agent must read the
+  file.
+- The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
@@ -29,16 +35,3 @@ by Lauren Tan, in the Cursor plugins repository.
   - `swarm`, in "Voice and repo specifics": "Do not paste swarm logs, SHA
     lists, or metric tables." The sentence only mentions the output of the
     skill. This repository does not have it.
-
-## Known limits
-
-`SKILL.md` tells the agent to apply the `unslop` skill. This repository
-packages it in `skills/writing/unslop/`. It sets
-`disable-model-invocation: true`, as upstream does. Claude Code removes such a
-skill from the agent's context, and Codex CLI does the same with
-`allow_implicit_invocation: false`, so the agent cannot invoke it with the
-skill tool of the harness. The agent can still read `SKILL.md` in the `unslop`
-directory, which is next to the `technical-writing` directory, and follow it.
-The upstream file `pstack/docs/harness/claude-code.md` uses this method in
-Claude Code. `SKILL.md` does not give this path, so the agent must find it.
-The user can also run `unslop` directly.
