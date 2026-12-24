@@ -1,6 +1,6 @@
 ---
 name: check-upstream
-description: Checks each skill in skills/ that was copied from another project against its upstream source, reports the upstream changes and whether they are worth taking, and offers to update the local copy. Use when asked to check upstream, sync third-party skills, or find out whether a copied skill changed upstream. Works only in the Young's Skills repository.
+description: Checks each skill in skills/ that was copied from another project against its upstream source, reports the upstream changes and whether they are worth taking, finds references to skills and resources that this repository does not have, and offers to update or fix the local copy. Use when asked to check upstream, sync third-party skills, or find out whether a copied skill changed upstream. Works only in the Young's Skills repository.
 disable-model-invocation: true
 ---
 
