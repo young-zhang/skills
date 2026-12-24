@@ -257,6 +257,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`how`]**: Explains how a part of the codebase works. Runs only when you
   invoke it.\
   *Lauren Tan, [cursor/plugins]*
+- **[`interrogate`]**: Several agents try to break a change, and only the
+  findings that a run proves are kept. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`maintain-verification-skill`]**: Updates a verification skill and its
   feature list when the app changes. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -303,6 +306,7 @@ and its changes in `UPSTREAM.md` in its own directory.
 [`create-verification-skill`]: skills/coding/create-verification-skill/SKILL.md
 [`duel-review`]: skills/coding/duel-review/SKILL.md
 [`how`]: skills/coding/how/SKILL.md
+[`interrogate`]: skills/coding/interrogate/SKILL.md
 [`maintain-verification-skill`]: skills/coding/maintain-verification-skill/SKILL.md
 [`pony-review`]: skills/coding/pony-review/SKILL.md
 [`ponytail`]: skills/coding/ponytail/SKILL.md
