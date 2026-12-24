@@ -63,3 +63,15 @@ This skill is copied from the `pro` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `PreCompact` in `SKILL.md` (1): a note in the file says that this plugin has
+  no hooks.
+- `SessionStart` in `SKILL.md` (1): a note in the file says that this plugin has
+  no hooks.
+- `evals/test-no-telemetry.sh` in `SKILL.md` (1), `references/platform.md` (1):
+  the text says that this plugin does not have it, and what to do instead.

@@ -20,3 +20,11 @@ DietrichGebert.
   `.opencode/command/`, `skills/plugin.json`, the Node.js hooks in `hooks/`,
   the benchmarks, and the tests. The `yz` plugin manifests in this repository
   package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `benchmarks/results/2026-10-07-agentic.md` in `SKILL.md` (1): the upstream
+  source of the figures in the text.

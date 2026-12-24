@@ -33,8 +33,8 @@ This skill is copied from the `ding` skill of the PUA plugin by
 - `SKILL.md`: the paths of the three files that the skill reads first are now
   relative to the skill directory: `references/methodology-ding.md`,
   `references/ding-reminders.md`, and `references/display-protocol.md`. The
-  upstream paths start with `skills/ding/` and `skills/pua/`, and these
-  directories do not exist here.
+  upstream paths start with `skills/ding/` and `skills/pua/references/`, and
+  these directories do not exist here.
 - `SKILL.md`, the section on the default flavor: added a note that this plugin
   has no `SessionStart` hook, so a new session does not load the saved flavor on
   its own.
@@ -47,3 +47,11 @@ This skill is copied from the `ding` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `SessionStart` in `SKILL.md` (1): a note in the file says that this plugin has
+  no hooks.

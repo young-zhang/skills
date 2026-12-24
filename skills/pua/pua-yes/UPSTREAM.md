@@ -36,3 +36,11 @@ This skill is copied from the `yes` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `/pua:yes` in `SKILL.md` (1): a phrase that the user can type to start the
+  skill.

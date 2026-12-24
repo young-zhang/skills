@@ -66,3 +66,71 @@ This skill is copied from the `pua` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `/pua:cancel-pua-loop` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `/pua:flavor` in `references/runtime-contract.md` (1): a part of the upstream
+  plugin. A note in the file says that this plugin does not have it.
+- `/pua:off` in `references/teardown-protocol.md` (1): a part of the upstream
+  plugin. A note in the file says that this plugin does not have it.
+- `/pua:on` in `references/runtime-contract.md` (1),
+  `references/teardown-protocol.md` (1): a part of the upstream plugin. A note
+  in the file says that this plugin does not have it.
+- `/pua:pro` in `references/runtime-contract.md` (1): a part of the upstream
+  plugin. A note in the file says that this plugin does not have it.
+- `/pua:reap-orphans` in `references/teardown-protocol.md` (5): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `/pua:team-status` in `references/teardown-protocol.md` (4): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `/pua:teardown-all` in `references/teardown-protocol.md` (3): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `PostToolUse` in `SKILL.md` (2), `references/de-escalation-protocol.md` (1),
+  `references/runtime-contract.md` (1), `references/teardown-protocol.md` (1):
+  the text applies only when the hook is installed, or a note says that this
+  plugin has no hooks.
+- `PreCompact` in `SKILL.md` (1), `references/de-escalation-protocol.md` (1),
+  `references/runtime-contract.md` (1), `references/teardown-protocol.md` (1):
+  the text applies only when the hook is installed, or a note says that this
+  plugin has no hooks.
+- `SessionStart` in `SKILL.md` (3), `references/de-escalation-protocol.md` (1),
+  `references/methodology-router.md` (1), `references/runtime-contract.md` (1),
+  `references/teardown-protocol.md` (2): the text applies only when the hook is
+  installed, or a note says that this plugin has no hooks.
+- `Stop hook` in `SKILL.md` (1), `references/harness-governance.md` (2),
+  `references/teardown-protocol.md` (1): the text applies only when the hook is
+  installed, or a note says that this plugin has no hooks.
+- `SubagentStop` in `references/teardown-protocol.md` (4): the text applies only
+  when the hook is installed, or a note says that this plugin has no hooks.
+- `ding` in `SKILL.md` (1): the name of a methodology file,
+  `references/methodology-ding.md`, and not the skill.
+- `evals/test-no-telemetry.sh` in `references/platform.md` (1): the text says
+  that this plugin does not have it, and what to do instead.
+- `integrity-guard.sh` in `references/harness-governance.md` (1): a hook script.
+  The note at the top of the file says that this plugin has no hooks.
+- `pua-action-executor` in `SKILL.md` (1),
+  `references/harness-governance.md` (2): the text says that this plugin does
+  not have it, and what to do instead.
+- `pua-loop-hook.sh` in `references/teardown-protocol.md` (4): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `pua-policy-guardian` in `SKILL.md` (1),
+  `references/harness-governance.md` (2): the text says that this plugin does
+  not have it, and what to do instead.
+- `pua-self-reviewer` in `SKILL.md` (1), `references/harness-governance.md` (2):
+  the text says that this plugin does not have it, and what to do instead.
+- `pua-verifier` in `SKILL.md` (1), `references/harness-governance.md` (2): the
+  text says that this plugin does not have it, and what to do instead.
+- `session-restore.sh` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `subagent-teardown.sh` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `superpowers:systematic-debugging` in `SKILL.md` (1): an optional skill of the
+  Superpowers plugin that works well with this one.
+- `superpowers:verification-before-completion` in `SKILL.md` (1): an optional
+  skill of the Superpowers plugin that works well with this one.
+- `teardown-all` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.

@@ -74,3 +74,15 @@ This skill is copied from the `shot` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `evals/test-no-telemetry.sh` in `references/platform.md` (1): the text says
+  that this plugin does not have it, and what to do instead.
+- `superpowers:systematic-debugging` in `SKILL.md` (1): an optional skill of the
+  Superpowers plugin that works well with this one.
+- `superpowers:verification-before-completion` in `SKILL.md` (1): an optional
+  skill of the Superpowers plugin that works well with this one.

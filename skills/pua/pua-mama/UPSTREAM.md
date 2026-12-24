@@ -30,8 +30,8 @@ This skill is copied from the `mama` skill of the PUA plugin by
   to its own directory. The upstream text searches for
   `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua` skill in
   `skills/pua/pua/`, so the search finds nothing.
-- `SKILL.md`: replaced `/pua:yes` with `pua-yes`, the name of the skill here, and
-  `pua:pua` with `../pua/SKILL.md`.
+- `SKILL.md`: replaced `/pua:yes` with `pua-yes`, the name of the skill here,
+  and `pua:pua` with `../pua/SKILL.md`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

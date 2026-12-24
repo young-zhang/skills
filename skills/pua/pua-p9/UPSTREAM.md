@@ -58,3 +58,39 @@ This skill is copied from the `p9` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
+
+## Missing references
+
+These references have no target in this repository. None is needed, for the
+reason that each item gives.
+
+- `/pua:cancel-pua-loop` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `/pua:off` in `references/teardown-protocol.md` (1): a part of the upstream
+  plugin. A note in the file says that this plugin does not have it.
+- `/pua:on` in `references/teardown-protocol.md` (1): a part of the upstream
+  plugin. A note in the file says that this plugin does not have it.
+- `/pua:reap-orphans` in `references/teardown-protocol.md` (5): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `/pua:team-status` in `references/teardown-protocol.md` (4): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `/pua:teardown-all` in `references/teardown-protocol.md` (3): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `PostToolUse` in `references/teardown-protocol.md` (1): a note in the file
+  says that this plugin has no hooks.
+- `PreCompact` in `references/teardown-protocol.md` (1): a note in the file says
+  that this plugin has no hooks.
+- `SessionStart` in `references/teardown-protocol.md` (2): a note in the file
+  says that this plugin has no hooks.
+- `Stop hook` in `references/teardown-protocol.md` (1): a note in the file says
+  that this plugin has no hooks.
+- `SubagentStop` in `references/teardown-protocol.md` (4): a note in the file
+  says that this plugin has no hooks.
+- `pua-loop-hook.sh` in `references/teardown-protocol.md` (4): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `session-restore.sh` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `subagent-teardown.sh` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
+- `teardown-all` in `references/teardown-protocol.md` (1): a part of the
+  upstream plugin. A note in the file says that this plugin does not have it.
