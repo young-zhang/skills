@@ -245,6 +245,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`commit-often`]**: Does a task as small commits that Codex checks. Runs
   only when you invoke it.\
   *Young Zhang, [young-zhang/skills]*
+- **[`correct`]**: Finds the mistakes that agents repeat in a repository, and
+  changes the code to prevent them. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`create-verification-skill`]**: Writes a project skill that runs the real
   app and collects proof of how it behaves. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -296,6 +299,7 @@ and its changes in `UPSTREAM.md` in its own directory.
 [`blast-radius`]: skills/coding/blast-radius/SKILL.md
 [`codex-consult`]: skills/coding/codex-consult/SKILL.md
 [`commit-often`]: skills/coding/commit-often/SKILL.md
+[`correct`]: skills/coding/correct/SKILL.md
 [`create-verification-skill`]: skills/coding/create-verification-skill/SKILL.md
 [`duel-review`]: skills/coding/duel-review/SKILL.md
 [`how`]: skills/coding/how/SKILL.md
