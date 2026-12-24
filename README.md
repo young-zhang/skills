@@ -330,6 +330,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `learning`
 
+- **[`reframe`]**: Teaches the expert terms for what you are building, then
+  rewrites your description with them. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`socratic-tutor`]**: Teaches a topic by asking questions, with a skill map
   and a final test.\
   *Jane Street, [janestreet/agent_skills]*
@@ -340,6 +343,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   Runs only when you invoke it.\
   *Matt Pocock, [mattpocock/skills]*
 
+[`reframe`]: skills/learning/reframe/SKILL.md
 [`socratic-tutor`]: skills/learning/socratic-tutor/SKILL.md
 [`teach`]: skills/learning/teach/SKILL.md
 [`teach-course`]: skills/learning/teach-course/SKILL.md
