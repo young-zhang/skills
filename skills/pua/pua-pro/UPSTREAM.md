@@ -18,10 +18,14 @@ This skill is copied from the `pro` skill of the PUA plugin by
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
   `codex/` directory.
-- Added `references/evolution-protocol.md`, `references/platform.md`,
-  `references/flavors.md`, copied from the upstream
-  `skills/pua/references/` directory. The skill or one of these files names
-  them, but the upstream skill directory does not contain them.
+- `SKILL.md`: changed `references/evolution-protocol.md` and
+  `references/platform.md` to `../pua/references/evolution-protocol.md` and
+  `../pua/references/platform.md`. The files are in the `pua` skill, and the
+  upstream paths do not resolve from the directory of this skill.
+- `SKILL.md`, the introduction: added a note that the `../pua/` paths are
+  relative to the directory of this skill, and that they lead to
+  `skills/pua/pua/`. The group folder and the skill are both named `pua`, so
+  without the note an agent can look for the file one directory too high.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the
@@ -37,24 +41,17 @@ This skill is copied from the `pro` skill of the PUA plugin by
   current task.
 - `SKILL.md`, the check at the start of a session: removed the registration, the
   update of the remote configuration, and the telemetry event. Upstream removed
-  these functions, and `references/platform.md` forbids them, but the upstream
-  `SKILL.md` still tells the agent to do them.
+  these functions, and `../pua/references/platform.md` forbids them, but the
+  upstream `SKILL.md` still tells the agent to do them.
 - `SKILL.md`, the command table: the user now asks for a command in plain text,
   because this plugin has no `/pua` slash commands. Removed the row for the
   price plans and the "Pro" marks. Upstream removed the payment, and all
   commands are free.
 - `SKILL.md`: replaced the commands `/pua:p7`, `/pua:p9`, and `/pua:p10` with
   the names of the skills here, such as `pua-p7`.
-- `references/platform.md`: the command table had `/pua:` slash commands, which
-  this plugin does not have. The user now asks for a command in plain text, for
-  example "KPI". The text also says that no hook updates the state files here.
-- `references/flavors.md`: replaced `/pua:flavor` with "when the user asks to
-  change the flavor".
-- `references/evolution-protocol.md`: replaced `/pua:kpi` with "KPI command".
-- `SKILL.md` and `references/platform.md`: the text said that
-  `evals/test-no-telemetry.sh` finds each telemetry function that comes back. It
-  now says that this plugin does not have that script, and that the agent must
-  follow the rule itself.
+- `SKILL.md`: the text said that `evals/test-no-telemetry.sh` finds each
+  telemetry function that comes back. It now says that this plugin does not have
+  that script, and that the agent must follow the rule itself.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
@@ -74,5 +71,5 @@ reason that each item gives.
   no hooks.
 - `SessionStart` in `SKILL.md` (1): a note in the file says that this plugin has
   no hooks.
-- `evals/test-no-telemetry.sh` in `SKILL.md` (1), `references/platform.md` (1):
-  the text says that this plugin does not have it, and what to do instead.
+- `evals/test-no-telemetry.sh` in `SKILL.md` (1): the text says that this plugin
+  does not have it, and what to do instead.

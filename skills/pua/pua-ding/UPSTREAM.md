@@ -18,9 +18,6 @@ This skill is copied from the `ding` skill of the PUA plugin by
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
   `codex/` directory.
-- Added `references/display-protocol.md`, copied unchanged from the upstream
-  `skills/pua/references/` directory. The skill or one of these files names
-  them, but the upstream skill directory does not contain them.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the
@@ -30,10 +27,19 @@ This skill is copied from the `ding` skill of the PUA plugin by
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
 - `SKILL.md`: the paths of the three files that the skill reads first are now
-  relative to the skill directory: `references/methodology-ding.md`,
-  `references/ding-reminders.md`, and `references/display-protocol.md`. The
-  upstream paths start with `skills/ding/` and `skills/pua/references/`, and
-  these directories do not exist here.
+  `../pua/references/methodology-ding.md`,
+  `../pua/references/ding-reminders.md`, and
+  `../pua/references/display-protocol.md`. The upstream paths start with
+  `skills/ding/` and `skills/pua/references/`, and these directories do not
+  exist here. Two later mentions of `methodology-ding.md` and
+  `display-protocol.md` had no directory, and now have the same paths.
+- `SKILL.md`, the list of files: added a note that the `../pua/` paths are
+  relative to the directory of this skill, and that they lead to
+  `skills/pua/pua/`. The group folder and the skill are both named `pua`, so
+  without the note an agent can look for the file one directory too high.
+- Not copied: `references/methodology-ding.md` and
+  `references/ding-reminders.md`. The upstream `pua` skill has identical files,
+  and the copy of that skill in this repository has them.
 - `SKILL.md`, the section on the default flavor: added a note that this plugin
   has no `SessionStart` hook, so a new session does not load the saved flavor on
   its own.
