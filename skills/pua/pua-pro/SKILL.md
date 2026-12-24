@@ -23,7 +23,7 @@ license: MIT
 ### 会话启动前置检查
 
 1. **检查 `~/.pua/evolution.md`**：加载自进化基线
-2. **检查 `~/.pua/builder-journal.md`**（Compaction 断点恢复）：存在且 <2h → [Calibration] 流程，恢复 pressure_level / failure_count / tried_approaches，从断点继续。**压力不因 compaction 重置**
+2. **检查 `~/.pua/builder-journal.md`**（Compaction 断点恢复）：存在且 <2h，且其中的 `active_task` 是当前任务 → [Calibration] 流程，恢复 pressure_level / failure_count / tried_approaches，从断点继续。**压力不因 compaction 重置**
 3. **检查 `~/.pua/config.json`**：存在 → 读取 `flavor`；不存在 → 用默认味道。不注册，不联网
 4. **节日彩蛋**：匹配节日表（详见 `references/platform.md`）
 
@@ -32,7 +32,7 @@ license: MIT
 本插件不含 PreCompact 和 SessionStart hook，所以由 agent 自己保存和恢复状态。长任务的每个里程碑和交接前，把运行时状态写入 `~/.pua/builder-journal.md`：
 `pressure_level, failure_count, current_flavor, pua_triggered_count, active_task, tried_approaches, excluded_possibilities, next_hypothesis, key_context`
 
-加载本 skill 时检查 builder-journal.md，存在且 <2h 则按上文“会话启动前置检查”第 2 条恢复状态。其中的 `active_task` 不是当前任务时，不恢复。
+加载本 skill 时检查 builder-journal.md，按上文“会话启动前置检查”第 2 条恢复状态。
 
 ### PUA 指令系统
 

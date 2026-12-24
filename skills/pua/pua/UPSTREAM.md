@@ -37,13 +37,17 @@ This skill is copied from the `pua` skill of the PUA plugin by
   `senior-engineer-p7` from the role table. This plugin does not have them.
 - `references/teardown-protocol.md`: added a note at the top. It says that this
   plugin has no PUA hooks and no `/pua:` slash commands, that the agent does
-  their steps itself, and which acceptance criteria do not apply.
+  their steps itself, and which acceptance criteria do not apply. It also says
+  to confirm that the changes in a worktree are accepted and merged before the
+  worktree is removed, because rule R3 forces the removal.
 - `SKILL.md` and `references/harness-governance.md`: added notes that this
   plugin does not have the four `pua-*` agent files, the PUA hooks, and PUA
   Loop, and what to do instead.
 - `references/de-escalation-protocol.md`, Part 4, and
   `references/methodology-router.md`: added that this plugin does not have the
   hooks that the text describes, and what to do instead.
+- `references/methodology-router.md`, phase 3: replaced the command
+  `/pua flavor` with "when the user asks to change the flavor".
 - `references/platform.md`: the text said that `evals/test-no-telemetry.sh`
   finds each telemetry function that comes back. It now says that this plugin
   does not have that script, and that the agent must follow the rule itself.

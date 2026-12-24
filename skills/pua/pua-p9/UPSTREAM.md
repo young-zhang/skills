@@ -47,7 +47,9 @@ This skill is copied from the `p9` skill of the PUA plugin by
   `senior-engineer-p7` from the role table. This plugin does not have them.
 - `references/teardown-protocol.md`: added a note at the top. It says that this
   plugin has no PUA hooks and no `/pua:` slash commands, that the agent does
-  their steps itself, and which acceptance criteria do not apply.
+  their steps itself, and which acceptance criteria do not apply. It also says
+  to confirm that the changes in a worktree are accepted and merged before the
+  worktree is removed, because rule R3 forces the removal.
 - `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.

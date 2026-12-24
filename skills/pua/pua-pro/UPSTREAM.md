@@ -32,8 +32,9 @@ This skill is copied from the `pro` skill of the PUA plugin by
   (2026-03-09).
 - `SKILL.md`, the section on compaction: the agent now saves and restores the
   state itself. The upstream text says that `PreCompact` and `SessionStart`
-  hooks do this. This plugin has no hooks. The agent restores the state only
-  when the journal is about the current task.
+  hooks do this. This plugin has no hooks. Here and in the check at the start of
+  a session, the agent restores the state only when the journal is about the
+  current task.
 - `SKILL.md`, the check at the start of a session: removed the registration, the
   update of the remote configuration, and the telemetry event. Upstream removed
   these functions, and `references/platform.md` forbids them, but the upstream

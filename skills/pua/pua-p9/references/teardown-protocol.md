@@ -3,7 +3,7 @@
 > **当职业球队里某位球员已经打完自己那场比赛，你必须让他退场。继续让他站在场上只会拖垮全队节奏。**
 > — Netflix Keeper Test 推论
 
-> **本插件的范围**：本插件不含 PUA 的 hook 和 `/pua:team-status`、`/pua:reap-orphans`、`/pua:teardown-all` 等斜杠命令。下文由它们完成的步骤，由 P9 或主会话按 §Release、§Cleanup 和 §Orphan 手动执行。§自治 的 hook 行为，以及 §验收 中关于 `pua-loop-hook.sh` 和这些命令的两条，在本插件中不适用。
+> **本插件的范围**：本插件不含 PUA 的 hook 和 `/pua:team-status`、`/pua:reap-orphans`、`/pua:teardown-all` 等斜杠命令。下文由它们完成的步骤，由 P9 或主会话按 §Release、§Cleanup 和 §Orphan 手动执行。删除 worktree 前，先确认其中的改动已验收并整合。§自治 的 hook 行为，以及 §验收 中关于 `pua-loop-hook.sh` 和这些命令的两条，在本插件中不适用。
 
 PUA v3 之前的协议只覆盖 agent 生命周期的前 4 步（Define → Spawn → Monitor → Accept），缺后 3 步（**Release → Cleanup → Orphan handling**）。这会导致：
 

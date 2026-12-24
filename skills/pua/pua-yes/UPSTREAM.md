@@ -17,8 +17,9 @@ This skill is copied from the `yes` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:yes`, is unchanged.
+  `codex/` directory.
+- `SKILL.md`, `description`: replaced the trigger phrase `/pua:yes` with
+  `pua-yes`. The `yz` plugin does not have the upstream command `/pua:yes`.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the
@@ -36,11 +37,3 @@ This skill is copied from the `yes` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
-
-## Missing references
-
-These references have no target in this repository. None is needed, for the
-reason that each item gives.
-
-- `/pua:yes` in `SKILL.md` (1): a phrase that the user can type to start the
-  skill.
