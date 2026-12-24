@@ -15,6 +15,10 @@ by Lauren Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, "Before you run anything": added the sentence "On a system without
+  them, such as Windows, use its own tools to find the CPU load and the core
+  count." after the sentence about `uptime` and `nproc`. Windows has neither one
+  by default.
 - `SKILL.md`, "Other perf material": the two items gave their advice for the
   "Perf issue" and "Hillclimb" playbooks, which are files of the `pstack` skill
   `poteto-mode`. This repository does not have that skill. The items now give
@@ -34,9 +38,3 @@ by Lauren Tan, in the Cursor plugins repository.
   skill `poteto-mode`, `playbooks/perf-issue.md` and `playbooks/hillclimb.md`.
   This repository does not have that skill, and the change above removes both
   references.
-
-## Known limits
-
-`SKILL.md` tells the agent to use tools that some systems do not have. `strace`
-and `pidstat` are Linux tools, and Windows has no `uptime` or `nproc` by
-default. There, the agent must use another tool for the same check.
