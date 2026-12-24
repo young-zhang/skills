@@ -358,6 +358,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `planning`
 
+- **[`architect`]**: Sketches two designs of the types and modules before code,
+  then picks one. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`duel-plan`]**: Claude and the Codex CLI each plan a change, debate, and
   merge plans.\
   *Roman Pronskiy, [pronskiy/skills]*
@@ -374,6 +377,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   invoke it.\
   *Roman Pronskiy, [pronskiy/skills]*
 
+[`architect`]: skills/planning/architect/SKILL.md
 [`duel-plan`]: skills/planning/duel-plan/SKILL.md
 [`in-your-own-words`]: skills/planning/in-your-own-words/SKILL.md
 [`interview-me`]: skills/planning/interview-me/SKILL.md
