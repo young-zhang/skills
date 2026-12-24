@@ -14,8 +14,12 @@ in the Cursor plugins repository.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, "1. Explain": changed "Spawn one Task subagent with
+  `subagent_type: generalPurpose` and `readonly: true`" to "Spawn one read-only
+  subagent". The two parameters are for Cursor, which this repository does not
+  support.
+- The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
@@ -27,10 +31,8 @@ in the Cursor plugins repository.
 
 ## Known limits
 
-`SKILL.md` tells the agent to start a subagent with the Cursor parameters
-`subagent_type: generalPurpose` and `readonly: true`. Claude Code has a
-`subagent_type` parameter, but it has no `generalPurpose` value and no
-`readonly` parameter. The upstream file `pstack/docs/harness/claude-code.md`
-maps a read-only subagent to `subagent_type: "Explore"` in Claude Code. In
-another harness, the agent must use the nearest read-only subagent that the
-harness has, or explore the code itself.
+`SKILL.md` does not say which subagent type to use. The upstream file
+`pstack/docs/harness/claude-code.md` maps a read-only subagent to
+`subagent_type: "Explore"` in Claude Code. In another harness, the agent must
+use the nearest read-only subagent that the harness has, or explore the code
+itself.
