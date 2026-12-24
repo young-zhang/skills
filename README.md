@@ -233,6 +233,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`arena`]**: Runs several agents on one task, then merges. Runs only when
   you invoke it.\
   *Lauren Tan, [cursor/plugins]*
+- **[`benchmark-checklist`]**: Checks a performance number before you report it
+  or act on it. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`blast-radius`]**: Finds what a change can break outside its diff. Runs
   only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -289,6 +292,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   *Lauren Tan, [cursor/plugins]*
 
 [`arena`]: skills/coding/arena/SKILL.md
+[`benchmark-checklist`]: skills/coding/benchmark-checklist/SKILL.md
 [`blast-radius`]: skills/coding/blast-radius/SKILL.md
 [`codex-consult`]: skills/coding/codex-consult/SKILL.md
 [`commit-often`]: skills/coding/commit-often/SKILL.md
