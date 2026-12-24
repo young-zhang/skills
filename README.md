@@ -233,6 +233,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`arena`]**: Runs several agents on one task, then merges. Runs only when
   you invoke it.\
   *Lauren Tan, [cursor/plugins]*
+- **[`benchmark-checklist`]**: Checks a performance number before you report it
+  or act on it. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`blast-radius`]**: Finds what a change can break outside its diff. Runs
   only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -242,11 +245,23 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`commit-often`]**: Does a task as small commits that Codex checks. Runs
   only when you invoke it.\
   *Young Zhang, [young-zhang/skills]*
+- **[`correct`]**: Finds the mistakes that agents repeat in a repository, and
+  changes the code to prevent them. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`create-verification-skill`]**: Writes a project skill that runs the real
+  app and collects proof of how it behaves. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`duel-review`]**: Claude and the Codex CLI each review a PR or GitLab MR,
   then debate.\
   *Roman Pronskiy, [pronskiy/skills]*
 - **[`how`]**: Explains how a part of the codebase works. Runs only when you
   invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`interrogate`]**: Several agents try to break a change, and only the
+  findings that a run proves are kept. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`maintain-verification-skill`]**: Updates a verification skill and its
+  feature list when the app changes. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
 - **[`pony-review`]**: Reviews a change with `ponytail-review`, then
   `duel-review`, and fixes.\
@@ -283,11 +298,16 @@ and its changes in `UPSTREAM.md` in its own directory.
   *Lauren Tan, [cursor/plugins]*
 
 [`arena`]: skills/coding/arena/SKILL.md
+[`benchmark-checklist`]: skills/coding/benchmark-checklist/SKILL.md
 [`blast-radius`]: skills/coding/blast-radius/SKILL.md
 [`codex-consult`]: skills/coding/codex-consult/SKILL.md
 [`commit-often`]: skills/coding/commit-often/SKILL.md
+[`correct`]: skills/coding/correct/SKILL.md
+[`create-verification-skill`]: skills/coding/create-verification-skill/SKILL.md
 [`duel-review`]: skills/coding/duel-review/SKILL.md
 [`how`]: skills/coding/how/SKILL.md
+[`interrogate`]: skills/coding/interrogate/SKILL.md
+[`maintain-verification-skill`]: skills/coding/maintain-verification-skill/SKILL.md
 [`pony-review`]: skills/coding/pony-review/SKILL.md
 [`ponytail`]: skills/coding/ponytail/SKILL.md
 [`ponytail-audit`]: skills/coding/ponytail-audit/SKILL.md
@@ -314,6 +334,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `learning`
 
+- **[`reframe`]**: Teaches the expert terms for what you are building, then
+  rewrites your description with them. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`socratic-tutor`]**: Teaches a topic by asking questions, with a skill map
   and a final test.\
   *Jane Street, [janestreet/agent_skills]*
@@ -324,6 +347,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   Runs only when you invoke it.\
   *Matt Pocock, [mattpocock/skills]*
 
+[`reframe`]: skills/learning/reframe/SKILL.md
 [`socratic-tutor`]: skills/learning/socratic-tutor/SKILL.md
 [`teach`]: skills/learning/teach/SKILL.md
 [`teach-course`]: skills/learning/teach-course/SKILL.md
@@ -338,6 +362,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `planning`
 
+- **[`architect`]**: Sketches two designs of the types and modules before code,
+  then picks one. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`duel-plan`]**: Claude and the Codex CLI each plan a change, debate, and
   merge plans.\
   *Roman Pronskiy, [pronskiy/skills]*
@@ -354,6 +381,7 @@ and its changes in `UPSTREAM.md` in its own directory.
   invoke it.\
   *Roman Pronskiy, [pronskiy/skills]*
 
+[`architect`]: skills/planning/architect/SKILL.md
 [`duel-plan`]: skills/planning/duel-plan/SKILL.md
 [`in-your-own-words`]: skills/planning/in-your-own-words/SKILL.md
 [`interview-me`]: skills/planning/interview-me/SKILL.md
@@ -422,6 +450,9 @@ and its changes in `UPSTREAM.md` in its own directory.
   *stafawashere, [stafawashere/webapp-re]*
 - **[`find-python`]**: Finds uv or Python on the system to run a Python script.\
   *Young Zhang, [young-zhang/skills]*
+- **[`reflect`]**: Proposes edits to your skills from the lessons of a session,
+  and waits for your approval. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`reflow`]**: Reflows Markdown prose to 80 columns and aligns Markdown
   tables.\
   *Young Zhang, [young-zhang/skills]*
@@ -439,6 +470,7 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 [`discover-api`]: skills/utilities/discover-api/SKILL.md
 [`find-python`]: skills/utilities/find-python/SKILL.md
+[`reflect`]: skills/utilities/reflect/SKILL.md
 [`reflow`]: skills/utilities/reflow/SKILL.md
 [`setup-playwright`]: skills/utilities/setup-playwright/SKILL.md
 [`update-global`]: skills/utilities/update-global/SKILL.md
@@ -446,6 +478,12 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `writing`
 
+- **[`bro`]**: Restates the last message in plain words. Runs only when you
+  invoke it.\
+  *Lauren Tan, [cursor/plugins]*
+- **[`ketchup`]**: Tells you what changed in the chat since your last message,
+  and what you must decide. Runs only when you invoke it.\
+  *Lauren Tan, [cursor/plugins]*
 - **[`technical-writing`]**: Gives writing rules for docs, PRs, and commit
   messages. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -453,6 +491,8 @@ and its changes in `UPSTREAM.md` in its own directory.
   invoke it.\
   *Lauren Tan, [cursor/plugins]*
 
+[`bro`]: skills/writing/bro/SKILL.md
+[`ketchup`]: skills/writing/ketchup/SKILL.md
 [`technical-writing`]: skills/writing/technical-writing/SKILL.md
 [`unslop`]: skills/writing/unslop/SKILL.md
 

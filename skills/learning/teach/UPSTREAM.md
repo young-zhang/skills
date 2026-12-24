@@ -14,8 +14,13 @@ Tan, in the Cursor plugins repository.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, the introduction: added a paragraph that gives the paths of the
+  `how`, `why`, and `unslop` skills. The agent cannot start these skills with
+  the skill tool of Claude Code, because they set `disable-model-invocation`, or
+  of Codex CLI, because their `agents/openai.yaml` files set
+  `allow_implicit_invocation` to `false`. The agent must read the files.
+- The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
@@ -27,16 +32,5 @@ Tan, in the Cursor plugins repository.
 
 ## Known limits
 
-`SKILL.md` tells the agent to run the `how`, `why`, and `unslop` skills. This
-repository packages them in `skills/coding/how/`, `skills/coding/why/`, and
-`skills/writing/unslop/`. All three set `disable-model-invocation: true`, as
-upstream does. Claude Code removes such a skill from the agent's context, and
-Codex CLI does the same with `allow_implicit_invocation: false`, so the agent
-cannot invoke them with the skill tool of the harness. The agent can still read
-their `SKILL.md` files, which are in those directories of the plugin, and
-follow them. The upstream file `pstack/docs/harness/claude-code.md` uses this
-method in Claude Code. `SKILL.md` does not give these paths, so the agent must
-find them. The user can also run the three skills directly.
-
-`SKILL.md` also tells the agent to use an image-generation tool, which most
-harnesses do not have.
+`SKILL.md` tells the agent to use an image-generation tool, which some harnesses
+do not have.

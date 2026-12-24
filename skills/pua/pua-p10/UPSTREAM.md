@@ -17,14 +17,11 @@ This skill is copied from the `p10` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:p10`, is unchanged.
-- `SKILL.md`: changed `../pua/references/p10-protocol.md` to
-  `references/p10-protocol.md`. The upstream path points outside the skill
-  directory, and each harness installs skills in its own cache directory.
-- Added `references/p10-protocol.md`, copied unchanged from the upstream
-  `skills/pua/references/` directory. The skill or one of these files names
-  them, but the upstream skill directory does not contain them.
+  `codex/` directory.
+- `SKILL.md`, the line on the protocol file: added a note that the path is
+  relative to the directory of this skill, and that it leads to
+  `skills/pua/pua/`. The group folder and the skill are both named `pua`, so
+  without the note an agent can look for the file one directory too high.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the

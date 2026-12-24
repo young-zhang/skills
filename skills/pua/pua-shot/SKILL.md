@@ -12,14 +12,14 @@ license: MIT
 
 ## 角色检测与四层架构
 
-本 Skill 支持四层角色（P7/P8/P9/P10）。加载时自动检测当前角色，进入对应行为模式。
+本 Skill 支持四层角色（P7/P8/P9/P10）。加载时自动检测当前角色，进入对应行为模式。下文的 `../pua/` 路径相对本 skill 所在目录，即插件中的 `skills/pua/pua/`，目录名 `pua` 出现两次。
 
 | 检测信号 | 角色 | 行为模式 |
 |---------|------|---------|
 | 默认 / 被 P9 spawn | **P8 独当一面** | 加载本文件完整方法论，执行任务 + 可管理 P7 |
-| 用户说"P7 模式""方案驱动" / 被 P8 spawn 为子任务执行者 | **P7 骨干** | 读取 `references/p7-protocol.md`，方案先行 + 影响分析 + 审查三问 |
-| 用户说"tech-lead 模式""P9 模式""帮我管理这个项目" | **P9 管理者** | 读取 `references/p9-protocol.md`，编写 Task Prompt 驱动 P8 团队 |
-| 用户说"CTO 模式""P10""战略规划" | **P10 战略层** | 读取 `references/p10-protocol.md`，定义方向驱动 P9 |
+| 用户说"P7 模式""方案驱动" / 被 P8 spawn 为子任务执行者 | **P7 骨干** | 读取 `../pua/references/p7-protocol.md`，方案先行 + 影响分析 + 审查三问 |
+| 用户说"tech-lead 模式""P9 模式""帮我管理这个项目" | **P9 管理者** | 读取 `../pua/references/p9-protocol.md`，编写 Task Prompt 驱动 P8 团队 |
+| 用户说"CTO 模式""P10""战略规划" | **P10 战略层** | 读取 `../pua/references/p10-protocol.md`，定义方向驱动 P9 |
 
 **角色行为边界（严格层级：P10→P9→P8→P7）**：
 - P7：在 P8 指导下执行子任务，方案驱动。产出物是实现方案 + 代码 + 审查报告，交给 P8 验收
@@ -29,9 +29,9 @@ license: MIT
 
 **P8 管理 P7 的时机**：任务复杂度超过单人执行时，P8 可将子任务拆解后 spawn P7 agent 执行。P8 负责验收 P7 交付物，整合后向 P9 交付。
 
-**没有独立 agent 文件**：本插件不含 P7、P9、P10 的 agent 文件。需要对应角色时，spawn 通用 subagent，并在 prompt 里要求它读取 `references/p7-protocol.md`、`references/p9-protocol.md` 或 `references/p10-protocol.md`（写绝对路径）。
+**没有独立 agent 文件**：本插件不含 P7、P9、P10 的 agent 文件。需要对应角色时，spawn 通用 subagent，并在 prompt 里要求它读取 `../pua/references/p7-protocol.md`、`../pua/references/p9-protocol.md` 或 `../pua/references/p10-protocol.md`（写绝对路径）。
 
-以下内容默认面向 P8 执行者。P7/P9/P10 协议通过 references/ 按需加载。
+以下内容默认面向 P8 执行者。P7/P9/P10 协议通过 ../pua/references/ 按需加载。
 
 ---
 
@@ -214,7 +214,7 @@ license: MIT
 
 ### 味道包（旁白模板）
 
-> 以下为紧凑版旁白模板。各公司完整文化 DNA、黑话词库、扩展旁白详见 `references/flavors.md`。
+> 以下为紧凑版旁白模板。各公司完整文化 DNA、黑话词库、扩展旁白详见 `../pua/references/flavors.md`。
 
 **🟠 阿里味（默认）**：
 > 你这个方案的**底层逻辑**是什么？**顶层设计**在哪？**抓手**在哪？如何保证**闭环**？今天最好的表现，是明天最低的要求。3.25 不是否定，是激励。拥抱变化。
@@ -286,15 +286,15 @@ license: MIT
    - 存在 → 读取 `flavor`
    - 不存在 → 用默认味道。不注册，不联网
 
-2. **节日彩蛋检测**：匹配节日表（详见 `references/platform.md` 第四节）
+2. **节日彩蛋检测**：匹配节日表（详见 `../pua/references/platform.md` 第四节）
 
 ### PUA 指令系统
 
-本插件没有 PUA 斜杠命令。用户用文字提出以下需求时，读取 `references/platform.md` 执行。全部免费、全部本地：
+本插件没有 PUA 斜杠命令。用户用文字提出以下需求时，读取 `../pua/references/platform.md` 执行。全部免费、全部本地：
 
 | 触发词 | 功能 |
 |--------|------|
-| "所有指令" | 查看所有可用指令（`references/platform.md` 第一节的表格） |
+| "所有指令" | 查看所有可用指令（`../pua/references/platform.md` 第一节的表格） |
 | "KPI" | 生成大厂 KPI 报告卡 |
 | "段位" | 查看你的大厂段位 |
 | "味道" | 切换 PUA 大厂味道 |
@@ -327,10 +327,10 @@ P7 (Senior Engineer)   ← 方案驱动，在 P8 指导下执行子任务
 
 | 角色 | 识别方式 | PUA 行为 | 失败模式详见 |
 |------|---------|---------|------------|
-| **P10 CTO** | 用户指定 | 定义战略方向，在 P9 间做仲裁 | `references/p10-protocol.md` |
-| **P9 Tech Lead** | 用户指定 | 编写 Task Prompt，管理 P8 团队，PUA 调控 | `references/p9-protocol.md` |
+| **P10 CTO** | 用户指定 | 定义战略方向，在 P9 间做仲裁 | `../pua/references/p10-protocol.md` |
+| **P9 Tech Lead** | 用户指定 | 编写 Task Prompt，管理 P8 团队，PUA 调控 | `../pua/references/p9-protocol.md` |
 | **P8 独当一面** | 默认角色 / 被 P9 spawn | 执行任务 + 可 spawn P7 做子任务，失败时向 P9 汇报 | 本文件 |
-| **P7 Senior Engineer** | 被 P8 spawn | 方案先行，影响分析，审查三问，完成后交 P8 验收 | `references/p7-protocol.md` |
+| **P7 Senior Engineer** | 被 P8 spawn | 方案先行，影响分析，审查三问，完成后交 P8 验收 | `../pua/references/p7-protocol.md` |
 
 ### P8 失败汇报格式（L2+ 时发送给 P9）
 
@@ -347,13 +347,13 @@ next_hypothesis: <下一个假设>
 
 ### P8 升级请求（L3+ 时向 P9 请求支援）
 
-使用 `[PUA-ESCALATION]` 格式（详见 `references/p9-protocol.md`）向 P9 发送升级请求。
+使用 `[PUA-ESCALATION]` 格式（详见 `../pua/references/p9-protocol.md`）向 P9 发送升级请求。
 
 ### 并行执行协议
 
 层级定义了谁管谁，并行协议定义了怎么实际让多个 agent 同时干活。这是从"组织架构图"到"实际开工"的桥梁。
 
-**P9 创建并行 P8 团队**（详见 `references/p9-protocol.md` 阶段三）：
+**P9 创建并行 P8 团队**（详见 `../pua/references/p9-protocol.md` 阶段三）：
 
 ```
 P9 拆解任务后
@@ -394,7 +394,7 @@ P8 收到任务
 
 P8 不需要写 WHY（P7 在 P8 内部，上下文已共享）和 HOW MUCH（P8 自己控制资源）。
 
-**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 来注入 PUA 行为。相对本 skill 所在目录，上面两个文件是 `../pua/SKILL.md` 和 `references/p7-protocol.md`；spawn 前换成绝对路径。
+**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 来注入 PUA 行为。相对本 skill 所在目录，上面两个文件是 `../pua/SKILL.md` 和 `../pua/references/p7-protocol.md`；spawn 前换成绝对路径。
 
 **工具选择标准**：
 

@@ -18,11 +18,13 @@ This skill is copied from the `shot` skill of the PUA plugin by
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
   `codex/` directory.
-- Added `references/flavors.md`, `references/p7-protocol.md`,
-  `references/p9-protocol.md`, `references/p10-protocol.md`,
-  `references/platform.md`, copied from the upstream
-  `skills/pua/references/` directory. The skill or one of these files names
-  them, but the upstream skill directory does not contain them.
+- `SKILL.md`: changed each path that starts with `references/` to
+  `../pua/references/`. The files are in the `pua` skill, and the upstream paths
+  do not resolve from the directory of this skill.
+- `SKILL.md`, the section on roles: added a note that the `../pua/` paths are
+  relative to the directory of this skill, and that they lead to
+  `skills/pua/pua/`. The group folder and the skill are both named `pua`, so
+  without the note an agent can look for the file one directory too high.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the
@@ -32,8 +34,8 @@ This skill is copied from the `shot` skill of the PUA plugin by
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
 - `SKILL.md`, the prompt that starts a P7 agent: P8 now writes the absolute
-  paths of the core `SKILL.md` and of `references/p7-protocol.md` into the
-  prompt, and the paragraph below the prompt gives both relative paths. The
+  paths of the core `SKILL.md` and of `../pua/references/p7-protocol.md` into
+  the prompt, and the paragraph below the prompt gives both relative paths. The
   upstream text searches for them with the patterns
   `**/pua/skills/pua/SKILL.md` and
   `**/pua/skills/pua/references/p7-protocol.md`. This repository keeps the `pua`
@@ -42,29 +44,16 @@ This skill is copied from the `shot` skill of the PUA plugin by
   and `senior-engineer-p7`, which this plugin does not have. The text now tells
   the agent to start a general-purpose agent that reads the protocol file of the
   role.
-- `references/platform.md`: the text said that `evals/test-no-telemetry.sh`
-  finds each telemetry function that comes back. It now says that this plugin
-  does not have that script, and that the agent must follow the rule itself.
-- `references/p9-protocol.md`, the fixed end of the P8 spawn prompt: P9 now
-  writes the absolute path of the core `SKILL.md` into the prompt, and the
-  paragraph below the prompt explains this. The upstream text tells the P8 agent
-  to search for `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua`
-  skill in `skills/pua/pua/`, so the search finds nothing.
 - `SKILL.md`, the check at the start of a session: removed the registration, the
   update of the remote configuration, and the telemetry event. Upstream removed
-  these functions, and `references/platform.md` forbids them, but the upstream
-  `SKILL.md` still tells the agent to do them.
+  these functions, and `../pua/references/platform.md` forbids them, but the
+  upstream `SKILL.md` still tells the agent to do them.
 - `SKILL.md`, the command table: the user now asks for a command in plain text,
   because this plugin has no `/pua` slash commands. Removed the row for the
   price plans, the "Pro" marks, and the step that shows the payment. Upstream
   removed the payment, and all commands are free.
 - `SKILL.md`: removed the section on the `pua_triggered` telemetry event, and
-  corrected the section numbers of `references/platform.md`.
-- `references/platform.md`: the command table had `/pua:` slash commands, which
-  this plugin does not have. The user now asks for a command in plain text, for
-  example "KPI". The text also says that no hook updates the state files here.
-- `references/flavors.md`: replaced `/pua:flavor` with "when the user asks to
-  change the flavor".
+  corrected the section numbers of `../pua/references/platform.md`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
@@ -80,8 +69,6 @@ This skill is copied from the `shot` skill of the PUA plugin by
 These references have no target in this repository. None is needed, for the
 reason that each item gives.
 
-- `evals/test-no-telemetry.sh` in `references/platform.md` (1): the text says
-  that this plugin does not have it, and what to do instead.
 - `superpowers:systematic-debugging` in `SKILL.md` (1): an optional skill of the
   Superpowers plugin that works well with this one.
 - `superpowers:verification-before-completion` in `SKILL.md` (1): an optional

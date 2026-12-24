@@ -18,15 +18,13 @@ This skill is copied from the `p9` skill of the PUA plugin by
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
   `codex/` directory.
-- `SKILL.md`: changed `../pua/references/p9-protocol.md` and
-  `../pua/references/agent-team.md` to `references/p9-protocol.md` and
-  `references/agent-team.md`. The upstream path points outside the skill
-  directory, and each harness installs skills in its own cache directory.
-- Added `references/p9-protocol.md`, `references/agent-team.md`,
-  `references/p7-protocol.md`, `references/p10-protocol.md`,
-  `references/teardown-protocol.md`, copied from the upstream
-  `skills/pua/references/` directory. The skill or one of these files names
-  them, but the upstream skill directory does not contain them.
+- `SKILL.md`, the line on the protocol file: added a note that the path is
+  relative to the directory of this skill, and that it leads to
+  `skills/pua/pua/`. The group folder and the skill are both named `pua`, so
+  without the note an agent can look for the file one directory too high.
+- `SKILL.md`, the line on the Agent Team: added a sentence that says that the
+  `references/` paths in `../pua/references/agent-team.md` are relative to the
+  directory of the `pua` skill. This skill has no `references/` directory.
 - Added `LICENSE`: the standard MIT License text with the copyright line
   "Copyright (c) 2026 探微安全实验室 (TanWei Security Lab)". The upstream repository
   has no license file at this commit or in its history. It declares MIT in the
@@ -35,22 +33,6 @@ This skill is copied from the `p9` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
-- `references/p9-protocol.md`, the fixed end of the P8 spawn prompt: P9 now
-  writes the absolute path of the core `SKILL.md` into the prompt, and the
-  paragraph below the prompt explains this. The upstream text tells the P8 agent
-  to search for `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua`
-  skill in `skills/pua/pua/`, so the search finds nothing.
-- `references/agent-team.md`, the task template for P7: P8 now writes the
-  absolute path of `references/p7-protocol.md` into the prompt. A subagent does
-  not know the directory of the skill, so it cannot find the relative path.
-- `references/agent-team.md`: removed the agents `cto-p10`, `tech-lead-p9`, and
-  `senior-engineer-p7` from the role table. This plugin does not have them.
-- `references/teardown-protocol.md`: added a note at the top. It says that this
-  plugin has no PUA hooks and no `/pua:` slash commands, that the agent does
-  their steps itself, and which acceptance criteria do not apply. It also says
-  to confirm that the changes in a worktree are accepted and merged before the
-  worktree is removed, because rule R3 forces the removal.
-- `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
@@ -60,39 +42,3 @@ This skill is copied from the `p9` skill of the PUA plugin by
   `kiro/`, `vscode/`), the `pua-loop` skill, which needs the upstream Stop hook
   and `scripts/setup-pua-loop.sh`, and the evals and tests. The `yz` plugin
   manifests in this repository package the skill instead.
-
-## Missing references
-
-These references have no target in this repository. None is needed, for the
-reason that each item gives.
-
-- `/pua:cancel-pua-loop` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `/pua:off` in `references/teardown-protocol.md` (1): a part of the upstream
-  plugin. A note in the file says that this plugin does not have it.
-- `/pua:on` in `references/teardown-protocol.md` (1): a part of the upstream
-  plugin. A note in the file says that this plugin does not have it.
-- `/pua:reap-orphans` in `references/teardown-protocol.md` (5): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `/pua:team-status` in `references/teardown-protocol.md` (4): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `/pua:teardown-all` in `references/teardown-protocol.md` (3): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `PostToolUse` in `references/teardown-protocol.md` (1): a note in the file
-  says that this plugin has no hooks.
-- `PreCompact` in `references/teardown-protocol.md` (1): a note in the file says
-  that this plugin has no hooks.
-- `SessionStart` in `references/teardown-protocol.md` (2): a note in the file
-  says that this plugin has no hooks.
-- `Stop hook` in `references/teardown-protocol.md` (1): a note in the file says
-  that this plugin has no hooks.
-- `SubagentStop` in `references/teardown-protocol.md` (4): a note in the file
-  says that this plugin has no hooks.
-- `pua-loop-hook.sh` in `references/teardown-protocol.md` (4): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `session-restore.sh` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `subagent-teardown.sh` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.
-- `teardown-all` in `references/teardown-protocol.md` (1): a part of the
-  upstream plugin. A note in the file says that this plugin does not have it.

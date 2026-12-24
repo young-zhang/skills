@@ -15,6 +15,11 @@ Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, the introduction: added a paragraph and a list that give the paths
+  of the four principle skills. The agent cannot start these skills with the
+  skill tool of Claude Code, because they set `disable-model-invocation`, or of
+  Codex CLI, because their `agents/openai.yaml` files set
+  `allow_implicit_invocation` to `false`. The agent must read the files.
 - `SKILL.md`, Phase A, step 3, and Phase C: removed the text that only applies
   to Cursor, because this repository does not support Cursor. That text read the
   models from `~/.cursor/rules/pstack-models.mdc`, a file that the upstream
@@ -62,10 +67,3 @@ Tan, in the Cursor plugins repository.
 - The Codex fallback needs the `codex` CLI, installed and logged in. Without it,
   in a harness that cannot start Gemini models, the skill drops that runner and
   can skip the cross-judge, and says so.
-- All the skills that `SKILL.md` refers to set `disable-model-invocation: true`.
-  Claude Code and Codex CLI do not let the agent invoke such a skill with the
-  skill tool of the harness. The agent can still read the `SKILL.md` file of
-  each principle skill, in `skills/principles/` of the plugin, and follow it.
-  The upstream file `pstack/docs/harness/claude-code.md` uses this method in
-  Claude Code. `SKILL.md` does not give these paths, so the agent must find
-  them.

@@ -63,6 +63,8 @@ This skill is copied from the `pua` skill of the PUA plugin by
 - `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
+- Not copied: `references/survey.md`. Only the upstream slash commands `/pua`
+  and `/pua:survey` read it, and this plugin does not have them.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in
   `hooks/`, the slash commands in `commands/`, the agents in `agents/`, the
   scripts in `scripts/`, the files for other harnesses (`codex/`, `kimi/`,

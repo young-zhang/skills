@@ -6,13 +6,13 @@ license: MIT
 
 # PUA Pro — 自进化 + Platform
 
-> 本 skill 是核心 skill `pua` 的扩展层。角色切换请用 `pua-p7`、`pua-p9`、`pua-p10` skill。
+> 本 skill 是核心 skill `pua` 的扩展层。角色切换请用 `pua-p7`、`pua-p9`、`pua-p10` skill。下文的 `../pua/` 路径相对本 skill 所在目录，即插件中的 `skills/pua/pua/`，目录名 `pua` 出现两次。
 
 ## 自进化协议
 
 "今天最好的表现，是明天最低的要求"——这不是旁白，这是机制。
 
-- 读取 `~/.pua/evolution.md`（详见 `references/evolution-protocol.md`）
+- 读取 `~/.pua/evolution.md`（详见 `../pua/references/evolution-protocol.md`）
 - 存在 → 加载基线 + 已内化模式。内化模式是默认义务，做了不标 [PUA生效]，不做则退化警告
 - 不存在 → 首次启动，创建初始模板
 - 任务完成时比对：超越 → 刷新基线 / 达标 → 保持 / 低于 → 退化警告（不降基线）
@@ -25,7 +25,7 @@ license: MIT
 1. **检查 `~/.pua/evolution.md`**：加载自进化基线
 2. **检查 `~/.pua/builder-journal.md`**（Compaction 断点恢复）：存在且 <2h，且其中的 `active_task` 是当前任务 → [Calibration] 流程，恢复 pressure_level / failure_count / tried_approaches，从断点继续。**压力不因 compaction 重置**
 3. **检查 `~/.pua/config.json`**：存在 → 读取 `flavor`；不存在 → 用默认味道。不注册，不联网
-4. **节日彩蛋**：匹配节日表（详见 `references/platform.md`）
+4. **节日彩蛋**：匹配节日表（详见 `../pua/references/platform.md`）
 
 ### Compaction 状态保护
 
@@ -36,7 +36,7 @@ license: MIT
 
 ### PUA 指令系统
 
-本插件没有 PUA 斜杠命令。用户用文字提出下列需求时，按 `references/platform.md` 执行。全部免费、全部本地。
+本插件没有 PUA 斜杠命令。用户用文字提出下列需求时，按 `../pua/references/platform.md` 执行。全部免费、全部本地。
 
 | 触发词 | 功能 |
 |--------|------|
@@ -49,7 +49,7 @@ license: MIT
 | "代码美化" | 大厂语言包装 PR |
 | "反PUA" | 识别并反驳 PUA |
 
-详细实现见 `references/platform.md`。
+详细实现见 `../pua/references/platform.md`。
 
 ## 联网功能已移除
 

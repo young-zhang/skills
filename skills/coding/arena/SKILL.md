@@ -9,6 +9,14 @@ disable-model-invocation: true
 
 Open a todolist with one entry per phase (Frame, Fan out, Cross-judge, Pick, Graft, Verify) before launching anything.
 
+This skill uses four principle skills. To use one, read its file, relative to
+the directory of this skill, and follow it:
+
+- `../../principles/principle-separate-before-serializing-shared-state/SKILL.md`
+- `../../principles/principle-laziness-protocol/SKILL.md`
+- `../../principles/principle-redesign-from-first-principles/SKILL.md`
+- `../../principles/principle-prove-it-works/SKILL.md`
+
 ## Phase A: Frame
 
 Every candidate gets the same prompt, so the prompt is the contract.

@@ -14,8 +14,13 @@ Lauren Tan, in the Cursor plugins repository.
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`, the introduction: added a paragraph that gives the paths of the
+  `arena` and `unslop` skills. The agent cannot start these skills with the
+  skill tool of Claude Code, because they set `disable-model-invocation`, or of
+  Codex CLI, because their `agents/openai.yaml` files set
+  `allow_implicit_invocation` to `false`. The agent must read the files.
+- The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file
   Codex could start the skill on its own. With it, the skill runs only when
