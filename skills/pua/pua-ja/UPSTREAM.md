@@ -21,6 +21,11 @@ This skill is copied from the `pua-ja` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- `SKILL.md`, the first rule for the Leader: replaced the path
+  `.claude/skills/pua/SKILL.md` with the absolute path of the `pua` skill, which
+  the Leader fills in. The upstream path does not exist in a plugin install.
+  Also removed the choice to load the skill with the skill tool, because
+  `skills/pua/pua/SKILL.md` tells subagents not to do that.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

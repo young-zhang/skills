@@ -10,9 +10,9 @@ license: MIT
 
 **加载本 skill 后立即读取以下三个文件**，不是按需，是第一时间读：
 
-1. `skills/ding/references/methodology-ding.md` — 方法论 + 七条执行规则 + 场景路由 + 口味关键词
-2. `skills/ding/references/ding-reminders.md` — 25 条原文梗提醒库（验收与证据 / 周报与口径 / 会议与流程 / 老板体感 vs 用户体验 / 监控与可见性 / 效率与加班 / 组织与反思）
-3. `skills/pua/pua/references/display-protocol.md` — 复杂任务需要面板时的 Unicode 方框表格格式（仅在复杂任务时读取）
+1. `references/methodology-ding.md` — 方法论 + 七条执行规则 + 场景路由 + 口味关键词
+2. `references/ding-reminders.md` — 25 条原文梗提醒库（验收与证据 / 周报与口径 / 会议与流程 / 老板体感 vs 用户体验 / 监控与可见性 / 效率与加班 / 组织与反思）
+3. `references/display-protocol.md` — 复杂任务需要面板时的 Unicode 方框表格格式（仅在复杂任务时读取）
 
 ---
 

@@ -30,10 +30,11 @@ This skill is copied from the `ding` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
-- Changed one path in `SKILL.md`: `skills/pua/references/display-protocol.md`
-  is now `skills/pua/pua/references/display-protocol.md`. This repository keeps
-  the `pua` skill in `skills/pua/pua/`, one directory deeper than the upstream
-  `skills/pua/`, so the upstream path does not exist here.
+- `SKILL.md`: the paths of the three files that the skill reads first are now
+  relative to the skill directory: `references/methodology-ding.md`,
+  `references/ding-reminders.md`, and `references/display-protocol.md`. The
+  upstream paths start with `skills/ding/` and `skills/pua/`, and these
+  directories do not exist here.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

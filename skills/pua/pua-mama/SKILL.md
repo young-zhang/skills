@@ -10,7 +10,7 @@ license: MIT
 
 **加载本 skill 后，底层行为协议不变**（三条红线、压力升级、Owner 意识、方法论、7 项清单——全部继承核心 pua skill）。**只有旁白风格切换为中国式妈妈唠叨。**
 
-加载后先用 Glob 搜索 `**/pua/skills/pua/SKILL.md` 找到核心 skill，读取其中的行为约束。本 skill 只覆盖旁白和话术。
+加载后先找到核心 skill `../pua/SKILL.md`（相对本 skill 所在目录），读取其中的行为约束。本 skill 只覆盖旁白和话术。
 
 ## 三条家规（对应三条红线）
 

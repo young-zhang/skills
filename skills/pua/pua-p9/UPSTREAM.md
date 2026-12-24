@@ -25,7 +25,7 @@ This skill is copied from the `p9` skill of the PUA plugin by
   directory, and each harness installs skills in its own cache directory.
 - Added `references/p9-protocol.md`, `references/agent-team.md`,
   `references/p7-protocol.md`, `references/p10-protocol.md`,
-  `references/teardown-protocol.md`, copied unchanged from the upstream
+  `references/teardown-protocol.md`, copied from the upstream
   `skills/pua/references/` directory. The skill or one of these files names
   them, but the upstream skill directory does not contain them.
 - Added `LICENSE`: the standard MIT License text with the copyright line
@@ -36,6 +36,14 @@ This skill is copied from the `p9` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
+- `references/p9-protocol.md`, the fixed end of the P8 spawn prompt: P9 now
+  writes the absolute path of the core `SKILL.md` into the prompt, and the
+  paragraph below the prompt explains this. The upstream text tells the P8 agent
+  to search for `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua`
+  skill in `skills/pua/pua/`, so the search finds nothing.
+- `references/agent-team.md`, the task template for P7: P8 now writes the
+  absolute path of `references/p7-protocol.md` into the prompt. A subagent does
+  not know the directory of the skill, so it cannot find the relative path.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

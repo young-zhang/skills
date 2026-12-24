@@ -21,7 +21,7 @@ This skill is copied from the `shot` skill of the PUA plugin by
   as `/pua:shot`, is unchanged.
 - Added `references/flavors.md`, `references/p7-protocol.md`,
   `references/p9-protocol.md`, `references/p10-protocol.md`,
-  `references/platform.md`, copied unchanged from the upstream
+  `references/platform.md`, copied from the upstream
   `skills/pua/references/` directory. The skill or one of these files names
   them, but the upstream skill directory does not contain them.
 - Added `LICENSE`: the standard MIT License text with the copyright line
@@ -32,12 +32,18 @@ This skill is copied from the `shot` skill of the PUA plugin by
   The author name and the year come from the `author` field of
   `.claude-plugin/plugin.json` and the date of the first upstream commit
   (2026-03-09).
-- Changed two paths in `SKILL.md`: `skills/pua/SKILL.md` is now
-  `skills/pua/pua/SKILL.md`, and `skills/pua/references/p7-protocol.md` is now
-  `skills/pua/pua/references/p7-protocol.md`. This repository keeps the `pua`
-  skill in `skills/pua/pua/`, one directory deeper than the upstream
-  `skills/pua/`, so the upstream paths do not exist here. The Glob patterns on
-  the same lines are unchanged.
+- `SKILL.md`, the prompt that starts a P7 agent: P8 now writes the absolute
+  paths of the core `SKILL.md` and of `references/p7-protocol.md` into the
+  prompt, and the paragraph below the prompt gives both relative paths. The
+  upstream text searches for them with the patterns
+  `**/pua/skills/pua/SKILL.md` and
+  `**/pua/skills/pua/references/p7-protocol.md`. This repository keeps the `pua`
+  skill in `skills/pua/pua/`, so the searches find nothing.
+- `references/p9-protocol.md`, the fixed end of the P8 spawn prompt: P9 now
+  writes the absolute path of the core `SKILL.md` into the prompt, and the
+  paragraph below the prompt explains this. The upstream text tells the P8 agent
+  to search for `**/pua/skills/pua/SKILL.md`. This repository keeps the `pua`
+  skill in `skills/pua/pua/`, so the search finds nothing.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

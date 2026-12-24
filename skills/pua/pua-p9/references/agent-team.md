@@ -78,10 +78,10 @@ P8 收到任务
 ### DON'T — 禁区
 [不要碰的文件/不要引入的依赖]
 
-开工前先用 Read 工具读取 references/p7-protocol.md（进入 P7 方案驱动模式）。
+开工前先用 Read 工具读取 [p7-protocol.md 绝对路径，由 P8 填写]（进入 P7 方案驱动模式）。
 ```
 
-**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 或对应 protocol 文件。
+**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 或对应 protocol 文件。P7 的文件是 `references/p7-protocol.md`（相对 skill 所在目录）；spawn 前换成绝对路径。
 
 **工具选择标准**：
 

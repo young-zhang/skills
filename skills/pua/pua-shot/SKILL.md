@@ -398,13 +398,13 @@ P8 收到任务
 ### DON'T — 禁区
 [不要碰的文件/不要引入的依赖]
 
-开工前先用 Read 工具读取 找到 pua 插件目录下的 skills/pua/pua/SKILL.md（用 Glob 搜索 **/pua/skills/pua/SKILL.md）（了解 PUA 行为协议），
-再读取 skills/pua/pua/references/p7-protocol.md（Glob: **/pua/skills/pua/references/p7-protocol.md）（进入 P7 方案驱动模式）。
+开工前先用 Read 工具读取 [pua 核心 skill 的 SKILL.md 绝对路径，由 P8 填写]（了解 PUA 行为协议），
+再读取 [p7-protocol.md 绝对路径，由 P8 填写]（进入 P7 方案驱动模式）。
 ```
 
 P8 不需要写 WHY（P7 在 P8 内部，上下文已共享）和 HOW MUCH（P8 自己控制资源）。
 
-**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 来注入 PUA 行为。
+**重要**：subagent 不能用 `/pua` 斜杠命令（skill 只在主会话加载）。必须通过 Read 工具读取 SKILL.md 来注入 PUA 行为。相对本 skill 所在目录，上面两个文件是 `../pua/SKILL.md` 和 `references/p7-protocol.md`；spawn 前换成绝对路径。
 
 **工具选择标准**：
 
