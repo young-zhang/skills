@@ -28,7 +28,11 @@ Tan, in the Cursor plugins repository.
   when no Gemini model can start. The subagent tool of Claude Code starts only
   Claude models, so without the fallback the skill has no judge from another
   vendor there. A parent that is an OpenAI model does not use Codex as the
-  judge, because the judge must be from another vendor.
+  judge, because the judge must be from another vendor. The prompt goes to Codex
+  as a file on standard input. In shell quotes, the shell could run a part of
+  the prompt outside the Codex sandbox. The commands work in a POSIX shell and
+  in PowerShell 7. Windows PowerShell 5.1 replaces each non-ASCII character of
+  the prompt with a question mark.
 - `SKILL.md`, Phase A, step 3: added that one model runs twice when no other
   model starts, so that the skill keeps its minimum of two runners.
 - `SKILL.md`, Phase A, step 3: removed the last sentence, "Pick each subagent's
