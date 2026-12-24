@@ -17,8 +17,7 @@ This skill is copied from the `p7` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:p7`, is unchanged.
+  `codex/` directory.
 - `SKILL.md`: changed `../pua/references/p7-protocol.md` to
   `references/p7-protocol.md`. The upstream path points outside the skill
   directory, and each harness installs skills in its own cache directory.

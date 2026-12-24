@@ -17,8 +17,7 @@ This skill is copied from the `ding` skill of the PUA plugin by
   field in the `SKILL.md` frontmatter. The upstream name is generic and can
   collide with another command in Antigravity, which shows skills as `/<name>`
   with no plugin prefix. The `pua-` prefix matches the names in the upstream
-  `codex/` directory. Text in the skill body that names upstream commands, such
-  as `/pua:ding`, is unchanged.
+  `codex/` directory.
 - Added `references/display-protocol.md`, copied unchanged from the upstream
   `skills/pua/references/` directory. The skill or one of these files names
   them, but the upstream skill directory does not contain them.
