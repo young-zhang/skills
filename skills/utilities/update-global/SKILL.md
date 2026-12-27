@@ -1,9 +1,9 @@
 ---
 name: update-global
-description: Installs the yz preferences file (assets/YZ_PREF.md) into the global instructions of Claude Code, Codex CLI, Antigravity, or Copilot CLI. Copies the file to a fixed path in the harness home folder and adds a marked block to the global instructions file that imports the copy, or holds the full text where the harness cannot import a file. Skips a harness that is not installed. For Codex CLI, also offers to enable the feature that makes the question tool available in Default mode. Runs again safely to refresh the preferences. Runs only when invoked explicitly, with an optional harness name.
-argument-hint: "[claude|codex|antigravity|copilot|all]"
+description: Installs the yz preferences file (assets/YZ_PREF.md) into the global instructions of Claude Code, Codex CLI, Antigravity, Copilot CLI, or OpenCode. Copies the file to a fixed path in the harness home folder and adds a marked block to the global instructions file that imports the copy, or holds the full text where the harness cannot import a file. Skips a harness that is not installed. For Codex CLI, also offers to enable the feature that makes the question tool available in Default mode. Runs again safely to refresh the preferences. Runs only when invoked explicitly, with an optional harness name.
+argument-hint: "[claude|codex|antigravity|copilot|opencode|all]"
 disable-model-invocation: true
-compatibility: Claude Code, Codex CLI, Antigravity, and Copilot CLI. Writes files in the home folder of each selected harness.
+compatibility: Claude Code, Codex CLI, Antigravity, Copilot CLI, and OpenCode. Writes files in the home folder of each selected harness.
 ---
 
 # Update Global
@@ -20,16 +20,16 @@ plugin install folder. That path is not stable:
 - Claude Code and Codex CLI install the plugin in a folder named after the
   plugin version, for example `plugins/cache/young-zhang-skills/yz/26.326.3/`.
   Each update makes a new folder, so a path to the old one goes stale.
-- Codex CLI cannot import a file. Copilot CLI does not load an import with an
-  absolute path or a path that starts with `~/`.
+- Codex CLI and OpenCode cannot import a file. Copilot CLI does not load an
+  import with an absolute path or a path that starts with `~/`.
 
 So copy the file to a fixed path in the harness home folder, and refer to
 that copy. Run this skill again after `YZ_PREF.md` changes.
 
 ## 1. Select the harnesses
 
-- An argument of `claude`, `codex`, `antigravity`, or `copilot` selects that
-  harness. `all` selects all four.
+- An argument of `claude`, `codex`, `antigravity`, `copilot`, or `opencode`
+  selects that harness. `all` selects all five.
 - With no argument, select the harness that runs this skill. If you cannot
   tell which harness that is, ask the user.
 
@@ -37,20 +37,21 @@ that copy. Run this skill again after `YZ_PREF.md` changes.
 
 `~` is the home folder of the user. On Windows it is `%USERPROFILE%`.
 
-| Harness     | Home folder                            | Global instructions file         | Block content |
-| ----------- | -------------------------------------- | -------------------------------- | ------------- |
-| Claude Code | `$CLAUDE_CONFIG_DIR`, else `~/.claude` | `<home>/CLAUDE.md`               | Import        |
-| Codex CLI   | `$CODEX_HOME`, else `~/.codex`         | See below                        | Full text     |
-| Antigravity | `~/.gemini`                            | See below                        | Import        |
-| Copilot CLI | `$COPILOT_HOME`, else `~/.copilot`     | `<home>/copilot-instructions.md` | Full text     |
+| Harness     | Home folder                                            | Global instructions file         | Block content |
+| ----------- | ------------------------------------------------------ | -------------------------------- | ------------- |
+| Claude Code | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                 | `<home>/CLAUDE.md`               | Import        |
+| Codex CLI   | `$CODEX_HOME`, else `~/.codex`                         | See below                        | Full text     |
+| Antigravity | `~/.gemini`                                            | See below                        | Import        |
+| Copilot CLI | `$COPILOT_HOME`, else `~/.copilot`                     | `<home>/copilot-instructions.md` | Full text     |
+| OpenCode    | `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode` | `<home>/AGENTS.md`               | Full text     |
 
-Claude Code, Codex CLI, or Antigravity is installed when its home folder exists
-and holds a file or folder that this skill does not write. This skill writes
-only `YZ_PREF.md` and the global instructions files that this step gives. A home
-folder that is empty or holds only those files is not proof that the harness is
-installed. Older versions of this skill created the home folder of each selected
-harness, and another program can create an empty folder. Treat such a harness as
-not installed.
+Claude Code, Codex CLI, Antigravity, or OpenCode is installed when its home
+folder exists and holds a file or folder that this skill does not write. This
+skill writes only `YZ_PREF.md` and the global instructions files that this step
+gives. A home folder that is empty or holds only those files is not proof that
+the harness is installed. Older versions of this skill created the home folder
+of each selected harness, and another program can create an empty folder. Treat
+such a harness as not installed, unless it is the harness that runs this skill.
 
 For Copilot CLI, look for the program and ignore the home folder. VS Code has
 its own Copilot runtime, which writes folders such as `logs` and `session-state`
@@ -111,14 +112,27 @@ Antigravity reads global rules from `~/.gemini/GEMINI.md`,
 order. If none exists, use `~/.gemini/GEMINI.md`. Gemini CLI reads that file
 too.
 
+OpenCode reads `~/.claude/CLAUDE.md` only while `<home>/AGENTS.md` does not
+exist. So a new `<home>/AGENTS.md` hides that file from OpenCode. If
+`<home>/AGENTS.md` does not exist, and `~/.claude/CLAUDE.md` has text outside
+the block that step 4 describes, show that text to the user before you create
+`<home>/AGENTS.md`. Say that OpenCode stops reading it, and ask what to do:
+
+- Copy the text to `<home>/AGENTS.md`, below the block. OpenCode does not put in
+  the text of a file that a line such as `@FILE.md` imports.
+- Continue without the text.
+- Skip OpenCode. Remove it from the selection, and say so in the report.
+
+Do not change `~/.claude/CLAUDE.md` for this.
+
 ## 3. Copy the preferences file
 
 For the harnesses with "Import" in the table, copy `assets/YZ_PREF.md` to
 `YZ_PREF.md` in the folder that holds the global instructions file. Replace
 the old copy if there is one.
 
-Do not copy the file for Codex CLI or Copilot CLI. Their block holds the
-full text.
+Do not copy the file for Codex CLI, Copilot CLI, or OpenCode. Their block holds
+the full text.
 
 ## 4. Write the block
 
@@ -138,11 +152,13 @@ Between the markers, put one of these:
   of `CLAUDE.md`.
 - Antigravity: `@[YZ_PREF](YZ_PREF.md)`. Antigravity puts the text of the
   file in place of this line.
-- Codex CLI and Copilot CLI: the full text of `assets/YZ_PREF.md`.
+- Codex CLI, Copilot CLI, and OpenCode: the full text of `assets/YZ_PREF.md`.
 
 Then change the global instructions file:
 
-- If the file does not exist, create it with only the block.
+- If the file does not exist, create it with only the block. For OpenCode, if
+  the user chose in step 2 to copy text from `~/.claude/CLAUDE.md`, put a blank
+  line and that text after the block.
 - If the file has the block, replace everything from the BEGIN marker to the
   END marker, both included, with the new block.
 - If the file has no block, put the block at the start of the file, then a
@@ -193,8 +209,8 @@ tool in Plan mode. In Default mode, it has the tool only when the feature
 
 For each harness, list the files that you created or changed.
 
-For each harness that step 2 removed from the selection, say that it is not
-installed, and give the path of its home folder and the state of the folder:
+For each harness that step 2 removed because it is not installed, say so, and
+give the path of its home folder and the state of the folder:
 
 - The folder does not exist: say so.
 - The folder is empty, or holds only the files of this skill with no text
@@ -212,4 +228,5 @@ say that they are not Copilot CLI.
 
 Claude Code, Codex CLI, and Copilot CLI read their global instructions when a
 session starts, so tell the user to start a new session for them. Antigravity
-reads its rules again before each turn and needs no new session.
+reads its rules again before each turn, and OpenCode reads its changed file
+before the next model request. They need no new session.
