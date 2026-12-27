@@ -23,11 +23,13 @@ class ConsultTest(unittest.TestCase):
         prompt = b"Review this diff: $(echo hello)\n"
         folders: list[Path] = []
         deadlines: list[float] = []
+        # The first answer of OpenCode does not have the agent yet.
+        checks = iter([lambda _: b'[{"id":"build","permissions":[]}]', lambda cwd: agents(cwd)])
 
         def run(args: list[str], cwd: Path, deadline: float) -> bytes:
             deadlines.append(deadline)
             if "debug" in args:
-                return agents(cwd)
+                return next(checks)(cwd)
             self.assertEqual((cwd / "prompt.txt").read_bytes(), prompt)
             self.assertNotIn(prompt.decode(), args)
             self.assertNotIn(cwd, folders)
@@ -253,7 +255,7 @@ class ConsultTest(unittest.TestCase):
             run.assert_not_called()
             with self.assertRaises(ValueError):
                 consult.consult("opencode", b"question")
-            run.assert_called_once()
+            self.assertTrue(all("debug" in call.args[0] for call in run.call_args_list))
             run.reset_mock()
             with patch("shutil.which", return_value=None), self.assertRaises(FileNotFoundError):
                 consult.consult("claude", b"question")

@@ -178,10 +178,13 @@ def consult(secondary: str, prompt: bytes, repo: Path | None = None, rev: str | 
             reads = [{"action": action, "resource": "*", "effect": "allow"} for action in ("read", "grep", "glob")]
             config = {"agents": {"yz-review": {"mode": "primary", "permissions": [deny_all, *reads]}}}
             (folder / "opencode.json").write_text(json.dumps(config), encoding="utf-8")
-            agents = run_cli([cli, "--standalone", "debug", "agents"], folder, deadline)
-            rules: list[dict[str, str]] = next(
-                (a["permissions"] for a in json.loads(agents) if a["id"] == "yz-review"), []
-            )
+            rules: list[dict[str, str]] = []
+            for _ in range(5):
+                # On a busy computer, this command can answer before OpenCode has read opencode.json. Then ask again.
+                agents = run_cli([cli, "--standalone", "debug", "agents"], folder, deadline)
+                rules = next((a["permissions"] for a in json.loads(agents) if a["id"] == "yz-review"), [])
+                if rules:
+                    break
             if deny_all not in rules or any(
                 rule["effect"] != "deny" and rule not in reads for rule in rules[rules.index(deny_all) + 1 :]
             ):
