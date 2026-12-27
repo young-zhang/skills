@@ -1,0 +1,5 @@
+{
+  "name": "yz",
+  "private": true,
+  "exports": { ".": "./.opencode-plugin/index.mjs" }
+}
