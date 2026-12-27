@@ -1,7 +1,7 @@
 # Contributor Instructions
 
 This repository is Young's Skills. It packages one plugin, `yz`, for Claude
-Code, Codex CLI, Google Antigravity, and GitHub Copilot CLI. All four
+Code, Codex CLI, Google Antigravity, GitHub Copilot CLI, and OpenCode. All five
 harnesses load the same `skills/` directory at the repository root. These
 instructions apply to every agent and person that changes the repository.
 
@@ -18,13 +18,15 @@ instructions apply to every agent and person that changes the repository.
 | `.codex-plugin/plugin.json`        | Codex CLI plugin manifest.                                    |
 | `.agents/plugins/marketplace.json` | Codex CLI marketplace `young-zhang-skills`.                   |
 | `.antigravity-plugin/plugin.json`  | Antigravity plugin manifest.                                  |
+| `package.json`                     | OpenCode plugin package. It points to the entry file.         |
+| `.opencode-plugin/index.mjs`       | OpenCode plugin entry file. It adds each skill to OpenCode.   |
 | `AGENTS.md`                        | These shared instructions.                                    |
 | `.agents/skills/<name>/SKILL.md`   | Repository-only skill. Not packaged.                          |
 | `.claude/skills/<name>/SKILL.md`   | Claude Code pointer to a repository-only skill.               |
 | `.env.example`                     | Template for `.env`: local upstream checkouts.                |
 | `docs/development.md`              | How to test a working copy, and links to harness docs.        |
 
-The repository root is the plugin root for all four harnesses. Each manifest
+The repository root is the plugin root for all five harnesses. Each manifest
 refers to `skills/` with a relative path or with the harness default:
 
 - Claude Code and Copilot CLI: the `skills` field of
@@ -33,6 +35,9 @@ refers to `skills/` with a relative path or with the harness default:
 - Antigravity: the `skills` field lists each group folder. Antigravity always
   loads `skills/` at the plugin root, and its `skills` field only adds extra
   directories.
+- OpenCode: `package.json` points to `.opencode-plugin/index.mjs`, which reads
+  each `skills/*/*/SKILL.md` and adds the skill. The plugin API of OpenCode v2
+  has no call that adds a folder of skills.
 
 "Group folders" below explains why two manifests list the group folders.
 
@@ -43,6 +48,9 @@ It looks for a marketplace at `marketplace.json`, `.plugin/marketplace.json`,
 `.github/plugin/marketplace.json`, and `.claude-plugin/marketplace.json`, in
 the same way. Do not add a file at any of the earlier paths. Copilot CLI would
 read it in place of the `.claude-plugin/` file.
+
+Do not set `"type": "module"` in `package.json`. That setting applies to every
+`.js` file in the repository, and it breaks each one that uses `require`.
 
 Do not add a directory of packaged skills outside `skills/`, a copy of a skill,
 or a symbolic link to a skill. A new skill directory is packaged for every
@@ -61,23 +69,27 @@ are not packaged in the `yz` plugin:
 | `import-skill`   | Imports a third-party skill with the steps in "Adapted third-party skills". |
 
 Each one lives at `.agents/skills/<name>/SKILL.md`. Codex CLI, Antigravity,
-and Copilot CLI load skills from `.agents/skills/` in the workspace. Claude
-Code does not, so each skill also has a short pointer at
+Copilot CLI, and OpenCode load skills from `.agents/skills/` in the workspace.
+Claude Code does not, so each skill also has a short pointer at
 `.claude/skills/<name>/SKILL.md`. The pointer has the same frontmatter and one
 instruction: read and follow the file in `.agents/skills/`. Keep the full
 instructions only in `.agents/skills/`.
 
 Copilot CLI also reads `.claude/skills/`. It reads `.agents/skills/` first and
-keeps the first skill it finds for each name, so it uses the full
-instructions and skips the pointer. Keep the `name` field of the pointer equal
-to the `name` field of the full skill, or Copilot CLI loads both.
+keeps the first skill it finds for each name, so it uses the full instructions
+and skips the pointer. Keep the `name` field of the pointer equal to the `name`
+field of the full skill, or Copilot CLI loads both. OpenCode reads both folders
+too, and also uses the full skill.
 
-Invoke them as `/<name>` in Claude Code, Antigravity, and Copilot CLI, and as
-`$<name>` in Codex CLI. In Copilot CLI, slash commands run only in an
-interactive session, not with `copilot -p`. A skill that must run only when
-invoked sets `disable-model-invocation: true` in its frontmatter (Claude Code,
-Antigravity, and Copilot CLI) and has `agents/openai.yaml` with
-`policy: allow_implicit_invocation: false` (Codex CLI).
+Invoke them as `/<name>` in Claude Code, Antigravity, and Copilot CLI, as
+`$<name>` in Codex CLI, and as `@<name>` in OpenCode. In Copilot CLI, slash
+commands run only in an interactive session, not with `copilot -p`. In OpenCode,
+`@<name>` works only in the terminal UI, not with `opencode run`. A skill that
+must run only when invoked sets `disable-model-invocation: true` in its
+frontmatter (Claude Code, Antigravity, Copilot CLI, and OpenCode) and has
+`agents/openai.yaml` with `policy: allow_implicit_invocation: false` (Codex
+CLI). OpenCode only hides such a skill: it is not in the list that the agent
+gets, but the agent can load it if it knows the name.
 
 ## Skills
 
@@ -117,7 +129,8 @@ These rules apply to both kinds:
   same commit. Claude Code and Antigravity look for skills only one level below
   each directory that they scan. Without the entry, they do not load the skills
   in the group, and they report no error. Codex CLI and Copilot CLI also search
-  the subdirectories of `skills/`, so they need no entry.
+  the subdirectories of `skills/`, and the OpenCode entry file reads
+  `skills/*/*/SKILL.md`, so these three need no entry.
 - After you add or change a group folder, confirm that no skill is missing.
   `claude plugin validate .` prints one `skills: yz:<skill-name>` line for each
   skill that Claude Code loads. If Antigravity is installed,
@@ -175,10 +188,12 @@ harness:
 - Make the `name` field in the frontmatter equal to the directory name.
 - Pick a distinct name. Claude Code and Copilot CLI show the skill as
   `/yz:<skill-name>` and Codex CLI shows it as `yz:<skill-name>`, but
-  Antigravity shows it as
-  `/<skill-name>` with no plugin prefix. A generic name such as `review`,
+  Antigravity shows it as `/<skill-name>` and OpenCode shows it as
+  `@<skill-name>`, with no plugin prefix. A generic name such as `review`,
   `help`, `init`, `plugin`, or `skills` can collide with a built-in command or
-  another plugin in Antigravity.
+  another plugin in Antigravity. OpenCode has the built-in skills `opencode`,
+  `report`, and `browser`. The entry file does not add a packaged skill that has
+  one of these names.
 
 ### Frontmatter
 
@@ -353,6 +368,9 @@ same commit:
 - `.codex-plugin/plugin.json`
 - `.antigravity-plugin/plugin.json`
 
+`package.json` has no `version`. OpenCode follows the `master` branch. Its users
+get the newest commit, also when that commit sets no new version.
+
 In this section, `master` means the `master` branch of the shared
 repository: the branch that pull requests and merge requests target. Its
 remote is usually `origin`, so after `git fetch origin master`, Git shows it
@@ -379,11 +397,12 @@ When to set a new version:
 - If you add commits after the pull request or merge request is open, check
   the version again before the merge.
 - A change that touches no file under `skills/` and no plugin manifest or
-  marketplace file keeps the version that `master` has, on `master` and on
-  any other branch. Examples are changes to only `README.md`, `AGENTS.md`,
-  `.agents/skills/`, `.claude/skills/`, or `tests/`. Plugin users get nothing
-  new from such a change, and a new version would offer them an update with
-  no changes.
+  marketplace file keeps the version that `master` has, on `master` and on any
+  other branch. Examples are changes to only `README.md`, `AGENTS.md`,
+  `.agents/skills/`, `.claude/skills/`, `tests/`, `package.json`, or
+  `.opencode-plugin/`. The users of the harnesses that read the version get
+  nothing new from such a change, and a new version would offer them an update
+  with no changes.
 
 How to work out the new version: run `git fetch origin master`, then compare
 the version on `origin/master` with the local date of the commit. Do not
@@ -425,7 +444,7 @@ Run these from the repository root:
 
 ```sh
 claude plugin validate .
-node -e "for (const f of ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','.codex-plugin/plugin.json','.agents/plugins/marketplace.json','.antigravity-plugin/plugin.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
+node -e "for (const f of ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','.codex-plugin/plugin.json','.agents/plugins/marketplace.json','.antigravity-plugin/plugin.json','package.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
 ```
 
 If Antigravity is installed, also run `agy plugin validate .`.
@@ -433,6 +452,23 @@ If Antigravity is installed, also run `agy plugin validate .`.
 If Copilot CLI is installed, also run `copilot --plugin-dir . plugin list`.
 Copilot CLI has no validate command. The output must list `yz` with the
 version in the manifests under "External Plugins (via --plugin-dir)".
+
+If OpenCode v2 is installed, also check that it loads every skill. Make the test
+folder that `docs/development.md` describes under "Test a working copy". Then
+run this command from the repository root, with the absolute path of the test
+folder. Repeat it until the numbers stay the same, because the first answers can
+come before OpenCode has loaded the plugin:
+
+```sh
+opencode api skill.list --param "location[directory]=<test folder>" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8')).data.filter(s=>s.path?.startsWith(require('path').resolve('skills')+require('path').sep));console.log(s.length,'skills,',s.filter(s=>s.autoinvoke===false).length,'only when invoked')"
+```
+
+The first number must equal the number of `SKILL.md` files under `skills/`. The
+second number must equal the number of those files that set
+`disable-model-invocation: true`. One `SKILL.md` with invalid frontmatter stops
+the entry file, and then the first number is 0. A skill of your own in a folder
+with the same name as a packaged skill is used in its place, and is not in these
+numbers.
 
 `agy plugin validate .` reports a warning that `AGENTS.md` is never loaded,
 because Antigravity plugins load rules only from `rules/`. The warning is
