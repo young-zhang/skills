@@ -1,6 +1,6 @@
 ---
 name: discover-api
-description: Finds the HTTP request that a web page sends to load one kind of data, checks that the request gives the same data outside the browser, and writes a request record. Use when the user wants the request or the private API behind a page of a site where they are logged in, from a page hook in Playwright MCP or from a HAR file, for example /discover-api https://portal.example "list of lab reports".
+description: Finds the HTTP request that a web page sends to load one kind of data, checks that the request gives the same data outside the browser, and writes a request record. Use when the user wants the request or the private API behind a page of a site where they are logged in, from a page hook in Playwright MCP or from a HAR file, for example "find the request that loads the list of lab reports on https://portal.example".
 license: MIT (see LICENSE)
 ---
 

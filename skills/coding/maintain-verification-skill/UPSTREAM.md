@@ -15,6 +15,8 @@ This skill is copied from the `maintain-verification-skill` skill of the
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`: removed the slash command from the description, because the
+  command is different in each harness.
 - `SKILL.md`, "Pass", step 0: replaced the directory `.cursor/skills/verify-*/`
   with `.claude/skills/verify-*/` or `.agents/skills/verify-*/`. The upstream
   directory is for Cursor, which this repository does not support. Claude Code

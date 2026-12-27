@@ -15,6 +15,8 @@ plugin by Lauren Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`: removed the slash command from the description, because the
+  command is different in each harness.
 - `SKILL.md`: replaced the directory `.cursor/skills/` with `<skills dir>/` in
   three places, and added a sentence that says what `<skills dir>` is in each
   harness. The upstream directory is for Cursor, which this repository does not
