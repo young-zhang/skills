@@ -12,9 +12,9 @@ behavior: launch it, exercise a feature the way a user would, and capture
 evidence. This skill generates that as a project-local skill
 (`<skills dir>/verify-<app>/`) tailored to the repo. `<skills dir>` is the
 project skill directory of the harness: `.claude/skills` in Claude Code, and
-`.agents/skills` in Codex CLI, Antigravity, and Copilot CLI. You write the
-generator's output for the next agent, not for a human: it will be read cold,
-mid-task, by an agent that has never seen the app.
+`.agents/skills` in Codex CLI, Antigravity, Copilot CLI, and OpenCode. You write
+the generator's output for the next agent, not for a human: it will be read
+cold, mid-task, by an agent that has never seen the app.
 
 ## 1. Interview the repo, not the user
 

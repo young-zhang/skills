@@ -24,11 +24,24 @@ Every candidate gets the same prompt, so the prompt is the contract.
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
 3. Pick the runners. The defaults are Claude Fable 5.2 at high effort, Claude Opus 5.6 at high effort, and Gemini 4 Neon at xhigh effort. If you cannot start a model, use the nearest model of the same family. The families are Fable, the other Claude models, and Gemini. If you cannot start a Gemini model, run the Codex CLI in that seat. Write the prompt to a file with your file tool, not with a shell command, so that the shell cannot run any part of it. Then run this command in a POSIX shell or in PowerShell 7: `cat <prompt file> | codex exec --sandbox workspace-write --skip-git-repo-check --ephemeral -C <output location> -`. If that also fails, drop the seat and say so. Keep at least two runners: if only one model starts, run it twice. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive.
+
+   In OpenCode, find the ID and the variants of each model with the
+   `opencode_models` tool. Set `model` to `<provider>/<model>#<variant>`, with
+   the effort as the variant, or to `<provider>/<model>` if the model has no
+   such variant. OpenCode allows `model` only for a model that the user asks
+   for. So before you start the runners, ask the user to confirm each model that
+   the user did not ask for: the models of the runners, and of the judge if you
+   run Phase C. Ask again before you use a replacement that the user did not
+   confirm.
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
 
-Spawn all N subagents in one message with `run_in_background: true`, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
+Spawn all N subagents in one message so that they run in parallel. Set
+`run_in_background: true` when the tool supports it. Give each subagent the
+task, the path to the shared grounding, its own output path, and instructions to
+produce the artifact and a short rationale naming the alternatives it considered
+and what it rejected.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 

@@ -45,6 +45,16 @@ Tan, in the Cursor plugins repository.
   repository does not have `poteto-mode`. It has 41 files and 4,681 lines, and
   it refers to about 30 other `pstack` skills that this repository does not
   have. Each default model already has an effort level.
+- `SKILL.md`, Phase A, step 3: added a paragraph for OpenCode. The default
+  runners are different models, but the `subagent` tool of OpenCode tells the
+  agent not to set a model unless the user asks for one. An agent that follows
+  this rule runs every candidate on the same model. So the agent must ask the
+  user to confirm the models first. The `interrogate` skill also runs this step,
+  and it has no judge.
+- `SKILL.md`, Phase B: the agent sets `run_in_background: true` only when the
+  tool supports it. This parameter is for the subagent tool of Claude Code, and
+  another harness can reject a tool call that has an unknown parameter. The
+  paragraph is wrapped at 80 columns.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

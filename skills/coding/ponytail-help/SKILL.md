@@ -35,7 +35,8 @@ Level sticks until changed or session end.
 
 These skills are part of the `yz` plugin. Invoke them as `/yz:ponytail`,
 `/yz:ponytail-review`, and so on in Claude Code and Copilot CLI, as
-`$yz:ponytail` in Codex CLI, and as `/ponytail` in Antigravity.
+`$yz:ponytail` in Codex CLI, as `/ponytail` in Antigravity, and as `@ponytail`
+in OpenCode.
 
 The `yz` plugin has no hooks, so ponytail does not turn on by itself at
 session start. Invoke `ponytail` to turn it on. The agent can also start it

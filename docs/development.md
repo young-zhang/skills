@@ -26,12 +26,20 @@ repository root:
   `copilot plugin install yz@young-zhang-skills`. Copilot CLI does not copy a
   plugin from a local marketplace. It loads the skills from the working copy, so
   an edit takes effect in the next session.
+- OpenCode: make an empty test folder outside the repository. In it, create
+  `opencode.json` with `{"plugins": ["<absolute path of the working copy>"]}`.
+  On Windows, write the path with `/`. Start `opencode` in the test folder.
+  After you edit a skill, run `opencode service restart`.
 
 Codex keeps one marketplace per name. If the GitHub marketplace is already
 configured, run `codex plugin marketplace remove young-zhang-skills` before you
 add the local path, and add the GitHub source again when you are done. Copilot
 CLI also registers a marketplace by its name, so do the same with
-`copilot plugin marketplace remove young-zhang-skills --force`.
+`copilot plugin marketplace remove young-zhang-skills --force`. OpenCode loads
+one plugin per ID, and uses the installed `yz` plugin in place of the working
+copy. If it is installed, run
+`opencode plugin remove "github:young-zhang/skills#master"` first, and add it
+again when you are done.
 
 ## Use one skill outside the plugin
 
@@ -39,9 +47,10 @@ To use one skill outside the plugin, without the `yz` prefix, link its directory
 into a harness skills directory. The examples use the Claude Code personal
 skills directory. Codex CLI reads `~/.agents/skills/`. The Antigravity CLI reads
 `~/.gemini/config/skills/`. Copilot CLI reads `~/.copilot/skills/` and
-`~/.agents/skills/`. The source path has the group folder of the skill in it,
-for example `skills/pua/pua-en`. In the commands, replace `group` and
-`skill-name`. If a link stops working because the skill is in another group
+`~/.agents/skills/`. OpenCode reads `~/.config/opencode/skills/`, and
+`.opencode/skills/` in a project. The source path has the group folder of the
+skill in it, for example `skills/pua/pua-en`. In the commands, replace `group`
+and `skill-name`. If a link stops working because the skill is in another group
 folder now, remove the link and make it again with the new path.
 
 macOS and Linux:
@@ -85,3 +94,8 @@ not load twice.
   <https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-marketplace>
 - Copilot CLI skills:
   <https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills>
+- OpenCode plugins: <https://opencode.ai/docs/plugins>
+- OpenCode plugin API: <https://opencode.ai/docs/build/plugins>
+- OpenCode skills: <https://opencode.ai/docs/skills>
+- OpenCode global instructions: <https://opencode.ai/docs/instructions>
+- OpenCode configuration: <https://opencode.ai/docs/config>

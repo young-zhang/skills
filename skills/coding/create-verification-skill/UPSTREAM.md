@@ -18,7 +18,7 @@ plugin by Lauren Tan, in the Cursor plugins repository.
 - `SKILL.md`: replaced the directory `.cursor/skills/` with `<skills dir>/` in
   three places, and added a sentence that says what `<skills dir>` is in each
   harness. The upstream directory is for Cursor, which this repository does not
-  support, and the four harnesses do not load a skill from it.
+  support, and no harness that it supports loads a skill from it.
 - `SKILL.md`, step 5: changed `/maintain-verification-skill` to "the
   `maintain-verification-skill` skill". In this plugin, the command that the
   user types is different in each harness, for example

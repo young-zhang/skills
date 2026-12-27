@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "yz",
   "displayName": "Young's Skills",
-  "version": "26.357.1",
-  "description": "A portable collection of agent skills and utilities for Claude Code, Codex CLI, Google Antigravity, and GitHub Copilot CLI.",
+  "version": "26.360.0",
+  "description": "A portable collection of agent skills and utilities for Claude Code, Codex CLI, Google Antigravity, GitHub Copilot CLI, and OpenCode.",
   "author": {
     "name": "Young Zhang",
     "url": "https://github.com/young-zhang"

@@ -120,8 +120,8 @@ If several match, list them and ask the user to pick.
    lines in the skill files.
 7. Find what a portable copy needs. Report each item:
    - `disable-model-invocation: true` in the frontmatter: Claude Code,
-     Antigravity, and Copilot CLI honor it. Codex CLI ignores it, so the
-     import adds `agents/openai.yaml` with
+     Antigravity, Copilot CLI, and OpenCode honor it. Codex CLI ignores it, so
+     the import adds `agents/openai.yaml` with
      `policy: allow_implicit_invocation: false`.
    - Frontmatter fields outside the Agent Skills specification. Keep them.
      Report the ones a harness ignores.
@@ -167,10 +167,11 @@ If several match, list them and ask the user to pick.
    - Direct or indirect: direct when `<dir>` refers to it; indirect when only
      another dependency refers to it.
    - Its number of files and lines.
-   - Whether it sets `disable-model-invocation: true`. Claude Code and Codex
-     CLI do not let the agent invoke such a skill with the skill tool of the
-     harness. The agent can only read its `SKILL.md` file and follow it, or
-     the user can run it.
+   - Whether it sets `disable-model-invocation: true`. Claude Code and Codex CLI
+     do not let the agent invoke such a skill with the skill tool of the
+     harness. The agent can only read its `SKILL.md` file and follow it, or the
+     user can run it. OpenCode only hides such a skill from the agent. The agent
+     can load it with the skill tool if it knows the name.
 9. Find every other reference that does not work here. The `yz` plugin packages
    only skills: it has no agent files, slash commands, or hooks. Run this
    command from the root of this repository:
@@ -194,8 +195,8 @@ If several match, list them and ask the user to pick.
    - An agent, a tool, or a command that the text mentions in ordinary words.
    - A section or a step that the text refers to and that does not exist.
    - A tool, a parameter, a model name, or a settings file of a harness that
-     this repository does not support. `AGENTS.md` lists the four harnesses that
-     it supports.
+     this repository does not support. `AGENTS.md` lists the harnesses that it
+     supports.
 
 ## 4. Plan the changes
 

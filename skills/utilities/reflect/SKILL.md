@@ -20,9 +20,10 @@ Never edit a skill in the directory where the harness installs plugins, such as
 destination, in the project or in the home directory of the user:
 `.claude/skills/<skill>/` or `~/.claude/skills/<skill>/` in Claude Code,
 `.agents/skills/<skill>/` or `~/.agents/skills/<skill>/` in Codex CLI and
-Copilot CLI, and `.agents/skills/<skill>/` or `~/.gemini/config/skills/<skill>/`
-in Antigravity. After approval, copy the skill folder there and edit the copy.
-If the destination already has the skill, edit it and do not copy over it. In
-the copy, rewrite each instruction or link that uses a relative path to another
-skill, so that it refers to that skill by its name, because the path does not
-work there. Never open a PR or push.
+Copilot CLI, `.agents/skills/<skill>/` or `~/.gemini/config/skills/<skill>/` in
+Antigravity, and `.agents/skills/<skill>/` or
+`~/.config/opencode/skills/<skill>/` in OpenCode. After approval, copy the skill
+folder there and edit the copy. If the destination already has the skill, edit
+it and do not copy over it. In the copy, rewrite each instruction or link that
+uses a relative path to another skill, so that it refers to that skill by its
+name, because the path does not work there. Never open a PR or push.
