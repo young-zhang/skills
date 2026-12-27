@@ -133,7 +133,8 @@ class ConsultTest(unittest.TestCase):
 
     def test_copy_repository(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            repo = Path(directory, "source")
+            # Git splits some of its path settings at this separator.
+            repo = Path(directory, f"source{os.pathsep}\u00e9")
             (repo / "sub").mkdir(parents=True)
 
             def git(*args: str, data: str = "") -> str:
@@ -161,6 +162,7 @@ class ConsultTest(unittest.TestCase):
             (repo / ".env").write_text("secret")
             staged = git("write-tree").strip()
             status = git("status", "--porcelain")
+            objects = git("count-objects")
 
             def copy(rev: str | None) -> dict[str, str]:
                 with tempfile.TemporaryDirectory() as folder:
@@ -181,6 +183,7 @@ class ConsultTest(unittest.TestCase):
             self.assertEqual(head["changed.txt"], "old")
             self.assertEqual(head["link"], "../../outside.txt")
             self.assertEqual(git("status", "--porcelain"), status)
+            self.assertEqual(git("count-objects"), objects)
 
     def test_codex_reads_only_with_a_network_block(self) -> None:
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"CODEX_HOME": home}):

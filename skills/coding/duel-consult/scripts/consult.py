@@ -63,15 +63,20 @@ def copy_repository(repo: Path, rev: str | None, folder: Path) -> None:
 
     Git leaves out ignored files. It writes a symbolic link as a text file, so no link points out of the copy.
     """
-    # A separate index keeps the staged changes of the user as they are.
     index = folder / "index"
-    env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+    env = dict(os.environ)
 
     def git(*args: str) -> str:
         command = ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args]
         return os.fsdecode(subprocess.run(command, env=env, capture_output=True, check=True).stdout).rstrip("\n")
 
     repo = Path(git("rev-parse", "--show-toplevel"))
+    # A separate index and object folder leave the repository of the user as it is.
+    alternates = folder / "objects/info/alternates"
+    alternates.parent.mkdir(parents=True)
+    alternates.write_bytes(os.fsencode(git("rev-parse", "--path-format=absolute", "--git-path", "objects")))
+    env["GIT_OBJECT_DIRECTORY"] = str(folder / "objects")
+    env["GIT_INDEX_FILE"] = str(index)
     if rev is None:
         # Start from the index of the user. HEAD can have a file that the user removed from Git and ignores now.
         user_index = Path(git("rev-parse", "--absolute-git-dir"), "index")
