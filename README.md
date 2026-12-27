@@ -207,6 +207,11 @@ update at once, run this command in the shell:
 opencode plugin update "github:young-zhang/skills#master"
 ```
 
+If the command reports `Plugin is not configured` although the plugin is
+installed, wait a few seconds and run it again in the same folder. OpenCode
+loads its plugins the first time you use it in a folder, and v2.6.7 does not
+wait for them before it runs the command.
+
 The preferences do not update automatically. To copy the new preferences into
 the global instructions, invoke the skill in the terminal UI:
 
