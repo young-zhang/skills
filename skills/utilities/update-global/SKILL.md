@@ -37,13 +37,13 @@ that copy. Run this skill again after `YZ_PREF.md` changes.
 
 `~` is the home folder of the user. On Windows it is `%USERPROFILE%`.
 
-| Harness     | Home folder                                            | Global instructions file         | Block content |
-| ----------- | ------------------------------------------------------ | -------------------------------- | ------------- |
-| Claude Code | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                 | `<home>/CLAUDE.md`               | Import        |
-| Codex CLI   | `$CODEX_HOME`, else `~/.codex`                         | See below                        | Full text     |
-| Antigravity | `~/.gemini`                                            | See below                        | Import        |
-| Copilot CLI | `$COPILOT_HOME`, else `~/.copilot`                     | `<home>/copilot-instructions.md` | Full text     |
-| OpenCode    | `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode` | `<home>/AGENTS.md`               | Full text     |
+| Harness     | Home folder                                                                         | Global instructions file         | Block content |
+| ----------- | ----------------------------------------------------------------------------------- | -------------------------------- | ------------- |
+| Claude Code | `$CLAUDE_CONFIG_DIR`, else `~/.claude`                                              | `<home>/CLAUDE.md`               | Import        |
+| Codex CLI   | `$CODEX_HOME`, else `~/.codex`                                                      | See below                        | Full text     |
+| Antigravity | `~/.gemini`                                                                         | See below                        | Import        |
+| Copilot CLI | `$COPILOT_HOME`, else `~/.copilot`                                                  | `<home>/copilot-instructions.md` | Full text     |
+| OpenCode    | `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode` | `<home>/AGENTS.md`               | Full text     |
 
 Claude Code, Codex CLI, Antigravity, or OpenCode is installed when its home
 folder exists and holds a file or folder that this skill does not write. This
@@ -113,9 +113,11 @@ order. If none exists, use `~/.gemini/GEMINI.md`. Gemini CLI reads that file
 too.
 
 OpenCode reads `~/.claude/CLAUDE.md` only while `<home>/AGENTS.md` does not
-exist. So a new `<home>/AGENTS.md` hides that file from OpenCode. If
-`<home>/AGENTS.md` does not exist, and `~/.claude/CLAUDE.md` has text outside
-the block that step 4 describes, show that text to the user before you create
+exist. It never reads that file if the environment variable
+`OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` is `1`
+or `true`. So a new `<home>/AGENTS.md` can hide that file from OpenCode. If
+OpenCode reads `~/.claude/CLAUDE.md` now, and the file has text outside the
+block that step 4 describes, show that text to the user before you create
 `<home>/AGENTS.md`. Say that OpenCode stops reading it, and ask what to do:
 
 - Copy the text to `<home>/AGENTS.md`, below the block. OpenCode does not put in
