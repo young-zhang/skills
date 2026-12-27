@@ -1,8 +1,8 @@
 ---
 name: pony-review
-description: Two-stage review and fix of a change. Runs ponytail-review with ponytail at the ultra level, fixes the findings that hold up, then runs a duel-review (Claude and the Codex CLI) of the result and fixes again. Use when the user asks for pony-review by name, or as the final review step of the commit-often skill. Not for a quick single review (use ponytail-review or duel-review alone).
-argument-hint: "[PR or MR link or number, branch, or commit range]"
-compatibility: Claude Code only. Uses the Skill and AskUserQuestion tools. Needs the codex CLI, logged in. Needs the gh CLI only for a GitHub pull request, and the glab CLI only for a GitLab merge request.
+description: Run ponytail-review at the ultra level, fix confirmed findings, then run duel-review with the selected secondary and fix again. Use when the user requests pony-review or commit-often calls it.
+argument-hint: "[--secondary <harness>] [PR or MR link or number, branch, or commit range]"
+compatibility: Claude Code only. Uses the Skill and AskUserQuestion tools. Needs Python 3.9 or later and the selected CLI, installed and authenticated. Needs gh for a GitHub PR or glab for a GitLab MR.
 ---
 
 # Pony Review
@@ -11,15 +11,20 @@ Review a change in two stages, and fix what each stage finds:
 
 1. A ponytail review at the ultra level: is the change correct, safe, tested,
    and no larger than the need.
-2. A duel review: Claude and the Codex CLI each review the change, debate the
-   findings, and merge them into one list.
+2. Claude Code and the selected secondary review the change independently.
+   Claude Code chairs the debate and combines the findings.
 
 Run every step without a pause for progress reports or for permission. Stop
 only for a decision that the user must make (see "When to ask").
 
 ## 1. Find the target
 
-Use the target in the arguments, if there is one: a GitHub pull request or
+Follow "Select the secondary" in `../duel-consult/SKILL.md`. Parse
+`--secondary <harness>` before the target. The choices are `codex` (default),
+`claude`, `agy`, `copilot`, and `opencode`. Keep this selection for every
+review. Stop if the selected secondary cannot run.
+
+Use the target in the remaining arguments, if any. Accept a GitHub PR or
 GitLab merge request (link or number), a branch, or a commit range such as
 `abc1234..HEAD`.
 
@@ -54,8 +59,8 @@ be out of date and give a wrong base. Every later step uses the same target.
 
 ## 3. Duel review
 
-Invoke the `duel-review` skill on the target as it is now, after the fixes
-from step 2.
+Invoke `duel-review` with `--secondary <harness>` and the local change
+after the fixes from step 2. Stop if the review fails.
 
 `duel-review` fetches the diff of a pull request with `gh` or of a merge
 request with `glab`. That remote diff does not include the fixes from step 2,

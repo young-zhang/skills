@@ -12,18 +12,12 @@ by Roman Pronskiy (<https://pronskiy.com>).
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
-- `SKILL.md`: changed the two references to the `consult` skill, in the
-  `description` field and in "When to use", to `codex-consult`. This
-  repository renames that skill. See `skills/coding/codex-consult/UPSTREAM.md`.
-- `SKILL.md`: added `< /dev/null` to the end of both `codex exec` commands in
-  "Procedure", and added this sentence to "Prerequisite": "Run `codex exec`
-  with stdin redirected from `/dev/null`. If stdin stays open, Codex waits to
-  read from it and stops responding." When stdin is open, `codex exec` waits
-  to read more input from it, so the command never finishes. In the debate
-  command, the redirect comes after the closing `)"`. The heredoc inside
-  `$(...)` gives input only to `cat`, not to `codex`.
-- The rest of `SKILL.md` is unchanged.
+- Added the license to the frontmatter.
+- The host agent chairs the debate. It passes the selected secondary and a
+  self-contained prompt to the read-only procedure in `duel-consult`.
+- Replaced the Codex shell examples and summary table with the steps for
+  independent plans, up to two debate rounds, and user approval. Updated
+  the reference for a single opinion to `duel-consult`.
 - Not copied: the upstream plugin manifest
   (`plugins/fusion-harness/.claude-plugin/plugin.json`) and the Watchdog
   feature (`commands/watchdog.md`, `hooks/hooks.json`, and `scripts/`). The

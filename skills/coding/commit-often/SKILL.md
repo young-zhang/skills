@@ -1,24 +1,24 @@
 ---
 name: commit-often
-description: Do a task as a series of small commits. Before each commit, ask the Codex CLI for a second opinion on the staged change with codex-consult. When the task is done, run pony-review (ponytail at the ultra level, then a Claude and Codex duel review) on all the commits, and fix what the reviews find. Runs only when invoked explicitly, as /commit-often followed by the task.
-argument-hint: "[task]"
+description: Do a task in small commits. Ask a secondary agent to review each staged change with duel-consult. Run pony-review on all commits and fix confirmed findings. Runs only when you invoke it.
+argument-hint: "[--secondary <harness>] <task>"
 disable-model-invocation: true
-compatibility: Claude Code only. Uses the Skill and AskUserQuestion tools. Needs Git and the codex CLI, logged in.
+compatibility: Claude Code only. Uses the Skill and AskUserQuestion tools. Needs Git, Python 3.9 or later, and the selected CLI, installed and authenticated.
 ---
 
 # Commit Often
 
-Do the task in the arguments as a series of small commits. Get a second
-opinion from the Codex CLI before each commit. When the task is done, review
-all the commits and fix what the review finds.
+Get a read-only second opinion before each commit. Review all the commits
+together when the task is complete.
 
 Run every step without a pause for progress reports or for permission. Stop
 only for a decision that the user must make (see "When to ask").
 
 ## 1. Start
 
-1. Run `codex login status`. If the codex CLI is missing or not logged in, use
-   AskUserQuestion: continue without the Codex steps, or stop.
+1. Follow "Select the secondary" in `../duel-consult/SKILL.md`. Choose
+   `codex` (default), `claude`, `agy`, `copilot`, or `opencode`. Check that the
+   selected CLI is installed and authenticated. Stop if it cannot run.
 2. Run `git status --short`. If it shows changes, they are not part of the
    task yet, and a commit could take them in. Use AskUserQuestion: they
    belong to the task, or stop so that the user can commit or stash them.
@@ -39,25 +39,22 @@ For each work unit:
 1. Make the change.
 2. Run the tests and checks that the repository has. Fix what fails.
 3. Stage the change with `git add`.
-4. Invoke the `codex-consult` skill. Ask Codex to run `git diff --cached`
-   and give a second opinion on the commit: bugs, callers that the change
-   breaks, missing tests, and whether the commit does one thing. Give Codex
-   one line on the task, so it can judge the change against its purpose.
-5. Judge each point that Codex makes (see "Act on findings"). Fix the
-   points that hold up, then run the tests and stage again. Do not consult
-   Codex again on the same commit unless the fix was large.
+4. Run `git diff --cached`. Invoke `duel-consult` with
+   `--secondary <harness>`, the task summary, the staged diff, and relevant
+   callers. Ask about bugs, broken callers, missing tests, and whether the
+   commit does one thing. Stop if the review fails.
+5. Evaluate the findings. Fix confirmed issues, rerun the checks, and stage
+   again. Repeat the review only if the fix was large.
 6. Commit. The message says what the commit changes and why.
 
-Do not stop to show the Codex answer to the user. Note in the final report
-what Codex found and what you did about it.
+Include the findings and fixes in the final report.
 
 ## 3. Final review
 
-When every work unit is committed, invoke the `pony-review` skill with the
-argument `<start>..HEAD`, where `<start>` is the start commit from step 1.
-
-Commit the fixes from each review stage with the commit loop in step 2,
-including the Codex consult.
+Invoke `pony-review` with `--secondary <harness> <start>..HEAD`. Use the
+same selection and the start commit from step 1. Commit the fixes from
+each review stage with the commit loop in step 2, including the review by
+the selected secondary.
 
 ## Act on findings
 
@@ -89,7 +86,7 @@ AskUserQuestion call, so that you stop as few times as possible.
 End with a short report:
 
 - The commits that you made, one line each, with the short SHA.
-- What the Codex consults found, and what you changed because of them.
+- What the selected secondary found, and what you changed because of them.
 - The `pony-review` report: findings fixed, findings skipped with reasons,
   and contested findings that are still open.
 - The defaults that you chose without asking.

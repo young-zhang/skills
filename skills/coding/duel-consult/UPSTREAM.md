@@ -12,17 +12,14 @@ Roman Pronskiy (<https://pronskiy.com>).
 
 ## Changes
 
-- Renamed the skill from `consult` to `codex-consult`: the directory and the
-  `name` frontmatter field. Antigravity shows skills with no plugin prefix,
-  so a generic name such as `consult` can collide with a skill from another
-  plugin.
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
-- `SKILL.md`: added `< /dev/null` to the end of the `codex exec` command in
-  "Procedure", and added this sentence to "Prerequisite": "Run `codex exec`
-  with stdin redirected from `/dev/null`. If stdin stays open, Codex waits to
-  read from it and stops responding." When stdin is open, `codex exec` waits
-  to read more input from it, so the command never finishes.
-- The rest of `SKILL.md` is unchanged.
+- Added the license to the frontmatter.
+- Renamed `consult` to `duel-consult` to avoid collisions with other plugins.
+- Replaced the Codex shell command with `scripts/consult.py`. It runs the
+  selected CLI with read-only restrictions in a fresh temporary directory,
+  checks the exit status and answer, and removes the directory.
+- Documented the tested CLI versions and the prompt file procedure. Each
+  request includes its own context because the secondary runs outside the
+  repository. The primary agent evaluates the answer.
 - Not copied: the upstream plugin manifest
   (`plugins/fusion-harness/.claude-plugin/plugin.json`) and the Watchdog
   feature (`commands/watchdog.md`, `hooks/hooks.json`, and `scripts/`). The
