@@ -46,8 +46,8 @@ The setup of this sandbox creates Windows accounts and firewall rules. Do not
 start it unless the user asks for it.
 
 `codex` and `agy` can also read other files on the computer. The other three
-can read only the temporary directory. If the user does not trust the author
-of the change under review, suggest one of these three.
+can read only the temporary directory of the call. If the user does not trust
+the author of the change under review, suggest one of these three.
 
 If the installed CLI lacks these restrictions, stop. Before changing any
 command, repeat the write test and verify the permissions. Also check that the

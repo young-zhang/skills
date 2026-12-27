@@ -49,7 +49,7 @@ class ConsultTest(unittest.TestCase):
                 self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob")
                 self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
             elif args[0] == "copilot":
-                tools = args[args.index("--available-tools") + 1 : args.index("--disable-builtin-mcps")]
+                tools = args[args.index("--available-tools") + 1 : args.index("--disallow-temp-dir")]
                 self.assertEqual(tools, ["view", "grep", "glob"])
             elif args[0] == "opencode":
                 self.assertNotIn("--auto", args)

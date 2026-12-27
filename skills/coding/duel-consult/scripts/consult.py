@@ -165,7 +165,7 @@ def consult(secondary: str, prompt: bytes, repo: Path | None = None, rev: str | 
             args += ["--no-session-persistence"]
         elif secondary == "copilot":
             args = ["--available-tools", "view", "grep", "glob"]
-            args += ["--disable-builtin-mcps", "--no-custom-instructions", "--silent"]
+            args += ["--disallow-temp-dir", "--disable-builtin-mcps", "--no-custom-instructions", "--silent"]
         elif secondary == "agy":
             # Print mode takes a prompt argument and ignores its input.
             deny = ["write_file(*)", "command(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]
