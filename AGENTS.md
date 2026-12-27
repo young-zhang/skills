@@ -484,6 +484,11 @@ must equal the number of those files that set `disable-model-invocation: true`.
 Exclude any skill that a skill of your own with the same ID replaces. One
 `SKILL.md` with invalid frontmatter stops the entry file and gives a count of 0.
 
+The working copy also gives a count of 0 when the `yz` plugin is installed from
+GitHub. OpenCode loads one plugin per ID, and it uses the installed plugin.
+Remove the installed plugin before this check, as "Test a working copy" in
+`docs/development.md` describes, and add it again after the check.
+
 `agy plugin validate .` reports a warning that `AGENTS.md` is never loaded,
 because Antigravity plugins load rules only from `rules/`. The warning is
 expected. `AGENTS.md` is for people and agents that work in this repository,
