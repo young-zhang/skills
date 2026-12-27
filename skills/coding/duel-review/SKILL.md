@@ -44,6 +44,12 @@ glab mr diff <mr> --raw
 2. Send the same title, description, diff, relevant source, and review
    criteria to the secondary. Withhold your findings. If the diff is too
    large, identify any omitted sections and report the coverage limit.
+
+   Pass the local checkout with `--repo`. If the calling skill supplied a local
+   diff, use the current files. Otherwise, fetch the head commit of the change
+   and pass it with `--rev`: `git fetch <remote> pull/<number>/head` for GitHub,
+   or `git fetch <remote> merge-requests/<number>/head` for GitLab. Without a
+   local checkout, include the callers of each changed function in the prompt.
 3. Challenge false positives, missed issues, and incorrect severities.
    Accept valid findings. Send the full context, both reviews, and all
    challenges and responses so far in each round. Ask the secondary to

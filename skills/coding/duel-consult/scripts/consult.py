@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -57,6 +58,44 @@ def run_cli(args: list[str], folder: Path, deadline: float) -> bytes:
     return output
 
 
+def copy_repository(repo: Path, rev: str | None, folder: Path) -> None:
+    """Copy a commit or tree of a Git repository to folder/repo. Without rev, copy the current files.
+
+    Git leaves out ignored files. It writes a symbolic link as a text file, so no link points out of the copy.
+    """
+    # A separate index keeps the staged changes of the user as they are.
+    index = folder / "index"
+    env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+
+    def git(*args: str) -> str:
+        command = ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args]
+        return os.fsdecode(subprocess.run(command, env=env, capture_output=True, check=True).stdout).rstrip("\n")
+
+    repo = Path(git("rev-parse", "--show-toplevel"))
+    if rev is None:
+        # Start from the index of the user. HEAD can have a file that the user removed from Git and ignores now.
+        user_index = Path(git("rev-parse", "--absolute-git-dir"), "index")
+        if user_index.exists():
+            shutil.copyfile(user_index, index)
+        git("add", "--all")
+    else:
+        git("read-tree", rev)
+    git("-c", "core.symlinks=false", "checkout-index", "--all", "--prefix", f"{(folder / 'repo').as_posix()}/")
+
+
+def codex_can_read() -> bool:
+    """Tell if Codex can run commands to read files with no network access.
+
+    On Windows, only the elevated sandbox blocks the network. It needs a setup that creates Windows accounts,
+    so use it only when the Codex configuration of the user selects it.
+    """
+    if sys.platform != "win32":
+        return True
+    config = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex", "config.toml")
+    text = config.read_text(encoding="utf-8") if config.exists() else ""
+    return bool(re.search(r"""^\[windows\]\s*$[^\[]*^\s*sandbox\s*=\s*["']elevated["']""", text, re.MULTILINE))
+
+
 def opencode_answer(output: bytes) -> bytes:
     # A retry can leave partial text before the final response.
     answer = b""
@@ -77,7 +116,7 @@ def opencode_answer(output: bytes) -> bytes:
     return answer
 
 
-def consult(secondary: str, prompt: bytes) -> bytes:
+def consult(secondary: str, prompt: bytes, repo: Path | None = None, rev: str | None = None) -> bytes:
     if secondary not in HARNESSES or not prompt.strip():
         raise ValueError("Expected a supported secondary and a nonempty prompt")
     cli = shutil.which(secondary)
@@ -87,6 +126,13 @@ def consult(secondary: str, prompt: bytes) -> bytes:
 
     with tempfile.TemporaryDirectory(prefix="duel-") as directory:
         folder = Path(directory)
+        if repo and secondary == "codex" and not codex_can_read():
+            sys.stderr.write(
+                "Codex cannot read the repository without the elevated sandbox. It gets only the prompt.\n"
+            )
+        elif repo:
+            copy_repository(repo, rev, folder)
+            prompt = b"The folder `repo` in the current directory is a copy of the repository. Read it.\n\n" + prompt
         (folder / "prompt.txt").write_bytes(prompt)
         if secondary == "codex":
             args = [
@@ -106,10 +152,15 @@ def consult(secondary: str, prompt: bytes) -> bytes:
                 "answer.txt",
                 "-",
             ]
+            if sys.platform == "win32" and codex_can_read():
+                args[1:1] = ["-c", 'windows.sandbox="elevated"']
         elif secondary == "claude":
-            args = ["-p", "--safe-mode", "--tools", "", "--no-session-persistence"]
+            # The default permission mode of the user can allow reads outside the current directory.
+            args = ["-p", "--safe-mode", "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob"]
+            args += ["--no-session-persistence"]
         elif secondary == "copilot":
-            args = ["--available-tools", "view", "--disable-builtin-mcps", "--no-custom-instructions", "--silent"]
+            args = ["--available-tools", "view", "grep", "glob"]
+            args += ["--disable-builtin-mcps", "--no-custom-instructions", "--silent"]
         elif secondary == "agy":
             # Print mode takes a prompt argument and ignores its input.
             deny = ["write_file(*)", "command(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]
@@ -124,13 +175,16 @@ def consult(secondary: str, prompt: bytes) -> bytes:
         else:
             # The built-in Plan agent still allows shell commands.
             deny_all = {"action": "*", "resource": "*", "effect": "deny"}
-            config = {"agents": {"yz-review": {"mode": "primary", "permissions": [deny_all]}}}
+            reads = [{"action": action, "resource": "*", "effect": "allow"} for action in ("read", "grep", "glob")]
+            config = {"agents": {"yz-review": {"mode": "primary", "permissions": [deny_all, *reads]}}}
             (folder / "opencode.json").write_text(json.dumps(config), encoding="utf-8")
             agents = run_cli([cli, "--standalone", "debug", "agents"], folder, deadline)
             rules: list[dict[str, str]] = next(
                 (a["permissions"] for a in json.loads(agents) if a["id"] == "yz-review"), []
             )
-            if deny_all not in rules or any(rule["effect"] != "deny" for rule in rules[rules.index(deny_all) + 1 :]):
+            if deny_all not in rules or any(
+                rule["effect"] != "deny" and rule not in reads for rule in rules[rules.index(deny_all) + 1 :]
+            ):
                 raise ValueError("Cannot verify read-only OpenCode permissions")
             args = ["--standalone", "run", "--agent", "yz-review", "--archived", "--format", "json"]
 
@@ -147,12 +201,14 @@ def consult(secondary: str, prompt: bytes) -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--secondary", choices=HARNESSES, default="codex")
+    parser.add_argument("--repo", type=Path, help="Git repository to copy for the secondary")
+    parser.add_argument("--rev", help="commit or tree to copy (default: the current files)")
     parser.add_argument("prompt", type=Path)
     options = parser.parse_args()
     # Turn a stop request into an exception, so that run_cli also stops the CLI.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
-        sys.stdout.buffer.write(consult(options.secondary, options.prompt.read_bytes()))
+        sys.stdout.buffer.write(consult(options.secondary, options.prompt.read_bytes(), options.repo, options.rev))
     except (KeyError, TypeError, AttributeError) as error:
         parser.exit(1, f"{options.secondary}: unexpected CLI response ({error})\n")
     except (OSError, ValueError, subprocess.SubprocessError) as error:

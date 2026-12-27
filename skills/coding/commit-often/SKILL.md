@@ -45,7 +45,9 @@ For each work unit:
 3. Stage the change with `git add`.
 4. Run `git diff --cached`. Invoke `duel-consult` with
    `--secondary <harness>`, the task summary, the staged diff, and relevant
-   callers. Ask about bugs, broken callers, missing tests, and whether the
+   callers. Pass the repository with `--repo`, and the output of
+   `git write-tree` with `--rev`, so that the secondary reads the staged
+   version. Ask about bugs, broken callers, missing tests, and whether the
    commit does one thing. Stop if the review fails.
 5. Evaluate the findings. Fix confirmed issues, rerun the checks, and stage
    again. Repeat the review only if the fix was large.

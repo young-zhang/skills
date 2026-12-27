@@ -19,9 +19,9 @@ Roman Pronskiy (<https://pronskiy.com>).
   selected CLI with read-only restrictions in a fresh temporary directory,
   checks the exit status and answer, and removes the directory. It stops the
   CLI and its child processes after 30 minutes.
-- Documented the tested CLI versions and the prompt file procedure. Each
-  request includes its own context because the secondary runs outside the
-  repository. The primary agent evaluates the answer.
+- Documented the tested CLI versions and the prompt file procedure. The
+  secondary runs outside the repository and can read a copy of it. The primary
+  agent evaluates the answer.
 - Not copied: the upstream plugin manifest
   (`plugins/fusion-harness/.claude-plugin/plugin.json`) and the Watchdog
   feature (`commands/watchdog.md`, `hooks/hooks.json`, and `scripts/`). The

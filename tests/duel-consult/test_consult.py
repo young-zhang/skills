@@ -39,15 +39,16 @@ class ConsultTest(unittest.TestCase):
             elif args[0] == "codex":
                 self.assertEqual(args[args.index("--sandbox") + 1], "read-only")
                 self.assertEqual(args[args.index("--disable") + 1], "apps")
-                self.assertEqual(args[args.index("-c") + 1], 'approval_policy="never"')
-                self.assertLess(args.index("exec"), args.index("-c"))
+                self.assertIn('approval_policy="never"', args[args.index("exec") :])
                 (cwd / args[args.index("-o") + 1]).write_bytes(result)
                 result = b"progress"
             elif args[0] == "claude":
                 self.assertIn("--safe-mode", args)
-                self.assertEqual(args[args.index("--tools") + 1], "")
+                self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob")
+                self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
             elif args[0] == "copilot":
-                self.assertEqual(args[args.index("--available-tools") + 1], "view")
+                tools = args[args.index("--available-tools") + 1 : args.index("--disable-builtin-mcps")]
+                self.assertEqual(tools, ["view", "grep", "glob"])
             elif args[0] == "opencode":
                 self.assertNotIn("--auto", args)
                 self.assertEqual(args[args.index("--agent") + 1], "yz-review")
@@ -57,7 +58,8 @@ class ConsultTest(unittest.TestCase):
         def agents(cwd: Path) -> bytes:
             config = json.loads((cwd / "opencode.json").read_text(encoding="utf8"))
             rules = config["agents"]["yz-review"]["permissions"]
-            self.assertEqual(rules, [{"action": "*", "resource": "*", "effect": "deny"}])
+            self.assertEqual(rules[0], {"action": "*", "resource": "*", "effect": "deny"})
+            self.assertEqual([rule["action"] for rule in rules[1:]], ["read", "grep", "glob"])
             return json.dumps([{"id": "yz-review", "permissions": rules}]).encode()
 
         with patch("consult.run_cli", run):
@@ -81,24 +83,40 @@ class ConsultTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No API key"):
             consult.opencode_answer(b'{"type":"error","error":{"message":"No API key"}}')
 
+    def fake_claude(self, folder: str) -> dict[str, str]:
+        """Write a `claude` that fails, and return an environment that finds it first."""
+        if sys.platform == "win32":
+            Path(folder, "claude.cmd").write_text("@echo Not logged in\n@exit /b 1\n")
+        else:
+            cli = Path(folder, "claude")
+            cli.write_text("#!/bin/sh\necho Not logged in\nexit 1\n")
+            cli.chmod(0o755)
+        return {**os.environ, "PATH": folder + os.pathsep + os.environ["PATH"]}
+
     def test_error_on_standard_output_is_shown(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             prompt = Path(folder, "prompt.txt")
             prompt.write_bytes(b"question")
-            if sys.platform == "win32":
-                Path(folder, "claude.cmd").write_text("@echo Not logged in\n@exit /b 1\n")
-            else:
-                cli = Path(folder, "claude")
-                cli.write_text("#!/bin/sh\necho Not logged in\nexit 1\n")
-                cli.chmod(0o755)
             result = subprocess.run(
                 [sys.executable, consult.__file__, "--secondary", "claude", str(prompt)],
                 capture_output=True,
-                env={**os.environ, "PATH": folder + os.pathsep + os.environ["PATH"]},
+                env=self.fake_claude(folder),
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn(b"Not logged in", result.stderr)
         self.assertEqual(result.stdout, b"")
+
+    def test_git_error_is_shown(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            prompt = Path(folder, "prompt.txt")
+            prompt.write_bytes(b"question")
+            result = subprocess.run(
+                [sys.executable, consult.__file__, "--secondary", "claude", "--repo", folder, str(prompt)],
+                capture_output=True,
+                env=self.fake_claude(folder),
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"not a git repository", result.stderr)
 
     def test_reject_permission_override(self) -> None:
         rules = [
@@ -110,6 +128,94 @@ class ConsultTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 consult.consult("opencode", b"question")
             run.assert_called_once()
+
+    def test_copy_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory, "source")
+            (repo / "sub").mkdir(parents=True)
+
+            def git(*args: str, data: str = "") -> str:
+                command = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+                return subprocess.run(command, input=data, capture_output=True, check=True, encoding="utf-8").stdout
+
+            git("init", "--quiet")
+            for name in ("changed.txt", "deleted.txt", "sub/staged.txt"):
+                (repo / name).write_text("old")
+            (repo / ".gitignore").write_text(".env")
+            (repo / ".env").write_text("old")
+            git("add", "--all")
+            git("add", "--force", ".env")
+            target = git("hash-object", "-w", "--stdin", data="../../outside.txt").strip()
+            git("update-index", "--add", "--cacheinfo", f"120000,{target},link")
+            git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "first")
+            (repo / "sub/staged.txt").write_text("staged")
+            git("add", "sub/staged.txt")
+            (repo / "sub/staged.txt").write_text("not staged")
+            (repo / "changed.txt").write_text("new")
+            (repo / "deleted.txt").unlink()
+            (repo / "added \u00e9.txt").write_text("new")
+            # Git had this file before, and ignores it now.
+            git("rm", "--cached", "--quiet", ".env")
+            (repo / ".env").write_text("secret")
+            staged = git("write-tree").strip()
+            status = git("status", "--porcelain")
+
+            def copy(rev: str | None) -> dict[str, str]:
+                with tempfile.TemporaryDirectory() as folder:
+                    # A path below the root of the repository also copies the whole repository.
+                    consult.copy_repository(repo / "sub", rev, Path(folder))
+                    root = Path(folder, "repo")
+                    self.assertFalse(any(path.is_symlink() for path in root.rglob("*")))
+                    return {p.relative_to(root).as_posix(): p.read_text() for p in root.rglob("*") if p.is_file()}
+
+            current = copy(None)
+            self.assertEqual(current["changed.txt"], "new")
+            self.assertEqual(current["sub/staged.txt"], "not staged")
+            self.assertIn("added \u00e9.txt", current)
+            self.assertNotIn("deleted.txt", current)
+            self.assertNotIn(".env", current)
+            self.assertEqual(copy(staged)["sub/staged.txt"], "staged")
+            head = copy("HEAD")
+            self.assertEqual(head["changed.txt"], "old")
+            self.assertEqual(head["link"], "../../outside.txt")
+            self.assertEqual(git("status", "--porcelain"), status)
+
+    def test_codex_reads_only_with_a_network_block(self) -> None:
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {"CODEX_HOME": home}):
+            config = Path(home, "config.toml")
+            with patch("sys.platform", "linux"):
+                self.assertTrue(consult.codex_can_read())
+            with patch("sys.platform", "win32"):
+                self.assertFalse(consult.codex_can_read())
+                for text, expected in (
+                    ('[windows]\nsandbox = "elevated"\n', True),
+                    ('model = "m"\r\n\r\n[windows]\r\nallow_mxc = false\r\nsandbox = "elevated"\r\n', True),
+                    ('[windows]\nsandbox = "unelevated"\n', False),
+                    ('[windows]\n# sandbox = "elevated"\n', False),
+                    ('[windows]\n[other]\nsandbox = "elevated"\n', False),
+                ):
+                    with self.subTest(text=text):
+                        config.write_bytes(text.encode())
+                        self.assertEqual(consult.codex_can_read(), expected)
+
+    def test_repository_is_offered_only_to_a_secondary_that_can_read(self) -> None:
+        prompts: list[bytes] = []
+
+        def answer(args: list[str], cwd: Path, deadline: float) -> bytes:
+            (cwd / "answer.txt").write_bytes(b"answer")
+            prompts.append((cwd / "prompt.txt").read_bytes())
+            return b"answer"
+
+        for name, can_read, copied in (("claude", False, True), ("codex", True, True), ("codex", False, False)):
+            with (
+                self.subTest(name=name, can_read=can_read),
+                patch("consult.run_cli", answer),
+                patch("consult.codex_can_read", return_value=can_read),
+                patch("consult.copy_repository") as copy,
+            ):
+                consult.consult(name, b"question", Path("checkout"), "HEAD")
+                self.assertEqual(copy.called, copied)
+                self.assertEqual(b"`repo`" in prompts[-1], copied)
 
     def test_time_limit_stops_child_processes(self) -> None:
         grandchild = "import time; print('started', flush=True); time.sleep(60)"
