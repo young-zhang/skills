@@ -458,7 +458,11 @@ If OpenCode v2 is installed, also check that it loads every skill. Make the test
 folder that `docs/development.md` describes under "Test a working copy". Then
 run this command from the repository root, with the absolute path of the test
 folder. Repeat it until the numbers stay the same, because the first answers can
-come before OpenCode has loaded the plugin:
+come before OpenCode has loaded the plugin.
+
+In PowerShell 7, use `| Out-String | node -e` in place of `| node -e` in both
+commands below. This lets OpenCode finish writing the JSON before Node reads
+it. A direct pipe can close before OpenCode finishes on Windows.
 
 ```sh
 opencode api skill.list --param "location[directory]=<test folder>" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8')).data.filter(s=>s.path?.startsWith(require('path').resolve('skills')+require('path').sep));console.log(s.length,'skills,',s.filter(s=>s.autoinvoke===false).length,'only when invoked')"
