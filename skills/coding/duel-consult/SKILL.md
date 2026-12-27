@@ -59,6 +59,10 @@ Use this procedure for each call, including calls from other skills.
    python "<script path>" --secondary <harness> "<prompt file>"
    ```
 
+   A call can take many minutes. The script stops the CLI after 30 minutes.
+   Give the shell tool enough time, or run the command in the background and
+   wait for it to finish.
+
 4. Delete only the prompt file you created, even on failure. The script
    removes its own temporary directory. A CLI can retain its own history.
 5. Check the exit status and the answer. Stop and report a missing CLI,

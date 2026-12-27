@@ -3,14 +3,58 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HARNESSES = ("codex", "claude", "agy", "copilot", "opencode")
+# Seconds for one consultation. A review of a large change can take many minutes.
+TIME_LIMIT = 30 * 60
+
+
+def run_cli(args: list[str], folder: Path, deadline: float) -> bytes:
+    """Give prompt.txt in the folder to a CLI as its input, and return its output.
+
+    At the deadline, stop the CLI and its child processes.
+    """
+    # The input is a file, because a write to a pipe has no time limit on Windows.
+    with (folder / "prompt.txt").open("rb") as prompt:
+        process = subprocess.Popen(
+            args,
+            cwd=folder,
+            stdin=prompt,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+    output = errors = None
+    try:
+        output, errors = process.communicate(timeout=max(0, deadline - time.monotonic()))
+    except BaseException as error:
+        # The CLI can be a launcher. Its child process keeps the pipes open, so stop the whole process tree.
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        else:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+        process.kill()
+        try:
+            output, errors = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            sys.stderr.write("A child process of the CLI did not stop.\n")
+        if isinstance(error, subprocess.TimeoutExpired):
+            raise subprocess.TimeoutExpired(args, TIME_LIMIT, output, errors) from None
+        raise
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, args, output, errors)
+    return output
 
 
 def opencode_answer(output: bytes) -> bytes:
@@ -39,9 +83,11 @@ def consult(secondary: str, prompt: bytes) -> bytes:
     cli = shutil.which(secondary)
     if not cli:
         raise FileNotFoundError(f"Cannot find {secondary} on PATH")
+    deadline = time.monotonic() + TIME_LIMIT
 
     with tempfile.TemporaryDirectory(prefix="duel-") as directory:
         folder = Path(directory)
+        (folder / "prompt.txt").write_bytes(prompt)
         if secondary == "codex":
             args = [
                 "exec",
@@ -65,9 +111,7 @@ def consult(secondary: str, prompt: bytes) -> bytes:
         elif secondary == "copilot":
             args = ["--available-tools", "view", "--disable-builtin-mcps", "--no-custom-instructions", "--silent"]
         elif secondary == "agy":
-            # Print mode takes a prompt argument and ignores piped input.
-            (folder / "prompt.txt").write_bytes(prompt)
-            prompt = b""
+            # Print mode takes a prompt argument and ignores its input.
             deny = ["write_file(*)", "command(*)", "mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]
             args = [
                 "--no-server",
@@ -82,9 +126,7 @@ def consult(secondary: str, prompt: bytes) -> bytes:
             deny_all = {"action": "*", "resource": "*", "effect": "deny"}
             config = {"agents": {"yz-review": {"mode": "primary", "permissions": [deny_all]}}}
             (folder / "opencode.json").write_text(json.dumps(config), encoding="utf-8")
-            agents = subprocess.check_output(
-                [cli, "--standalone", "debug", "agents"], cwd=folder, stdin=subprocess.DEVNULL
-            )
+            agents = run_cli([cli, "--standalone", "debug", "agents"], folder, deadline)
             rules: list[dict[str, str]] = next(
                 (a["permissions"] for a in json.loads(agents) if a["id"] == "yz-review"), []
             )
@@ -92,12 +134,11 @@ def consult(secondary: str, prompt: bytes) -> bytes:
                 raise ValueError("Cannot verify read-only OpenCode permissions")
             args = ["--standalone", "run", "--agent", "yz-review", "--archived", "--format", "json"]
 
-        result = subprocess.run([cli, *args], cwd=folder, input=prompt, capture_output=True, check=True)
-        answer = result.stdout
+        answer = run_cli([cli, *args], folder, deadline)
         if secondary == "codex":
             answer = (folder / "answer.txt").read_bytes()
         elif secondary == "opencode":
-            answer = opencode_answer(result.stdout)
+            answer = opencode_answer(answer)
         if not answer.strip():
             raise ValueError(f"{secondary} returned an empty answer")
         return answer
@@ -108,11 +149,13 @@ if __name__ == "__main__":
     parser.add_argument("--secondary", choices=HARNESSES, default="codex")
     parser.add_argument("prompt", type=Path)
     options = parser.parse_args()
+    # Turn a stop request into an exception, so that run_cli also stops the CLI.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
         sys.stdout.buffer.write(consult(options.secondary, options.prompt.read_bytes()))
     except (KeyError, TypeError, AttributeError) as error:
         parser.exit(1, f"{options.secondary}: unexpected CLI response ({error})\n")
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             sys.stderr.buffer.write(error.stderr)
         parser.exit(1, f"{options.secondary}: {error}\n")

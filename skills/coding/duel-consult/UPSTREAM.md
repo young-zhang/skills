@@ -16,7 +16,8 @@ Roman Pronskiy (<https://pronskiy.com>).
 - Renamed `consult` to `duel-consult` to avoid collisions with other plugins.
 - Replaced the Codex shell command with `scripts/consult.py`. It runs the
   selected CLI with read-only restrictions in a fresh temporary directory,
-  checks the exit status and answer, and removes the directory.
+  checks the exit status and answer, and removes the directory. It stops the
+  CLI and its child processes after 30 minutes.
 - Documented the tested CLI versions and the prompt file procedure. Each
   request includes its own context because the secondary runs outside the
   repository. The primary agent evaluates the answer.
