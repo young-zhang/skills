@@ -308,8 +308,9 @@ OpenCode, use `@duel-plan --secondary claude Plan the parser change`.
 - **[`blast-radius`]**: Finds what a change can break outside its diff. Runs
   only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
-- **[`commit-often`]**: Claude Code asks the selected secondary to check each
-  small commit and the final result. Runs only when you invoke it.\
+- **[`commit-often`]**: Claude Code does a task in small commits. The selected
+  secondary checks each commit and the final result, unless you choose to
+  continue without it. Runs only when you invoke it.\
   *Young Zhang, [young-zhang/skills]*
 - **[`correct`]**: Finds the mistakes that agents repeat in a repository, and
   changes the code to prevent them. Runs only when you invoke it.\
