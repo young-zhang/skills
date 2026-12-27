@@ -18,6 +18,9 @@ only the upstream directory `plugin/skills/reverse/`. It does not see a change
 to the upstream assets and references in the list below, so compare those by
 hand. An update must keep each behavior in this list.
 
+The agent reads `references/replay.md` for the replay results and optional
+tests. This keeps the skill below the 24,000-byte limit in Antigravity.
+
 Files with upstream material:
 
 - `assets/capture-hook.js` is adapted from three upstream files:

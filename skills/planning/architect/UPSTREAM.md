@@ -15,6 +15,8 @@ Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`: removed the slash command from the description, because the
+  command is different in each harness.
 - `SKILL.md`, last paragraph: added a sentence that gives the path of the
   `arena` skill. The agent cannot start that skill with the skill tool of Claude
   Code, because it sets `disable-model-invocation`, or of Codex CLI, because its

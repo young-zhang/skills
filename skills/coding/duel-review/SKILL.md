@@ -1,85 +1,62 @@
 ---
 name: duel-review
-description: Use when you want two agents to review a pull request (GitHub) or merge request (GitLab) and challenge each other before you act on it — give a PR or MR link (or number/branch) and Claude and the Codex CLI each review it independently, then debate the findings. Triggers like "duel review", "duel review this PR", "duel review this MR", "have Claude and Codex review this pull request", "review this PR with Codex", "two-agent PR review". Requires the codex CLI, plus gh for GitHub or glab for GitLab, installed and authenticated. Not for planning (use duel-plan).
+description: Use for a two-agent review of a GitHub pull request or GitLab merge request. Both agents review the same diff independently and challenge the findings. The primary agent reports the result without posting it. Use for requests such as "duel review", "duel review this PR", "duel review this MR", "have Claude and Codex review this pull request", "review this PR with Codex", or "two-agent PR review".
+argument-hint: "[--secondary <harness>] <PR or MR link, number, or branch>"
+compatibility: Requires Python 3.9 or later and the selected CLI. Use gh for GitHub or glab for GitLab. Authenticate the required CLIs.
 license: MIT (see LICENSE)
 ---
 
-# Duel Review — Claude + Codex review a PR, debated
+# Duel Review
 
-## Overview
-Two independent agents review a pull request and challenge each other. Claude and the **Codex CLI** each produce a review of the same diff, argue for up to two rounds (false positives, missed issues, wrong severity), then Claude — acting as **chair** — synthesizes one merged review and flags anything they never agreed on. Results are presented to you; nothing is posted to the PR.
+You are the primary agent and chair, regardless of the host. Read
+`../duel-consult/SKILL.md` and follow "Select the secondary" and "Ask the
+secondary" for every read-only call. The choices are `codex` (default),
+`claude`, `agy`, `copilot`, and `opencode`. Stop on failure.
 
-## When to use
-- A pull request where a single reviewer might miss something, or you want an adversarial cross-check before merging
-- You want two models' findings reconciled into one ranked list
+## Collect the change
 
-**Not for:** planning a change (use the `duel-plan` skill).
+If the calling skill supplies a local diff and description, use those and
+skip the remote commands. Otherwise, use the link, number, or branch from
+the user. Identify the host from the link or `git remote get-url origin`.
+Ask if the host is unclear. Stop if the required CLI is missing or fails.
 
-## Prerequisites
-The `codex` CLI must be installed and authenticated (`codex login`). For a GitHub pull request, the `gh` CLI must be installed and authenticated (`gh auth status`). For a GitLab merge request, the `glab` CLI must be installed and authenticated (`glab auth status`). If a required CLI is missing, tell the user and stop. **Codex is stateless across calls**, so every call must carry the full debate so far.
+For GitHub, check `gh auth status`, then run these commands.
 
-Run `codex exec` with stdin redirected from `/dev/null`. If stdin stays open, Codex waits to read from it and stops responding.
+```sh
+gh pr view <pr> --json title,body,author,baseRefName,headRefName
+gh pr diff <pr> --patch
+```
 
-## Severity scale
-`blocker` (must fix before merge) · `major` (should fix) · `minor` (nice to fix) · `nit` (style/preference). Each finding: severity, `file:line`, and a one-line rationale.
+For GitLab, check `glab auth status`. Give `glab` the MR number or branch.
+For a link, extract the number and add `-R <project URL>` to both commands.
 
-## Procedure
-1. **Fetch the PR.** Use the link/number/branch the user gave. Pick the CLI from the link, or else from the host of the `origin` remote (`git remote get-url origin`): GitHub → `gh`, GitLab (gitlab.com or a self-hosted GitLab) → `glab`. If the host is not clear, ask the user.
+```sh
+glab mr view <mr> --output json --jq '{title, description, author: .author.username, target_branch, source_branch}'
+glab mr diff <mr> --raw
+```
 
-   GitHub pull request:
-   ```bash
-   gh pr view  <pr> --json title,body,author,baseRefName,headRefName
-   gh pr diff  <pr> --patch
-   ```
-   GitLab merge request (`glab` takes an MR number or a branch, not a link; for a link, pass the number and `-R <project URL>`):
-   ```bash
-   glab mr view <mr> --output json --jq '{title, description, author: .author.username, target_branch, source_branch}'
-   glab mr diff <mr> --raw
-   ```
-   Keep the diff for the next steps; if it is very large, trim to the substantive hunks and say so.
-2. **Review A (you).** Independently review the diff. Produce findings in the severity format above. Don't look at Codex's review first.
-3. **Review B (Codex), read-only:**
-   ```bash
-   codex exec --sandbox read-only --ephemeral -o /tmp/fh-review-b.md "$(cat <<'PROMPT'
-   Review this pull request. For each issue give: severity (blocker|major|minor|nit), file:line, and a one-line rationale. Be specific; flag real bugs, security, and correctness over style.
+## Review
 
-   PR title/description and diff:
-   <paste title + body + the unified diff>
-   PROMPT
-   )" < /dev/null
-   cat /tmp/fh-review-b.md
-   ```
-4. **Challenge — up to 2 rounds.** Each round:
-   - Compare the two reviews. Challenge Codex's findings you think are false positives, mis-severitied, or missed; concede the ones it got right that you missed.
-   - Send the full exchange back to Codex and let it answer:
-     ```bash
-     codex exec --sandbox read-only --ephemeral -o /tmp/fh-review-r.md "$(cat <<'PROMPT'
-     We are co-reviewing a PR. Here is the diff, both reviews, and the debate so far:
-     <diff + review A + review B + every challenge and response to date>
+1. Review the diff independently. Give each finding a path, line number,
+   reason, and severity. Use `blocker` for a required fix before merge,
+   `major` for a recommended fix, `minor` for a small improvement, and `nit`
+   for style. Prioritize bugs, security, and correctness.
+2. Send the same title, description, diff, relevant source, and review
+   criteria to the secondary. Withhold your findings. If the diff is too
+   large, identify any omitted sections and report the coverage limit.
 
-     Respond: drop findings you now agree are wrong, defend the rest, add anything newly noticed, and adjust severities. State any remaining disagreement explicitly.
-     PROMPT
-     )" < /dev/null
-     cat /tmp/fh-review-r.md
-     ```
-   - Stop early once the findings stabilize.
-5. **Synthesize (you are the chair).** Produce ONE merged review:
-   - Confirmed findings (agreed, or survived the challenge), grouped by severity, each with `file:line` and rationale.
-   - Disagreements marked **⚔️** with both positions in one line so the user can judge.
-   - A short overall verdict (e.g. approve / approve-with-nits / request-changes).
-6. **Present** the merged review to the user. Do not post anything to the PR.
-
-## Quick reference
-| Step | Who | Output |
-|---|---|---|
-| Fetch | Claude (`gh` or `glab`) | PR description + diff |
-| Review A | Claude | findings + severity |
-| Review B | Codex | findings + severity |
-| Challenge ×≤2 | both | concessions + defenses |
-| Synthesis | Claude (chair) | one merged review, ⚔️ on contested findings |
-
-## Common mistakes
-- Forgetting Codex is stateless — every call must include the diff and the full debate, not just the latest message.
-- Reviewing your own A together with B instead of independently first — form Review A before reading Review B.
-- Debating past 2 rounds for total agreement — cap it; the chair resolves the rest and contested findings stay visible as ⚔️.
-- Posting to the PR — this skill only presents to the user.
+   Pass the local checkout with `--repo`. If the calling skill supplied a local
+   diff, use the current files. Otherwise, fetch the head commit of the change
+   and pass it with `--rev`: `git fetch <remote> pull/<number>/head` for GitHub,
+   or `git fetch <remote> merge-requests/<number>/head` for GitLab. Without a
+   local checkout, include the callers of each changed function in the prompt.
+3. Challenge false positives, missed issues, and incorrect severities.
+   Accept valid findings. Send the full context, both reviews, and all
+   challenges and responses so far in each round. Ask the secondary to
+   withdraw incorrect findings, defend or revise the others, and report
+   new issues or disagreements. Stop when the findings stabilize or after
+   two rounds.
+4. Report confirmed findings by severity with paths, line numbers, and
+   reasons. Mark unresolved findings as contested and give both positions.
+   Recommend approval, approval with minor comments, or changes. Present
+   the review to the user or calling skill. Do not post it to the host.

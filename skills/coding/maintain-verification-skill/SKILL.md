@@ -1,6 +1,6 @@
 ---
 name: maintain-verification-skill
-description: "Periodic pass that keeps a project's verification skill and feature map honest: parallel source readers per feature, one live session driving every feature, at most one PR of proven corrections. Use for /maintain-verification-skill or \"audit the verify skill\"."
+description: "Periodic pass that keeps a project's verification skill and feature map honest: parallel source readers per feature, one live session driving every feature, at most one PR of proven corrections. Use for \"audit the verify skill\"."
 license: MIT (see LICENSE)
 disable-model-invocation: true
 ---
@@ -35,7 +35,16 @@ Only edit the verification skill's own directory (its SKILL.md, features/, and a
 
 1. **Index hygiene.** Read the feature map README and glob its sibling files. Fix missing, extra, duplicate, or dead entries. Lightweight; no generated inventory.
 
-2. **Source wave.** One read-only subagent per feature file, launched concurrently. Each explains "how does this user-facing feature work?" from source, flags likely doc drift with citations, and returns one concise live-verification recipe. Children never drive the app and never edit files. Return shape: feature summary / source entry points / likely drift or none / one recipe.
+2. **Check the source.** Start one read-only subagent per feature file in
+   parallel. Use `Agent` with `Explore` in Claude Code, `spawn_agent` with
+   `fork_turns="none"` in Codex, or the host's equivalent. Without subagents,
+   use a fresh read-only CLI session per file. If that is unavailable, check
+   each file yourself and report that the checks were not independent.
+
+   For each file, explain how the feature works, cite the source entry points,
+   list likely documentation errors with citations or report none, and give
+   one short procedure to verify the feature in the app. Do not drive the app
+   or edit files during this step.
 
 3. **Reconcile.** Every feature file has a returned summary. Merge overlapping recipes into as few app states as practical. Spot-check cited drift; don't re-prove clean claims. Sweep recent churn for user-facing surfaces missing from the map — require a concrete source path before calling one missing.
 

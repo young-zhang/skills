@@ -114,12 +114,13 @@ type `/skills` to select it from a list of all the skills:
 @skill-name
 ```
 
-OpenCode has no `/skill-name` command for a skill. It sends that text to the
-model and does not load the skill. `opencode run` does the same with
-`@skill-name`. OpenCode also loads a skill on its own when a request matches the
-skill description. A skill of your own in a folder with the same name is used in
-place of the skill of the plugin. Run `opencode plugin list` to see the
-installed plugins.
+You can also use `@` in a prompt from the shell, for example
+`opencode run "@reflow README.md"`. OpenCode has no `/skill-name` command for a
+skill. It sends that text to the model.
+
+OpenCode can also load a skill when a request matches its description. A
+skill of your own with the same name takes precedence over the plugin skill.
+Run `opencode plugin list` to see the installed plugins.
 
 If a later version of OpenCode cannot load the plugin, remove the plugin and
 clone the repository into the skill folder of OpenCode. To update the clone, run
@@ -289,6 +290,18 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `coding`
 
+For `duel-consult`, `duel-review`, and `duel-plan`, choose the secondary agent
+in your request, for example "ask Claude for a second opinion". You can also
+put `--secondary <harness>` before the question, review target, or task. The
+choices are `codex` (default), `claude`, `agy`, `copilot`, and `opencode`. The
+primary agent chairs the discussion. The secondary can read a copy of the
+repository, without the files that Git ignores, but it cannot change anything.
+On Windows, `codex` gets only the prompt, unless its `config.toml` selects the
+elevated sandbox. The secondary needs Python 3.9 or later and an authenticated
+CLI. The Claude Code skills `commit-often` and `pony-review` pass this choice
+through to each review. For example, in OpenCode, use
+`@duel-plan --secondary claude Plan the parser change`.
+
 - **[`arena`]**: Runs several agents on one task, then merges. Runs only when
   you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -298,11 +311,9 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`blast-radius`]**: Finds what a change can break outside its diff. Runs
   only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
-- **[`codex-consult`]**: Asks the Codex CLI for a read-only second opinion on
-  one question.\
-  *Roman Pronskiy, [pronskiy/skills]*
-- **[`commit-often`]**: Does a task as small commits that Codex checks. Runs
-  only when you invoke it.\
+- **[`commit-often`]**: Claude Code does a task in small commits. The selected
+  secondary checks each commit and the final result, unless you choose to
+  continue without it. Runs only when you invoke it.\
   *Young Zhang, [young-zhang/skills]*
 - **[`correct`]**: Finds the mistakes that agents repeat in a repository, and
   changes the code to prevent them. Runs only when you invoke it.\
@@ -310,8 +321,10 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`create-verification-skill`]**: Writes a project skill that runs the real
   app and collects proof of how it behaves. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
-- **[`duel-review`]**: Claude and the Codex CLI each review a PR or GitLab MR,
-  then debate.\
+- **[`duel-consult`]**: Asks a second agent for one read-only opinion.\
+  *Roman Pronskiy, [pronskiy/skills]*
+- **[`duel-review`]**: Two agents review a GitHub PR or GitLab MR independently
+  and debate their findings. The primary agent chairs the review.\
   *Roman Pronskiy, [pronskiy/skills]*
 - **[`how`]**: Explains how a part of the codebase works. Runs only when you
   invoke it.\
@@ -322,8 +335,8 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`maintain-verification-skill`]**: Updates a verification skill and its
   feature list when the app changes. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
-- **[`pony-review`]**: Reviews a change with `ponytail-review`, then
-  `duel-review`, and fixes.\
+- **[`pony-review`]**: Claude Code fixes confirmed findings from
+  `ponytail-review` and then `duel-review` with the selected secondary.\
   *Young Zhang, [young-zhang/skills]*
 - **[`ponytail`]**: Makes the agent write the smallest change that fully solves
   the task.\
@@ -359,10 +372,10 @@ and its changes in `UPSTREAM.md` in its own directory.
 [`arena`]: skills/coding/arena/SKILL.md
 [`benchmark-checklist`]: skills/coding/benchmark-checklist/SKILL.md
 [`blast-radius`]: skills/coding/blast-radius/SKILL.md
-[`codex-consult`]: skills/coding/codex-consult/SKILL.md
 [`commit-often`]: skills/coding/commit-often/SKILL.md
 [`correct`]: skills/coding/correct/SKILL.md
 [`create-verification-skill`]: skills/coding/create-verification-skill/SKILL.md
+[`duel-consult`]: skills/coding/duel-consult/SKILL.md
 [`duel-review`]: skills/coding/duel-review/SKILL.md
 [`how`]: skills/coding/how/SKILL.md
 [`interrogate`]: skills/coding/interrogate/SKILL.md
@@ -424,8 +437,8 @@ and its changes in `UPSTREAM.md` in its own directory.
 - **[`architect`]**: Sketches two designs of the types and modules before code,
   then picks one. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
-- **[`duel-plan`]**: Claude and the Codex CLI each plan a change, debate, and
-  merge plans.\
+- **[`duel-plan`]**: Two agents draft plans independently. The primary agent
+  chairs the debate and asks you to approve the combined plan.\
   *Roman Pronskiy, [pronskiy/skills]*
 - **[`in-your-own-words`]**: Restates your goal and the problem that you want to
   solve. Runs only when you invoke it.\

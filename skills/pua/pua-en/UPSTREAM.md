@@ -25,6 +25,9 @@ This skill is copied from the `pua-en` skill of the PUA plugin by
   agent that the Leader starts with the role in its prompt. The upstream text
   refers to `agents/pua-enforcer.md`, which upstream does not have at this
   commit.
+- Moved the style guide and selection rules to
+  `references/styles.md` to keep the skill below 24,000 bytes in Antigravity.
+  The agent must read this file before it starts the task.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

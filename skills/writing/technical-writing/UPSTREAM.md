@@ -15,6 +15,8 @@ by Lauren Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`: removed the slash command from the description, because the
+  command is different in each harness.
 - `SKILL.md`, "Voice and repo specifics": added a sentence that gives the path
   of the `unslop` skill, and wrapped the list item at 80 columns. The agent
   cannot start this skill with the skill tool of Claude Code, because it sets

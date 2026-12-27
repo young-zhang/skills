@@ -1,61 +1,26 @@
 ---
 name: duel-plan
-description: Use when planning a non-trivial change and you want two agents to plan it adversarially before any code is written — Claude and the Codex CLI each draft a plan, debate it, and converge into one. Triggers like "duel plan", "plan this with Codex", "have Claude and Codex argue out a plan", "co-plan this", "two-agent plan". Requires the codex CLI installed and logged in. Not for small or obvious tasks, and not when you just want a single quick opinion (use codex-consult).
+description: Use for a two-agent plan or a debate about a complex change. The primary and secondary agents draft plans independently and resolve differences before implementation. Use for requests such as "duel plan", "plan this with Codex", "have Claude and Codex argue out a plan", "co-plan this", or "two-agent plan". Use duel-consult for a single opinion.
+argument-hint: "[--secondary <harness>] <task>"
+compatibility: Requires Python 3.9 or later and the selected CLI, installed and authenticated.
 license: MIT (see LICENSE)
 ---
 
-# Duel Plan — Claude + Codex, debated
+# Duel Plan
 
-## Overview
-Plan a change with two independent agents. Claude and the **Codex CLI** each draft a plan, argue for up to two rounds, then Claude — acting as **chair** — synthesizes one merged plan and flags any point they never agreed on. The user approves the merged plan before implementation.
+You are the primary agent and chair, regardless of the host. Read
+`../../coding/duel-consult/SKILL.md` and follow "Select the secondary" and
+"Ask the secondary" for every read-only call. The choices are `codex`
+(default), `claude`, `agy`, `copilot`, and `opencode`. Stop on failure.
 
-## When to use
-- A non-trivial or ambiguous change where a single planner might miss an angle
-- High-stakes work worth an adversarial cross-check before committing to an approach
-
-**Not for:** small or obvious tasks; when you only need one quick opinion (use the `codex-consult` skill).
-
-## Prerequisite
-The `codex` CLI must be installed and authenticated (`codex login`). If missing, tell the user and stop. **Codex is stateless across calls**, so every call must carry the full debate so far.
-
-Run `codex exec` with stdin redirected from `/dev/null`. If stdin stays open, Codex waits to read from it and stops responding.
-
-## Procedure
-1. **Plan A (you).** Draft your own implementation plan for the task — concise: steps, files, key decisions, risks.
-2. **Plan B (Codex), read-only:**
-   ```bash
-   codex exec --sandbox read-only --ephemeral -o /tmp/fh-duel-b.md \
-     "Produce an implementation plan for: <task>. Be concrete: steps, files touched, key decisions, risks." < /dev/null
-   cat /tmp/fh-duel-b.md
-   ```
-3. **Debate — up to 2 rounds.** Each round:
-   - Critique Plan B against Plan A: concede where B is stronger, defend where A is better or B is risky, and revise your own position.
-   - Send the whole exchange to Codex and let it answer:
-     ```bash
-     codex exec --sandbox read-only --ephemeral -o /tmp/fh-duel-r.md "$(cat <<'PROMPT'
-     We are co-planning a change. Task, both plans, and the debate so far:
-     <task + plan A + plan B + every critique and response to date>
-
-     Respond: concede the points you are now convinced of, defend the rest, and revise YOUR plan. State any remaining disagreement explicitly.
-     PROMPT
-     )" < /dev/null
-     cat /tmp/fh-duel-r.md
-     ```
-   - Stop early if both sides have converged.
-4. **Synthesize (you are the chair).** Merge into ONE plan: steps, files, decisions, risks. Mark every unresolved disagreement with **⚔️** and give both positions in one line so the user can break the tie.
-5. **Present** the merged plan and wait for approval. Do not start implementing until the user approves.
-
-## Quick reference
-| Step | Who | Output |
-|---|---|---|
-| Plan A | Claude | initial plan |
-| Plan B | Codex | initial plan |
-| Debate ×≤2 | both | critiques + revisions |
-| Synthesis | Claude (chair) | one merged plan, ⚔️ on contested points |
-| Approval | user | go / revise |
-
-## Common mistakes
-- Forgetting Codex is stateless — every call must include the full debate, not just the latest message.
-- Debating past 2 rounds chasing total agreement — cap it; the chair's synthesis resolves the rest and contested points stay visible as ⚔️.
-- Pasting whole files into the prompts — reference paths; Codex has repo read access.
-- Implementing before the user approves the merged plan.
+1. Draft your own plan first. Include steps, files, decisions, and risks.
+2. Send the task, constraints, and relevant source to the secondary. Ask for
+   an independent plan with the same details. Withhold your own plan.
+3. Debate for at most two rounds. Compare the plans, explain the risks,
+   and revise your position where the evidence supports a change. Send the
+   task, source, both plans, and all critiques and responses so far each
+   time. Ask the secondary to defend or revise its plan and identify any
+   remaining disagreements. Stop early when both sides agree.
+4. Combine the plans into one set of steps, files, decisions, and risks.
+   For each unresolved point, mark it as contested and give both positions.
+5. Present the plan and wait for user approval before implementation.

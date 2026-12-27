@@ -15,6 +15,8 @@ This skill is copied from the `maintain-verification-skill` skill of the
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- `SKILL.md`: removed the slash command from the description, because the
+  command is different in each harness.
 - `SKILL.md`, "Pass", step 0: replaced the directory `.cursor/skills/verify-*/`
   with `.claude/skills/verify-*/` or `.agents/skills/verify-*/`. The upstream
   directory is for Cursor, which this repository does not support. Claude Code
@@ -26,6 +28,8 @@ This skill is copied from the `maintain-verification-skill` skill of the
   harness, for example `/yz:create-verification-skill` in Claude Code.
 - `SKILL.md`: wrapped at 80 columns each paragraph and list item that the
   entries above add or change.
+- Step 2 explains how to check each feature with the available subagent tool,
+  a read-only CLI session, or the primary agent.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

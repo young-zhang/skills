@@ -100,9 +100,12 @@ lens to avoid single-frame blindness.
    Inversion + Opportunity Cost -- this is a launch + a commitment."*). Accept a
    redirect, then proceed.
 
-3. **Dispatch in parallel.** Send one subagent per chosen lens via the Agent
-   tool, all in a single message so they run concurrently. Each subagent
-   receives:
+3. **Apply each framework separately.** Start one subagent per framework in
+   parallel. Use `Agent` in Claude Code, `spawn_agent` with
+   `fork_turns="none"` in Codex, or the host's equivalent. Without subagents,
+   use a fresh headless CLI session for each framework. If that is unavailable,
+   apply the frameworks one at a time yourself and report that the analyses
+   were not independent. Give each analysis the following inputs.
 
     - The operator's problem statement verbatim
     - The lens file (`frameworks/<lens>.md`) -- instruct the subagent to follow

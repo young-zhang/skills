@@ -55,6 +55,9 @@ Tan, in the Cursor plugins repository.
   tool supports it. This parameter is for the subagent tool of Claude Code, and
   another harness can reject a tool call that has an unknown parameter. The
   paragraph is wrapped at 80 columns.
+- Removed the slash command from the description. In Phase A, step 4, use a
+  unique temporary directory on Windows and POSIX systems when worktrees
+  are unavailable. Remove it after verification.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

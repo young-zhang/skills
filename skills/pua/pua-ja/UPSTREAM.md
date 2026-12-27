@@ -29,6 +29,9 @@ This skill is copied from the `pua-ja` skill of the PUA plugin by
   the Leader fills in. The upstream path does not exist in a plugin install.
   Also removed the choice to load the skill with the skill tool, because
   `skills/pua/pua/SKILL.md` tells subagents not to do that.
+- Moved the style guide and selection rules to
+  `references/styles.md` to keep the skill below 24,000 bytes in Antigravity.
+  The agent must read this file before it starts the task.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

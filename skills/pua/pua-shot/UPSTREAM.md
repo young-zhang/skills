@@ -54,6 +54,11 @@ This skill is copied from the `shot` skill of the PUA plugin by
   removed the payment, and all commands are free.
 - `SKILL.md`: removed the section on the `pua_triggered` telemetry event, and
   corrected the section numbers of `../pua/references/platform.md`.
+- Moved the style guide and selection rules to
+  `references/styles.md` to keep the skill below 24,000 bytes in Antigravity.
+  The agent must read this file before it starts the task.
+- Added instructions for hosts without Claude Code tools, including hosts
+  without subagents. Replaced the tool names in the team examples.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: the upstream plugin manifests and marketplace files, the hooks in

@@ -12,8 +12,8 @@ This skill is copied from the `reprompt` plugin by Roman Pronskiy
 
 ## Changes
 
-- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`. The rest
-  of the file is unchanged.
+- `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
+- Removed the slash command from the description so it fits each harness.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this
   file Codex could start the skill on its own. With it, the skill runs only
