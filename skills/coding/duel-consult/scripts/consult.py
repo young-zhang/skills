@@ -19,7 +19,7 @@ HARNESSES = ("codex", "claude", "agy", "copilot", "opencode")
 TIME_LIMIT = 30 * 60
 
 
-def run_cli(args: list[str], folder: Path, deadline: float) -> bytes:
+def run_cli(args: list[str], folder: Path, deadline: float, env: dict[str, str] | None = None) -> bytes:
     """Give prompt.txt in the folder to a CLI as its input, and return its output.
 
     At the deadline, stop the CLI and its child processes.
@@ -29,6 +29,7 @@ def run_cli(args: list[str], folder: Path, deadline: float) -> bytes:
         process = subprocess.Popen(
             args,
             cwd=folder,
+            env=env,
             stdin=prompt,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -57,7 +58,7 @@ def run_cli(args: list[str], folder: Path, deadline: float) -> bytes:
     return output
 
 
-def copy_repository(repo: Path, rev: str | None, folder: Path) -> None:
+def copy_repository(repo: Path, rev: str | None, folder: Path, deadline: float) -> None:
     """Copy a commit or tree of a Git repository to folder/repo. Without rev, copy the current files.
 
     Git leaves out ignored files. It writes a symbolic link as a text file, so no link points out of the copy.
@@ -66,9 +67,11 @@ def copy_repository(repo: Path, rev: str | None, folder: Path) -> None:
     env = dict(os.environ)
 
     def git(*args: str) -> str:
+        # Git can start a download or a filter that does not end, so it has the time limit too.
         command = ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args]
-        return os.fsdecode(subprocess.run(command, env=env, capture_output=True, check=True).stdout).rstrip("\n")
+        return os.fsdecode(run_cli(command, folder, deadline, env)).rstrip("\n")
 
+    repo = repo.absolute()
     repo = Path(git("rev-parse", "--show-toplevel"))
     # A separate index and object folder leave the repository of the user as it is.
     alternates = folder / "objects/info/alternates"
@@ -135,15 +138,16 @@ def consult(secondary: str, prompt: bytes, repo: Path | None = None, rev: str | 
 
     with tempfile.TemporaryDirectory(prefix="duel-") as directory:
         folder = Path(directory)
+        (folder / "prompt.txt").write_bytes(prompt)
         if repo and secondary == "codex" and not codex_can_read():
             sys.stderr.write(
                 "Codex cannot read the repository without the elevated sandbox and Python 3.11 or later. "
                 "It gets only the prompt.\n"
             )
         elif repo:
-            copy_repository(repo, rev, folder)
-            prompt = b"The folder `repo` in the current directory is a copy of the repository. Read it.\n\n" + prompt
-        (folder / "prompt.txt").write_bytes(prompt)
+            copy_repository(repo, rev, folder, deadline)
+            hint = b"The folder `repo` in the current directory is a copy of the repository. Read it.\n\n"
+            (folder / "prompt.txt").write_bytes(hint + prompt)
         if secondary == "codex":
             args = [
                 "exec",

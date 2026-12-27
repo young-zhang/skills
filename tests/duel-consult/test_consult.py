@@ -167,7 +167,8 @@ class ConsultTest(unittest.TestCase):
             def copy(rev: str | None) -> dict[str, str]:
                 with tempfile.TemporaryDirectory() as folder:
                     # A path below the root of the repository also copies the whole repository.
-                    consult.copy_repository(repo / "sub", rev, Path(folder))
+                    Path(folder, "prompt.txt").touch()
+                    consult.copy_repository(repo / "sub", rev, Path(folder), time.monotonic() + 60)
                     root = Path(folder, "repo")
                     self.assertFalse(any(path.is_symlink() for path in root.rglob("*")))
                     return {p.relative_to(root).as_posix(): p.read_text() for p in root.rglob("*") if p.is_file()}
@@ -182,6 +183,9 @@ class ConsultTest(unittest.TestCase):
             head = copy("HEAD")
             self.assertEqual(head["changed.txt"], "old")
             self.assertEqual(head["link"], "../../outside.txt")
+            with tempfile.TemporaryDirectory() as folder, self.assertRaises(subprocess.TimeoutExpired):
+                Path(folder, "prompt.txt").touch()
+                consult.copy_repository(repo, None, Path(folder), time.monotonic())
             self.assertEqual(git("status", "--porcelain"), status)
             self.assertEqual(git("count-objects"), objects)
 
