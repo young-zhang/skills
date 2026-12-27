@@ -26,6 +26,8 @@ This skill is copied from the `maintain-verification-skill` skill of the
   harness, for example `/yz:create-verification-skill` in Claude Code.
 - `SKILL.md`: wrapped at 80 columns each paragraph and list item that the
   entries above add or change.
+- Step 2 explains how to check each feature with the available subagent tool,
+  a read-only CLI session, or the primary agent.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

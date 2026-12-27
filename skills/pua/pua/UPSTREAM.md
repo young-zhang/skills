@@ -61,6 +61,9 @@ This skill is copied from the `pua` skill of the PUA plugin by
   change the flavor".
 - `references/evolution-protocol.md`: replaced `/pua:kpi` with "KPI command".
 - `references/teardown-protocol.md`, rule R2: removed the mention of `/pua:p9`.
+- Moved the output and failure handling rules to
+  `references/behavior.md` to keep the skill below 24,000 bytes in Antigravity.
+  The agent must read this file before it starts the task.
 - The rest of the files are unchanged. The `SKILL.md` frontmatter keeps the
   upstream `license: MIT` line.
 - Not copied: `references/survey.md`. Only the upstream slash commands `/pua`
@@ -95,7 +98,8 @@ reason that each item gives.
   upstream plugin. A note in the file says that this plugin does not have it.
 - `/pua:teardown-all` in `references/teardown-protocol.md` (3): a part of the
   upstream plugin. A note in the file says that this plugin does not have it.
-- `PostToolUse` in `SKILL.md` (2), `references/de-escalation-protocol.md` (1),
+- `PostToolUse` in `references/behavior.md` (2),
+  `references/de-escalation-protocol.md` (1),
   `references/runtime-contract.md` (1), `references/teardown-protocol.md` (1):
   the text applies only when the hook is installed, or a note says that this
   plugin has no hooks.
