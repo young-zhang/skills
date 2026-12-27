@@ -198,10 +198,14 @@ class ConsultTest(unittest.TestCase):
                     ('[windows]\nsandbox = "unelevated"\n', False),
                     ('[windows]\n# sandbox = "elevated"\n', False),
                     ('[windows]\n[other]\nsandbox = "elevated"\n', False),
+                    ("sandbox =\n", False),
+                    ("windows = false\n", False),
+                    ('note = """\n[windows]\nsandbox = "elevated"\n"""\n', False),
                 ):
                     with self.subTest(text=text):
                         config.write_bytes(text.encode())
-                        self.assertEqual(consult.codex_can_read(), expected)
+                        # Older Python versions have no TOML parser.
+                        self.assertEqual(consult.codex_can_read(), expected and sys.version_info >= (3, 11))
 
     def test_repository_is_offered_only_to_a_secondary_that_can_read(self) -> None:
         prompts: list[bytes] = []

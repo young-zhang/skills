@@ -41,9 +41,10 @@ denied or the tool was unavailable. The file did not exist after the call.
 Codex reads files with shell commands. On Windows, only its elevated sandbox
 blocks the network for these commands. The script therefore lets Codex read
 files on Windows only if `config.toml` of the user has `sandbox = "elevated"`
-under `[windows]`. If not, Codex gets only the prompt, and the script says so.
-The setup of this sandbox creates Windows accounts and firewall rules. Do not
-start it unless the user asks for it.
+under `[windows]`, and the script runs on Python 3.11 or later. If not, Codex
+gets only the prompt, and the script says so. The setup of this sandbox creates
+Windows accounts and firewall rules, and lets these accounts read the home
+folder of the user. Do not start it unless the user asks for it.
 
 `codex` and `agy` can also read other files on the computer. The other three
 can read only the temporary directory of the call. If the user does not trust

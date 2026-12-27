@@ -6,7 +6,6 @@ import argparse
 import contextlib
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -96,9 +95,14 @@ def codex_can_read() -> bool:
     """
     if sys.platform != "win32":
         return True
-    config = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex", "config.toml")
-    text = config.read_text(encoding="utf-8") if config.exists() else ""
-    return bool(re.search(r"""^\[windows\]\s*$[^\[]*^\s*sandbox\s*=\s*["']elevated["']""", text, re.MULTILINE))
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        config = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex", "config.toml")
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+            return bool(tomllib.loads(config.read_text(encoding="utf-8"))["windows"]["sandbox"] == "elevated")
+    # The setting is missing, the file is not valid, or this Python version has no TOML parser.
+    return False
 
 
 def opencode_answer(output: bytes) -> bytes:
@@ -133,7 +137,8 @@ def consult(secondary: str, prompt: bytes, repo: Path | None = None, rev: str | 
         folder = Path(directory)
         if repo and secondary == "codex" and not codex_can_read():
             sys.stderr.write(
-                "Codex cannot read the repository without the elevated sandbox. It gets only the prompt.\n"
+                "Codex cannot read the repository without the elevated sandbox and Python 3.11 or later. "
+                "It gets only the prompt.\n"
             )
         elif repo:
             copy_repository(repo, rev, folder)
