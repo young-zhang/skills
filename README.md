@@ -114,12 +114,13 @@ type `/skills` to select it from a list of all the skills:
 @skill-name
 ```
 
-OpenCode has no `/skill-name` command for a skill. It sends that text to the
-model and does not load the skill. `opencode run` does the same with
-`@skill-name`. OpenCode also loads a skill on its own when a request matches the
-skill description. A skill of your own in a folder with the same name is used in
-place of the skill of the plugin. Run `opencode plugin list` to see the
-installed plugins.
+You can also use `@` in a prompt from the shell, for example
+`opencode run "@reflow README.md"`. OpenCode has no `/skill-name` command for a
+skill. It sends that text to the model.
+
+OpenCode can also load a skill when a request matches its description. A
+skill of your own with the same name takes precedence over the plugin skill.
+Run `opencode plugin list` to see the installed plugins.
 
 If a later version of OpenCode cannot load the plugin, remove the plugin and
 clone the repository into the skill folder of OpenCode. To update the clone, run

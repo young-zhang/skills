@@ -1,6 +1,6 @@
 ---
 name: arena
-description: "Spawn N parallel candidates at the same task, pick a base, graft the strongest parts of the losers into it. Use for /arena, 'arena this', 'throw it in the arena', or when one attempt at a non-trivial artifact would lock in the wrong shape."
+description: "Spawn N parallel candidates at the same task, pick a base, graft the strongest parts of the losers into it. Use for 'arena this', 'throw it in the arena', or when one attempt at a non-trivial artifact would lock in the wrong shape."
 license: MIT (see LICENSE)
 disable-model-invocation: true
 ---
@@ -33,7 +33,17 @@ Every candidate gets the same prompt, so the prompt is the contract.
    the user did not ask for: the models of the runners, and of the judge if you
    run Phase C. Ask again before you use a replacement that the user did not
    confirm.
-4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
+4. Give each candidate a separate Git worktree when possible. Otherwise,
+   create one temporary directory per run. Use `dir=$(mktemp -d)` in a POSIX
+   shell or the following command in PowerShell 7.
+
+   ```powershell
+   $dir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+   ```
+
+   Give each candidate its own `$dir/candidate-<n>` directory. Follow
+   **separate-before-serializing-shared-state**. After verification, keep the
+   final output outside the temporary directory and remove that directory.
 
 ## Phase B: Fan out
 

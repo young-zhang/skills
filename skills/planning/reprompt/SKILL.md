@@ -1,6 +1,6 @@
 ---
 name: reprompt
-description: "Rewrite a prompt to be more ambitious through the three lenses of Felix Rieseberg's \"How to be more ambitious\": Altitude (the outcome behind the task and what Claude needs to own it), Depth (a top professional's raw material, instruments and an outside judge) and Range (methods from other fields, found by restating the task in verbs and performed rather than role-played). Returns short notes per lens, a stretch target for the user to consider, and one combined rewritten prompt. Runs only when invoked explicitly: /reprompt followed by the prompt."
+description: "Rewrite a prompt to be more ambitious through the three lenses of Felix Rieseberg's \"How to be more ambitious\": Altitude (the outcome behind the task and what Claude needs to own it), Depth (a top professional's raw material, instruments and an outside judge) and Range (methods from other fields, found by restating the task in verbs and performed rather than role-played). Returns short notes per lens, a stretch target for the user to consider, and one combined rewritten prompt. Runs only when you invoke it with a prompt."
 license: MIT (see LICENSE)
 argument-hint: "[prompt to make more ambitious]"
 disable-model-invocation: true

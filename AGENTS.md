@@ -84,9 +84,10 @@ too, and also uses the full skill.
 Invoke them as `/<name>` in Claude Code, Antigravity, and Copilot CLI, as
 `$<name>` in Codex CLI, and as `@<name>` in OpenCode. In Copilot CLI, slash
 commands run only in an interactive session, not with `copilot -p`. In OpenCode,
-`@<name>` works only in the terminal UI, not with `opencode run`. A skill that
-must run only when invoked sets `disable-model-invocation: true` in its
-frontmatter (Claude Code, Antigravity, Copilot CLI, and OpenCode) and has
+use `@<name>` in the terminal UI or in the prompt to `opencode run`.
+
+A skill that must run only when invoked sets `disable-model-invocation: true`
+in its frontmatter (Claude Code, Antigravity, Copilot CLI, and OpenCode) and has
 `agents/openai.yaml` with `policy: allow_implicit_invocation: false` (Codex
 CLI). OpenCode only hides such a skill: it is not in the list that the agent
 gets, but the agent can load it if it knows the name.
@@ -463,11 +464,21 @@ come before OpenCode has loaded the plugin:
 opencode api skill.list --param "location[directory]=<test folder>" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8')).data.filter(s=>s.path?.startsWith(require('path').resolve('skills')+require('path').sep));console.log(s.length,'skills,',s.filter(s=>s.autoinvoke===false).length,'only when invoked')"
 ```
 
-The first number must equal the number of `SKILL.md` files under `skills/`. The
-second number must equal the number of those files that set
-`disable-model-invocation: true`. Do not count a packaged skill that a skill of
-your own with the same ID replaces. One `SKILL.md` with invalid frontmatter
-stops the entry file, and then the first number is 0.
+The command above counts only skills from the working copy. To check the
+installed plugin, confirm that `opencode plugin list` shows
+`github:young-zhang/skills#master`. Use an empty test folder outside the
+repository and count the files in the plugin cache. Repeat until the counts
+stay the same.
+
+```sh
+opencode api skill.list --param "location[directory]=<test folder>" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8')).data.filter(s=>s.path?.split(require('path').sep).join('/').includes('/node_modules/yz/skills/'));console.log(s.length,'skills,',s.filter(s=>s.autoinvoke===false).length,'only when invoked')"
+```
+
+Compare the counts with the files in the commit you tested. The first number
+must equal the number of `SKILL.md` files under `skills/`. The second number
+must equal the number of those files that set `disable-model-invocation: true`.
+Exclude any skill that a skill of your own with the same ID replaces. One
+`SKILL.md` with invalid frontmatter stops the entry file and gives a count of 0.
 
 `agy plugin validate .` reports a warning that `AGENTS.md` is never loaded,
 because Antigravity plugins load rules only from `rules/`. The warning is

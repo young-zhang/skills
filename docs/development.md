@@ -47,11 +47,12 @@ To use one skill outside the plugin, without the `yz` prefix, link its directory
 into a harness skills directory. The examples use the Claude Code personal
 skills directory. Codex CLI reads `~/.agents/skills/`. The Antigravity CLI reads
 `~/.gemini/config/skills/`. Copilot CLI reads `~/.copilot/skills/` and
-`~/.agents/skills/`. OpenCode reads `~/.config/opencode/skills/`, and
-`.opencode/skills/` in a project. The source path has the group folder of the
-skill in it, for example `skills/pua/pua-en`. In the commands, replace `group`
-and `skill-name`. If a link stops working because the skill is in another group
-folder now, remove the link and make it again with the new path.
+`~/.agents/skills/`. OpenCode reads `~/.config/opencode/skills/`. In a project,
+it also reads `.opencode/skills/`, `.agents/skills/`, and `.claude/skills/`.
+
+The source path includes the group folder, for example `skills/pua/pua-en`.
+In the commands, replace `group` and `skill-name`. If a skill moves to another
+group folder, remove the link and make it again with the new path.
 
 macOS and Linux:
 
