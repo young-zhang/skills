@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,29 @@ class ConsultTest(unittest.TestCase):
         ):
             with self.subTest(output=output), self.assertRaises(ValueError):
                 consult.opencode_answer(output)
+
+    def test_opencode_error_text_is_reported(self) -> None:
+        with self.assertRaisesRegex(ValueError, "No API key"):
+            consult.opencode_answer(b'{"type":"error","error":{"message":"No API key"}}')
+
+    def test_error_on_standard_output_is_shown(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            prompt = Path(folder, "prompt.txt")
+            prompt.write_bytes(b"question")
+            if sys.platform == "win32":
+                Path(folder, "claude.cmd").write_text("@echo Not logged in\n@exit /b 1\n")
+            else:
+                cli = Path(folder, "claude")
+                cli.write_text("#!/bin/sh\necho Not logged in\nexit 1\n")
+                cli.chmod(0o755)
+            result = subprocess.run(
+                [sys.executable, consult.__file__, "--secondary", "claude", str(prompt)],
+                capture_output=True,
+                env={**os.environ, "PATH": folder + os.pathsep + os.environ["PATH"]},
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"Not logged in", result.stderr)
+        self.assertEqual(result.stdout, b"")
 
     def test_reject_permission_override(self) -> None:
         rules = [

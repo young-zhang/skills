@@ -71,7 +71,7 @@ def opencode_answer(output: bytes) -> bytes:
         elif event["type"] == "step_finish":
             finished = event["part"]["reason"] == "stop"
         elif event["type"] == "error":
-            raise ValueError("OpenCode reported an error")
+            raise ValueError(f"OpenCode reported an error: {event.get('error')}")
     if not finished:
         raise ValueError("OpenCode did not finish its answer")
     return answer
@@ -156,6 +156,7 @@ if __name__ == "__main__":
     except (KeyError, TypeError, AttributeError) as error:
         parser.exit(1, f"{options.secondary}: unexpected CLI response ({error})\n")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
-            sys.stderr.buffer.write(error.stderr)
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            # A CLI can print the reason for a failure on either stream.
+            sys.stderr.buffer.write((error.stdout or b"") + (error.stderr or b""))
         parser.exit(1, f"{options.secondary}: {error}\n")
