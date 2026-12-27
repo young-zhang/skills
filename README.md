@@ -4,7 +4,7 @@
 [Uninstall](#uninstall) | [Contributing](#contributing) | [License](#license)
 
 A portable collection of agent skills and utilities for Claude Code, Codex CLI,
-Google Antigravity, GitHub Copilot CLI, and OpenCode. The repository packages
+OpenCode, Google Antigravity, and GitHub Copilot CLI. The repository packages
 one plugin, `yz`, for all five harnesses. Each skill follows the [Agent Skills
 specification](https://agentskills.io/specification) and lives at
 `skills/<group>/<skill-name>/SKILL.md`. A group is a folder of related skills.
@@ -16,7 +16,7 @@ of a skill from the [Skills](#skills) section.
 ## Install
 
 The plugin is `yz` in every harness. The marketplace is `young-zhang-skills` in
-Claude Code, Codex CLI, and Copilot CLI. Antigravity and OpenCode have no
+Claude Code, Codex CLI, and Copilot CLI. OpenCode and Antigravity have no
 marketplace. They install the plugin from the GitHub repository.
 
 ### Claude Code
@@ -52,46 +52,6 @@ codex plugin add yz@young-zhang-skills
 Start a new Codex session. To find a bundled skill, type `/skills` to list the
 available skills, or type `$` to open the skill picker. Plugin skills show
 with the plugin prefix, as `yz:skill-name`.
-
-### Google Antigravity
-
-Run this command in the shell:
-
-```sh
-agy plugin install https://github.com/young-zhang/skills
-```
-
-Start a new conversation. Then invoke a skill by its name, with no plugin
-prefix:
-
-```text
-/skill-name
-```
-
-Antigravity also loads a skill on its own when a request matches the skill
-description. Run `agy plugin list` to see the installed plugins.
-
-### GitHub Copilot CLI
-
-Run these commands in the shell:
-
-```sh
-copilot plugin marketplace add young-zhang/skills
-copilot plugin install yz@young-zhang-skills
-```
-
-Inside a session, `/plugin marketplace add young-zhang/skills` and
-`/plugin install yz@young-zhang-skills` do the same. Start a new session. Then
-invoke a skill with its plugin prefix:
-
-```text
-/yz:skill-name
-```
-
-Slash commands run only in an interactive session. `copilot -p` passes
-`/yz:skill-name` to the model as plain text and does not load the skill. Type
-`/skills list` in a session, or run `copilot skill list` in the shell, to see
-the loaded skills. Run `copilot plugin list` to see the installed plugins.
 
 ### OpenCode
 
@@ -133,6 +93,46 @@ OpenCode uses.
 git clone https://github.com/young-zhang/skills "$HOME/.config/opencode/skills/yz"
 ```
 
+### Google Antigravity
+
+Run this command in the shell:
+
+```sh
+agy plugin install https://github.com/young-zhang/skills
+```
+
+Start a new conversation. Then invoke a skill by its name, with no plugin
+prefix:
+
+```text
+/skill-name
+```
+
+Antigravity also loads a skill on its own when a request matches the skill
+description. Run `agy plugin list` to see the installed plugins.
+
+### GitHub Copilot CLI
+
+Run these commands in the shell:
+
+```sh
+copilot plugin marketplace add young-zhang/skills
+copilot plugin install yz@young-zhang-skills
+```
+
+Inside a session, `/plugin marketplace add young-zhang/skills` and
+`/plugin install yz@young-zhang-skills` do the same. Start a new session. Then
+invoke a skill with its plugin prefix:
+
+```text
+/yz:skill-name
+```
+
+Slash commands run only in an interactive session. `copilot -p` passes
+`/yz:skill-name` to the model as plain text and does not load the skill. Type
+`/skills list` in a session, or run `copilot skill list` in the shell, to see
+the loaded skills. Run `copilot plugin list` to see the installed plugins.
+
 ## Update
 
 Run these steps on each machine that has the plugin installed, after you push
@@ -159,9 +159,9 @@ The first command refreshes the marketplace listing. The second command installs
 the new version. The third command starts a new session that runs
 `/yz:update-global all`, which copies the new preferences file into the global
 instructions of each of the five harnesses that is installed: Claude Code, Codex
-CLI, Antigravity, Copilot CLI, and OpenCode. The skill skips every harness that
+CLI, OpenCode, Antigravity, and Copilot CLI. The skill skips every harness that
 is not installed. The default home folders are `~/.claude`, `~/.codex`,
-`~/.gemini`, `~/.copilot`, and `~/.config/opencode`. To change only Claude Code,
+`~/.config/opencode`, `~/.gemini`, and `~/.copilot`. To change only Claude Code,
 leave out `all`. Exit that session when the skill finishes, and start a new one,
 because Claude Code reads the global instructions only when a session starts. An
 open Codex CLI or Copilot CLI session also needs a restart. In a session that
@@ -196,6 +196,27 @@ codex plugin add yz@young-zhang-skills
 `upgrade` works only for a marketplace added from GitHub. For a marketplace
 added from a local path, run `codex plugin add yz@young-zhang-skills` instead.
 Run `codex plugin list` to confirm the new version.
+
+### Update in OpenCode
+
+OpenCode updates the skills automatically. It follows the `master` branch, and
+looks for a new commit when its background service starts and every 24 hours. To
+update at once, run this command in the shell:
+
+```sh
+opencode plugin update "github:young-zhang/skills#master"
+```
+
+The preferences do not update automatically. To copy the new preferences into
+the global instructions, invoke the skill in the terminal UI:
+
+```text
+@update-global
+```
+
+OpenCode reads the changed instructions before the next model request, so an
+open session needs no restart. Run `opencode plugin list` to see the installed
+commit.
 
 ### Update in Antigravity
 
@@ -247,27 +268,6 @@ Copilot CLI updates only its built-in `awesome-copilot` marketplace
 automatically. To update this marketplace at the start of each session, set
 `autoUpdate: true` on its entry in `extraKnownMarketplaces` in your Copilot
 CLI user settings (`~/.copilot/settings.json`).
-
-### Update in OpenCode
-
-OpenCode updates the skills automatically. It follows the `master` branch, and
-looks for a new commit when its background service starts and every 24 hours. To
-update at once, run this command in the shell:
-
-```sh
-opencode plugin update "github:young-zhang/skills#master"
-```
-
-The preferences do not update automatically. To copy the new preferences into
-the global instructions, invoke the skill in the terminal UI:
-
-```text
-@update-global
-```
-
-OpenCode reads the changed instructions before the next model request, so an
-open session needs no restart. Run `opencode plugin list` to see the installed
-commit.
 
 ## Skills
 
@@ -583,7 +583,7 @@ through to each review. For example, in OpenCode, use
 
 Run the commands for your harness in the shell, in the order shown. The first
 command removes the plugin. The second command removes the marketplace.
-Antigravity and OpenCode have no marketplace, so they have one command.
+OpenCode and Antigravity have no marketplace, so they have one command.
 
 Claude Code:
 
@@ -597,19 +597,6 @@ Codex CLI:
 ```sh
 codex plugin remove yz@young-zhang-skills
 codex plugin marketplace remove young-zhang-skills
-```
-
-Antigravity:
-
-```sh
-agy plugin uninstall yz
-```
-
-Copilot CLI:
-
-```sh
-copilot plugin uninstall yz@young-zhang-skills
-copilot plugin marketplace remove young-zhang-skills
 ```
 
 OpenCode:
@@ -626,6 +613,19 @@ in the configuration folder, by default `~/.config/opencode/AGENTS.md`: the text
 from the line with `BEGIN yz:update-global` to the line with
 `END yz:update-global`. If the file is empty then, delete it, because OpenCode
 does not read `~/.claude/CLAUDE.md` while the file exists.
+
+Antigravity:
+
+```sh
+agy plugin uninstall yz
+```
+
+Copilot CLI:
+
+```sh
+copilot plugin uninstall yz@young-zhang-skills
+copilot plugin marketplace remove young-zhang-skills
+```
 
 ## Contributing
 
