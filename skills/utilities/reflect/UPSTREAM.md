@@ -17,8 +17,8 @@ Tan, in the Cursor plugins repository.
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
 - `SKILL.md`, last paragraph: replaced the directories `.cursor/skills/` and
   `~/.cursor/skills/` with the project and user skill directories of Claude
-  Code, Codex CLI, Copilot CLI, and Antigravity. The upstream directories are
-  for Cursor, which this repository does not support.
+  Code, Codex CLI, Copilot CLI, Antigravity, and OpenCode. The upstream
+  directories are for Cursor, which this repository does not support.
 - `SKILL.md`, last paragraph: the rule not to edit a skill under
   `plugins/cache/` now applies to the directory where the harness installs
   plugins. Copilot CLI and Antigravity use directories with other names.
