@@ -12,7 +12,8 @@ by Roman Pronskiy (<https://pronskiy.com>).
 
 ## Changes
 
-- Added the license to the frontmatter.
+- Added the license to the frontmatter. Changed the description to cover each
+  secondary agent.
 - The host agent chairs the review. It passes the selected secondary and a
   self-contained prompt to the read-only procedure in `duel-consult`.
 - Added GitLab merge requests through `glab`. Kept GitHub support through

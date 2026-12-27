@@ -12,7 +12,8 @@ Roman Pronskiy (<https://pronskiy.com>).
 
 ## Changes
 
-- Added the license to the frontmatter.
+- Added the license to the frontmatter. Changed the description to cover each
+  secondary agent.
 - Renamed `consult` to `duel-consult` to avoid collisions with other plugins.
 - Replaced the Codex shell command with `scripts/consult.py`. It runs the
   selected CLI with read-only restrictions in a fresh temporary directory,

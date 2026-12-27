@@ -1,6 +1,6 @@
 ---
 name: duel-plan
-description: Use for a two-agent plan or a debate about a complex change. The primary and secondary agents draft plans independently and resolve differences before implementation. Use duel-consult for a single opinion.
+description: Use for a two-agent plan or a debate about a complex change. The primary and secondary agents draft plans independently and resolve differences before implementation. Use for requests such as "duel plan", "plan this with Codex", "have Claude and Codex argue out a plan", "co-plan this", or "two-agent plan". Use duel-consult for a single opinion.
 argument-hint: "[--secondary <harness>] <task>"
 compatibility: Requires Python 3.9 or later and the selected CLI, installed and authenticated.
 license: MIT (see LICENSE)

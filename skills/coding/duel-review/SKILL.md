@@ -1,6 +1,6 @@
 ---
 name: duel-review
-description: Use for a two-agent review of a GitHub pull request or GitLab merge request. Both agents review the same diff independently and challenge the findings. The primary agent reports the result without posting it.
+description: Use for a two-agent review of a GitHub pull request or GitLab merge request. Both agents review the same diff independently and challenge the findings. The primary agent reports the result without posting it. Use for requests such as "duel review", "duel review this PR", "duel review this MR", "have Claude and Codex review this pull request", "review this PR with Codex", or "two-agent PR review".
 argument-hint: "[--secondary <harness>] <PR or MR link, number, or branch>"
 compatibility: Requires Python 3.9 or later and the selected CLI. Use gh for GitHub or glab for GitLab. Authenticate the required CLIs.
 license: MIT (see LICENSE)

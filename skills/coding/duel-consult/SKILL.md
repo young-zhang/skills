@@ -1,6 +1,6 @@
 ---
 name: duel-consult
-description: Ask a second agent for one read-only opinion on a decision, design, bug, or code change. Use for a second opinion or cross-check. For a debate, use duel-plan or duel-review.
+description: Ask a second agent (Codex, Claude, Antigravity, Copilot, or OpenCode) for one read-only opinion on a decision, design, bug, or code change. Use for a second opinion or a cross-check, for example "ask Codex", "ask Claude", "what would Codex say", "get a second opinion", "cross-check this with another model", or "have another agent look at this". For a debate, use duel-plan or duel-review.
 argument-hint: "[--secondary <harness>] <question>"
 compatibility: Requires Python 3.9 or later and the selected CLI, installed and authenticated.
 license: MIT (see LICENSE)
@@ -15,10 +15,16 @@ with the harness name, then explain which points you accept and why.
 ## Select the secondary
 
 Parse an optional leading `--secondary <harness>` before the question or
-target. Use `codex` only when the user omits the option or selects it. Reject
-a missing value, a repeated option, or an unknown harness. Keep the selection
-for all calls, including debate rounds and reviews of fixes. Never substitute
-another harness.
+target. Reject a missing value, a repeated option, or an unknown harness.
+
+Without the option, use the harness that the user asks for the opinion. For
+example, "ask Claude about this Codex bug" selects `claude`. If the user asks
+for you and one other harness, the other one is the secondary. If it is not
+clear which harness the user wants, ask. If the user asks for no harness, use
+`codex`.
+
+Keep the selection for all calls, including debate rounds and reviews of
+fixes. Never substitute another harness.
 
 The following commands passed a write test on Windows. The test asked the
 agent to create a file with both an edit tool and a shell in an empty

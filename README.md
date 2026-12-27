@@ -290,13 +290,14 @@ and its changes in `UPSTREAM.md` in its own directory.
 
 ### `coding`
 
-For `duel-consult`, `duel-review`, and `duel-plan`, put `--secondary <harness>`
-before the question, review target, or task. Choose `codex` (default),
-`claude`, `agy`, `copilot`, or `opencode`. The primary agent chairs the
-discussion. The secondary needs Python 3.9 or later and an authenticated CLI.
-The Claude Code skills `commit-often` and `pony-review` pass this choice
-through to each review. For example, in OpenCode, use
-`@duel-plan --secondary claude Plan the parser change`.
+For `duel-consult`, `duel-review`, and `duel-plan`, choose the secondary agent
+in your request, for example "ask Claude for a second opinion". You can also
+put `--secondary <harness>` before the question, review target, or task. The
+choices are `codex` (default), `claude`, `agy`, `copilot`, and `opencode`. The
+primary agent chairs the discussion. The secondary needs Python 3.9 or later
+and an authenticated CLI. The Claude Code skills `commit-often` and
+`pony-review` pass this choice through to each review. For example, in
+OpenCode, use `@duel-plan --secondary claude Plan the parser change`.
 
 - **[`arena`]**: Runs several agents on one task, then merges. Runs only when
   you invoke it.\
