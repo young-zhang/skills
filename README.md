@@ -123,7 +123,10 @@ installed plugins.
 
 If a later version of OpenCode cannot load the plugin, remove the plugin and
 clone the repository into the skill folder of OpenCode. To update the clone, run
-`git pull` in it.
+`git pull` in it. A copy of a skill in `.agents/skills/` or `.claude/skills/` of
+a project does not replace the skill of a clone. `~/.config/opencode` is the
+default configuration folder. `opencode debug paths` prints the folder that
+OpenCode uses.
 
 ```sh
 git clone https://github.com/young-zhang/skills "$HOME/.config/opencode/skills/yz"
@@ -605,11 +608,11 @@ opencode plugin remove "github:young-zhang/skills#master"
 If you cloned the repository into the skill folder in place of the plugin,
 delete the clone, `~/.config/opencode/skills/yz`.
 
-If you ran `update-global` for OpenCode, also remove its block from
-`~/.config/opencode/AGENTS.md`: the text from the line with
-`BEGIN yz:update-global` to the line with `END yz:update-global`. If the file is
-empty then, delete it, because OpenCode does not read `~/.claude/CLAUDE.md`
-while the file exists.
+If you ran `update-global` for OpenCode, also remove its block from `AGENTS.md`
+in the configuration folder, by default `~/.config/opencode/AGENTS.md`: the text
+from the line with `BEGIN yz:update-global` to the line with
+`END yz:update-global`. If the file is empty then, delete it, because OpenCode
+does not read `~/.claude/CLAUDE.md` while the file exists.
 
 ## Contributing
 

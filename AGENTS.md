@@ -465,10 +465,9 @@ opencode api skill.list --param "location[directory]=<test folder>" | node -e "c
 
 The first number must equal the number of `SKILL.md` files under `skills/`. The
 second number must equal the number of those files that set
-`disable-model-invocation: true`. One `SKILL.md` with invalid frontmatter stops
-the entry file, and then the first number is 0. A skill of your own in a folder
-with the same name as a packaged skill is used in its place, and is not in these
-numbers.
+`disable-model-invocation: true`. Do not count a packaged skill that a skill of
+your own with the same ID replaces. One `SKILL.md` with invalid frontmatter
+stops the entry file, and then the first number is 0.
 
 `agy plugin validate .` reports a warning that `AGENTS.md` is never loaded,
 because Antigravity plugins load rules only from `rules/`. The warning is
