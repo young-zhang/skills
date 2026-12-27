@@ -27,15 +27,16 @@ did not exist after the call.
 
 | Secondary | Tested CLI | Restrictions |
 | --- | --- | --- |
-| `codex` | 0.180.0 | Read-only sandbox, no approvals or user config |
+| `codex` | 0.180.0 | Read-only sandbox, no approvals, user config, or connected apps |
 | `claude` | 2.1.358 | Safe mode with no tools |
 | `agy` | 1.6.4 | Deny writes, commands, MCP tools and URL actions |
 | `copilot` | 1.0.114 | Only the view tool, no built-in MCP servers |
 | `opencode` | 2.6.7 | Private server with an agent that denies all tools |
 
 If the installed CLI lacks these restrictions, stop. Before changing any
-command, repeat the write test and verify the permissions. A noninteractive
-session alone does not prevent writes.
+command, repeat the write test and verify the permissions. Also check that the
+agent has no tool that can write to an online service, such as a connected
+app. A noninteractive session alone does not prevent writes.
 
 ## Ask the secondary
 

@@ -35,6 +35,9 @@ class ConsultTest(unittest.TestCase):
                 self.assertEqual(input, prompt)
             if args[0] == "codex":
                 self.assertEqual(args[args.index("--sandbox") + 1], "read-only")
+                self.assertEqual(args[args.index("--disable") + 1], "apps")
+                self.assertEqual(args[args.index("-c") + 1], 'approval_policy="never"')
+                self.assertLess(args.index("exec"), args.index("-c"))
                 (cwd / args[args.index("-o") + 1]).write_bytes(result)
                 result = b"progress"
             elif args[0] == "claude":

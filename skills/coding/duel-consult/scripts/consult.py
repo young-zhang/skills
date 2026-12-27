@@ -44,10 +44,14 @@ def consult(secondary: str, prompt: bytes) -> bytes:
         folder = Path(directory)
         if secondary == "codex":
             args = [
-                "-a",
-                "never",
                 "exec",
+                # `codex exec` ignores the `-a never` option of `codex`.
+                "-c",
+                'approval_policy="never"',
                 "--ignore-user-config",
+                # The sandbox does not limit connected apps, and some app tools write with no approval.
+                "--disable",
+                "apps",
                 "--sandbox",
                 "read-only",
                 "--skip-git-repo-check",
