@@ -79,7 +79,9 @@ Use this procedure for each call, including calls from other skills.
    With `--repo`, the secondary can read a copy of the Git repository, without
    the files that Git ignores. The copy has the current files, also with changes
    that are not committed. Add `--rev <commit or tree>` to copy that version
-   instead. Leave out `--repo` if the question is not about a repository.
+   instead. A file that a Git filter encrypts, for example with git-crypt, stays
+   encrypted. A Git LFS file with no changes is only a pointer. Leave out
+   `--repo` if the question is not about a repository.
 
    A call can take many minutes. The script stops the CLI after 30 minutes.
    Give the shell tool enough time, or run the command in the background and

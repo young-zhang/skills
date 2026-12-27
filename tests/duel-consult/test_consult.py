@@ -146,6 +146,14 @@ class ConsultTest(unittest.TestCase):
                 (repo / name).write_text("old")
             (repo / ".gitignore").write_text(".env")
             (repo / ".env").write_text("old")
+            # The filter `crypt` changes a word, and the filter `lfs` fails if Git runs it.
+            (repo / ".gitattributes").write_text("*.key filter=crypt\n*.bin filter=lfs\n")
+            git("config", "filter.crypt.clean", "sed s/plain/cipher/")
+            git("config", "filter.crypt.smudge", "sed s/cipher/plain/")
+            for name in ("crypt", "lfs"):
+                git("config", f"filter.{name}.required", "true")
+            git("config", "filter.lfs.process", "false")
+            (repo / "secret.key").write_text("plain old")
             git("add", "--all")
             git("add", "--force", ".env")
             target = git("hash-object", "-w", "--stdin", data="../../outside.txt").strip()
@@ -155,6 +163,8 @@ class ConsultTest(unittest.TestCase):
             git("add", "sub/staged.txt")
             (repo / "sub/staged.txt").write_text("not staged")
             (repo / "changed.txt").write_text("new")
+            (repo / "secret.key").write_text("plain new")
+            (repo / "large.bin").write_text("new")
             (repo / "deleted.txt").unlink()
             (repo / "added \u00e9.txt").write_text("new")
             # Git had this file before, and ignores it now.
@@ -179,9 +189,12 @@ class ConsultTest(unittest.TestCase):
             self.assertIn("added \u00e9.txt", current)
             self.assertNotIn("deleted.txt", current)
             self.assertNotIn(".env", current)
+            self.assertEqual(current["secret.key"], "cipher new")
+            self.assertEqual(current["large.bin"], "new")
             self.assertEqual(copy(staged)["sub/staged.txt"], "staged")
             head = copy("HEAD")
             self.assertEqual(head["changed.txt"], "old")
+            self.assertEqual(head["secret.key"], "cipher old")
             self.assertEqual(head["link"], "../../outside.txt")
             with tempfile.TemporaryDirectory() as folder, self.assertRaises(subprocess.TimeoutExpired):
                 Path(folder, "prompt.txt").touch()

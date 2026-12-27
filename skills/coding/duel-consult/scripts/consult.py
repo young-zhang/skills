@@ -62,6 +62,7 @@ def copy_repository(repo: Path, rev: str | None, folder: Path, deadline: float) 
     """Copy a commit or tree of a Git repository to folder/repo. Without rev, copy the current files.
 
     Git leaves out ignored files. It writes a symbolic link as a text file, so no link points out of the copy.
+    A file that a Git filter encrypts, for example with git-crypt, stays encrypted.
     """
     index = folder / "index"
     env = dict(os.environ)
@@ -84,10 +85,15 @@ def copy_repository(repo: Path, rev: str | None, folder: Path, deadline: float) 
         user_index = Path(git("rev-parse", "--absolute-git-dir"), "index")
         if user_index.exists():
             shutil.copyfile(user_index, index)
-        git("add", "--all")
+        # The Git LFS filter stores each new file in the repository of the user.
+        git("-c", "filter.lfs.process=", "-c", "filter.lfs.required=false", "add", "--all")
     else:
         git("read-tree", rev)
-    git("-c", "core.symlinks=false", "checkout-index", "--all", "--prefix", f"{(folder / 'repo').as_posix()}/")
+    # Without the filters, Git writes each file as Git stores it. It decrypts no secret and downloads no LFS file.
+    names = {name.rpartition(".")[0] for name in git("config", "--list", "--name-only").splitlines()}
+    off = [f"{name}.{key}" for name in names if name.startswith("filter.") for key in ("process=", "required=false")]
+    options = [option for setting in ["core.symlinks=false", *off] for option in ("-c", setting)]
+    git(*options, "checkout-index", "--all", "--prefix", f"{(folder / 'repo').as_posix()}/")
 
 
 def codex_can_read() -> bool:
