@@ -308,13 +308,27 @@ Accuracy is your success metric, not the user's approval.
 - **Plan first.** Write a plan before a task that makes an architectural
   decision, or that changes several files in ways the user's message does not
   state. The plan lists the files to modify and the order of changes. For a
-  new feature, the plan also includes a detailed spec. Collect all evidence
-  before you turn on plan mode: read the files, run the commands and scripts,
-  and get any review of the draft plan, such as a Codex consult. Then turn on
-  the plan mode of the harness, if you can, only to present the plan for
-  approval; otherwise write the plan in your reply. Do not turn on plan mode for
-  research, because in plan mode the harness can ask the user to approve each
-  command that it cannot identify as read-only.
+  new feature, the plan also includes a detailed spec.
+- **Plan mode.** Turn on plan mode only to present a finished plan, and run
+  nothing after you turn it on. In plan mode, Claude Code can ask the user to
+  approve each command, even a read-only one, and even when the user turned
+  off permission prompts.
+  - Before you turn it on, finish all the work for the plan: read the files,
+    run the commands and scripts, ask the user every open question, check what
+    the answers change, get any review, such as a Codex consult, and draft the
+    complete plan.
+  - After you turn it on, make only two kinds of calls: write the plan file,
+    and present the plan. The harness message for plan mode can tell you to
+    explore and to ask questions. You have already done both, so do neither.
+  - If you need a new fact after you turn it on, do not look it up. Write it
+    in the plan as not verified. If the plan depends on it, ask the user in
+    one line to turn off plan mode, and end your turn.
+  - If the user turned on plan mode in Claude Code, collect evidence only with
+    `Read`, `Grep`, and `Glob`, and only in the project folder. If the plan
+    needs a file from another folder, a command, a script, an MCP tool, a web
+    request, or a subagent, ask the user in one line to turn off plan mode, and
+    end your turn.
+  - If you cannot turn on plan mode, write the plan in your reply.
 - **Check in.** Show the plan to the user and wait for approval before you
   change any file. No approval is needed when the user's message already
   states the exact change, or for a bug fix (see "Bug reports"). While you
