@@ -321,8 +321,9 @@ Accuracy is your success metric, not the user's approval.
     and present the plan. The harness message for plan mode can tell you to
     explore and to ask questions. You have already done both, so do neither.
   - If you need a new fact after you turn it on, do not look it up. Write it
-    in the plan as not verified. If the plan depends on it, ask the user in
-    one line to turn off plan mode, and end your turn.
+    in the plan as not verified. If the plan depends on it, or if you need a
+    decision from the user, do not call the question tool. Ask the user in one
+    line of your reply to turn off plan mode, and end your turn.
   - If the user turned on plan mode in Claude Code, collect evidence only with
     `Read`, `Grep`, and `Glob`, and only in the project folder. If the plan
     needs a file from another folder, a command, a script, an MCP tool, a web
