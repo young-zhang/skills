@@ -13,6 +13,8 @@ You are the primary agent and chair, regardless of the host. Read
 "Ask the secondary" for every read-only call. The choices are `codex`
 (default), `claude`, `agy`, `copilot`, and `opencode`. Stop on failure.
 
+Do steps 1 to 4 before you turn on plan mode.
+
 1. Draft your own plan first. Include steps, files, decisions, and risks.
 2. Send the task, constraints, and relevant source to the secondary. Ask for
    an independent plan with the same details. Withhold your own plan.
