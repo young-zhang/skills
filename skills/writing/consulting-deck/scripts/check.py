@@ -765,24 +765,31 @@ def excerpt_numbers(text):
         out.append((raw, _SCALE_WORDS.get(m.group(3).lower(), 0.01) if m.group(3) else 1))  # the words for percent are not in the table
     return out
 # D5: numbers written into text (bullets, captions, so_what, unit lines...) need a data point too
-def _shown_values(points):
+def _shown_values():
     vals = set()
-    for d in points:
+    for d in dps.values():
         for v in (d.get("value"), d.get("value_high")):
             if isinstance(v, (int, float)):
                 for x in (v, v * 100 if d.get("unit") == "%" else v, abs(v), abs(v) * 100 if d.get("unit") == "%" else abs(v)):
-                    vals.add(x); vals.add(round(x, 1)); vals.add(round(x)); vals.add(round(x, 2))
+                    vals.add(round(x, 1)); vals.add(round(x)); vals.add(round(x, 2))
                     for n_ in (0, 1, 2):  # and half up, as the slide shows it: 2.5 reads 3
                         vals.add(math.floor(float(f"{x * 10 ** n_:.12g}") + 0.5) / 10 ** n_)
     return vals
-_vals = _shown_values(dps.values())
+_vals = _shown_values()
 def _in_other_scale(m):
     """A data point has this number of a text in another scale: 96 $K for $96,000 and $0.1M, and 96,000 $ for $96K."""
     raw, by = excerpt_numbers(m.string[m.start(1):])[0]
     dollars = m.string[:m.start(1)].rstrip().endswith("$")
-    room = 0.5 * by / 10 ** len(m[1].partition(".")[2])  # half a unit of the last digit in the text
-    return by >= 1 and any(abs(v * max(1, _UNIT_SCALE.get(d.get("unit"), 1)) - raw * by) <= room for d in dps.values()
-                           if (d.get("unit") or "").startswith("$") == dollars for v in _shown_values([d]))
+    clean = lambda x: float(f"{x:.12g}")  # 23, not 22.999999999999996
+    for d in dps.values():
+        scale = max(1, _UNIT_SCALE.get(d.get("unit"), 1))
+        # half up to the last digit in the text, or to 0-3 decimals as in a label: $5,000 for 4.5 $K, not $4,000
+        steps = (by / 10 ** len(m[1].partition(".")[2]), scale, scale / 10, scale / 100, scale / 1000)
+        if by >= 1 and (d.get("unit") or "").startswith("$") == dollars and any(
+                math.floor(clean(abs(v) * scale / step) + 0.5) == clean(raw * by / step)
+                for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
+            return True
+    return False
 _TEXT_NUM = re.compile(r"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)\s?(%|x|pp|M|B|K)?")
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
              "footer", "support", "situation", "approach", "sub", "label"}
