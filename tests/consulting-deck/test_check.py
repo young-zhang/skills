@@ -200,7 +200,7 @@ class ChartTests(CheckTest):
                 self.assertIn("a value that is not in the data", "\n".join(check(spec)))
 
 
-class UnitTests(unittest.TestCase):
+class UnitTests(CheckTest):
     """The values on one axis, in one column of bars, or in one range of shades have one unit."""
 
     def test_bodies(self) -> None:
@@ -259,6 +259,16 @@ class UnitTests(unittest.TestCase):
             spec = deck(chart("bar", {"Visits": ["a", "b"]}), [point("a", 2, units[0]), point("b", 3, units[1])])
             text = f"[WARN] D5 slide 1 one scale shows values in different units (a in {units[0]}, b in {units[1]})"
             self.assertIn(text, "\n".join(check(spec)))
+
+    def test_levers_with_an_unknown_value(self) -> None:
+        """Lever numbers in two units need a text that says what they measure. An unknown value has no unit."""
+        for unit, texts in (("$M", []), ("%", ["[FAIL] B-10 slide 1 lever numbers in different units"])):
+            with self.subTest(unit):
+                names = {"A": "a", "B": None, "C": "b"}
+                items = [{"code": code, "text": f"Area {code}", "point": ref(name)} for code, name in names.items()]
+                body = {"kind": "levers", "items": items, "headers": ["Area", "Sales"]}
+                drafted = {"status": "drafted", "sticker": "ILLUSTRATIVE \u2014 DATA NEEDED"}
+                self.assert_reports(deck(body, [point("a", 5), point("b", 0.4, unit)], **drafted), *texts)
 
     def table(self, kind: str, names: str, benchmark: str, **fields: Any) -> dict[str, Any]:
         """A table with a row for each name. A heat map gives no shade to the benchmark row, but a bar table draws its bar."""

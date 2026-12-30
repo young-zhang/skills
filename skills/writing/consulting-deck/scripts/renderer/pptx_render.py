@@ -560,6 +560,11 @@ def body_box(slide):
     return x, y, w, bottom - y
 
 
+def _one_unit(spec, points):
+    """Whether bars can compare the points: all known values have one unit. An unknown value has no unit."""
+    return len({d.get("unit") for d in map(spec.dpoint, points) if d}) <= 1
+
+
 def _bar_scale(values):
     """The low and the high end of a scale for bars. It holds zero and each known value."""
     known = [0] + [v for v in values if v is not None]
@@ -751,7 +756,7 @@ def sidebar(c, spec, slide, x=None, w=None):
         cy += 0.12
         vals = [spec.value(r["point"]) for r in rows]
         spare = 0.0
-        same_unit = len({(spec.dpoint(r["point"]) or {}).get("unit") for r in rows}) == 1
+        same_unit = _one_unit(spec, [r["point"] for r in rows])
         taken = exhibit_has_accent(slide.get("body"))
         for r, v, nd in zip(rows, vals, needs_r):
             rh = nd + spare
@@ -4762,7 +4767,7 @@ def levers(c, spec, slide, body, box):
         h -= 0.46
     n = len(items) + (1 if total else 0)
     tw0 = w * (0.5 if any(it.get("metric") for it in items) else 0.56)
-    same_unit0 = (len({(spec.dpoint(it.get("point")) or {}).get("unit") for it in items if it.get("point")}) <= 1
+    same_unit0 = (_one_unit(spec, [it.get("point") for it in items])
                   and len({it.get("metric") for it in items if it.get("point")}) <= 1)  # different questions are not one scale
     # mixed units draw no bars, so the number and its metric line may use the space a bar would take
     mw = 2.6 if same_unit0 else max(2.6, w - 0.75 - tw0 - 0.3)

@@ -309,13 +309,13 @@ class AxisTests(unittest.TestCase):
     def test_bars_below_zero(self) -> None:
         """The bar of a value below zero goes from a zero line to the left, on one scale with the others."""
         cases: list[list[float | None]] = [[3, -2, 1], [-3, 0, -0.5], [3, 2, 1], [1, -4, None]]
-        for kind, height in (("bartable", 0.24), ("levers", 0.28), ("sidebar", 0.08)):
-            for values in cases if kind == "bartable" else cases[:3]:  # the others have no bars beside an unknown value
+        for kind, height, share in (("bartable", 0.24, 0.45), ("levers", 0.28, 0.5), ("sidebar", 0.08, 0.4)):
+            for values in cases:
                 with self.subTest(f"{kind} {values}"):
                     page = render(self.bars_of(kind, values))
                     bars = [frame(shape) for shape in page.slide.iter(SLIDE + "sp")]
                     bars = [f for f in bars if round(f[3] - f[1], 3) == height]
-                    ends = [-1.8 if value is None else value for value in values]  # 45% of the longest bar
+                    ends = [-4 * share if value is None else value for value in values]  # a share of the longest bar
                     low, high = min(0, *ends), max(0, *ends)
                     left, right = min(f[0] for f in bars), max(f[2] for f in bars)
                     unit = (right - left) / (high - low)
@@ -324,6 +324,22 @@ class AxisTests(unittest.TestCase):
                     lines = [frame(line) for line in page.slide.iter(SLIDE + "cxnSp")]
                     zero = [f for f in lines if f[0] == f[2] and abs(f[0] - left + low * unit) < 0.001]
                     self.assertEqual(len(zero), 3 if low < 0 else 0)
+
+    def test_bars_of_two_units(self) -> None:
+        """Known values in two units have no bars in a list of levers and in a sidebar. An unknown value has no unit."""
+        cases: list[tuple[list[float | None], str, int]] = [
+            ([3, None, 0.5], "$M", 3),
+            ([3, None, 0.5], "%", 0),
+            ([None, None, None], "", 3),
+        ]
+        for kind, height in (("levers", 0.28), ("sidebar", 0.08)):
+            for values, unit, count in cases:
+                with self.subTest(f"{kind} {values} {unit}"):
+                    spec = self.bars_of(kind, values)
+                    for data in spec["data_points"][1:]:
+                        data["unit"] = unit
+                    shapes = [frame(shape) for shape in render(spec).slide.iter(SLIDE + "sp")]
+                    self.assertEqual(len([f for f in shapes if round(f[3] - f[1], 3) == height]), count)
 
     def test_bar_beside_a_metric(self) -> None:
         """The bar of a lever is above the text that says what its number measures."""
