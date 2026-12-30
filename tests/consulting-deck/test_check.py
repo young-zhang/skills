@@ -247,6 +247,24 @@ class ChartTests(CheckTest):
         self.assert_reports(chart_deck("column", [[5, 7]], benchmark=unknown), "the benchmark is not known")
         self.assert_reports(chart_deck("bar", [[5, 7]], benchmark=unknown))
 
+    def test_trend_line_with_an_unknown_position(self) -> None:
+        """Only the positions decide the trend line, not the sizes. Only a ghost slide has unknown values."""
+        warning = "[WARN] D5 slide 1 the position of a point is not known, so the chart has no trend line"
+        needed = [{"id": "r1", "description": "Sales in each area", "status": "needed"}]
+        ghost = {"status": "ghost", "data_requirements": needed}
+        cases: list[tuple[Rows, bool, dict[str, Any], list[str]]] = [
+            ([[1, 2, 3], [4, 6, 9], [5, None, 2]], True, {}, []),
+            ([[1, None, 3], [4, 6, 9]], True, {}, [warning]),
+            ([[1, 2, 3], [4, None, 9]], True, {}, [warning]),
+            ([[1, 2, 3], [4, None, 9]], False, {}, []),
+            ([[None, None, None], [None, None, None]], True, ghost, []),
+        ]
+        for rows, trendline, slide, texts in cases:
+            with self.subTest(f"{rows} {trendline} {slide}"):
+                spec = chart_deck("scatter", rows, x_label="Sales", y_label="Cost", trendline=trendline)
+                spec["slides"][0].update(slide)
+                self.assert_reports(spec, *texts)
+
     def test_chart_in_a_panel_and_on_a_backup_slide(self) -> None:
         body = chart_deck("line", [[5, None, 7]])["slides"][0]["body"]
         panels = {"kind": "panels", "panels": [{"header": "Sales", "body": body}] * 2}

@@ -2214,7 +2214,7 @@ def scatter(c, spec, slide, body, box):
             r.font.color.rgb = rgb(t["highlight"] if on else (t["placeholder"] if ph_ else t["text"]))
             dl.position = {"r": XL_LABEL_POSITION.RIGHT, "l": XL_LABEL_POSITION.LEFT, "a": XL_LABEL_POSITION.ABOVE,
                            "b": XL_LABEL_POSITION.BELOW}[pos["labels"].get(i, "r")]
-    if body.get("trendline"):
+    if body.get("trendline") and len(kx) == len(ky) == n:  # the place of an unknown point is not data
         ser_el = s_obj._element
         tl = etree.Element(qn("c:trendline"))
         spPr = etree.SubElement(tl, qn("c:spPr"))

@@ -102,6 +102,20 @@ class LabelTests(unittest.TestCase):
                     marks = [mark.find(path) is not None for mark in page.charts[0].iter(CHART + "dPt")]
                     self.assertEqual(marks, [False, True, False], path)
 
+    def test_trend_line_of_a_scatter(self) -> None:
+        """PowerPoint calculates it from every place in the chart, and an unknown position has a place that is not data."""
+        cases: list[tuple[Rows, bool]] = [
+            ([[1, 2, 3], [4, 6, 9]], True),
+            ([[1, 2, 3], [4, 6, 9], [5, None, 2]], True),
+            ([[1, None, 3], [4, 6, 9]], False),
+            ([[1, 2, 3], [4, None, 9]], False),
+            ([[1, None, 3], [4, 6, None]], False),
+        ]
+        for rows, drawn in cases:
+            with self.subTest(rows):
+                page = render(chart_deck("scatter", rows, x_label="Sales", y_label="Cost", trendline=True))
+                self.assertEqual(page.charts[0].find(f".//{CHART}trendline") is not None, drawn)
+
     def test_bar_table_and_dumbbell(self) -> None:
         points = [point("a", 1.5, "pp"), point("b", 3, "pp"), point("c", 1.25, "M", decimals=2)]
         points.append(point("d", 3, "M", decimals=2))

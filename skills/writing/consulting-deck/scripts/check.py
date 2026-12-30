@@ -79,7 +79,8 @@ SKIP_KEYS = {"id", "kind", "chart_type", "style", "status", "role", "archetype",
 def drawable(ch, s, sid):
     """Refuse what a chart type cannot show: the renderer leaves it out, or draws a number that is not in the data."""
     ct, many, bench = ch.get("chart_type"), len(ch["series"]) > 1, ch.get("benchmark")
-    used, sizes, limit = ([dps.get(p.get("data_ref")) for p in points(o)] for o in (ch["series"], ch["series"][2:3], bench))
+    used, places, sizes, limit = ([dps.get(p.get("data_ref")) for p in points(o)]
+                                  for o in (ch["series"], ch["series"][:2], ch["series"][2:3], bench))
     if ct in ("line", "stacked_area", "cost_curve") and not all(used) and any(used + limit):
         out("D5", "fail", f"a {ct} chart has no mark for a value that is not known, so it would draw a value that is not in the data; "
             "use columns or a table until every value is known", sid)
@@ -94,6 +95,8 @@ def drawable(ch, s, sid):
     if ct == "scatter" and any(d and d["value"] <= 0 for d in sizes):
         out("schema+", "fail", "the size of a bubble must be above zero, because PowerPoint leaves out any other bubble and its name; "
             "leave the sizes out, or use a table", sid)
+    if ct == "scatter" and ch.get("trendline") and s.get("status") != "ghost" and not all(places):
+        out("D5", "warn", "the position of a point is not known, so the chart has no trend line; find its value, or leave trendline out", sid)
     if "total" in ch:
         out("schema+", "fail", "a chart does not draw 'total'; add the total as a category, or put it in the sidebar", sid)
     if not bench:
