@@ -565,8 +565,13 @@ for s in spec["slides"]:
         drawable({"chart_type": "cost_curve", "series": [body["items"], body.get("tail")], "benchmark": body.get("price_line")}, s, sid)
     elif (body or {}).get("style") == "choropleth":  # the map has a color for a region with no value
         drawable({"chart_type": "map", "series": body.get("regions", [])}, s, sid)
-    elif (body or {}).get("kind") == "marimekko" and any((dps.get(p_.get("data_ref")) or {"value": 0})["value"] < 0 for p_ in points(body["columns"])):
-        out("MK-01", "fail", "a mosaic chart cannot show a value below zero; use bars or a table", sid)
+    elif (body or {}).get("kind") == "marimekko":
+        used_ = [dps.get(p_.get("data_ref")) for p_ in points(body["columns"])]
+        if not all(used_) and s.get("status") != "ghost":
+            out("MK-01", "fail", "a mosaic chart has no mark for a value that is not known, and the other values would fill its place; "
+                "use bars or a table until every value is known", sid)
+        if any(d and d["value"] < 0 for d in used_):
+            out("MK-01", "fail", "a mosaic chart cannot show a value below zero; use bars or a table", sid)
     for ch_ in ([body] if body and body.get("kind") == "chart" else [pn.get("body") or {} for pn in (body or {}).get("panels", [])]):
         if ch_.get("kind") == "chart":
             hl_ = [i_ for i_, cn_ in enumerate(ch_["categories"]) if cn_ in (ch_.get("highlight") or [])]

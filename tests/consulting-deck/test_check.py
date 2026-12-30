@@ -30,9 +30,9 @@ from sample_deck import SCRIPTS, Rows, chart, chart_deck, check, deck, derived, 
 
 
 class CheckTest(unittest.TestCase):
-    def assert_reports(self, spec: dict[str, Any], *texts: str) -> None:
-        """check.py must report one line for each text, and no other line."""
-        found = check(spec)
+    def assert_reports(self, spec: dict[str, Any], *texts: str, rule: str = "") -> None:
+        """check.py must report one line for each text, and no other line that has the rule."""
+        found = [line for line in check(spec) if rule in line]
         self.assertEqual(len(found), len(texts), found)
         for line, text in zip(found, texts):
             self.assertIn(text, line)
@@ -185,20 +185,30 @@ class ChartTests(CheckTest):
                 drafted = {"status": "drafted", "sticker": "ILLUSTRATIVE \u2014 DATA NEEDED"} if None in units else {}
                 self.assert_reports(deck(body, points, **drafted), *texts)
 
-    def test_mosaic_below_zero(self) -> None:
-        """The width of a column and a share of it can be zero or unknown, but not less than zero."""
-        for width, share, refused in ((3, 0.4, 0), (0, 0, 0), (-3, 0.4, 1), (3, -0.4, 1)):
-            for role in ({}, {"role": "backup", "backup_of": "1"}):
-                with self.subTest(f"{width} {share} {role}"):
-                    points = [point("a", 5), point("b", width), point("c", 1 - share, "%"), point("d", share, "%")]
-                    columns = [
-                        {"label": f"Area {name}", "width": ref(name), "cells": [ref("c"), ref(name and "d")]}
-                        for name in ("a", "b", None)
-                    ]
-                    body = {"kind": "marimekko", "rows": ["North", "South"], "columns": columns}
-                    found = check(deck(body, points, **role))
-                    text = "[FAIL] MK-01 slide 1 a mosaic chart cannot show a value below zero"
-                    self.assertEqual(sum(text in line for line in found), refused, found)
+    def test_values_of_a_mosaic(self) -> None:
+        """Each width and each share is known, and not less than zero. Only a ghost slide has unknown values."""
+        unknown = "[FAIL] MK-01 slide 1 a mosaic chart has no mark for a value that is not known"
+        below = "[FAIL] MK-01 slide 1 a mosaic chart cannot show a value below zero"
+        needed = [{"id": "r1", "description": "Sales in each area", "status": "needed"}]
+        ghost, backup = {"status": "ghost", "data_requirements": needed}, {"role": "backup", "backup_of": "1"}
+        cases: list[tuple[list[float | None], dict[str, Any], list[str]]] = [
+            ([5, 3, 0.6, 0.4], {}, []),
+            ([5, 0, 1, 0], {}, []),
+            ([5, -3, 0.6, 0.4], {}, [below]),
+            ([5, 3, 1.4, -0.4], backup, [below]),
+            ([5, None, 0.6, 0.4], {}, [unknown]),
+            ([5, 3, 0.6, None], backup, [unknown]),
+            ([5, -3, 0.6, None], {}, [unknown, below]),
+            ([None, None, None, None], {}, [unknown]),
+            ([None, None, None, None], ghost, []),
+        ]
+        for values, slide, texts in cases:
+            with self.subTest(f"{values} {slide}"):
+                known = [(n, v, unit) for n, v, unit in zip("abcd", values, ("$M", "$M", "%", "%")) if v is not None]
+                a, b, c, d = (ref(None if value is None else name) for name, value in zip("abcd", values))
+                columns = [{"label": f"Area {i}", "width": width, "cells": [c, d]} for i, width in enumerate((a, b))]
+                body = {"kind": "marimekko", "rows": ["North", "South"], "columns": columns}
+                self.assert_reports(deck(body, [point(*p) for p in known], **slide), *texts, rule=" MK-01 ")
 
     def test_benchmark(self) -> None:
         one: Rows = [[5, 6, 7]]
