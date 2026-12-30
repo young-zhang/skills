@@ -139,6 +139,29 @@ class ChartTests(CheckTest):
                 spec["data_points"].append(derived("rate", 0.25, "%", calc))
                 self.assert_reports(spec, *texts)
 
+    def test_size_of_a_bubble(self) -> None:
+        """PowerPoint leaves out a bubble whose size is not above zero, and the name of its point."""
+        refused = ["[FAIL] schema+ slide 1 the size of a bubble must be above zero"]
+        for size, texts in ((-3, refused), (0, refused), (0.1, []), (None, [])):
+            with self.subTest(size):
+                rows: Rows = [[-1, 2, 3], [4, -6, 9], [5, size, 2]]
+                self.assert_reports(chart_deck("scatter", rows, x_label="Sales", y_label="Cost"), *texts)
+
+    def test_mosaic_below_zero(self) -> None:
+        """The width of a column and a share of it can be zero or unknown, but not less than zero."""
+        for width, share, refused in ((3, 0.4, 0), (0, 0, 0), (-3, 0.4, 1), (3, -0.4, 1)):
+            for role in ({}, {"role": "backup", "backup_of": "1"}):
+                with self.subTest(f"{width} {share} {role}"):
+                    points = [point("a", 5), point("b", width), point("c", 1 - share, "%"), point("d", share, "%")]
+                    columns = [
+                        {"label": f"Area {name}", "width": ref(name), "cells": [ref("c"), ref(name and "d")]}
+                        for name in ("a", "b", None)
+                    ]
+                    body = {"kind": "marimekko", "rows": ["North", "South"], "columns": columns}
+                    found = check(deck(body, points, **role))
+                    text = "[FAIL] MK-01 slide 1 a mosaic chart cannot show a value below zero"
+                    self.assertEqual(sum(text in line for line in found), refused, found)
+
     def test_benchmark(self) -> None:
         one: Rows = [[5, 6, 7]]
         two: Rows = [[5, 6, 7], [2, 3, 4]]
