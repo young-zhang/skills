@@ -122,11 +122,15 @@ def run(script: str, spec: dict[str, Any], folder: str, *options: str) -> tuple[
     return 0, printed.getvalue()
 
 
-def check(spec: dict[str, Any]) -> list[str]:
-    """What check.py reports, without the warnings that a slide has little text (A-12). It stops with 1 after a failure."""
+def check(spec: dict[str, Any], valid: bool = True) -> list[str]:
+    """What check.py reports, without the warnings that a slide has little text (A-12). It stops with 1 after a failure.
+
+    ``valid`` says that the spec fits the schema. For any other spec, check.py reports nothing else.
+    """
     with tempfile.TemporaryDirectory() as folder:
         code, printed = run("check.py", spec, folder)
     assert code == int("[FAIL]" in printed), f"check.py stopped with {code} and printed {printed}"
+    assert valid != ("fits the schema" in printed), printed
     lines = printed.splitlines()
     return [" ".join(line.split()) for line in lines if line.startswith(("[FAIL]", "[WARN]")) and " A-12 " not in line]
 
