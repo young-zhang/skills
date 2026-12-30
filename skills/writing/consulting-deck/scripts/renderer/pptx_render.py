@@ -2182,17 +2182,16 @@ def scatter(c, spec, slide, body, box):
     from pptx.enum.chart import XL_MARKER_STYLE
     highlight = set(body.get("highlight", []))
     label_all = body.get("label_points", "all" if n <= 14 else "highlight") == "all"
-    phs = [any(q.get("placeholder") for q in p) for p in zip(ser[0]["points"], ser[1]["points"])]
+    phs = [any(q.get("placeholder") for q in p) for p in zip(*(one["points"] for one in ser))]  # its position or its size is not known
     pos = _scatter_layout(c, spec, slide, body, cats, xs, ys, sizes, highlight, label_all, kx, ky, ux, uy, fx,
                           (px0, py0, pw, ph), to_x, to_y, phs)
     if sizes is None:
         s_obj.marker.style = XL_MARKER_STYLE.CIRCLE
         s_obj.marker.size = 11
         s_obj.format.line.fill.background()  # no line between points
-    for i, p in enumerate(zip(ser[0]["points"], ser[1]["points"])):
+    for i, ph_ in enumerate(phs):
         pt = s_obj.points[i]
         on = cats[i] in highlight
-        ph_ = any(q.get("placeholder") for q in p)
         fmt_obj = pt.format if sizes is not None else pt.marker.format
         if sizes is None:
             pt.marker.style = XL_MARKER_STYLE.CIRCLE

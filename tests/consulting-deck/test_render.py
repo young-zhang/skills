@@ -89,6 +89,19 @@ class LabelTests(unittest.TestCase):
         axes = render(deck(body, points)).charts[0].iterfind(f".//{CHART}valAx/{CHART}numFmt")
         self.assertEqual([number_format.get("formatCode") for number_format in axes], ["0.0%", "0"])
 
+    def test_unknown_point_of_a_scatter(self) -> None:
+        """A point with an unknown position or an unknown bubble size has a "?", and a dashed outline in place of a fill."""
+        unknown_x: Rows = [[1, None, 3], [4, 6, 9]]
+        unknown_y: Rows = [[1, 2, 3], [4, None, 9], [5, 3, 2]]
+        unknown_size: Rows = [[1, 2, 3], [4, 6, 9], [5, None, 2]]
+        for rows in (unknown_x, unknown_y, unknown_size):
+            with self.subTest(rows):
+                page = render(chart_deck("scatter", rows, x_label="Sales", y_label="Cost"))
+                self.assertEqual(page.labels(), [["Area 1", "Area 2 ?", "Area 3"]])
+                for path in (f".//{CHART}spPr/{DRAWING}noFill", f".//{DRAWING}prstDash"):
+                    marks = [mark.find(path) is not None for mark in page.charts[0].iter(CHART + "dPt")]
+                    self.assertEqual(marks, [False, True, False], path)
+
     def test_bar_table_and_dumbbell(self) -> None:
         points = [point("a", 1.5, "pp"), point("b", 3, "pp"), point("c", 1.25, "M", decimals=2)]
         points.append(point("d", 3, "M", decimals=2))
