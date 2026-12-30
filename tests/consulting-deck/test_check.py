@@ -616,6 +616,8 @@ class TextTests(unittest.TestCase):
             (0.3, "$B", "$100", False),
             (1200, "$K", "$1.2 million", True),
             (1200, "$M", "$1.2bn", True),
+            (3000, "$K", "$3 million", True),
+            (0.034, "%", "3 percent", True),
             (96000, "$", "$96K", True),
             (96000, "$", "$97K", False),
             (51500, "trips", "51.5K trips", True),
@@ -643,6 +645,16 @@ class TextTests(unittest.TestCase):
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amounts}"}]}
         found = ["$3M", "4 M", "5B", "$6 B", "7 B", "8K", "9x", "1.5 x", "2%", "1 %", "3.5pp", "4.5 pp", "2.5 K", "11"]
         self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
+
+    def test_unit_word_after_a_number(self) -> None:
+        """A number with a scale word or a percent word is an amount, also when it is below 10."""
+        counts = "$1 invested, 2 x  2 matrix, 3 x 3-week runs, 4 millionaires, 5 percentiles, 6 MN stores, 7 TN mills"
+        words = "$3 million, 4-billion, 5 Thousand, 6 percent, 7 percentage points, $8bn, 9k, 2 m, 1 trillion, 1.1m"
+        words += ", 1.2BN, 1.3 percentage point, 1.4 percentage-point, 1.5 per cent, 2.5mn, 2.6 Mn, 3.5tn, 3.6 Tn, 4.5T"
+        others = "4.6 T-4.7 T; 5.5  MM; 6.5  k-7.5 k; 8.5 x 1999; 8.6 x 2025E; 9.5 x 1500 units; 9.6 x 20000 units"
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {words}; {others}"}]}
+        found = ", ".join(self.reported(deck(body, [point("a", 96, "$K")])))
+        self.assertEqual(found, f"{words}, 4.6 T, 4.7 T, 5.5 MM, 6.5 k, 7.5 k, 8.5 x, 8.6 x, 9.5, 1500, 9.6, 20000")
 
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
