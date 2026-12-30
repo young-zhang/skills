@@ -83,10 +83,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   is wider. The scale also holds the benchmark row. Upstream leaves this row out
   and cuts its bar at the longest other bar, so a total of $180M looks equal to
   $100M. The bar of a lever with a `metric` is above that text. Upstream draws a
-  long bar behind it. In a list of levers and in a sidebar, an unknown value
-  does not count as another unit. It has a dashed bar when the other rows have
-  bars. Upstream counts it, so it draws no bar in any row, and rule B-10 in
-  `scripts/check.py` asks for a `metric` in each lever.
+  long bar behind it. In a list of levers and in a sidebar, only the known
+  values decide if the rows have bars. They need one unit and, in a list of
+  levers, one `metric`. An unknown value has a dashed bar when the other rows
+  have bars. Upstream counts it as another unit, so it draws no bar in any row,
+  and rule B-10 in `scripts/check.py` asks for a `metric` in each lever.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
