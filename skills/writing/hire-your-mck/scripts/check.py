@@ -796,7 +796,10 @@ def _eval(expr):
         read.append(m[0]); env[f"_v{len(env)}"] = dps[m[0]]["value"]
         return f"_v{len(env) - 1}"
     e = re.sub(rf"(?<![\w.])(?:{ids})(?![\w-])", variable, e)  # the ids that excel_formula in renderer/xlsx_render.py finds
+    power = lambda n: isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow)
     def ev(n):
+        if isinstance(n, ast.UnaryOp) and power(n.operand) or power(n) and power(n.right):
+            raise ValueError("Excel reads -a ^ 2 as (-a) ^ 2, and a ^ b ^ c as (a ^ b) ^ c; write (0 - a ^ 2), or give the inner power its own data point")
         if isinstance(n, ast.Expression): return ev(n.body)
         if isinstance(n, ast.BinOp) and type(n.op) in _OPS: return _OPS[type(n.op)](ev(n.left), ev(n.right))
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub): return -ev(n.operand)
