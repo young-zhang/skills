@@ -52,7 +52,7 @@ class ChartTests(CheckTest):
     """A chart type that cannot show a value or a benchmark is refused."""
 
     def test_unknown_value(self) -> None:
-        refused = ["a height that is not in the data"]
+        refused = ["a value that is not in the data"]
         cases: list[tuple[str, Rows, float | None, list[str]]] = [
             ("line", [[5, None, 7]], None, refused),
             ("line", [[5, 6, None]], None, refused),
@@ -72,6 +72,37 @@ class ChartTests(CheckTest):
                 spec = chart_deck("column", [[5, 6]], limit)
                 next(d for d in spec["data_points"] if d["id"] == name)["value_high"] = 8
                 self.assert_reports(spec, f"only the low end of a range ({name})")
+
+    def test_cost_curve_and_shaded_map(self) -> None:
+        """These two give no number for a block or a region, so a size that is not one known value must be refused."""
+        names = ["w0", "h0", "w1", "h1", "w2", "h2", "tail", "price"]
+        refused = ["a cost_curve chart has no mark for a value that is not known"]
+        cases: list[tuple[str, str | None, str | None, list[str]]] = [
+            ("curve", None, None, []),
+            ("curve", "w1", None, refused),
+            ("curve", "h1", None, refused),
+            ("curve", "tail", None, refused),
+            ("curve", "price", None, ["[WARN] D5 slide 1 the benchmark is not known"]),
+            ("curve", None, "w1", ["only the low end of a range (w1)"]),
+            ("map", None, None, []),
+            ("map", "w0", None, []),
+            ("map", None, "w0", ["only the low end of a range (w0)"]),
+        ]
+        for kind, unknown, high, texts in cases:
+            with self.subTest(f"{kind} {unknown} {high}"):
+                at = {name: ref(None if name == unknown else name) for name in names}
+                items = [{"label": f"Area {i}", "width": at[f"w{i}"], "height": at[f"h{i}"]} for i in range(3)]
+                tail, price = {"label": "Others", "width": at["tail"]}, {"label": "Price", "point": at["price"]}
+                axes = {"x_label": "Sales", "y_label": "Cost"}
+                body = {"kind": "cost_curve", **axes, "items": items, "tail": tail, "price_line": price}
+                if kind == "map":
+                    regions = [{"code": "USA", "point": at["w0"]}, {"code": "CAN", "point": at["w1"]}]
+                    body = {"kind": "map", "geo": "world", "style": "choropleth", "regions": regions}
+                points = [point(name, i + 1) for i, name in enumerate(names)]
+                if high:
+                    points[names.index(high)]["value_high"] = 9
+                drafted = {"status": "drafted", "sticker": "ILLUSTRATIVE \u2014 DATA NEEDED"} if unknown else {}
+                self.assert_reports(deck(body, points, **drafted), *texts)
 
     def test_value_below_zero(self) -> None:
         self.assert_reports(chart_deck("stacked_area", [[5, 6, 7], [2, -1, 3]]), "a stacked area cannot show")
@@ -127,7 +158,7 @@ class ChartTests(CheckTest):
             with self.subTest(next(iter(changes))):
                 spec = chart_deck("line", [[5, None, 7]])
                 spec["slides"][0].update(changes)
-                self.assertIn("a height that is not in the data", "\n".join(check(spec)))
+                self.assertIn("a value that is not in the data", "\n".join(check(spec)))
 
 
 class UnitTests(unittest.TestCase):
