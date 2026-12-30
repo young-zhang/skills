@@ -48,13 +48,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
-  `decimals`, and in a bar table and a dot chart (`dumbbell`). The low end of a
-  range is not rounded to fewer decimals than it needs (0.05-0.1%, not
-  0.1-0.1%). An unknown step of a waterfall has no plus sign. It shows the scale
-  of the chart (`$?B`), not always `$?M`, and `?` when the unit is not in
-  dollars. `value_format` sets only the digits of a chart: the percent sign, the
-  `$`, and the scale letter come from the unit of the data, so the format `0.0`
-  shows 42% as 42.0% and not as 0.4.
+  `decimals`, and in a bar table and a dot chart (`dumbbell`). There, the values
+  of one column have the same number of decimals: the largest number that a data
+  point has in `decimals` or, without this field, needs. `$0` is always shown
+  with no decimals. The low end of a range is not rounded to fewer decimals than
+  it needs (0.05-0.1%, not 0.1-0.1%). An unknown step of a waterfall has no plus
+  sign. It shows the scale of the chart (`$?B`), not always `$?M`, and `?` when
+  the unit is not in dollars. `value_format` sets only the digits of a chart:
+  the percent sign, the `$`, and the scale letter come from the unit of the
+  data, so the format `0.0` shows 42% as 42.0% and not as 0.4.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,

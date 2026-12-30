@@ -106,6 +106,27 @@ class LabelTests(unittest.TestCase):
         texts = render(deck(dots, points)).texts()
         self.assertEqual([t for t in texts if t.endswith("pp")], ["1.5 pp", "3.0 pp"])
 
+    def test_shared_decimals(self) -> None:
+        """The values of one column have the same decimals: as many as one of them asks for, or needs."""
+        cases: list[tuple[str, list[tuple[float, dict[str, float]]], list[str]]] = [
+            (
+                "%",
+                [(0.0004, {"decimals": 2}), (0.012, {"decimals": 1}), (0.025, {"decimals": 1})],
+                ["0.04%", "1.20%", "2.50%"],
+            ),
+            ("x", [(1.92, {"decimals": 2}), (3, {})], ["1.92x", "3.00x"]),
+            ("x", [(1.2, {"decimals": 1}), (0.864, {})], ["1.200x", "0.864x"]),
+            ("%", [(0.1, {"decimals": 0}), (0.3, {"decimals": 1}), (0.0004, {})], ["10.00%", "30.00%", "0.04%"]),
+            ("%", [(0.42, {}), (0.425, {})], ["42.0%", "42.5%"]),
+            ("x", [(3, {}), (4, {"value_high": 5.5})], ["3.0x", "4.0\u20135.5x"]),
+        ]
+        for unit, values, labels in cases:
+            with self.subTest(labels):
+                points = [point(f"p{i}", value, unit, **fields) for i, (value, fields) in enumerate(values)]
+                rows = [{"label": f"Area {i}", "cells": [{"point": ref(f"p{i}")}]} for i in range(len(values))]
+                table = {"kind": "bartable", "columns": [{"header": "Share"}], "rows": rows}
+                self.assertEqual([t for t in render(deck(table, points)).texts() if t in labels], labels)
+
     def test_unknown_step_of_a_waterfall(self) -> None:
         points = [point("a", 2.5, "$B"), point("b", 1, "$B"), point("d", 4.5, "$B")]
         steps = render(deck(chart("waterfall", {"Sales": ["a", "b", None, "d"]}), points, status="drafted"))
