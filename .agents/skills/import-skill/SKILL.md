@@ -78,6 +78,20 @@ if there is one). Match them against the description by directory name and by
 the `name` and `description` frontmatter. If no file matches, say so and stop.
 If several match, list them and ask the user to pick.
 
+### Reference-only imports
+
+If the upstream repository has no `SKILL.md` for the skill, do not stop.
+The skill text is written in this repository, and only reference files
+are copied from upstream. Confirm this with the user in step 5, and
+record it in `UPSTREAM.md` with `- Source kind: \`reference-only\`` and
+no `Source path:` line. Add a `## References` section with one line for
+each copied file, in this form:
+`- \`references/<local path>\` from \`<upstream path>\``.
+`check_refs.py` checks each upstream path and its content at the
+recorded commit. `/check-upstream` compares each listed file, not a
+`<dir>`. Do not edit a reference-only file to fix a reference in it;
+record such a reference in `## Missing references` instead.
+
 ## 3. Inspect the skill
 
 1. The upstream skill directory `<dir>` is the directory that holds the
@@ -297,7 +311,12 @@ references. Then do step 6 for each skill.
    - `<reference>` in `<file>` (<number of lines>): <why the text stays>.
    ```
 
-   Leave out the last section when the text of the copy has no such reference.
+   A reference-only import uses `- Source kind: \`reference-only\`` in place
+   of the `Source path:` line, and adds a `## References` section after
+   `## Changes`, with one line per copied file:
+   `- \`references/<local path>\` from \`<upstream path>\``.
+
+    Leave out the last section when the text of the copy has no such reference.
    `check_refs.py` reads this section. Add an item only for a reference that the
    script reports for the new copy (item 9), with the text, the file, and the
    number that it prints. One item can list several files:
