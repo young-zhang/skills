@@ -2985,11 +2985,12 @@ def cost_curve(c, spec, slide, body, box):
             c.text(lx + 0.22, y + 0.02, gw, 0.24, g, size=S["small"], color=t["text"])
     ys = lambda v: py + ph * (hi - v) / (hi - lo)
     xs = lambda u: px + pw * u / total if total else px
+    def tick(v, key):  # a percentage is stored as a fraction
+        pct = any((spec.dpoint(it[key]) or {}).get("unit") == "%" for it in items)
+        return f"{v * 100:,.12g}%" if pct else f"{v:,.12g}"
     step = _nice_step(hi - lo)
-    v = math.ceil(lo / step) * step
-    while v <= hi + 1e-9:
-        c.text(x, ys(v) - 0.11, 0.52, 0.22, f"{v:g}", size=S["small"], color=t["muted"], align="r")
-        v += step
+    for i in range(math.ceil(lo / step), math.floor(hi / step) + 1):  # a sum of steps can miss zero: -1.4e-17
+        c.text(x, ys(i * step) - 0.11, 0.52, 0.22, tick(i * step, "height"), size=S["small"], color=t["muted"], align="r")
     c.line(px, py, px, py + ph, color=t["rule"])
     acc = 0.0
     spans = {}
@@ -3046,7 +3047,7 @@ def cost_curve(c, spec, slide, body, box):
     u = 0.0
     ty_ = py + ph + lab_h + 0.02
     while u <= total + 1e-9:
-        c.text(xs(u) - 0.4, ty_, 0.8, 0.2, f"{u:g}", size=S["small"], color=t["muted"], align="c")
+        c.text(xs(u) - 0.4, ty_, 0.8, 0.2, tick(u, "width"), size=S["small"], color=t["muted"], align="c")
         u += step
     c.text(x + w - 4.2, ty_ + 0.2, 4.2, 0.42, _metric_runs(body["x_label"], t, S["label"]), size=S["label"], align="r")
 
@@ -3437,7 +3438,7 @@ def map_body(c, spec, slide, body, box):
             br = [lo_ + step * (i + 1) for i in range(4)]
         br = br or [0]
         cols = _class_colors(t, len(br) + 1)
-        unit = next(((spec.dpoint(r.get("point")) or {}).get("unit") for r in body.get("regions", []) if r.get("point")), "")
+        unit = next(((spec.dpoint(r.get("point")) or {}).get("unit") for r in body.get("regions", []) if spec.dpoint(r.get("point"))), "")
         f_ = lambda v: fmt(v, unit, None)
         for code, v in vals.items():
             if v is not None:
@@ -3465,7 +3466,7 @@ def map_body(c, spec, slide, body, box):
     if style == "bubble" and vals:
         vmax = max(v for v in vals.values() if v is not None) or 1
         rmax = min(0.5, 0.065 * mw)
-        unit = next(((spec.dpoint(r.get("point")) or {}).get("unit") for r in body.get("regions", []) if r.get("point")), "")
+        unit = next(((spec.dpoint(r.get("point")) or {}).get("unit") for r in body.get("regions", []) if spec.dpoint(r.get("point"))), "")
         labs_ = []
         for code, v in sorted(vals.items(), key=lambda kv: -(kv[1] or 0)):
             if v is None or code not in regs:
