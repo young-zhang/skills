@@ -78,8 +78,8 @@ def drawable(ch, s, sid):
     """Refuse what a chart type cannot show: the renderer leaves it out, or draws a number that is not in the data."""
     ct, many, bench = ch.get("chart_type"), len(ch["series"]) > 1, ch.get("benchmark")
     used, limit = ([dps.get(p.get("data_ref")) for p in points(o)] for o in (ch["series"], bench))
-    if ct in ("line", "stacked_area") and not all(used) and any(used + limit):
-        out("D5", "fail", f"a {ct} chart has no mark for a value that is not known, so it would show a height that is not in the data; "
+    if ct in ("line", "stacked_area", "cost_curve") and not all(used) and any(used + limit):
+        out("D5", "fail", f"a {ct} chart has no mark for a value that is not known, so it would draw a value that is not in the data; "
             "use columns or a table until every value is known", sid)
     ranges = [d["id"] for d in used + limit if d and d.get("value_high") is not None]
     if ranges:
@@ -553,6 +553,10 @@ for s in spec["slides"]:
             if extra:
                 out("A-02", "fail", f"panel '{pn.get('header', '')[:40]}' highlights {sorted(extra)}, which lead_message.highlights does not name; "
                     "highlight only what the title concludes about, or nothing", sid)
+    if (body or {}).get("kind") == "cost_curve":
+        drawable({"chart_type": "cost_curve", "series": [body["items"], body.get("tail")], "benchmark": body.get("price_line")}, s, sid)
+    elif (body or {}).get("style") == "choropleth":  # the map has a color for a region with no value
+        drawable({"chart_type": "map", "series": body.get("regions", [])}, s, sid)
     for ch_ in ([body] if body and body.get("kind") == "chart" else [pn.get("body") or {} for pn in (body or {}).get("panels", [])]):
         if ch_.get("kind") == "chart":
             hl_ = [i_ for i_, cn_ in enumerate(ch_["categories"]) if cn_ in (ch_.get("highlight") or [])]

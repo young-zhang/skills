@@ -67,10 +67,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   does not write the names at the right. The `?` of an unknown part is gray in
   each layer.
 - `scripts/check.py`, `drawable`: a chart fails when its type cannot show its
-  data. This covers a line or a stacked area with a value that is not known, a
-  range, a value below zero in a stacked area or in columns with `growth`, and a
-  benchmark beside a `gap` or on a chart that cannot show it. A benchmark line
-  whose value is not known gives a warning.
+  data. This covers a line, a stacked area, or a cost curve with a value that is
+  not known, a range (also in a cost curve and on a shaded map), a value below
+  zero in a stacked area or in columns with `growth`, and a benchmark beside a
+  `gap` or on a chart that cannot show it. A benchmark line whose value is not
+  known gives a warning.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows
   the number, such as a sample size in a caption. It also has a row for each
