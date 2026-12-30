@@ -884,7 +884,7 @@ for s in content:
     b = s.get("body") or {}
     if b.get("kind") == "levers" and any(it.get("point") for it in b["items"]):
         if not b.get("headers"): out("B-10", "fail", "lever numbers without column headers (body.headers)", s["id"])
-        units = {(dps.get(it["point"].get("data_ref")) or {}).get("unit") for it in b["items"] if it.get("point")}
+        units = {d.get("unit") for d in (dps.get((it.get("point") or {}).get("data_ref")) for it in b["items"]) if d}  # an unknown value has no unit
         if len(units) > 1 and any(it.get("point") and not it.get("metric") for it in b["items"]):
             out("B-10", "fail", "lever numbers in different units without 'metric' (what each number measures)", s["id"])
 # bar-table: one cell per column; bar cells hold a point, text cells hold text
