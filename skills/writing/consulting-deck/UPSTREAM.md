@@ -168,7 +168,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   5% and a value on the wrong side ("more than 40%" for 39.6%) are reported as
   warnings. Number words, ratios such as "1 in 5", and ranges such as "4-5
   years" are not compared. A scale word can start with a capital letter
-  ("Million").
+  ("Million"). A title number that no value on the slide has can stand in a
+  bullet of the sidebar, as `SKILL.md` says. Upstream accepts it only in
+  `basis_line`.
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next

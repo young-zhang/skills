@@ -508,6 +508,26 @@ class TitleTests(CheckTest):
                 spec = deck(body, [point("range", -0.08, "%", value_high=0)], lead_message=title)
                 self.assert_reports(spec, *texts)
 
+    def test_declared_number_in_a_text(self) -> None:
+        """A title number that no value on the slide has can stand in a bullet of the sidebar or in the basis line."""
+        missing = "[FAIL] A-01 slide 1 title number '3.4x' (ratio) is not shown in the body"
+        cases: list[tuple[dict[str, Any], list[str]]] = [
+            ({"layout": self.sidebar("Area 1 leads", "**A large gap:** 3.4x the sales of Area 2")}, []),
+            ({"layout": self.sidebar("Area 1 leads", "**A large gap:** 13.4x the sales of Area 2")}, [missing]),
+            ({"basis_line": "$383M / $113M = 3.4x"}, []),
+            ({"so_what": "Area 1 has 3.4x the sales of Area 2"}, [missing]),
+        ]
+        for fields, texts in cases:
+            with self.subTest(fields):
+                spec = chart_deck("column", [[383, 113]])
+                spec["data_points"].append(derived("ratio", 3.389, "x", "p00 / p01"))
+                title = {"text": "Area 1 has 3.4x the sales", "numbers": [{"text": "3.4x", "data_ref": "ratio"}]}
+                spec["slides"][0].update(lead_message=title, **fields)
+                self.assert_reports(spec, *texts, rule="A-01")
+
+    def sidebar(self, *bullets: str) -> dict[str, Any]:
+        return {"variant": "takeaway_sidebar", "sidebar": {"kind": "bullets", "bullets": list(bullets)}}
+
 
 class TextTests(unittest.TestCase):
     """A number in a text needs a data point."""
