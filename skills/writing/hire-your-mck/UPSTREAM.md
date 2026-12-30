@@ -37,8 +37,7 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `SKILL.md`, step 4: added a comparison of the numbers by hand, and a second
   run of `check.py` after `verify.py`. `scripts/check.py` does not compare the
   numbers in titles, in the executive summary, and on backup slides with the
-  data points. It can accept an excerpt with the wrong scale or sign, and a
-  calculated percentage that is off by one percentage point.
+  data points. It can accept an excerpt with the wrong scale or sign.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
@@ -80,7 +79,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   that looks like a cell, such as `C5`, does not change the cell of another id.
 - `scripts/check.py`, `calc`: an id in `calc` that `derived_from` does not list
   is a failure. The Excel formula then had the id in place of a cell. The check
-  finds the ids in the text of `calc` in the same way as the workbook.
+  finds the ids in the text of `calc` in the same way as the workbook. The value
+  can differ from the result by half a unit of its last stored digit, up to
+  0.011, or by 1%, and a percentage by at most half a percentage point. Upstream
+  accepts a difference of 0.011 in every unit, so a result of 1% can be stored
+  as 2%.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.

@@ -756,6 +756,13 @@ for s in content:
             if round(v, 1) not in _vals and round(v) not in _vals and raw not in seen:
                 seen.add(raw)
                 out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", s["id"])
+def _tol(x):
+    """Half a unit of the last shown digit of x, so 1.2 matches 1.23 and 40 matches 40.4."""
+    s = f"{abs(x):.6f}".rstrip("0").rstrip(".")
+    dec = len(s.split(".")[1]) if "." in s else 0
+    return 0.5 * 10 ** -dec + 1e-9
+
+
 # B-08: estimates show how they were built. calc must recompute the value; estimates need assumptions
 import ast, operator
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
@@ -783,7 +790,10 @@ for d in dps.values():
             unlisted = sorted(set(read) - set(d.get("derived_from", [])))
             if unlisted:  # the workbook finds the inputs of the formula, and their grades, in derived_from
                 out("B-08", "fail", f"{d['id']}: calc reads {', '.join(unlisted)}, which derived_from does not list; add it there")
-            if abs(got - d["value"]) > max(0.011, abs(d["value"]) * 0.01):
+            room = max(min(0.011, _tol(d["value"])), abs(d["value"]) * 0.01)  # the rounding of the stored value, or 1%
+            if d.get("unit") == "%":
+                room = min(room, _tol(0.01))  # half a percentage point: 1% is not 2%
+            if abs(got - d["value"]) > room:
                 out("B-08", "fail", f"{d['id']}: calc '{d['calc']}' gives {got:.4g}, value is {d['value']}")
         except Exception as ex:
             out("B-08", "fail", f"{d['id']}: calc cannot be evaluated: {ex}")
@@ -1078,13 +1088,6 @@ def excerpt_numbers(text):
         sc = _SCALE_WORDS.get((m.group(3) or "").lower(), 1)
         out.append((raw, raw * sc))
     return out
-
-
-def _tol(x):
-    """Half a unit of the last shown digit of x, so 1.2 matches 1.23 and 40 matches 40.4."""
-    s = f"{abs(x):.6f}".rstrip("0").rstrip(".")
-    dec = len(s.split(".")[1]) if "." in s else 0
-    return 0.5 * 10 ** -dec + 1e-9
 
 
 def value_in_excerpt(value, unit, text):
