@@ -94,6 +94,8 @@ def drawable(ch, s, sid):
     if ct == "scatter" and any(d and d["value"] <= 0 for d in sizes):
         out("schema+", "fail", "the size of a bubble must be above zero, because PowerPoint leaves out any other bubble and its name; "
             "leave the sizes out, or use a table", sid)
+    if "total" in ch:
+        out("schema+", "fail", "a chart does not draw 'total'; add the total as a category, or put it in the sidebar", sid)
     if not bench:
         return
     if ct in ("stacked_100", "waterfall", "scatter", "stacked_area") or many and ct in ("bar", "survey_bar", "line"):

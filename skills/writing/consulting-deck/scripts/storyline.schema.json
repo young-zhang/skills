@@ -1125,7 +1125,7 @@
               "$ref": "#/$defs/point"
             }
           },
-          "description": "Placed last, styled differently (C3)."
+          "description": "Not drawn, so check.py refuses it. Add the total as a category, or put it in the sidebar."
         },
         "benchmark": {
           "type": "object",

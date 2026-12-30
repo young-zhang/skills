@@ -108,13 +108,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   chart that is unknown or below zero. Upstream gives the place of an unknown
   value to the other values, and draws a value below zero as a positive one. It
   covers a bubble in a scatter chart whose size is not above zero, because
-  PowerPoint leaves out such a bubble and the name of its point. Rule CC-01 (a
-  width above zero in a cost curve) covers the bars and the last block (`tail`),
-  on content and backup slides. Upstream checks only the bars on content slides,
-  and draws a negative width as a positive one. An unknown value on a bubble map
-  fails with this reason (rule MP-04). Upstream reports it as a second unit, or
-  reports nothing when no value is known. A benchmark line whose value is not
-  known gives a warning.
+  PowerPoint leaves out such a bubble and the name of its point. A chart with
+  the field `total` fails too. Upstream accepts the field and does not draw it,
+  so rule A-01 accepts a number in the title that the chart does not show. Rule
+  CC-01 (a width above zero in a cost curve) covers the bars and the last block
+  (`tail`), on content and backup slides. Upstream checks only the bars on
+  content slides, and draws a negative width as a positive one. An unknown value
+  on a bubble map fails with this reason (rule MP-04). Upstream reports it as a
+  second unit, or reports nothing when no value is known. A benchmark line whose
+  value is not known gives a warning.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows
   the number, such as a sample size in a caption. It also has a row for each
@@ -185,7 +187,7 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   column, and the value of each row that has 70% of the words of all labels.
 - `references/archetypes.md` and `scripts/storyline.schema.json`: the text about
   a benchmark row in a bar table says that its bars are on the scale of the
-  column.
+  column. The schema says that a chart does not draw `total`.
 - The other text, the other scripts, the rest of the schema, the themes, the map
   data, and the examples are unchanged. The tests of the changed scripts are in
   `tests/consulting-deck/` of this repository.
