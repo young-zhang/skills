@@ -184,7 +184,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   steps. It leaves out the titles of ghost slides, ghost backup slides, and the
   storyline of a `deck_flow` deck, because these have no data yet. A number in
   another scale than its data point gives no warning, so "$96,000" and "$0.1M"
-  are the value 96 `$K`. Upstream compares only the digits.
+  are the value 96 `$K`. Upstream compares only the digits. A number from 1900
+  to 2099 is a year only when it has no comma, no currency sign, and no unit
+  directly after it, so "$1,950" and "2,050 stores" need a data point. Upstream
+  reads them as years, and it gives a warning for a year at the end of a
+  sentence ("in 2025.").
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and
