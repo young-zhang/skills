@@ -549,8 +549,9 @@ _UNIT = r"(?i:per\s?cent(?:age[\s-]points?)?|thousand|million|billion|trillion|b
 _TIMES = r"x\s(?!(?:19|20)\d\d(?!\d))\d"  # "3 x 3 grid", not "3 x 2025E EBITDA"
 _TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)(\s?(?:%|pp)|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
 _MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
-# not a count, although _TEXT_NUM reads no unit: "€3", "1 in 5", "3 p.p.", "3 times", "9 months"; "phase 2 in 2027" has a count
-_SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d(?:/|\s(?:in|of|out of)\s)\d{{1,3}}\b|"
+# not a count, although _TEXT_NUM reads no unit: "€3", "1 in 5", "4 of our 6", "3:1", "3 p.p.", "3 points", "3 times", "9 months"; "phase 2 in 2027" and "a 3-point plan" have a count
+_SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d\s(?:points?|pts?)\b|"
+                           r"\d(?:[/:]|\s[/:]\s|[\s-](?:in|of|out[\s-]of)[\s-](?:(?!and\b)[a-z]+\s){0,2}|[\s-]to[\s-](?=1\b))\d{1,3}\b|"
                            r"\d[\s-]?(?:p\.p\.|(?:bps|basis points?|fold|times|(?:second|minute|hour|day|week|month|quarter|year)s?)\b)", re.I)
 
 
@@ -574,12 +575,10 @@ for s in spec["slides"]:
     elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
     if lm["text"].rstrip().endswith("."): out("D8", "warn", "title ends with a period", sid)
     # A-01 numbers in title appear on slide
-    title = re.sub(r"\(\d+/\d+\)|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", lm["text"])  # "(1/2)" continuations
+    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", " ".join(lm["text"].split()))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
     title = _TEXT_NUM.sub(lambda m: "" if _is_small(m) and not _SMALL_AMOUNT.match(m.string, m.start(1)) else m[0], title)  # a count: "3 brands"
     nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", title)
     nums = [n for n in nums if not re.fullmatch(r"(19|20)\d\d(s)?", n.strip().rstrip(",.;:"))]  # years are not claims
-    quarters = set(re.findall(r"\b(?:Q|H|FY)(\d)\b", lm["text"]))  # "Q1 2028", "H2": period names, not claims
-    nums = [n for n in nums if n.strip().rstrip(",.;:") not in quarters]
     declared = lm.get("numbers", [])
     lines = [s.get("basis_line"), *(((s.get("layout") or {}).get("sidebar") or {}).get("bullets") or [])]  # plain texts, with no data_ref
     if nums and not declared:
