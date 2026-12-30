@@ -127,10 +127,6 @@ Order: `cover`, `exec_summary`, content and backup slides by section, `end_page`
 | `drafted` | body with some placeholders | finished slide, dashed "?" where data is missing, sticker |
 | `filled` | every point has a sourced data_ref | finished slide |
 
-On a `drafted` slide, do not draw a `line` chart when a value between its two
-ends is missing: the renderer puts the average of the known values there, with
-no "?". Use a table until the value is known.
-
 On a ghost slide the right third is the "Takeaway to prove / Data needed" panel, so the exhibit is narrower: use at most 3 text columns, short table headers, and put the exhibit you recommend in the **first** data requirement's `recommended_exhibit` (it is the "Exhibit:" line).
 
 ## Points: the only way a number gets onto a slide
@@ -246,7 +242,7 @@ Shows `next_steps` (action, owner, timing). Add `storyline.key_takeaways` only i
 
 ## Benchmarks
 
-`body.benchmark: {"label": "US grocery average", "point": {...}}` draws a dashed extra bar on `bar` charts with one series, and a dashed horizontal line on `column` and `stacked_column` charts and on `line` charts with one series. On a `line` chart with several series, give the benchmark as its own series. Avoid negative values on `column` charts with `growth`: the renderer can cut them.
+`body.benchmark: {"label": "US grocery average", "point": {...}}` draws a dashed extra bar on `bar` and `survey_bar` charts with one series, and a dashed horizontal line on `column` and `stacked_column` charts and on `line` charts with one series. On a `line` chart with several series, give the benchmark as its own series.
 
 ## Sidebar
 

@@ -21,14 +21,13 @@ import importlib
 import sys
 import unittest
 import xml.etree.ElementTree as ET
-from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import sample_deck
-from sample_deck import CHART, DRAWING, SLIDE, Rendered, chart, deck, point, ref, render
+from sample_deck import CHART, DRAWING, SLIDE, Rendered, Rows, chart, chart_deck, deck, point, ref, render
 
 sys.path.insert(0, str(sample_deck.SCRIPTS))
 pptx_render = importlib.import_module("renderer.pptx_render")
@@ -98,19 +97,8 @@ class LabelTests(unittest.TestCase):
         self.assertEqual([t for t in sum(ghost.labels(), []) if t], ["?", "?", "?"])
 
 
-Rows = Sequence[Sequence[Optional[float]]]  # for each series, the value in each category
-
-
 def draw(kind: str, rows: Rows, limit: float | None = None, **fields: Any) -> Rendered:
-    """A chart with one series for each row of values, and with a benchmark when ``limit`` is given."""
-    points, series = [], {}
-    for i, row in enumerate(rows):
-        series[f"Layer {i + 1}"] = [None if value is None else f"p{i}{j}" for j, value in enumerate(row)]
-        points += [point(f"p{i}{j}", value) for j, value in enumerate(row) if value is not None]
-    if limit is not None:
-        points.append(point("limit", limit))
-        fields["benchmark"] = {"label": "Limit", "point": ref("limit")}
-    return render(deck(chart(kind, series, **fields), points))
+    return render(chart_deck(kind, rows, limit, **fields))
 
 
 def number(node: ET.Element, path: str, name: str = "val") -> float:

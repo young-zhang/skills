@@ -6,15 +6,18 @@ The company, the numbers, and the sources are invented.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import re
 import runpy
 import tempfile
+import warnings
 import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Optional
 from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "skills" / "writing" / "hire-your-mck" / "scripts"
@@ -22,11 +25,19 @@ CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 DRAWING = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 SLIDE = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
+Rows = Sequence[Sequence[Optional[float]]]  # for each series, the value in each category
+
 
 def point(name: str, value: float | None, unit: str = "$M", **fields: Any) -> dict[str, Any]:
     """A data point that comes from the export of the user."""
     source = {"source_id": "s1", "locator": "Table 1"}
     return {"id": name, "slide_id": "1", "label": f"Sales {name}", "value": value, "unit": unit, **source, **fields}
+
+
+def derived(name: str, value: float, unit: str, calc: str, **fields: Any) -> dict[str, Any]:
+    """A data point that ``calc`` calculates from other data points."""
+    own: dict[str, Any] = {"source_id": "s2", "derived_from": sorted(set(re.findall(r"[a-z]\w*", calc)))}
+    return point(name, value, unit, **{**own, "formula": calc, "calc": calc, **fields})
 
 
 def ref(name: str | None) -> dict[str, Any]:
@@ -73,15 +84,46 @@ def deck(body: dict[str, Any], points: list[dict[str, Any]], **slide: Any) -> di
     }
 
 
+def chart_deck(kind: str, rows: Rows, limit: float | None = None, **fields: Any) -> dict[str, Any]:
+    """A spec with one chart. None in ``rows`` is a value that is not known. ``limit`` is the value of a benchmark.
+
+    The data points are p00, p01, and so on: the number of the series, then the number of the category.
+    """
+    points, series = [], {}
+    for i, row in enumerate(rows):
+        series[f"Layer {i + 1}"] = [None if value is None else f"p{i}{j}" for j, value in enumerate(row)]
+        points += [point(f"p{i}{j}", value) for j, value in enumerate(row) if value is not None]
+    if limit is not None:
+        points.append(point("limit", limit))
+        fields["benchmark"] = {"label": "Limit", "point": ref("limit")}
+    body = chart(kind, series, **fields)
+    if '"placeholder"' in json.dumps(body):
+        return deck(body, points, status="drafted", sticker="ILLUSTRATIVE \u2014 DATA NEEDED")
+    return deck(body, points)
+
+
 def run(script: str, spec: dict[str, Any], folder: str, *options: str) -> str:
-    """Run a script on the spec and give what it prints. The spec is ``deck.json`` in the folder."""
+    """Run a script on the spec and give what it prints. The spec is ``deck.json`` in the folder.
+
+    The scripts open text files with no encoding, because the skill runs them with ``python -X utf8``. The ``open``
+    that a script gets here reads and writes UTF-8 in the same way.
+    """
     path = Path(folder, "deck.json")
     path.write_text(json.dumps(spec), encoding="ascii")
     printed = io.StringIO()
     arguments = mock.patch("sys.argv", [script, str(path), *options])
-    with arguments, contextlib.redirect_stdout(printed), contextlib.suppress(SystemExit):
-        runpy.run_path(str(SCRIPTS / script), run_name="__main__")
+    utf8 = {"open": functools.partial(open, encoding="utf-8")}
+    with arguments, contextlib.redirect_stdout(printed), contextlib.suppress(SystemExit), warnings.catch_warnings():
+        warnings.simplefilter("ignore", ResourceWarning)  # the scripts do not close each file that they read
+        runpy.run_path(str(SCRIPTS / script), init_globals=utf8, run_name="__main__")
     return printed.getvalue()
+
+
+def check(spec: dict[str, Any]) -> list[str]:
+    """What check.py reports, without the warnings that a slide has little text (A-12)."""
+    with tempfile.TemporaryDirectory() as folder:
+        lines = run("check.py", spec, folder).splitlines()
+    return [line for line in lines if line.startswith(("[FAIL]", "[WARN]")) and " A-12 " not in line]
 
 
 class Rendered(NamedTuple):
