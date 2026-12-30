@@ -102,6 +102,20 @@ class LabelTests(unittest.TestCase):
                 body = chart("bar", {"Index": ["a", "b"]}, benchmark={"label": "Limit", "point": ref("limit")})
                 self.assertEqual(render(deck(body, points)).labels(), [labels])
 
+    def test_decimals_of_a_benchmark_line(self) -> None:
+        """The label of the line has the decimals that its data point asks for, unless the chart has a format."""
+        cases: list[tuple[dict[str, float], str | None, str]] = [
+            ({}, None, "8.2"),
+            ({"decimals": 2}, None, "8.24"),
+            ({"decimals": 2}, "0.0", "8.2"),
+        ]
+        for fields, number_format, shown in cases:
+            with self.subTest(shown, number_format=number_format):
+                points = [point("a", 10, "index"), point("b", 12, "index"), point("limit", 8.24, "index", **fields)]
+                body = chart("column", {"Index": ["a", "b"]}, benchmark={"label": "Limit", "point": ref("limit")})
+                body.update({"value_format": number_format} if number_format else {})
+                self.assertIn(f"Limit  {shown}", render(deck(body, points)).texts())
+
     def test_whole_numbers_of_other_charts(self) -> None:
         for kind in ("waterfall", "stacked_area"):
             with self.subTest(kind):

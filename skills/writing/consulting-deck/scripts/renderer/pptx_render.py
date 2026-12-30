@@ -4291,7 +4291,7 @@ def _bench_line(c, spec, ch, bench, box, reach, unit, value_format, cats=()):
     c.line(x + w * lx, yy, x + w * (lx + lw), yy, color=t["gray_dark"], weight=1.25, dash=True)
     bx, align = x + w * lx, "l"
     if cats:  # columns: at the end of the line where no bar or value stands in the label's way
-        txt = bench["label"] + "  " + fmt(bv, (spec.dpoint(bench["point"]) or {}).get("unit"), value_format)
+        txt = bench["label"] + "  " + dp_fmt(spec, bench["point"], value_format)
         tw, step_ = measure.width_pt(txt, t["font_body"], S["label"], True) / 72 + 0.1, w * lw / len(reach)
         def hits(a, b):  # columns between a and b that pass the line, to the side where its label stands
             n_ = 0
@@ -4308,7 +4308,7 @@ def _bench_line(c, spec, ch, bench, box, reach, unit, value_format, cats=()):
                                 "shorten it, or sort the bars so the low ones stand at one end; if no end has room, use chart_type 'bar' "
                                 "with one series, where the benchmark is a bar of its own, or state it in the text")
     c.text(bx, yy + 0.04 if bv < 0 else yy - 0.3, 3.4, 0.26,  # on the side away from zero, where only a longer column stands
-           [[(bench["label"] + "  ", {"color": t["gray_dark"]}), (fmt(bv, (spec.dpoint(bench["point"]) or {}).get("unit"), value_format), {"bold": True, "color": t["gray_dark"]})]],
+           [[(bench["label"] + "  ", {"color": t["gray_dark"]}), (dp_fmt(spec, bench["point"], value_format), {"bold": True, "color": t["gray_dark"]})]],
            size=S["label"], align=align)
     return lh
 
