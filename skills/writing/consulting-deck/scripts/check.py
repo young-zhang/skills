@@ -750,19 +750,40 @@ for s in content:
         labels = [str(x) for x in collect_labels(s["body"])]
         if co["target"] not in labels:
             out("A-12", "fail", f"callout target '{co['target']}' matches no element on the slide", s["id"])
+_SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
+                "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
+_UNIT_SCALE = {"$k": 1e3, "$K": 1e3, "$M": 1e6, "$B": 1e9, "$bn": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
+               "$": 1, "x": 1, "%": 0.01, "pp": 0.01}  # of the number on the slide: 42, not 0.42, for 42%
+_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
+
+
+def excerpt_numbers(text):
+    """(figure, scale) for every figure in the text: (1.2, 1e9) for "1.2 billion", (42, 0.01) for "42%", and (42, 1) for "42"."""
+    out = []
+    for m in _NUM.finditer(text or ""):
+        raw = float(m.group(1).replace(",", "") + (m.group(2) or ""))
+        out.append((raw, _SCALE_WORDS.get(m.group(3).lower(), 0.01) if m.group(3) else 1))  # the words for percent are not in the table
+    return out
 # D5: numbers written into text (bullets, captions, so_what, unit lines...) need a data point too
-def _shown_values():
+def _shown_values(points):
     vals = set()
-    for d in dps.values():
+    for d in points:
         for v in (d.get("value"), d.get("value_high")):
             if isinstance(v, (int, float)):
                 for x in (v, v * 100 if d.get("unit") == "%" else v, abs(v), abs(v) * 100 if d.get("unit") == "%" else abs(v)):
-                    vals.add(round(x, 1)); vals.add(round(x)); vals.add(round(x, 2))
+                    vals.add(x); vals.add(round(x, 1)); vals.add(round(x)); vals.add(round(x, 2))
                     for n_ in (0, 1, 2):  # and half up, as the slide shows it: 2.5 reads 3
                         vals.add(math.floor(float(f"{x * 10 ** n_:.12g}") + 0.5) / 10 ** n_)
     return vals
-_vals = _shown_values()
-_NUM = re.compile(r"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)\s?(%|x|pp|M|B|K)?")
+_vals = _shown_values(dps.values())
+def _in_other_scale(m):
+    """A data point has this number of a text in another scale: 96 $K for $96,000 and $0.1M, and 96,000 $ for $96K."""
+    raw, by = excerpt_numbers(m.string[m.start(1):])[0]
+    dollars = m.string[:m.start(1)].rstrip().endswith("$")
+    room = 0.5 * by / 10 ** len(m[1].partition(".")[2])  # half a unit of the last digit in the text
+    return by >= 1 and any(abs(v * max(1, _UNIT_SCALE.get(d.get("unit"), 1)) - raw * by) <= room for d in dps.values()
+                           if (d.get("unit") or "").startswith("$") == dollars for v in _shown_values([d]))
+_TEXT_NUM = re.compile(r"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)\s?(%|x|pp|M|B|K)?")
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
              "footer", "support", "situation", "approach", "sub", "label"}
 def _texts(o, key=None):
@@ -798,7 +819,7 @@ for place, texts in _written():
     for txt in texts:
         txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", txt)  # year ranges like 2021–25
         txt = re.sub(r"\d[\d,]*\s?[–-]\s?\d[\d,]*|\d[\d,]*\s+or more|\b\d[\d,]*\+", "", txt)  # class labels like "20–49", "250 or more"
-        for m in _NUM.finditer(txt):
+        for m in _TEXT_NUM.finditer(txt):
             raw = m.group(1).replace(",", "")
             if not raw or re.fullmatch(r"(19|20)\d\d", raw) or (not m.group(2) and float(raw) < 10 and "." not in raw):
                 continue  # years and small counting words ("3 levers") are fine
@@ -806,7 +827,7 @@ for place, texts in _written():
                 v = float(raw)
             except ValueError:
                 continue
-            if round(v, 1) not in _vals and round(v) not in _vals and raw not in seen:
+            if round(v, 1) not in _vals and round(v) not in _vals and raw not in seen and not _in_other_scale(m):
                 seen.add(raw)
                 out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
 def _tol(x):
@@ -1135,22 +1156,6 @@ for kt in spec["storyline"].get("key_takeaways", []):
 if any(s["role"] == "end_page" for s in spec["slides"]) and not spec["storyline"].get("next_steps"):
     out("A-12", "warn", "end page has no storyline.next_steps; the right half will be empty")
 # ---- V-01: the value appears in its excerpt -------------------------------------------------
-_SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
-                "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
-_UNIT_SCALE = {"$k": 1e3, "$K": 1e3, "$M": 1e6, "$B": 1e9, "$bn": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
-               "$": 1, "x": 1, "%": 0.01, "pp": 0.01}  # of the number on the slide: 42, not 0.42, for 42%
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
-
-
-def excerpt_numbers(text):
-    """(figure, scale) for every figure in the text: (1.2, 1e9) for "1.2 billion", (42, 0.01) for "42%", and (42, 1) for "42"."""
-    out = []
-    for m in _NUM.finditer(text or ""):
-        raw = float(m.group(1).replace(",", "") + (m.group(2) or ""))
-        out.append((raw, _SCALE_WORDS.get(m.group(3).lower(), 0.01) if m.group(3) else 1))  # the words for percent are not in the table
-    return out
-
-
 def value_in_excerpt(value, unit, text):
     """True / False, or None when the text has no figure to compare."""
     if value == 0 and re.search(r"\b(no|none|zero|nil|not any)\b", text or "", re.I):
