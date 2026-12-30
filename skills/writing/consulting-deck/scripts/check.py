@@ -1286,7 +1286,8 @@ for d in dps.values():
         inp = next((i for i in spec.get("inputs", []) if i.get("id") == src.get("input_id")), {})
         if inp.get("kind") == "qa_answer":
             continue  # a value the user picked at a checkpoint is its own source
-        text = inp.get("content") if isinstance(inp.get("content"), str) else None
+        # the content of a file is its path, not a text with the values
+        text = inp.get("content") if isinstance(inp.get("content"), str) and inp.get("kind") != "file" else None
         if not text and not d.get("locator"):
             no_trace.setdefault(src.get("id"), []).append(d["id"]); continue
     if not text:
