@@ -70,13 +70,17 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   columns if there is room. A `stacked_column` chart with `forecast_from` has a
   legend when it has a benchmark or a negative value, because the renderer then
   does not write the names at the right. The `?` of an unknown part is gray in
-  each layer. The bars of one column of a bar table have one scale, and a column
-  with too little room for its bars gives a warning. Upstream makes a bar
-  shorter when its own label is wider. The scale also holds the benchmark row.
-  Upstream leaves this row out and cuts its bar at the longest other bar, so a
-  total of $180M looks equal to $100M. The lowest class of a shaded map is
-  darker than a region with no data. With three or more classes, upstream gives
-  both almost the same gray.
+  each layer. The lowest class of a shaded map is darker than a region with no
+  data. With three or more classes, upstream gives both almost the same gray.
+- `scripts/renderer/pptx_render.py`, bars in a bar table, in a list of levers,
+  and in the value rows of a sidebar: the bar of a negative value goes to the
+  left of a zero line. Upstream draws the same bar for -$5M and $5M. The bars of
+  one column of a bar table have one scale, and a column with too little room
+  for its bars gives a warning. Upstream makes a bar shorter when its own label
+  is wider. The scale also holds the benchmark row. Upstream leaves this row out
+  and cuts its bar at the longest other bar, so a total of $180M looks equal to
+  $100M. The bar of a lever with a `metric` is above that text. Upstream draws a
+  long bar behind it.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
