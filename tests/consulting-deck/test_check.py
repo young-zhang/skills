@@ -656,6 +656,17 @@ class TextTests(unittest.TestCase):
         found = ", ".join(self.reported(deck(body, [point("a", 96, "$K")])))
         self.assertEqual(found, f"{words}, 4.6 T, 4.7 T, 5.5 MM, 6.5 k, 7.5 k, 8.5 x, 8.6 x, 9.5, 1500, 9.6, 20000")
 
+    def test_count_of_things_worth_an_amount(self) -> None:
+        """The 2 in "2 billion-dollar brands" is a count of brands, but "a 5 billion-dollar sales plan" has an amount."""
+        counts = "2 billion-dollar brands; the 3 Trillion-Dollar Companies; an extra 4 million-dollar deals"
+        amounts = ["a 5 billion-dollar sales plan", "An 8 million-dollar news site", "the 5 billion-dollar business"]
+        amounts += ["its 5 million-dollar surplus", "the 5 billion-dollar crisis", "the 5 billion-dollar visit"]
+        amounts += [f"{money}5 billion-dollar deals" for money in ("$", "US$ ", "\xa3-", "$\u2212")]
+        for amount in [*amounts, "5-billion-dollar jets", "12 billion-dollar jets"]:
+            with self.subTest(amount):
+                body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amount}"}]}
+                self.assertEqual(len(self.reported(deck(body, [point("a", 96, "$K")]))), 1)
+
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
 

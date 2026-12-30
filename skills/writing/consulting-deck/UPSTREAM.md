@@ -210,8 +210,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   part of a word. Upstream reads "3 Midwest stores" as 3 million and gives a
   warning. The unit can also be a word, so "$3 million", "$3bn", and "3 percent"
   need a data point. Upstream reads a number below 10 with such a word as a
-  count and gives no warning. The x in "3 x 3 grid" is not a unit. Several
-  spaces in a row count as one.
+  count and gives no warning. The x in "3 x 3 grid" is not a unit. The 3 in "3
+  billion-dollar brands" is a count. Several spaces in a row count as one.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and

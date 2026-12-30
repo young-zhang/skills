@@ -839,6 +839,9 @@ for place, texts in _written():
             raw = m.group(1).replace(",", "")
             if not raw or _YEAR.match(txt, m.start(1)) or (not m.group(2) and float(raw) < 10 and "." not in raw):
                 continue  # years and small counting words ("3 levers") are fine
+            if (re.match(r"\d (million|billion|trillion)-dollar \w+(?<![isu])s\b", txt[m.start(1):], re.I)
+                    and not re.search(rf"({_MONEY}|\ban?)[\s\u2212-]*$", txt[:m.start(1)], re.I)):
+                continue  # "3 billion-dollar brands" are 3 brands, but "a 3 billion-dollar sales plan" has an amount
             try:
                 v = float(raw)
             except ValueError:
