@@ -200,5 +200,44 @@ class AxisTests(unittest.TestCase):
         self.assertNotIn("FFFFFF", colors[:2])
 
 
+def column(sheet: Any, letter: str, first: int) -> list[Any]:
+    """The values of a column of a sheet, from the row ``first`` to the first empty cell."""
+    values = [cell.value for cell in sheet[letter]][first - 1 :]
+    return values[: values.index(None)] if None in values else values
+
+
+class WorkbookTests(unittest.TestCase):
+    """The workbook gives the source of each data point, and counts the values that are not known."""
+
+    def test_each_data_point_has_a_row(self) -> None:
+        spec = chart_deck("column", [[5, 6]])
+        terms = [{"point": ref(name), "caption": "sales"} for name in ("p00", "p01", "total")]
+        spec["slides"][0]["basis"] = {"terms": terms}
+        spec["slides"].append({"id": "es", "role": "exec_summary", "status": "filled"})
+        spec["data_points"] += [point("sample", 1200, "firms"), point("total", 11, slide_id="es")]
+        book = render(spec).book
+        self.assertEqual(
+            column(book["p1 (slide 1)"], "A", 5), ["Sales p00", "Sales p01", "Sales total", "Sales sample"]
+        )
+        self.assertEqual(column(book["p2 (slide es)"], "A", 5), ["Sales total"])
+        self.assertEqual(column(book["Index"], "B", 2), ["Sales rise in every area", "Exec summary"])
+        self.assertEqual(column(book["Index"], "D", 2), [4, 1])
+
+    def test_unknown_values_are_counted_once(self) -> None:
+        need = {"id": "r1", "description": "Sales of each area", "status": "needed"}
+        cases: list[tuple[Rows, dict[str, Any], int]] = [
+            ([[5, None]], {"data_requirements": [need]}, 1),
+            ([[None, None]], {"data_requirements": [need]}, 2),
+            ([[5, None]], {"data_requirements": [need, {**need, "id": "r2"}]}, 2),
+            ([[5, None]], {"basis": {"terms": [{"point": ref(None), "caption": "sales"}]}}, 2),
+            ([[5, 6]], {}, 0),
+        ]
+        for rows, fields, count in cases:
+            with self.subTest(f"{rows} {fields}"):
+                spec = chart_deck("column", rows)
+                spec["slides"][0].update(fields)
+                self.assertEqual(render(spec).book["Index"]["E2"].value, count)
+
+
 if __name__ == "__main__":
     unittest.main()

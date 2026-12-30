@@ -127,11 +127,12 @@ def check(spec: dict[str, Any]) -> list[str]:
 
 
 class Rendered(NamedTuple):
-    """What the tests read from the files of render.py: the first slide, and the charts of the deck."""
+    """What the tests read from the files of render.py: the first slide, the charts of the deck, and the workbook."""
 
     printed: str
     slide: ET.Element
     charts: list[ET.Element]
+    book: Any
 
     def texts(self) -> list[str]:
         """The text of each shape on the slide."""
@@ -145,12 +146,15 @@ class Rendered(NamedTuple):
 
 
 def render(spec: dict[str, Any]) -> Rendered:
+    import openpyxl  # here, because the tests of the other scripts run without this package
+
     with tempfile.TemporaryDirectory() as folder:
         printed = run("render.py", spec, folder, "--out", folder)
+        book = openpyxl.load_workbook(Path(folder, "deck-sources.xlsx"))
         with zipfile.ZipFile(Path(folder, "deck.pptx")) as pptx:
             names = sorted(n for n in pptx.namelist() if re.fullmatch(r"ppt/charts/chart\w*\.xml", n))
             charts = [ET.fromstring(pptx.read(name)) for name in names]
-            return Rendered(printed, ET.fromstring(pptx.read("ppt/slides/slide1.xml")), charts)
+            return Rendered(printed, ET.fromstring(pptx.read("ppt/slides/slide1.xml")), charts, book)
 
 
 def _text(node: ET.Element) -> str:

@@ -40,8 +40,7 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   data points. It can accept an excerpt with the wrong scale or sign, and a
   calculated percentage that is off by one percentage point.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
-  names, and that the workbook has no row for some numbers, such as one that
-  occurs only in text.
+  names.
 - `references/spec-guide.md`: added rules that avoid defects of the scripts.
   `scripts/verify.py` rewrites the spec in place.
   `scripts/renderer/xlsx_render.py` turns a text that starts with `=` into a
@@ -70,6 +69,14 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   range, a value below zero in a stacked area or in columns with `growth`, and a
   benchmark beside a `gap` or on a chart that cannot show it. A benchmark line
   whose value is not known gives a warning.
+- `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
+  each data point with the `slide_id` of that slide, also when only a text shows
+  the number, such as a sample size in a caption. It also has a row for each
+  data point of the `basis` strip. A slide with no sheet upstream, such as the
+  executive summary, has a sheet when data points have its `slide_id`. The index
+  shows the number of `?` values of a slide or the number of its open data
+  requirements, the larger of the two. Upstream adds them, but a requirement
+  describes the data that a `?` needs.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
