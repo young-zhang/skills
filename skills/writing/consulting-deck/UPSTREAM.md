@@ -206,8 +206,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   another scale. A unit such as `customers` can hold the scale itself, so equal
   digits are still enough there. The `content` of an input of the kind `file` is
   its path, so the script does not look for a value in it. Upstream does, so
-  with the path `sales-2025.xlsx` it fails each number of the file that is not
-  2025 and has only a `locator`.
+  with the path `sales-2025.xlsx` it fails the value 383 when it has only a
+  `locator`.
 - `scripts/check.py`, units: the values on one scale must have one unit. One
   scale is an axis of a chart with its benchmark, a column of a bar table or of
   a heat map without its benchmark rows, a dumbbell chart, a map, the widths or
