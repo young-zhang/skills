@@ -72,7 +72,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   does not write the names at the right. The `?` of an unknown part is gray in
   each layer. The bars of one column of a bar table have one scale, and a column
   with too little room for its bars gives a warning. Upstream makes a bar
-  shorter when its own label is wider. The lowest class of a shaded map is
+  shorter when its own label is wider. The scale also holds the benchmark row.
+  Upstream leaves this row out and cuts its bar at the longest other bar, so a
+  total of $180M looks equal to $100M. The lowest class of a shaded map is
   darker than a region with no data. With three or more classes, upstream gives
   both almost the same gray.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
@@ -156,8 +158,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   value. A label that is an entire cell fits better than a row that only has its
   words. Upstream accepts the value of any column when it does not find the
   column, and the value of each row that has 70% of the words of all labels.
-- The other text, the other scripts, the schema, the themes, the map data, and
-  the examples are unchanged. The tests of the changed scripts are in
+- `references/archetypes.md` and `scripts/storyline.schema.json`: the text about
+  a benchmark row in a bar table says that its bars are on the scale of the
+  column.
+- The other text, the other scripts, the rest of the schema, the themes, the map
+  data, and the examples are unchanged. The tests of the changed scripts are in
   `tests/consulting-deck/` of this repository.
 - Not copied: `README.md`, `docs/`, `renderer/`, `requirements.txt`, `skill/`,
   `src/`, `templates/`, `tools/`, and the plugin manifests. Upstream builds the
