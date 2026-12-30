@@ -150,8 +150,8 @@ Then judge what the script cannot check, slide by slide, and fix what fails:
 - Decision audit: read the governing thought, the exec summary and every title against `decision_audit`. Does any of them claim more than the audit supports, or leave out a `body` finding? Do the gates and the base and stress case appear on main-deck slides, with thresholds taken from the analysis?
 - Numbers: compare each number in a title, in the executive summary, and on a
   backup slide with its data point. Compare each value with its source: the
-  scale (million, billion), and the sign or direction. Recompute each `calc`.
-  `check.py` can miss all of these errors.
+  scale (million, billion), and the sign or direction. `check.py` can miss all
+  of these errors.
 
 ### Step 5 · Render and deliver
 Run `render.py`. It prints `warn:` lines, each with its page and slide id, for layout problems it can detect (text running into the element below, a rule or the edge of its panel, text spilling out of a shape, shapes off the slide, an exec summary that does not fit at full size, chart bars too thin or narrow for their names and values, body text that only fits below 12 pt or captions below 10 pt). Fix every one by shortening the text (the shrink warning says about how much), dropping a bullet or a sidebar row, giving a crowded chart a full-width panel or fewer bars, or splitting the slide, then render again until none are left. Give the user the `.pptx` and the `-sources.xlsx`, then a short note: slide count, theme, how many numbers are sourced, and the list of placeholders still open with the data each one needs.

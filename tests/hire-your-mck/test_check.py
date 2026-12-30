@@ -142,6 +142,25 @@ class CalculationTests(CheckTest):
                 spec["data_points"].append(derived("total", 11, "$M", "p00 + p01", derived_from=listed))
                 self.assert_reports(spec, *texts)
 
+    def test_rounding_of_the_result(self) -> None:
+        cases: list[tuple[float, str, float, bool]] = [
+            (0.02, "%", 0.01, False),
+            (0.9, "%", 0.909, False),
+            (0.047, "%", 0.0512, False),
+            (0.64, "%", 0.646, False),
+            (9.4, "%", 9.414, False),
+            (0.42, "%", 0.425, True),
+            (0.16, "$", 0.15, False),
+            (0.15, "$", 0.1538, True),
+            (194.3, "$K", 195.1, True),
+            (120, "$M", 123, False),
+        ]
+        for value, unit, result, right in cases:
+            with self.subTest(f"{result} stored as {value} {unit}"):
+                spec = chart_deck("column", [[1, 6]])
+                spec["data_points"].append(derived("total", value, unit, f"p00 * {result}"))
+                self.assert_reports(spec, *([] if right else [f"calc 'p00 * {result}' gives"]))
+
     def test_ids_are_read_as_in_the_workbook(self) -> None:
         """An id can have a hyphen and a point, so a minus sign needs spaces around it."""
         for calc, texts in (("1 - 2.50 + 1-2", []), ("1-2.50 + 1-2", ["total: calc cannot be evaluated"])):
