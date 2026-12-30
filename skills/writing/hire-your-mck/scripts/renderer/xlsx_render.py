@@ -80,8 +80,12 @@ def render(spec_dict, out_path, primary="0B1F33"):
             if r in calc_rows:
                 calc += f"  → live formula: Calculations!C{calc_rows[r]}"
             g, why = grade(spec, r, key)
+            value = d.get("value")
+            if d.get("value_high") is not None:  # a range: both ends, with the 15 digits that Excel keeps
+                k, sign = (100, "%") if d.get("unit") == "%" else (1, "")
+                value = f"{value * k:,.15g}–{d['value_high'] * k:,.15g}{sign}"
             ws.append([
-                d.get("label"), d.get("value"), d.get("unit"), d.get("period"), s.get("name"), s.get("kind"),
+                d.get("label"), value, d.get("unit"), d.get("period"), s.get("name"), s.get("kind"),
                 s.get("tier"), g, s.get("url"), d.get("excerpt"), d.get("locator"), s.get("accessed"), d.get("used_in"), calc,
                 _checks(spec, d, why),
             ])
@@ -213,9 +217,10 @@ def _calculations(wb, spec, primary):
         src = spec.src.get(d.get("source_id"), {})
         kind = "estimate" if d.get("estimate") else ("calculated" if d.get("calc") else "input")
         value = excel_formula(d["calc"], cell_of) if d.get("calc") else d.get("value")
+        ends = d.get("range") or ({"low": d["value"], "high": d["value_high"]} if d.get("value_high") is not None else {})
         ws.append([i, d.get("label"), value, d.get("unit"), d.get("period"), kind, d.get("formula"),
-                   "\n".join("• " + a for a in d.get("assumptions", [])), src.get("name")]
-                  + ([d["range"]["low"], d["range"]["high"], d["range"].get("basis")] if d.get("range") else []))
+                   "\n".join("• " + a for a in d.get("assumptions", [])), src.get("name"),
+                   ends.get("low"), ends.get("high"), ends.get("basis")])
         r = ws.max_row
         v = ws.cell(row=r, column=3)
         v.number_format = "0.0%" if d.get("unit") == "%" else "#,##0.0#"
