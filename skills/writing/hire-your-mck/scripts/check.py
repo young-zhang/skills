@@ -740,9 +740,26 @@ def _texts(o, key=None):
     elif isinstance(o, list):
         for v in o:
             yield from _texts(v, key)
-for s in content:
+def _said(number):
+    """Finds a declared title number as a complete number or word: "24%" is not in "124%"."""
+    text = re.escape(" ".join(number["text"].split()))
+    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?!\w|[.,]\d)", re.I)
+def _written():
+    """(slide id, texts) for each place that shows numbers. A ghost slide and a flow deck have no data yet."""
+    for s in spec["slides"]:
+        full = s["role"] in ("content", "backup") and s.get("status") != "ghost"
+        title = " ".join(s["lead_message"]["text"].split()) if full else ""
+        for n in s["lead_message"].get("numbers", []) if full else []:
+            title = _said(n).sub(" ", title)  # A-01 compares the declared numbers with their data points
+        if full or s["role"] == "content":
+            yield s["id"], [*_texts(s), title]
+    st = spec["storyline"]
+    if spec["mode"] != "deck_flow":
+        yield None, _texts({"text": [st.get("governing_thought"), st.get("key_takeaways"), [n.get("action") for n in st.get("next_steps") or []]],
+                            "exec_summary": st.get("exec_summary")})
+for place, texts in _written():
     seen = set()
-    for txt in _texts(s):
+    for txt in texts:
         txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", txt)  # year ranges like 2021–25
         txt = re.sub(r"\d[\d,]*\s?[–-]\s?\d[\d,]*|\d[\d,]*\s+or more|\b\d[\d,]*\+", "", txt)  # class labels like "20–49", "250 or more"
         for m in _NUM.finditer(txt):
@@ -755,7 +772,7 @@ for s in content:
                 continue
             if round(v, 1) not in _vals and round(v) not in _vals and raw not in seen:
                 seen.add(raw)
-                out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", s["id"])
+                out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
 def _tol(x):
     """Half a unit of the last shown digit of x, so 1.2 matches 1.23 and 40 matches 40.4."""
     s = f"{abs(x):.6f}".rstrip("0").rstrip(".")
@@ -1128,8 +1145,7 @@ for s in spec["slides"]:
     lm = s.get("lead_message") or {}
     title = " ".join((lm.get("text") or "").split())
     for n in lm.get("numbers") or []:
-        said = re.escape(" ".join(n["text"].split()))
-        at = re.search(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){said}(?!\w|[.,]\d)", title, re.I)  # "24%" is not in "124%"
+        at = _said(n).search(title)
         if not at:
             out("A-01", "fail", f"title number '{n['text']}' is not in the title as a complete number; declare it as the title writes it", s["id"])
             continue

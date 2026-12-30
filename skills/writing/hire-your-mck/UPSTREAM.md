@@ -91,6 +91,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   title. After a word such as "about" or "more than", only a difference of more
   than 5% is reported, as a warning. Number words and ratios such as "1 in 5"
   are not compared. A scale word can start with a capital letter ("Million").
+- `scripts/check.py`, numbers in texts: the warning for a number that no data
+  point has also covers the undeclared numbers in titles, backup slides, the
+  governing thought, the executive summary, the key takeaways, and the next
+  steps. It leaves out the titles of ghost slides, ghost backup slides, and the
+  storyline of a `deck_flow` deck, because these have no data yet.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
