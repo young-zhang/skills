@@ -627,6 +627,15 @@ class TextTests(unittest.TestCase):
                 spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
                 self.assertEqual(self.reported(spec) == [], right)
 
+    def test_year(self) -> None:
+        """A year needs no data point. An amount from 1,900 to 2,099 needs one."""
+        years = "In 2021, sales; 2022 Boston; 2023 x-axis; ~2030; the 1990s; in 2025."
+        amounts = "$1,900; $2050; \xa32051; \u0e3f2052; \u20b92053; US$ 2054; $-2055; $\u22122056; 2,099; "
+        amounts += "20250; 2025.5; 2010%; 2011 %; 2080 pp; 1960k"
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{years}; {amounts}"}]}
+        found = [re.sub(r"[^\d.]", "", number) for number in self.reported(deck(body, [point("a", 96, "$K")]))]
+        self.assertEqual(found, [re.sub(r"[^\d.]", "", amount) for amount in amounts.split("; ")])
+
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
 
