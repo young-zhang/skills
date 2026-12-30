@@ -151,6 +151,7 @@ class TitleTests(CheckTest):
             ("Sales reach $40 million", "$40", 40, "$M", []),
             ("Sales reach $40 Million", "$40", 40, "$B", ["but p00 is 40 $B"]),
             ("Sales rise 0.42% a year", "0.42%", 0.42, "%", ["but p00 is 42%"]),
+            ("Sales rise in 42 million homes", "42 million", 0.42, "%", ["but p00 is 42%"]),
             ("Sales reach 1.2M accounts", "1.2M", 1200000, "accounts", []),
             ("Margin falls by 8 percentage points", "8 percentage points", -8, "pp", []),
             ("Prices rise by about $2.50", "$2.50", 2.48, "$", []),
@@ -220,6 +221,33 @@ class TextTests(unittest.TestCase):
 
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
+
+
+class ExcerptTests(CheckTest):
+    """The value of a data point occurs in its excerpt, in the same scale."""
+
+    def test_scale(self) -> None:
+        cases: list[tuple[float, str, str, bool]] = [
+            (1.2, "$B", "Sales reached $1.2 billion", True),
+            (1200, "$M", "Sales reached $1.2 Billion", True),
+            (1.2, "$M", "Sales reached $1.2 billion", False),
+            (1.2, "$M", "Sales reached $1.2  billion", False),
+            (1.2, "$B", "Sales reached $1.2M", False),
+            (1.2, "$B", "Sales reached $1.2M&$3M", False),
+            (1.2, "bn", "1.2 million accounts", False),
+            (1.2, "K", "1.2 million accounts", False),
+            (2.5, "$", "Prices reached $2.5 million", False),
+            (1200, "$M", "Sales in millions of dollars: 1,200", True),
+            (0.042, "%", "4.2 million accounts", False),
+            (0.042, "%", "4.2% of 3 million accounts", True),
+            (4.2, "accounts", "4.2 million accounts", True),
+            (12, "x", "12 M&A deals for each one before", True),
+        ]
+        for value, unit, excerpt, right in cases:
+            with self.subTest(f"{value} {unit}: {excerpt}"):
+                spec = chart_deck("column", [[value, 6]])
+                spec["data_points"][0].update(unit=unit, excerpt=excerpt)
+                self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
 
 
 class CalculationTests(CheckTest):

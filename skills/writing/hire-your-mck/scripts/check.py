@@ -1093,8 +1093,9 @@ if any(s["role"] == "end_page" for s in spec["slides"]) and not spec["storyline"
 # ---- V-01: the value appears in its excerpt -------------------------------------------------
 _SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
                 "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
-_UNIT_SCALE = {"$K": 1e3, "$M": 1e6, "$B": 1e9, "$T": 1e12, "k": 1e3, "M": 1e6, "B": 1e9}
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?((?i:thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt]))(?![A-Za-z]))?")
+_UNIT_SCALE = {"$K": 1e3, "$M": 1e6, "$B": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
+               "$": 1, "%": 1, "pp": 1, "x": 1}
+_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*((?i:thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt]))(?![A-Za-z\d]|&[A-Za-z]))?")  # not "12 M&A deals", "10 B2B firms"
 
 
 def excerpt_numbers(text):
@@ -1118,7 +1119,8 @@ def value_in_excerpt(value, unit, text):
     shown = [v] + ([v * 100] if unit in ("%", "pp") else [])
     absolute = v * _UNIT_SCALE.get(unit, 1)
     for raw, ab in nums:
-        if any(abs(raw - c) <= _tol(c) for c in shown):
+        # a scale word counts when the unit has a known scale ("$1.2 billion" is not $1.2M); a unit such as "customers" can hold it
+        if (ab == raw or unit not in _UNIT_SCALE) and any(abs(raw - c) <= _tol(c) for c in shown):
             return True
         if abs(ab - absolute) <= _tol(v) * _UNIT_SCALE.get(unit, 1):
             return True

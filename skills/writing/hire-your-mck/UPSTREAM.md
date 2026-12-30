@@ -38,7 +38,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   run of `check.py` after `verify.py`. `scripts/check.py` does not compare each
   number in the executive summary and on a backup slide with its data point, and
   not the number words and undeclared numbers in titles. It can accept an
-  excerpt with the wrong scale or sign.
+  excerpt with the wrong sign. It can also accept a wrong scale when the excerpt
+  does not state the scale, or when the unit is a text such as `customers`.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
@@ -96,6 +97,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   governing thought, the executive summary, the key takeaways, and the next
   steps. It leaves out the titles of ghost slides, ghost backup slides, and the
   storyline of a `deck_flow` deck, because these have no data yet.
+- `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
+  the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. Upstream
+  also accepts equal digits with another scale. A unit such as `customers` can
+  hold the scale itself, so equal digits are still enough there.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
