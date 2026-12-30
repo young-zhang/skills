@@ -26,7 +26,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sample_deck import SCRIPTS, Rows, chart_deck, check, deck, derived, point, ref
+from sample_deck import SCRIPTS, Rows, chart, chart_deck, check, deck, derived, point, ref
 
 
 class CheckTest(unittest.TestCase):
@@ -130,6 +130,82 @@ class ChartTests(CheckTest):
                 self.assertIn("a height that is not in the data", "\n".join(check(spec)))
 
 
+class UnitTests(unittest.TestCase):
+    """The values on one axis, in one column of bars, or in one range of shades have one unit."""
+
+    def test_bodies(self) -> None:
+        """Each body has a and b on one scale, and c, which has another unit, on another scale or in a text."""
+        bodies: dict[str, dict[str, Any]] = {
+            "column": chart(
+                "column", {"Sales": ["a", "b"]}, growth=[{"from": "Area 1", "to": "Area 2", "point": ref("c")}]
+            ),
+            "benchmark": chart("column", {"Sales": ["a", "a"]}, benchmark={"label": "Limit", "point": ref("b")}),
+            "stack": chart("stacked_column", {"North": ["a", "a"], "South": ["a", "b"]}),
+            "scatter": chart("scatter", {"Sales": ["a", "b"], "Margin": ["c", "c"]}),
+            "bar-table": self.table("bartable", "ab", "b", columns=[{"header": "Sales"}, {"header": "Margin"}]),
+            "heat-map": self.table("table", "abc", "c", table_type="heatmap", columns=["Sales", "Margin"]),
+            "dumbbell": {
+                "kind": "dumbbell",
+                "names": ["2024", "2025"],
+                "rows": [{"label": "North", "from": ref("a"), "to": ref("b"), "change": ref("c")}],
+            },
+            "map": {
+                "kind": "map",
+                "geo": "world",
+                "style": "bubble",
+                "regions": [{"code": "US", "point": ref("a")}, {"code": "CA", "point": ref("b")}],
+                "callouts": [{"code": "US", "header": "Margin", "point": ref("c")}],
+            },
+            "cost-curve": {
+                "kind": "cost_curve",
+                "x_label": "Sales",
+                "y_label": "Margin",
+                "items": [{"label": "North", "width": ref("a"), "height": ref("c")}],
+                "tail": {"label": "Others", "width": ref("b")},
+            },
+            "price-line": {
+                "kind": "cost_curve",
+                "x_label": "Margin",
+                "y_label": "Sales",
+                "items": [{"label": "North", "width": ref("c"), "height": ref("a")}],
+                "price_line": {"label": "Price", "point": ref("b")},
+            },
+            "widths": self.mosaic([["a", "c", "c"], ["b", "c", "c"]]),
+            "cells": self.mosaic([["c", "a", "b"], ["c", "a", "a"]]),
+        }
+        bodies["panel"] = {"kind": "panels", "panels": [{"header": "Sales", "body": bodies["column"]}]}
+        for unit, wrong in (("$bn", []), ("$M", list(bodies))):
+            with self.subTest(unit):
+                spec = deck({}, [point("a", 2.3, "$B"), point("b", 0.9, unit), point("c", 0.4, "%")])
+                spec["slides"] = [{**spec["slides"][0], "id": name, "body": body} for name, body in bodies.items()]
+                found = [line.split(";")[0] for line in check(spec) if "one scale" in line]
+                text = "one scale shows values in different units (a in $B, b in $M)"
+                self.assertEqual(found, [f"[FAIL] D5 slide {name} {text}" for name in wrong])
+
+    def test_words(self) -> None:
+        """Two words can be two texts for one unit, so this is only a warning."""
+        for units in (("visits", "store visits"), ("kWh", "KWh")):
+            spec = deck(chart("bar", {"Visits": ["a", "b"]}), [point("a", 2, units[0]), point("b", 3, units[1])])
+            text = f"[WARN] D5 slide 1 one scale shows values in different units (a in {units[0]}, b in {units[1]})"
+            self.assertIn(text, "\n".join(check(spec)))
+
+    def table(self, kind: str, names: str, benchmark: str, **fields: Any) -> dict[str, Any]:
+        """A table with a row for each name. A heat map gives no shade to the benchmark row, but a bar table draws its bar."""
+        rows = [
+            {"label": name, "benchmark": name == benchmark, "cells": [{"point": ref(name)}, {"point": ref("c")}]}
+            for name in names
+        ]
+        return {"kind": kind, "rows": rows, **fields}
+
+    def mosaic(self, columns: list[list[str]]) -> dict[str, Any]:
+        """A mosaic chart. Each column has the ids of its width and of its cells."""
+        parts = [
+            {"label": f"Area {width}", "width": ref(width), "cells": [ref(c) for c in cells]}
+            for width, *cells in columns
+        ]
+        return {"kind": "marimekko", "rows": ["North", "South"], "columns": parts}
+
+
 class TitleTests(CheckTest):
     """A number in a title is the number of its data point."""
 
@@ -218,7 +294,8 @@ class TitleTests(CheckTest):
         for title, said, value, unit, texts in cases:
             with self.subTest(f"{title}: {said} for {value} {unit}"):
                 spec = chart_deck("column", [[value, 6]])
-                spec["data_points"][0]["unit"] = unit
+                for data in spec["data_points"]:
+                    data["unit"] = unit
                 spec["slides"][0]["lead_message"] = {
                     "text": title,
                     "numbers": [{"text": said, "data_ref": "p00"}],
@@ -313,7 +390,7 @@ class ExcerptTests(CheckTest):
         ]
         for value, unit, excerpt, right in cases:
             with self.subTest(f"{value} {unit}: {excerpt}"):
-                spec = chart_deck("column", [[value, 6]])
+                spec = chart_deck("column", [[value]])
                 spec["data_points"][0].update(unit=unit, excerpt=excerpt)
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
 

@@ -107,6 +107,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   not 1.5, which a slide shows as 150%. Upstream also accepts equal digits with
   another scale. A unit such as `customers` can hold the scale itself, so equal
   digits are still enough there.
+- `scripts/check.py`, units: the values on one scale must have one unit. One
+  scale is an axis of a chart with its benchmark, a column of a bar table or of
+  a heat map without its benchmark rows, a dumbbell chart, a map, the widths or
+  the heights of a cost curve, or the widths or one column of a mosaic chart.
+  `$M` beside `$B` or beside `%` fails. Two other words can mean the same unit,
+  so they give a warning. Upstream draws $900M beside $2.3B as 900 beside 2.3,
+  with the label "$900.0B".
 - `scripts/verify.py`, texts: a figure on a page counts only as a complete
   figure, so an excerpt with "12" is not in "120", "12.5", or "1,120". The minus
   sign, the currency sign before the digits, the percent sign, and a scale such
