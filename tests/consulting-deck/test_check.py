@@ -682,7 +682,8 @@ class TextTests(unittest.TestCase):
         for amount in [*amounts, "5-billion-dollar jets", "12 billion-dollar jets"]:
             with self.subTest(amount):
                 body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amount}"}]}
-                self.assertEqual(len(self.reported(deck(body, [point("a", 96, "$K")]))), 1)
+                found = self.reported(deck(body, [point("a", 96, "$K")]))
+                self.assertEqual(re.findall(r"\d+", str(found)), re.findall(r"\d+", amount))
 
     def test_quantity_that_looks_like_a_year(self) -> None:
         """The x in "3 x 2000 units" means times, as before a year, unless a data point has the value 2000."""
