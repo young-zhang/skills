@@ -49,7 +49,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
   charts draw a benchmark. The excerpt of a table cell has the column header.
   The sizes of bubbles must be above zero, and a mosaic chart has no value below
-  zero. Rule CC-01 includes the `tail` of a cost curve.
+  zero. Rule CC-01 includes the `tail` of a cost curve, and rule MP-04 an
+  unknown value.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -103,7 +104,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   bubble and the name of its point. Rule CC-01 (a width above zero in a cost
   curve) covers the bars and the last block (`tail`), on content and backup
   slides. Upstream checks only the bars on content slides, and draws a negative
-  width as a positive one. A benchmark line whose value is not known gives a
+  width as a positive one. An unknown value on a bubble map fails with this
+  reason (rule MP-04). Upstream reports it as a second unit, or reports nothing
+  when no value is known. A benchmark line whose value is not known gives a
   warning.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows

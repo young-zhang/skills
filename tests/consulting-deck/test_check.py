@@ -163,6 +163,26 @@ class ChartTests(CheckTest):
                 rows: Rows = [[-1, 2, 3], [4, -6, 9], [5, size, 2]]
                 self.assert_reports(chart_deck("scatter", rows, x_label="Sales", y_label="Cost"), *texts)
 
+    def test_unknown_value_on_a_bubble_map(self) -> None:
+        """The map has no circle for such a value. It has no unit, so it is not a second unit."""
+        unknown = "[FAIL] MP-04 slide 1 a bubble map has no mark for a value that is not known"
+        mixed = "[FAIL] MP-04 slide 1 bubble values in different units"
+        scale = "[FAIL] D5 slide 1 one scale shows values in different units"
+        for units, texts in (
+            (["$M", "$M"], []),
+            (["$M", None], [unknown]),
+            ([None, None], [unknown]),
+            (["$M", "%"], [mixed, scale]),
+            (["$M", "%", None], [unknown, mixed, scale]),
+        ):
+            with self.subTest(units):
+                codes = dict(zip(("USA", "CAN", "MEX"), units))
+                regions = [{"code": code, "point": ref(code if unit else None)} for code, unit in codes.items()]
+                body = {"kind": "map", "geo": "world", "style": "bubble", "regions": regions}
+                points = [point(code, 5, unit) for code, unit in codes.items() if unit]
+                drafted = {"status": "drafted", "sticker": "ILLUSTRATIVE \u2014 DATA NEEDED"} if None in units else {}
+                self.assert_reports(deck(body, points, **drafted), *texts)
+
     def test_mosaic_below_zero(self) -> None:
         """The width of a column and a share of it can be zero or unknown, but not less than zero."""
         for width, share, refused in ((3, 0.4, 0), (0, 0, 0), (-3, 0.4, 1), (3, -0.4, 1)):
