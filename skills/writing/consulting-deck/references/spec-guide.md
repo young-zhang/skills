@@ -278,7 +278,7 @@ On a `ghost` slide, an unknown value needs only the sticker (L3).
 | B-08 calc does not recompute, estimate without calc/assumptions, estimate shown without basis | fail |
 | B-10 lever numbers without headers, mixed units without metric | fail |
 | B-13 `equation` body with two inputs, or only + and −; `model` driver outside the result's calc, value outside its range, fewer than two ranged drivers, `threshold` in another unit; a range without `basis` or `kind`, or an assumed range in compile mode | fail |
-| B-13 estimate on 3+ inputs without an `estimate-model` slide (decks with an appendix); more than one `equation` slide in the storyline; `equation` slide whose title compares the result; `model` whose title names a limit but has no `threshold`; table where most rows are formulas; an `evidence` range end that matches no sourced number; a range past the source's own ceiling or floor | warn |
+| B-13 estimate on 3+ inputs without an `estimate-model` slide (decks with an appendix); more than one `equation` slide in the storyline; `equation` slide whose title compares the result; `model` whose title names a limit but has no `threshold`, or whose `threshold` is unknown; table where most rows are formulas; an `evidence` range end that matches no sourced number; a range past the source's own ceiling or floor | warn |
 | units: bare "points" after a number | fail |
 | units: "pp", "Nx" or "vs." in a sentence | warn |
 | B-05 plain sum/difference in a sidebar, key takeaways repeating the exec summary | warn |

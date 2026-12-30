@@ -50,8 +50,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   charts draw a benchmark. The excerpt of a table cell has the column header.
   The sizes of bubbles must be above zero, and a mosaic chart has no value that
   is unknown or below zero. An unknown value on a `ghost` slide needs only the
-  sticker. Rule CC-01 includes the `tail` of a cost curve, and rule MP-04 an
-  unknown value.
+  sticker. Rule CC-01 includes the `tail` of a cost curve, rule MP-04 an unknown
+  value, and rule B-13 an unknown `threshold`.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -116,7 +116,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   content slides, and draws a negative width as a positive one. An unknown value
   on a bubble map fails with this reason (rule MP-04). Upstream reports it as a
   second unit, or reports nothing when no value is known. A benchmark line whose
-  value is not known gives a warning.
+  value is not known gives a warning, and so does an unknown `threshold` in the
+  body `model` (rule B-13), because the slide shows neither of them.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows
   the number, such as a sample size in a caption. It also has a row for each

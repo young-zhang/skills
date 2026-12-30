@@ -1061,6 +1061,8 @@ for s in spec["slides"]:
         tu, ru = dps[th["point"]["data_ref"]].get("unit"), dps[r].get("unit")
         if tu != ru:
             out("B-13", "fail", f"model threshold is in {tu}, the result in {ru}; the line needs the result's unit", s["id"])
+    elif th and not th["point"].get("data_ref"):
+        out("B-13", "warn", "the limit in result.threshold is not known, so the model has no line for it; find its value, or leave it out", s["id"])
     elif r and not th and _COMPARES.search((s.get("lead_message") or {}).get("text", "")):
         out("B-13", "warn", "the title holds the result against a limit or test, but the model draws no line for it; add result.threshold {point, label}", s["id"])
     if ranged < 2:
