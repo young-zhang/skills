@@ -89,6 +89,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   levers, one `metric`. An unknown value has a dashed bar when the other rows
   have bars. Upstream counts it as another unit, so it draws no bar in any row,
   and rule B-10 in `scripts/check.py` asks for a `metric` in each lever.
+- `scripts/renderer/pptx_render.py`, scatter charts: a point with an unknown
+  bubble size has a dashed outline and a `?` after its name, like a point with
+  an unknown position. Upstream draws it as a known bubble that has the average
+  size.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
