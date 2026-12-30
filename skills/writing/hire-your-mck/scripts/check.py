@@ -23,9 +23,11 @@ try:
     v = jsonschema.Draft202012Validator(json.load(open(a.schema)))
     errs = sorted(v.iter_errors(spec), key=lambda e: list(e.path))
     for e in errs:
-        out("schema", "fail", f"{'/'.join(map(str, e.path))}: {e.message[:160]}")
-    if not errs:
-        out("schema", "pass", "valid")
+        print(f"[FAIL] schema  {'/'.join(map(str, e.path))}: {e.message[:160]}")
+    if errs:  # the other checks read the fields of a valid spec
+        print(f"\n{len(errs)} fail; correct these first, because the other checks need a spec that fits the schema")
+        sys.exit(1)
+    out("schema", "pass", "valid")
 except ImportError:
     out("schema", "warn", "jsonschema not installed; schema not checked")
 

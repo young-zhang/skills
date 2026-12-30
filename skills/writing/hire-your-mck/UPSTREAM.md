@@ -72,6 +72,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   shorter when its own label is wider. The lowest class of a shaded map is
   darker than a region with no data. With three or more classes, upstream gives
   both almost the same gray.
+- `scripts/check.py`, schema: when the spec does not fit the schema, the script
+  prints these failures and stops with exit code 1. The other checks run when
+  the spec is valid. Upstream always runs them all, and some of them stop with a
+  Python error on a spec with a missing field. The author of the spec then sees
+  this error and none of the failures. The schema check needs the package
+  `jsonschema`, which `scripts/requirements.txt` lists. Without it, the script
+  gives a warning and runs the other checks, as upstream does.
 - `scripts/check.py`, `drawable`: a chart fails when its type cannot show its
   data. This covers a line, a stacked area, or a cost curve with a value that is
   not known, a range (also in a cost curve and on a shaded map), a value below

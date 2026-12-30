@@ -48,6 +48,22 @@ class ExampleTests(unittest.TestCase):
                 self.assertEqual([line for line in found if line.startswith("[FAIL]")], [])
 
 
+class SchemaTests(unittest.TestCase):
+    def test_spec_that_does_not_fit(self) -> None:
+        """The other checks read the fields of a valid spec, so only the failures of the schema are reported."""
+        unknown, untitled, steps = (chart_deck("column", [[5, 6]]) for _ in range(3))
+        unknown["data_points"][1]["value"] = None
+        untitled["slides"][0]["lead_message"]["numbers"] = [{"data_ref": "p00"}]
+        steps["storyline"]["next_steps"] = ["Raise the prices"]
+        for spec, text in (
+            (unknown, "data_points/1/value: None is not of type 'number'"),
+            (untitled, "slides/0/lead_message/numbers/0: 'text' is a required property"),
+            (steps, "storyline/next_steps/0: 'Raise the prices' is not of type 'object'"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(check(spec, valid=False), ["[FAIL] schema " + text])
+
+
 class ChartTests(CheckTest):
     """A chart type that cannot show a value or a benchmark is refused."""
 
@@ -153,8 +169,8 @@ class ChartTests(CheckTest):
 
     def test_chart_in_a_panel_and_on_a_backup_slide(self) -> None:
         body = chart_deck("line", [[5, None, 7]])["slides"][0]["body"]
-        panels = {"kind": "panels", "panels": [{"header": "Sales", "body": body}]}
-        for changes in ({"body": panels}, {"role": "backup"}):
+        panels = {"kind": "panels", "panels": [{"header": "Sales", "body": body}] * 2}
+        for changes in ({"body": panels}, {"role": "backup", "backup_of": "1"}):
             with self.subTest(next(iter(changes))):
                 spec = chart_deck("line", [[5, None, 7]])
                 spec["slides"][0].update(changes)
@@ -178,7 +194,7 @@ class UnitTests(unittest.TestCase):
             "dumbbell": {
                 "kind": "dumbbell",
                 "names": ["2024", "2025"],
-                "rows": [{"label": "North", "from": ref("a"), "to": ref("b"), "change": ref("c")}],
+                "rows": [{"label": "North", "from": ref("a"), "to": ref("b"), "change": ref("c")}] * 3,
             },
             "map": {
                 "kind": "map",
@@ -191,20 +207,21 @@ class UnitTests(unittest.TestCase):
                 "kind": "cost_curve",
                 "x_label": "Sales",
                 "y_label": "Margin",
-                "items": [{"label": "North", "width": ref("a"), "height": ref("c")}],
+                "items": [{"label": "North", "width": ref("a"), "height": ref("c")}] * 3,
                 "tail": {"label": "Others", "width": ref("b")},
             },
             "price-line": {
                 "kind": "cost_curve",
                 "x_label": "Margin",
                 "y_label": "Sales",
-                "items": [{"label": "North", "width": ref("c"), "height": ref("a")}],
+                "items": [{"label": "North", "width": ref("c"), "height": ref("a")}] * 3,
                 "price_line": {"label": "Price", "point": ref("b")},
             },
             "widths": self.mosaic([["a", "c", "c"], ["b", "c", "c"]]),
             "cells": self.mosaic([["c", "a", "b"], ["c", "a", "a"]]),
         }
-        bodies["panel"] = {"kind": "panels", "panels": [{"header": "Sales", "body": bodies["column"]}]}
+        panels = [("Sales", bodies["column"]), ("Margin", chart("column", {"Margin": ["c", "c"]}))]
+        bodies["panel"] = {"kind": "panels", "panels": [{"header": header, "body": body} for header, body in panels]}
         for unit, wrong in (("$bn", []), ("$M", list(bodies))):
             with self.subTest(unit):
                 spec = deck({}, [point("a", 2.3, "$B"), point("b", 0.9, unit), point("c", 0.4, "%")])
@@ -367,8 +384,9 @@ class TextTests(unittest.TestCase):
             "next_steps": [{"action": "Raise 77% of the prices", "owner": "Sales", "timing": "in 78 days"}],
         }
         self.assertEqual(self.reported(spec), ["71%", "72%", "73%", "76%", "77%", "74%", "75%"])
+        needed = [{"id": "r1", "description": "Sales by area", "status": "needed"}]
         for slide in spec["slides"]:
-            slide["status"] = "ghost"
+            slide.update(status="ghost", data_requirements=needed)
         self.assertEqual(self.reported({**spec, "mode": "deck_flow"}), [])
 
     def test_undeclared_number_in_a_title(self) -> None:
