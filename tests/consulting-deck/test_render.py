@@ -531,6 +531,33 @@ class SourceLineTests(unittest.TestCase):
         self.assertIn("Sources: Export; rates; contract", render(spec).texts())
 
 
+class CalculationLabelTests(unittest.TestCase):
+    """The label of a calculation on a slide says "estimated" only when the slide has an estimate."""
+
+    def test_label(self) -> None:
+        line = "$30M / $6M = 5 times the sales"
+        terms = [{"point": ref(name), "caption": "sales"} for name in ("p00", "ratio", "p00")]
+        plain, estimated = "How we calculated it", "How we estimated it"
+        for estimate, line_label, strip_label in (
+            ("other", plain, plain),  # on another slide
+            ("p02", estimated, plain),  # in the chart, not in the strip
+            ("ratio", estimated, estimated),
+            ("p01", estimated, estimated),  # the ratio is built on it
+        ):
+            strip = ({"basis": {"terms": terms}}, strip_label)
+            for fields, text in (({"basis_line": line}, f"{line_label}: {line}"), strip):
+                with self.subTest(estimate=estimate, field=min(fields)):
+                    spec = chart_deck("column", [[30, 6, 4]])
+                    spec["slides"][0].update(fields)
+                    spec["slides"].append({"id": "es", "role": "exec_summary", "status": "filled"})
+                    spec["data_points"] += [
+                        derived("ratio", 5, "x", "p00 / p01"),
+                        point("other", 5, "x", slide_id="es"),
+                    ]
+                    next(data for data in spec["data_points"] if data["id"] == estimate)["estimate"] = True
+                    self.assertIn(text, render(spec).texts())
+
+
 class ConfidenceNoteTests(unittest.TestCase):
     """A note at the foot of a slide has each number of low confidence that the slide shows."""
 

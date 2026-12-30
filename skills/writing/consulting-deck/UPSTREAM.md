@@ -184,6 +184,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `decimals` for the label. A formula gives only the low end of a range, so a
   calculated range gives a warning. The forms `-a ^ 2` and `a ^ b ^ c` fail,
   because Excel reads them in another order than Python.
+- `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
+  `basis_line` is "How we estimated it" only when the slide shows an estimate or
+  a number that is built on one. The same rule sets the `header` of a `basis`
+  strip that has none, from the numbers of the strip. In all other cases the
+  label is "How we calculated it". Upstream calls each calculation an estimate.
 - `scripts/check.py`, title numbers: a number in `lead_message.numbers` must
   occur in the title as a complete number, so `24%` fails for a title with 124%.
   It must be the value of its data point, rounded to the last digit in the

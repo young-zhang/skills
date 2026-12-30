@@ -86,15 +86,18 @@ class Spec:
         self._imp_last = st
         return st
 
+    def points_on(self, slide):
+        """The ids of the data points that the slide shows, as a value or in a text."""
+        shown = {k: slide.get(k) for k in ("body", "layout", "lead_message", "callout", "basis", "basis_line", "unit_line", "so_what", "footnotes")}
+        own = [i for i, d in self.dp.items() if d.get("slide_id") == slide["id"] and in_text(d, shown)]  # a text has no data_ref
+        return [r for r in dict.fromkeys(collect_refs(shown) + own) if r in self.dp]
+
     def low_confidence(self, slide):
         """Labels of grade C numbers shown on the slide (V-05, V-06): they get a footnote."""
         from .grade import grade, key_refs
         if self._key is None:
             self._key = key_refs(self.raw)
-        shown = {k: slide.get(k) for k in ("body", "layout", "lead_message", "callout", "basis", "basis_line", "unit_line", "so_what", "footnotes")}
-        own = [i for i, d in self.dp.items() if d.get("slide_id") == slide["id"] and in_text(d, shown)]  # a text has no data_ref
-        refs = dict.fromkeys(collect_refs(shown) + own)
-        return [self.dp[r]["label"] for r in refs if r in self.dp and grade(self, r, self._key)[0] == "C"]
+        return [self.dp[r]["label"] for r in self.points_on(slide) if grade(self, r, self._key)[0] == "C"]
 
     def top_of(self, sid):
         """The top-level section a (sub-)section belongs to."""
@@ -562,14 +565,17 @@ def _sowhat_h(slide):
     return G["sowhat_h"] if need < size * 1.6 / 72 else max(G["sowhat_h"], need + 0.22)
 
 
-BASIS_LEAD = "How we estimated it: "
+def _basis_lead(spec, refs):
+    """The label of a calculation with these data points. A number that is built on an estimate is an estimate too."""
+    from .grade import grade
+    return "How we estimated it" if any(grade(spec, r)[0] == "E" for r in refs) else "How we calculated it"
 
 
-def _basis_line_h(slide, w):
-    return _est_h(f"**{BASIS_LEAD}**{slide['basis_line']}", w, S["small"], 1.0)
+def _basis_line_h(spec, slide, w):
+    return _est_h(f"**{_basis_lead(spec, spec.points_on(slide))}: **{slide['basis_line']}", w, S["small"], 1.0)
 
 
-def body_box(slide):
+def body_box(spec, slide):
     """(x, y, w, h) of the body: leaves room for the sidebar and the so-what bar."""
     m = G["margin"]
     x, y = m, G["content_top"]
@@ -582,7 +588,7 @@ def body_box(slide):
         bottom -= BASIS_H + G["gap"]
     elif slide.get("basis_line") and slide.get("status") != "ghost":
         side = (slide.get("layout") or {}).get("variant") == "takeaway_sidebar" and (slide.get("body") or {}).get("kind") != "matrix"
-        bottom -= _basis_line_h(slide, w - (G["sidebar_w"] + G["gap"] * 1.6 if side else 0)) + 0.1
+        bottom -= _basis_line_h(spec, slide, w - (G["sidebar_w"] + G["gap"] * 1.6 if side else 0)) + 0.1
     lay = slide.get("layout") or {}
     has_side = lay.get("variant") == "takeaway_sidebar" or slide.get("status") == "ghost"
     if has_side and ((slide.get("body") or {}).get("kind") != "matrix" or slide.get("status") == "ghost"):
@@ -3879,7 +3885,7 @@ def _ghost_kinds():
 
 
 def content(c, spec, slide, page_no):
-    box = body_box(slide)
+    box = body_box(spec, slide)
     body = slide.get("body")
     warn = None
     kinds = {"chart": lambda: chart(c, spec, slide, body, box),
@@ -3923,10 +3929,10 @@ def content(c, spec, slide, page_no):
         basis_strip(c, spec, slide["basis"], (bx, by + bh + G["gap"], bw, BASIS_H))
     elif slide.get("basis_line") and slide.get("status") != "ghost":  # B-08 in one small line, for estimates the title does not rest on
         bx, by, bw, bh = box
-        lh = _basis_line_h(slide, bw)
+        lh = _basis_line_h(spec, slide, bw)
         if lh > 2.5 * S["small"] * 1.2 / 72:
             SIDEBAR_WARN.append("basis_line runs to more than two lines; keep the formula and drop the commentary")
-        c.text(bx, by + bh + 0.1, bw, lh, [[(BASIS_LEAD, {"bold": True}), (slide["basis_line"], {})]], size=S["small"],
+        c.text(bx, by + bh + 0.1, bw, lh, [[(_basis_lead(spec, spec.points_on(slide)) + ": ", {"bold": True}), (slide["basis_line"], {})]], size=S["small"],
                color=c.t["muted"], line_spacing=1.0)
     if slide.get("status") != "ghost" and (body or {}).get("kind") != "matrix":
         sidebar(c, spec, slide)
@@ -4959,7 +4965,7 @@ def basis_strip(c, spec, basis, box):
     x, y, w, h = box
     t = c.t
     lab_w = 1.25
-    head = basis.get("header") or "How we estimated it"
+    head = basis.get("header") or _basis_lead(spec, collect_refs(basis))
     size = fit_size([head], lab_w - 0.1, h, S["label"] + 1, min_size=10.5, indent=0, line_spacing=1.15, bold=True)
     if _est_h(head, lab_w - 0.1, size, 1.15, bold=True) > h + 0.02:
         SIDEBAR_WARN.append(f"estimate strip header '{head[:30]}' does not fit; keep it to about six words")
