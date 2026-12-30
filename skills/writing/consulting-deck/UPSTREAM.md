@@ -48,8 +48,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
   `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
   charts draw a benchmark. The excerpt of a table cell has the column header.
-  The sizes of bubbles must be above zero, and a mosaic chart has no value below
-  zero. Rule CC-01 includes the `tail` of a cost curve, and rule MP-04 an
+  The sizes of bubbles must be above zero, and a mosaic chart has no value that
+  is unknown or below zero. An unknown value on a `ghost` slide needs only the
+  sticker. Rule CC-01 includes the `tail` of a cost curve, and rule MP-04 an
   unknown value.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
@@ -99,16 +100,17 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   data. This covers a line, a stacked area, or a cost curve with a value that is
   not known, a range (also in a cost curve and on a shaded map), a value below
   zero in a stacked area or in columns with `growth`, and a benchmark beside a
-  `gap` or on a chart that cannot show it. It also covers a value below zero in
-  a mosaic chart, which upstream draws as a positive value, and a bubble in a
-  scatter chart whose size is not above zero. PowerPoint leaves out such a
-  bubble and the name of its point. Rule CC-01 (a width above zero in a cost
-  curve) covers the bars and the last block (`tail`), on content and backup
-  slides. Upstream checks only the bars on content slides, and draws a negative
-  width as a positive one. An unknown value on a bubble map fails with this
-  reason (rule MP-04). Upstream reports it as a second unit, or reports nothing
-  when no value is known. A benchmark line whose value is not known gives a
-  warning.
+  `gap` or on a chart that cannot show it. It also covers a value in a mosaic
+  chart that is unknown or below zero. Upstream gives the place of an unknown
+  value to the other values, and draws a value below zero as a positive one. It
+  covers a bubble in a scatter chart whose size is not above zero, because
+  PowerPoint leaves out such a bubble and the name of its point. Rule CC-01 (a
+  width above zero in a cost curve) covers the bars and the last block (`tail`),
+  on content and backup slides. Upstream checks only the bars on content slides,
+  and draws a negative width as a positive one. An unknown value on a bubble map
+  fails with this reason (rule MP-04). Upstream reports it as a second unit, or
+  reports nothing when no value is known. A benchmark line whose value is not
+  known gives a warning.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows
   the number, such as a sample size in a caption. It also has a row for each
