@@ -135,6 +135,10 @@ def render(spec_dict, out_path, primary="0B1F33"):
                     s.get("accessed"), s.get("cites"), s.get("recency_ok")])
     for w, col in zip([6, 60, 14, 6, 30, 40, 11, 11, 30, 30], "ABCDEFGHIJ"):
         src.column_dimensions[col].width = w
+    for ws in wb.worksheets:
+        for c in (c for row in ws.iter_rows() for c in row if c.data_type == "f"):
+            if ws.title != "Calculations" or c.column != 3:  # the only column with formulas
+                c.data_type = "s"  # openpyxl takes every text that starts with "=" for a formula
     wb.save(out_path)
     return {"path": out_path, "sheets": len(wb.sheetnames)}
 
