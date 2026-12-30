@@ -515,7 +515,7 @@ if spec["mode"] == "single_slide" and len(content) != 1:
     out("mode", "fail", f"single_slide mode needs exactly 1 content slide, has {len(content)}")
 
 def _in_line(number, line):
-    """Is the title's number written in the basis_line ('$3M' is met by '−$3.0M' or '$2.99M', not by '3.0%')?"""
+    """Is the title's number written in the basis_line or a sidebar bullet ('$3M' is met by '−$3.0M' or '$2.99M', not by '3.0%')?"""
     t_ = _AMOUNT.search(number)
     if not t_ or not line:
         return False
@@ -541,13 +541,14 @@ for s in spec["slides"]:
     quarters = set(re.findall(r"\b(?:Q|H|FY)(\d)\b", lm["text"]))  # "Q1 2028", "H2": period names, not claims
     nums = [n for n in nums if n.strip().rstrip(",.;:") not in quarters]
     declared = lm.get("numbers", [])
+    lines = [s.get("basis_line"), *(((s.get("layout") or {}).get("sidebar") or {}).get("bullets") or [])]  # plain texts, with no data_ref
     if nums and not declared:
         out("A-01", "warn", f"title numbers {nums} not declared in lead_message.numbers", sid)
     for n in declared:
         ref = n.get("data_ref")
         if s["status"] in ("filled", "qa_passed") and not ref:
             out("A-01", "fail", f"title number '{n['text']}' has no data_ref", sid)
-        elif ref and not any(p.get("data_ref") == ref for p in pts) and not _in_line(n["text"], s.get("basis_line")):
+        elif ref and not any(p.get("data_ref") == ref for p in pts) and not any(_in_line(n["text"], line) for line in lines):
             out("A-01", "fail", f"title number '{n['text']}' ({ref}) is not shown in the body, sidebar, basis_line or basis strip", sid)
     # A-02 highlights
     if body and body.get("kind") == "chart":
