@@ -1140,8 +1140,10 @@ def foreign_currency(unit, text):
 
 
 # ---- A-01: a number in a title is the number of its data point --------------------------------
-_ABOUT = re.compile(r"(?:\b(?:about|around|roughly|approximately|nearly|almost|close to|some|over|under|above|below|more than|less than|"
-                    r"fewer than|at least|at most|up to)\s|[~≈])\s*\S{0,3}$", re.I)
+_ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:less|fewer) than)\s|[>≥])|"
+                    r"(?P<less>\b(?:under|below|less than|fewer than|at most|up to|nearly|almost|not? more than)\s|[<≤])|"
+                    r"\b(?:about|around|roughly|approximately|close to|some)\s|[~≈])\s*\S{0,3}$", re.I)
+_SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
 for s in spec["slides"]:
     lm = s.get("lead_message") or {}
     title = " ".join((lm.get("text") or "").split())
@@ -1154,20 +1156,27 @@ for s in spec["slides"]:
         if not d or len(figures) != 1:
             continue  # "twice" and "1 in 5" have no figure to compare
         (raw, by), = excerpt_numbers(figures[0][0])
-        unit = d.get("unit", "")
-        scale = _UNIT_SCALE.get(unit, 1)
+        before, unit = re.sub(r"\$ $", "$", title[:figures[0].start()]), d.get("unit", "")
+        about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
         ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
-        amounts = [abs(v) * scale / by for v in ends if (by < 1) == (scale < 1)]  # in the scale of the title
-        if by == 1 or unit not in _UNIT_SCALE:
-            amounts += [abs(v) for v in ends]
-        near = min(amounts, key=lambda v: abs(raw - v), default=-math.inf)
-        if abs(raw - near) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9:  # half a unit of the last digit in the title
+        amounts = [v * scale / by for v in ends if (by < 1) == (scale < 1)]  # in the scale of the title
+        if unit not in _UNIT_SCALE or by == 1 and not before.endswith("$"):  # "$42" is not $42M
+            amounts += ends
+        # the value with the sign of the title; a title with no sign can give the direction in words ("falls by 3%")
+        minus = -1 if sign and sign[1] != "+" else 1
+        near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
+        above = (near - raw) * minus
+        wrong_side = about and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
+        if not wrong_side and abs(near - raw) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9:  # half a unit of the last digit in the title
             continue
+        said = title[min(m.start() for m in (at, about, sign) if m):at.end()]
         shown_v = " to ".join(f"{v:g}%" if unit == "%" else f"{v:g} {unit}".strip() for v in ends)
-        if not _ABOUT.search(title[:figures[0].start()]):
-            out("A-01", "fail", f"the title says '{n['text']}', but {d['id']} is {shown_v}; correct the title, the data_ref, or the value", s["id"])
-        elif abs(raw - near) > 0.05 * near:
-            out("A-01", "warn", f"the title says '{n['text']}', but {d['id']} is {shown_v}: more than 5% apart; use a closer number", s["id"])
+        if not about:
+            out("A-01", "fail", f"the title says '{said}', but {d['id']} is {shown_v}; correct the title, the data_ref, or the value", s["id"])
+        elif wrong_side:
+            out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}; change the word or the number", s["id"])
+        elif abs(near - raw) > 0.05 * near:
+            out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}: more than 5% apart; use a closer number", s["id"])
 
 
 # ---- V · source verification ------------------------------------------------------------------
