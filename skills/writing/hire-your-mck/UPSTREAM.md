@@ -1,0 +1,79 @@
+# Upstream
+
+This skill is copied from `hire-your-mck` by Brian Lee.
+
+- Repository: <https://github.com/brianlee0113/hire-your-mck>
+- Source path: `plugin/skills/hire-your-mck/SKILL.md`
+- Commit: `a246c09152489aaa2f24324f9332f97f16692600` (2026-12-20)
+- License: MIT. The upstream license text is in `LICENSE` in this directory. It
+  is copied from `LICENSE` at the repository root. The map outlines in
+  `scripts/renderer/geo/` are from Natural Earth, which is in the public domain.
+- Checkout key: `UPSTREAM_BRIANLEE0113_HIRE_YOUR_MCK`. Set it in `.env` to the
+  path of a local checkout of the repository. See `.env.example`.
+
+## Changes
+
+- `SKILL.md`: added the frontmatter lines `license: MIT (see LICENSE)` and
+  `disable-model-invocation: true`. Upstream lets the agent start the skill on
+  its own. Here the skill runs only when you invoke it, because the agent reads
+  about 100,000 characters before it writes the first slide.
+- Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
+  ignores the `disable-model-invocation` frontmatter field, so without this file
+  Codex could start the skill on its own.
+- `SKILL.md`, the three commands near the top and the paragraph below them: the
+  commands use `uv run` with `scripts/requirements.txt`, `--python ">=3.9"`, and
+  `python -X utf8`. The upstream commands start `python`, which does not work on
+  every system: on Windows it can be a Microsoft Store stub. Without the version
+  option, a `.python-version` file in the current folder can select an older
+  Python, on which `scripts/verify.py` fails. `scripts/check.py` and
+  `scripts/verify.py` open the spec with no encoding, so Python 3.14 or older on
+  Windows can read it in the wrong encoding.
+- `references/deep-deck.md`, "Independent verifier": the text applies to every
+  harness, not only to Claude Code and claude.ai. The subagent gets the absolute
+  path of the spec.
+- `references/archetypes.md`, "Panels": removed the reference to
+  `docs/research/composition.md`, a research note that is not in the upstream
+  skill directory.
+- `SKILL.md`, step 4: added a comparison of the numbers by hand, and a second
+  run of `check.py` after `verify.py`. `scripts/check.py` does not compare the
+  numbers in titles, in the executive summary, and on backup slides with the
+  data points. It can accept an excerpt with the wrong scale or sign, and a
+  calculated percentage that is off by one percentage point.
+- `SKILL.md`, step 5: added that a new render replaces files with the same
+  names, and that the workbook has no row for some numbers, such as one that
+  occurs only in text.
+- `references/spec-guide.md`: added rules that avoid defects of the scripts.
+  `scripts/verify.py` rewrites the spec in place.
+  `scripts/renderer/xlsx_render.py` turns a text that starts with `=` into a
+  formula, and its formulas need each id of `calc` in `derived_from`.
+  `scripts/renderer/pptx_render.py` gives `$M` labels no decimals when
+  `value_format` is missing, draws an average for an unknown value inside a
+  line, draws some benchmarks wrong or not at all, and cuts some negative
+  values. When upstream fixes a defect, remove the rule.
+- The other text, the scripts, the schema, the themes, the map data, and the
+  examples are unchanged.
+- Not copied: `README.md`, `docs/`, `renderer/`, `requirements.txt`, `skill/`,
+  `src/`, `templates/`, `tools/`, and the plugin manifests. Upstream builds the
+  skill directory from `docs/spec/`, `renderer/`, `skill/`, `templates/`, and
+  `tools/spec/`.
+
+An update must keep `SKILL.md` below 24,000 bytes, because Antigravity does not
+load the rest of a longer file.
+
+## Missing references
+
+These paths of the upstream repository occur only in comments, in help text, in
+a description in the schema, and in a fallback in `scripts/check.py`. The skill
+does not need them.
+
+- `docs/archetypes/README.md` in `scripts/storyline.schema.json` (1): the
+  upstream list of slide types.
+- `docs/principles.md` in `scripts/check.py` (1): the upstream copy of the
+  rules. The skill has them in `references/principles.md`.
+- `docs/spec/storyline.schema.json` in `scripts/check.py` (2): the upstream path
+  of the schema. The script looks there only when
+  `scripts/storyline.schema.json` is missing.
+- `renderer/measure.py` in `scripts/renderer/pptx_render.py` (2): the file is
+  `scripts/renderer/measure.py`.
+- `templates/themes.json` in `scripts/renderer/tokens.py` (1): the file is
+  `scripts/templates/themes.json`.
