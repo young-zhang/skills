@@ -51,17 +51,58 @@ class ExampleTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_spec_that_does_not_fit(self) -> None:
         """The other checks read the fields of a valid spec, so only the failures of the schema are reported."""
-        unknown, untitled, steps = (chart_deck("column", [[5, 6]]) for _ in range(3))
+        unknown, untitled, steps, backup = (chart_deck("column", [[5, 6]]) for _ in range(4))
         unknown["data_points"][1]["value"] = None
         untitled["slides"][0]["lead_message"]["numbers"] = [{"data_ref": "p00"}]
         steps["storyline"]["next_steps"] = ["Raise the prices"]
+        backup["slides"][0]["role"] = "backup"
         for spec, text in (
             (unknown, "data_points/1/value: None is not of type 'number'"),
             (untitled, "slides/0/lead_message/numbers/0: 'text' is a required property"),
             (steps, "storyline/next_steps/0: 'Raise the prices' is not of type 'object'"),
+            (backup, "slides/0: 'backup_of' is a required property or 'tree_node' is a required property"),
         ):
             with self.subTest(text):
                 self.assertEqual(check(spec, valid=False), ["[FAIL] schema " + text])
+
+    def test_mistake_in_a_body(self) -> None:
+        """A body has one of several forms. The failures are those of the form that has its `kind`."""
+        good = chart("column", {"Sales": ["a", "b"]})
+        kinds = "['chart', 'kpi', 'table', 'text']"
+        no_kind = {name: value for name, value in good.items() if name != "kind"}
+        limit = {"label": "Limit", "point": {"value": 5}}
+        cases: list[tuple[str, Any, list[str]]] = [
+            ("body", {**good, "title": "A"}, [": Additional properties are not allowed ('title' was unexpected)"]),
+            (
+                "body",
+                {**good, "sort": "up", "x_label": 5},
+                ["/sort: 'up' is not one of ['desc', 'asc', 'none']", "/x_label: 5 is not of type 'string'"],
+            ),
+            (
+                "body",
+                {**good, "benchmark": limit},
+                [
+                    "/benchmark/point: Additional properties are not allowed ('value' was unexpected)",
+                    "/benchmark/point: {'value': 5} is not valid under any of the given schemas",
+                ],
+            ),
+            ("panel", {**good, "sort": "up"}, ["/sort: 'up' is not one of ['desc', 'asc', 'none']"]),
+            ("panel", {**good, "kind": "donut"}, [f"/kind: 'donut' is not one of {kinds}"]),
+            ("panel", no_kind, [f"/kind: None is not one of {kinds}"]),
+            ("panel", "Sales rise", [": 'Sales rise' is not valid under any of the given schemas"]),
+        ]
+        for place, body, failures in cases:
+            with self.subTest(f"{place} {body}"):
+                panels = {"kind": "panels", "panels": [{"header": "A", "body": good}, {"header": "B", "body": body}]}
+                at = "slides/0/body" if place == "body" else "slides/0/body/panels/1/body"
+                found = check(deck(body if place == "body" else panels, []), valid=False)
+                self.assertEqual(found, [f"[FAIL] schema {at}{failure}" for failure in failures])
+
+    def test_long_value(self) -> None:
+        """The reason comes after the value, so the middle of a long failure is left out."""
+        (line,) = check(chart_deck("column", [[5, 6]], highlight="Area 1, " * 40), valid=False)
+        self.assertRegex(line, r"^\[FAIL\] schema slides/0/body/highlight: 'Area 1, .+ is not of type 'array'$")
+        self.assertLess(len(line), 220)
 
 
 class ChartTests(CheckTest):
