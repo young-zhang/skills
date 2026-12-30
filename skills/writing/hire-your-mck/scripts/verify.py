@@ -81,19 +81,20 @@ def find_in_table(excerpt, sheets):
         return None
     col, val = norm(m.group(1) or "").strip('"'), norm(m.group(2))
     labels = [(norm(t), _words(t)) for t in re.findall(r'"([^"]+)"', excerpt[:m.start()])]
-    found, best = 0, 0  # how well the labels fit the best row that holds the value, and the best row of all
+    found, best = [0], [0]  # how well the labels fit the best row that holds the value, and the best row of all
     for sheet in sheets:
         rows = [_row(tuple(r)) for r in sheet]
         head = next((cells for cells, _ in rows[:15] if col in cells), None) if col else None
         if col and not head:
             continue
         for cells, words in rows:
-            # an entire cell fits better than words: "Total" is also in "Total cost", and the state "IN" has no words here
-            fit = min((2 if t in cells else len(w & words) / max(len(w), 1) for t, w in labels), default=2)
+            # an entire cell fits better than words: "Total" is also in "Total cost", and the state "IN" has no words here;
+            # the label that fits worst decides, then the next one
+            fit = sorted(2 if t in cells else len(w & words) / max(len(w), 1) for t, w in labels) or [2]
             best = max(best, fit)
             if val in (cells[head.index(col):][:1] if head else cells):
                 found = max(found, fit)
-    return found >= 0.7 and found == best
+    return found[0] >= 0.7 and found == best
 
 
 # a complete figure, with the sign, the currency, the percent sign, and the scale beside it: 1,120, -12.5%, $1.2 million
