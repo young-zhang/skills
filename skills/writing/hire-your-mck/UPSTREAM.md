@@ -44,7 +44,7 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   names.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
   `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
-  charts draw a benchmark.
+  charts draw a benchmark. The excerpt of a table cell has the column header.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -101,6 +101,20 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. Upstream
   also accepts equal digits with another scale. A unit such as `customers` can
   hold the scale itself, so equal digits are still enough there.
+- `scripts/verify.py`, texts: a figure on a page counts only as a complete
+  figure, so an excerpt with "12" is not in "120", "12.5", or "1,120". When the
+  wording on the page differs, the figures must be the same ones in the same
+  places, with no other figure between them. The number of a footnote does not
+  count. Each part of an excerpt with an ellipsis must be on the page, in the
+  same order, and a part of 12 characters or less must be within 300 characters
+  of the parts beside it. Upstream also accepts a part of a figure and a figure
+  from another sentence nearby, and it ignores the parts of 12 characters or
+  less.
+- `scripts/verify.py`, tables: the column in an excerpt must exist, and its name
+  can have several words. The row that fits the quoted labels best must have the
+  value. A label that is an entire cell fits better than a row that only has its
+  words. Upstream accepts the value of any column when it does not find the
+  column, and the value of each row that has 70% of the words of all labels.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.

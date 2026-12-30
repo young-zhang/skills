@@ -11,7 +11,7 @@ figures (tables and PDFs often extract with different spacing). Results:
 --write stores them in each data point's "verified" ({result, at, by: "verify.py"}) and keeps any
 "verifier" or "user" result already there. Exit code 1 if anything is not_found.
 """
-import argparse, datetime, difflib, html, io, json, re, sys, urllib.request
+import argparse, datetime, difflib, functools, html, io, json, re, sys, urllib.request
 
 UA = "Mozilla/5.0 (compatible; source-verify/1.0)"
 
@@ -58,6 +58,7 @@ def page_text(body, ctype, url):
 def norm(t):
     t = t.replace("|", " ")  # excerpts copied from a reader's markdown table
     t = t.replace(" ", " ").replace("’", "'").replace("“", '"').replace("”", '"').replace("–", "-").replace("—", "-")
+    t = t.replace("...", "…")
     return re.sub(r"\s+", " ", t).strip().lower()
 
 
@@ -65,25 +66,39 @@ def _words(t):
     return set(re.findall(r"[a-z0-9]+", norm(t))) - {"the", "a", "an", "of", "in", "or", "and", "to", "for", "this", "its"}
 
 
+@functools.lru_cache(maxsize=None)  # a deck can have many excerpts from one sheet
+def _row(cells):
+    """The cells of a row as norm() writes them, and the words of the row."""
+    return [norm(c) for c in cells], _words(" ".join(cells))
+
+
 def find_in_table(excerpt, sheets):
-    """Table-cell excerpts ('Q7 "question", answer "Yes"; column 202524 = "17.3%"'): a row holds the
-    value (under the named column, when given) and most words of the quoted row labels. Labels may be
-    reworded on the live file; the value may not."""
-    m = re.search(r'(?:column\s+(\S+)\s*)?=\s*"([^"]+)"\s*$', excerpt.strip())
+    """Table-cell excerpts ('Q7 "question", answer "Yes"; column 202524 = "17.3%"'): the row that fits the
+    quoted row labels best holds the value (under the named column, when given). Labels may be reworded on
+    the live file (most words of each one are in the row); the column name and the value may not."""
+    m = re.search(r'(?:column\s+([^;=]+?)\s*)?=\s*"([^"]+)"\s*$', excerpt.strip(), re.I)
     if not m:
         return None
-    col, val = m.group(1), norm(m.group(2))
-    labels = _words(" ".join(re.findall(r'"([^"]+)"', excerpt[:m.start()])))
-    for rows in sheets:
-        head = next((r for r in rows[:15] if col and col in r), None)
-        ci = head.index(col) if head else None
-        for r in rows:
-            cells = [norm(c) for c in r]
-            if (ci is not None and (ci >= len(cells) or cells[ci] != val)) or (ci is None and val not in cells):
-                continue
-            if not labels or len(labels & _words(" ".join(r))) / len(labels) >= 0.7:
-                return True
-    return False
+    col, val = norm(m.group(1) or "").strip('"'), norm(m.group(2))
+    labels = [(norm(t), _words(t)) for t in re.findall(r'"([^"]+)"', excerpt[:m.start()])]
+    found, best = 0, 0  # how well the labels fit the best row that holds the value, and the best row of all
+    for sheet in sheets:
+        rows = [_row(tuple(r)) for r in sheet]
+        head = next((cells for cells, _ in rows[:15] if col in cells), None) if col else None
+        if col and not head:
+            continue
+        for cells, words in rows:
+            # an entire cell fits better than words: "Total" is also in "Total cost", and the state "IN" has no words here
+            fit = min((2 if t in cells else len(w & words) / max(len(w), 1) for t, w in labels), default=2)
+            best = max(best, fit)
+            if val in (cells[head.index(col):][:1] if head else cells):
+                found = max(found, fit)
+    return found >= 0.7 and found == best
+
+
+_FIGURE = re.compile(r"\.?\d+(?:[.,]\d+)*")  # a complete one: 12, 12.5, 1,120
+# the number of a footnote in the text of a PDF: "(1.14%)10 remained", "in the survey.1 The", "in 2023.2 Respondents"
+_NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%])\.|(?<=\s20\d\d)\.(?=\d+\s+[A-Z]))\d\d?(?![\w%]|[.,]\d)")
 
 
 def find(excerpt, page):
@@ -93,29 +108,42 @@ def find(excerpt, page):
         if got is not None:
             return got
         page = " ".join(" ".join(r) for rows in page for r in rows)
-    e, p = norm(excerpt), norm(page)
+    e, no_notes = norm(excerpt), _NOTE.sub(lambda m: m[0].rstrip("0123456789"), page)
+    return _find(e, norm(page)) or _find(e, norm(no_notes))
+
+
+def _find(e, p):
+    """True when the excerpt e is on the page p; norm() made both."""
+    # Each figure becomes one character, so "12" is not in "12.5", "120", or "1,120". No page has a lone surrogate, and
+    # "\0" is a figure that the excerpt does not have.
+    nums = {n: chr(0xD800 + i) for i, n in enumerate(sorted(dict.fromkeys(_FIGURE.findall(e)), key=len, reverse=True))}
+    e, p = (_FIGURE.sub(lambda m: nums.get(m[0], "\0"), t) for t in (e, p))
+
+    def figures(t):
+        return [c for c in t if c in nums.values()]
+
     if e in p:
         return True
-    # ellipses in a quote: every fragment must be on the page
-    frags = [f.strip() for f in re.split(r"\[?(?:\.\.\.|…)\]?", e) if len(f.strip()) > 12]
-    if len(frags) > 1 and all(f in p for f in frags):
-        return True
-    nums = sorted(set(re.findall(r"\d[\d,.]*\d|\d", e)), key=len, reverse=True)
-    anchors = [n for n in nums if len(n) >= 2] or nums
-    if not anchors:
-        return False
-    best = 0.0
-    for a in anchors[:3]:
-        for m in list(re.finditer(re.escape(a), p))[:200]:
-            lo = max(0, m.start() - len(e))
-            win = p[lo:m.end() + len(e)]
-            # spacing and wording may differ, figures may not: every figure of the excerpt is in the window
-            if not all(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", win) for n in nums):
+    # ellipses in a quote: every fragment must be on the page, in the same order; a short one can be there by chance, so
+    # it must also be close to its neighbors
+    frags = [f for f in (part.strip(" .,;:()[]\"'") for part in e.split("…")) if f]
+    if len(frags) > 1:
+        gaps = [".{0,300}?" if min(len(a), len(b)) <= 12 else ".*?" for a, b in zip(frags, frags[1:])]
+        quote = "".join(re.escape(f) + gap for f, gap in zip(frags, gaps + [""]))
+        return all(f in p for f in frags) and bool(re.search(quote, p))
+    for a in ([c for n, c in nums.items() if len(n) >= 2] or list(nums.values()))[:3]:
+        for m in list(re.finditer(a, p))[:200]:
+            # the text around the figure, up to the next figure that the excerpt does not have
+            before, after = p[max(0, m.start() - len(e)):m.start()], p[m.start():m.end() + len(e)]
+            win = before.rpartition("\0")[2] + after.partition("\0")[0]
+            if not all(c in win for c in nums.values()):
                 continue
-            sm = difflib.SequenceMatcher(None, e, win, autojunk=False)
-            blocks = sum(b.size for b in sm.get_matching_blocks())
-            best = max(best, blocks / len(e))
-            if best >= 0.85:
+            blocks = difflib.SequenceMatcher(None, e, win, autojunk=False).get_matching_blocks()
+            if sum(b.size for b in blocks) < 0.85 * len(e):
+                continue
+            # spacing and wording may differ, figures may not: the passage has the same ones in the same order
+            at = [b for b in blocks if figures(e[b.a:b.a + b.size])]
+            if at and figures(win[at[0].b:at[-1].b + at[-1].size]) == figures(e):
                 return True
     return False
 
