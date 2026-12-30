@@ -123,7 +123,7 @@ def check(spec: dict[str, Any]) -> list[str]:
     """What check.py reports, without the warnings that a slide has little text (A-12)."""
     with tempfile.TemporaryDirectory() as folder:
         lines = run("check.py", spec, folder).splitlines()
-    return [line for line in lines if line.startswith(("[FAIL]", "[WARN]")) and " A-12 " not in line]
+    return [" ".join(line.split()) for line in lines if line.startswith(("[FAIL]", "[WARN]")) and " A-12 " not in line]
 
 
 class Rendered(NamedTuple):

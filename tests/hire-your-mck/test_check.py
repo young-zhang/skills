@@ -25,7 +25,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sample_deck import SCRIPTS, Rows, chart_deck, check, derived, point, ref
+from sample_deck import SCRIPTS, Rows, chart_deck, check, deck, derived, point, ref
 
 
 class CheckTest(unittest.TestCase):
@@ -127,6 +127,60 @@ class ChartTests(CheckTest):
                 spec = chart_deck("line", [[5, None, 7]])
                 spec["slides"][0].update(changes)
                 self.assertIn("a height that is not in the data", "\n".join(check(spec)))
+
+
+class TitleTests(CheckTest):
+    """A number in a title is the number of its data point."""
+
+    def test_declared_number(self) -> None:
+        other = "is not in the title as a complete number"
+        cases: list[tuple[str, str, float, str, list[str]]] = [
+            ("Sales rise 24% a year", "24%", 0.2449, "%", []),
+            (
+                "Sales rise 24% a year",
+                "24%",
+                0.42,
+                "%",
+                ["[FAIL] A-01 slide 1 the title says '24%', but p00 is 42%; correct"],
+            ),
+            ("Sales rise 124% a year", "24%", 0.24, "%", [other]),
+            ("Sales rise 24.5% a year", "24", 0.24, "%", [other]),
+            ("Sales rise 25% a year", "24%", 0.24, "%", [other]),
+            ("Sales reach US$1.2B", "$1.2B", 1234, "$M", []),
+            ("Sales reach $40 million", "$40", 40, "$M", []),
+            ("Sales reach $40 Million", "$40", 40, "$B", ["but p00 is 40 $B"]),
+            ("Sales rise 0.42% a year", "0.42%", 0.42, "%", ["but p00 is 42%"]),
+            ("Sales reach 1.2M accounts", "1.2M", 1200000, "accounts", []),
+            ("Margin falls by 8 percentage points", "8 percentage points", -8, "pp", []),
+            ("Prices rise by about $2.50", "$2.50", 2.48, "$", []),
+            (
+                "Sales rise more than 20% a year",
+                "20%",
+                0.42,
+                "%",
+                ["[WARN] A-01 slide 1 the title says '20%', but p00 is 42%: more than 5% apart"],
+            ),
+            ("Twice the sales of last year", "twice", 3, "x", []),
+            ("Sales rise in 1 in 5 areas", "1 in 5", 0.2, "%", []),
+        ]
+        for title, said, value, unit, texts in cases:
+            with self.subTest(f"{title}: {said} for {value} {unit}"):
+                spec = chart_deck("column", [[value, 6]])
+                spec["data_points"][0]["unit"] = unit
+                spec["slides"][0]["lead_message"] = {
+                    "text": title,
+                    "numbers": [{"text": said, "data_ref": "p00"}],
+                    "highlights": [],
+                }
+                self.assert_reports(spec, *texts)
+
+    def test_declared_end_of_a_range(self) -> None:
+        for said, texts in (("8%", []), ("0%", []), ("4%", ["but range is -8% to 0%"])):
+            with self.subTest(said):
+                body = {"kind": "kpi", "items": [{"point": ref("range"), "caption": "change of the sales"}]}
+                title = {"text": f"Sales change by {said}", "numbers": [{"text": said, "data_ref": "range"}]}
+                spec = deck(body, [point("range", -0.08, "%", value_high=0)], lead_message=title)
+                self.assert_reports(spec, *texts)
 
 
 class CalculationTests(CheckTest):
