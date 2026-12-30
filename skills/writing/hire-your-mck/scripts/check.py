@@ -74,6 +74,32 @@ SKIP_KEYS = {"id", "kind", "chart_type", "style", "status", "role", "archetype",
              "focus_quadrant", "rationale", "data_requirements", "sticker", "shape", "prefix", "rating", "x", "y", "size"}
 
 
+def drawable(ch, s, sid):
+    """Refuse what a chart type cannot show: the renderer leaves it out, or draws a number that is not in the data."""
+    ct, many, bench = ch.get("chart_type"), len(ch["series"]) > 1, ch.get("benchmark")
+    used, limit = ([dps.get(p.get("data_ref")) for p in points(o)] for o in (ch["series"], bench))
+    if ct in ("line", "stacked_area") and not all(used) and any(used + limit):
+        out("D5", "fail", f"a {ct} chart has no mark for a value that is not known, so it would show a height that is not in the data; "
+            "use columns or a table until every value is known", sid)
+    ranges = [d["id"] for d in used + limit if d and d.get("value_high") is not None]
+    if ranges:
+        out("D5", "fail", f"a chart shows only the low end of a range ({', '.join(ranges)}); give the two ends as two series, or use a table", sid)
+    if any(d and d["value"] < 0 for d in used):
+        if ct == "stacked_area":
+            out("schema+", "fail", "a stacked area cannot show a value below zero; use stacked_column", sid)
+        elif ch.get("growth") and ct != "line":
+            out("schema+", "fail", "columns with growth cannot show a value below zero; leave growth out", sid)
+    if not bench:
+        return
+    if ct in ("stacked_100", "waterfall", "scatter", "stacked_area") or many and ct in ("bar", "survey_bar", "line"):
+        out("schema+", "fail", f"a {ct} chart{' with several series' if many else ''} cannot show a benchmark; "
+            f"{'give it as its own series' if ct == 'line' else 'state it in the text, or use a column chart or a bar chart with one series'}", sid)
+    elif ch.get("gap"):
+        out("schema+", "fail", "gap and benchmark need the same room on the chart; keep one", sid)
+    elif ct not in ("bar", "survey_bar") and s.get("status") != "ghost" and not all(limit):
+        out("D5", "warn", "the benchmark is not known, so the chart has no line for it; find its value, or leave it out", sid)
+
+
 def growth_and_forecast(ch, s, body, lm, sid):
     """body.growth: the rate follows from the chart's own values. body.forecast_from: actual and forecast stay apart."""
     ct, cats, many = ch.get("chart_type"), ch["categories"], len(ch["series"]) > 1
@@ -543,6 +569,7 @@ for s in spec["slides"]:
             if one_ and len(ch_["categories"]) == 2 and hl_ == [0]:
                 out("A-02", "warn", "the left of two bars is highlighted: if the title is about the difference, use gap; otherwise put what it is compared with on the left", sid)
         if ch_.get("kind") == "chart":
+            drawable(ch_, s, sid)
             growth_and_forecast(ch_, s, body, lm, sid)
         if str(ch_.get("chart_type")).startswith("stacked") and len(ch_["series"]) > 1:
             lay_ = {x_["name"]: {p_.get("data_ref") for p_ in x_["points"]} for x_ in ch_["series"]}

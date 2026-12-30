@@ -45,11 +45,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `references/spec-guide.md`: added rules that avoid defects of the scripts.
   `scripts/verify.py` rewrites the spec in place.
   `scripts/renderer/xlsx_render.py` turns a text that starts with `=` into a
-  formula, and its formulas need each id of `calc` in `derived_from`.
-  `scripts/renderer/pptx_render.py` draws an average for an unknown value inside
-  a line, draws no benchmark on a line chart with several series, and cuts
-  negative values on a column chart with `growth`. When upstream fixes a defect,
-  remove the rule.
+  formula, and its formulas need each id of `calc` in `derived_from`. When
+  upstream fixes a defect, remove the rule. "Benchmarks" says which charts draw
+  a benchmark.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -67,6 +65,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   legend when it has a benchmark or a negative value, because the renderer then
   does not write the names at the right. The `?` of an unknown part is gray in
   each layer.
+- `scripts/check.py`, `drawable`: a chart fails when its type cannot show its
+  data. This covers a line or a stacked area with a value that is not known, a
+  range, a value below zero in a stacked area or in columns with `growth`, and a
+  benchmark beside a `gap` or on a chart that cannot show it. A benchmark line
+  whose value is not known gives a warning.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
