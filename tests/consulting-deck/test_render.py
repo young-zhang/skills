@@ -2,7 +2,7 @@
 # requires-python = ">=3.9"
 # dependencies = ["python-pptx>=1.0.0", "openpyxl>=3.1", "pillow>=9.0"]
 # ///
-"""Tests for skills/writing/hire-your-mck/scripts/render.py.
+"""Tests for skills/writing/consulting-deck/scripts/render.py.
 
 Run from the repository root:
 
@@ -10,7 +10,7 @@ Run from the repository root:
 
 or, without Make:
 
-    uv run tests/hire-your-mck/test_render.py
+    uv run tests/consulting-deck/test_render.py
 
 uv reads the inline metadata above and installs the packages that the script needs.
 """

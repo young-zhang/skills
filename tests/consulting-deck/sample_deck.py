@@ -1,4 +1,4 @@
-"""Small made-up specs for the tests of the hire-your-mck scripts, and functions that run the scripts on them.
+"""Small made-up specs for the tests of the consulting-deck scripts, and functions that run the scripts on them.
 
 The company, the numbers, and the sources are invented.
 """
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, Optional
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "skills" / "writing" / "hire-your-mck" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "skills" / "writing" / "consulting-deck" / "scripts"
 CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 DRAWING = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 SLIDE = "{http://schemas.openxmlformats.org/presentationml/2006/main}"

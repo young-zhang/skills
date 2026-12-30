@@ -2,7 +2,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""Tests for skills/writing/hire-your-mck/scripts/verify.py. They open no web page.
+"""Tests for skills/writing/consulting-deck/scripts/verify.py. They open no web page.
 
 Run from the repository root:
 
@@ -10,7 +10,7 @@ Run from the repository root:
 
 or, without Make:
 
-    uv run tests/hire-your-mck/test_verify.py
+    uv run tests/consulting-deck/test_verify.py
 """
 
 from __future__ import annotations

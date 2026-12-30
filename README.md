@@ -558,7 +558,7 @@ through to each review. For example, in OpenCode, use
 - **[`bro`]**: Restates the last message in plain words. Runs only when you
   invoke it.\
   *Lauren Tan, [cursor/plugins]*
-- **[`hire-your-mck`]**: Builds consulting-style PowerPoint decks with native
+- **[`consulting-deck`]**: Builds consulting-style PowerPoint decks with native
   charts, and an Excel workbook with the sources of the numbers. Runs only when
   you invoke it.\
   *Brian Lee, [brianlee0113/hire-your-mck]*
@@ -573,7 +573,7 @@ through to each review. For example, in OpenCode, use
   *Lauren Tan, [cursor/plugins]*
 
 [`bro`]: skills/writing/bro/SKILL.md
-[`hire-your-mck`]: skills/writing/hire-your-mck/SKILL.md
+[`consulting-deck`]: skills/writing/consulting-deck/SKILL.md
 [`ketchup`]: skills/writing/ketchup/SKILL.md
 [`technical-writing`]: skills/writing/technical-writing/SKILL.md
 [`unslop`]: skills/writing/unslop/SKILL.md
