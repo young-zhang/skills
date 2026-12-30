@@ -701,6 +701,19 @@ class ExcerptTests(CheckTest):
                 self.assert_reports(spec, *reports)
 
 
+class SourceTests(CheckTest):
+    """Each data point has a source, also when no value on a slide refers to it."""
+
+    def test_missing_source(self) -> None:
+        for source, report in (("s9", "cites unknown source s9"), ("s2", "is derived but lists no inputs")):
+            with self.subTest(report):
+                spec = chart_deck("column", [[383]])
+                spec["data_points"].append(point("rent", 96, "$K"))
+                for data_point in spec["data_points"]:
+                    data_point["source_id"] = source
+                self.assert_reports(spec, f"p00 {report}", f"rent {report}", rule="A-07")
+
+
 class CalculationTests(CheckTest):
     """The value of a calculated data point follows from the data points in its formula."""
 

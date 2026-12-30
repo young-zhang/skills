@@ -513,6 +513,24 @@ def column(sheet: Any, letter: str, first: int) -> list[Any]:
     return values[: values.index(None)] if None in values else values
 
 
+class SourceLineTests(unittest.TestCase):
+    """The source line of a slide has the source of each number on the slide."""
+
+    def test_number_outside_the_body(self) -> None:
+        spec = chart_deck("column", [[5, 6]])
+        page = spec["slides"][0]
+        page["layout"] = {"variant": "takeaway_sidebar", "sidebar": {"kind": "bullets", "bullets": ["**Rent:** $96K"]}}
+        page["basis"] = {"terms": [{"point": ref(name), "caption": "sales"} for name in ("p00", "p01", "rate")]}
+        spec["slides"].append({"id": "es", "role": "exec_summary", "status": "filled"})
+        spec["sources"] += [{"id": i, "kind": "user_provided", "name": i} for i in ("contract", "rates", "survey")]
+        spec["data_points"] += [
+            point("rent", 96, "$K", source_id="contract"),
+            point("rate", 2, source_id="rates", slide_id="es"),
+            point("firms", 12, "firms", source_id="survey", slide_id="es"),  # not on this slide
+        ]
+        self.assertIn("Sources: Export; rates; contract", render(spec).texts())
+
+
 class WorkbookTests(unittest.TestCase):
     """The workbook gives the source of each data point, and counts the values that are not known."""
 
