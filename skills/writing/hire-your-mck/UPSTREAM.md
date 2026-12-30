@@ -89,9 +89,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `scripts/check.py`, title numbers: a number in `lead_message.numbers` must
   occur in the title as a complete number, so `24%` fails for a title with 124%.
   It must be the value of its data point, rounded to the last digit in the
-  title. After a word such as "about" or "more than", only a difference of more
-  than 5% is reported, as a warning. Number words and ratios such as "1 in 5"
-  are not compared. A scale word can start with a capital letter ("Million").
+  title. A number directly after `$` is the complete amount, so "$42" fails for
+  $42M. A plus or minus sign directly before a number must be the sign of the
+  value. After a word such as "about" or "more than", a difference of more than
+  5% and a value on the wrong side ("more than 40%" for 39.6%) are reported as
+  warnings. Number words, ratios such as "1 in 5", and ranges such as "4-5
+  years" are not compared. A scale word can start with a capital letter
+  ("Million").
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next
