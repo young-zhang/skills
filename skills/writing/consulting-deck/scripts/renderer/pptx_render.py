@@ -4768,7 +4768,7 @@ def levers(c, spec, slide, body, box):
     n = len(items) + (1 if total else 0)
     tw0 = w * (0.5 if any(it.get("metric") for it in items) else 0.56)
     same_unit0 = (_one_unit(spec, [it.get("point") for it in items])
-                  and len({it.get("metric") for it in items if it.get("point")}) <= 1)  # different questions are not one scale
+                  and len({it.get("metric") for it in items if spec.dpoint(it.get("point"))}) <= 1)  # different questions are not one scale
     # mixed units draw no bars, so the number and its metric line may use the space a bar would take
     mw = 2.6 if same_unit0 else max(2.6, w - 0.75 - tw0 - 0.3)
     def need_(it):  # value line + metric under it, or the lever text, whichever is taller

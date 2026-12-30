@@ -341,6 +341,23 @@ class AxisTests(unittest.TestCase):
                     shapes = [frame(shape) for shape in render(spec).slide.iter(SLIDE + "sp")]
                     self.assertEqual(len([f for f in shapes if round(f[3] - f[1], 3) == height]), count)
 
+    def test_bars_of_two_metrics(self) -> None:
+        """Levers whose known numbers measure two things have no bars. The metric of an unknown number does not count,
+        and its bar is dashed."""
+        for metrics, dashed in (
+            (("Sales", None, "Sales"), [False, True, False]),
+            (("Sales", "Cost", "Sales"), [False, True, False]),
+            (("Sales", None, "Cost"), []),
+        ):
+            with self.subTest(metrics):
+                spec = self.bars_of("levers", [3, None, 0.5])
+                for item, metric in zip(spec["slides"][0]["body"]["items"], metrics):
+                    if metric:
+                        item["metric"] = metric
+                shapes = [(frame(shape), shape) for shape in render(spec).slide.iter(SLIDE + "sp")]
+                bars = [shape for f, shape in shapes if round(f[3] - f[1], 3) == 0.28]
+                self.assertEqual([bar.find(f".//{DRAWING}prstDash") is not None for bar in bars], dashed)
+
     def test_bar_beside_a_metric(self) -> None:
         """The bar of a lever is above the text that says what its number measures."""
         spec = self.bars_of("levers", [-3, -2, -0.5])
