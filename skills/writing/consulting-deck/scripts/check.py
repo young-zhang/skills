@@ -722,16 +722,12 @@ for s in spec["slides"]:
     panels_ok = body and body.get("kind") == "panels" and all(pn.get("unit_line") for pn in body["panels"])
     if body and body.get("kind") in ("chart", "panels") and not s.get("unit_line") and not panels_ok:
         out("A-06", "fail", "chart slide without unit_line", sid)
-    # A-07 / D5: every point resolves to a data point with a source
+    # A-07 / D5: every point resolves to a data point
     has_ph = False
     for p in pts:
         if p.get("placeholder"):
             has_ph = True; continue
-        d = dps.get(p["data_ref"])
-        if not d: out("A-07", "fail", f"data_ref {p['data_ref']} not in data_points", sid); continue
-        if d["source_id"] not in srcs: out("A-07", "fail", f"{d['id']} cites unknown source {d['source_id']}", sid)
-        if srcs.get(d["source_id"], {}).get("kind") == "derived" and not d.get("derived_from"):
-            out("A-07", "fail", f"{d['id']} is derived but lists no inputs", sid)
+        if p["data_ref"] not in dps: out("A-07", "fail", f"data_ref {p['data_ref']} not in data_points", sid)
     quote_ph = body and body.get("kind") == "text" and body.get("style") == "quotes" and \
         any(q.get("placeholder") for q in body.get("quotes", []))
     has_ph = has_ph or bool(quote_ph)
@@ -746,6 +742,9 @@ for s in spec["slides"]:
 
 for d in dps.values():
     if d["slide_id"] not in slides: out("A-07", "fail", f"data point {d['id']} on unknown slide {d['slide_id']}")
+    if d["source_id"] not in srcs: out("A-07", "fail", f"{d['id']} cites unknown source {d['source_id']}", d["slide_id"])
+    if srcs.get(d["source_id"], {}).get("kind") == "derived" and not d.get("derived_from"):
+        out("A-07", "fail", f"{d['id']} is derived but lists no inputs", d["slide_id"])
     for x in d.get("derived_from", []):
         if x not in dps: out("A-07", "fail", f"{d['id']} derived from unknown {x}")
 

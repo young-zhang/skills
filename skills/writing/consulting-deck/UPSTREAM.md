@@ -106,6 +106,14 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   an unknown position. Upstream draws it as a known bubble that has the average
   size. A chart with an unknown position has no trend line. Upstream draws the
   line, and the place that the renderer makes up for this point changes it.
+- `scripts/renderer/pptx_render.py` and `references/spec-guide.md`, source line:
+  it has the source of each data point that the slide refers to, also in the
+  `basis` strip, and of each data point with the `slide_id` of the slide. A
+  bullet or another text shows a number without a reference. Upstream has only
+  the sources of the data points in the body, the layout, and the title. Rule
+  A-07 in `scripts/check.py` fails each data point whose source does not exist
+  and each derived one with no inputs. Upstream checks only the data points that
+  a value on a slide refers to.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a

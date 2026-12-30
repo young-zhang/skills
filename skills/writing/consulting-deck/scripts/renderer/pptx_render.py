@@ -485,7 +485,8 @@ def chrome(c, spec, slide, page_no, footnotes=None):
 
 
 def source_line(spec, slide):
-    refs = collect_refs({"b": slide.get("body"), "l": slide.get("layout"), "m": slide.get("lead_message")})
+    own = [i for i, d in spec.dp.items() if d.get("slide_id") == slide["id"]]  # some of them are only in a text of the slide
+    refs = collect_refs({"b": slide.get("body"), "l": slide.get("layout"), "m": slide.get("lead_message"), "s": slide}) + own
     names, derived = [], False
     for r in refs:
         d = spec.dp.get(r)
