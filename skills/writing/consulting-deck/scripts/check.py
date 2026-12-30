@@ -1196,20 +1196,29 @@ _ONES = ["", *"one two three four five six seven eight nine".split()]
 _SPELLED = {word: n for n, word in enumerate([  # "twenty five": 25
     *_ONES, *"ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(),
     *(f"{ten} {one}".strip() for ten in "twenty thirty forty fifty sixty seventy eighty ninety".split() for one in _ONES)])}
-_PART = "|".join(dict.fromkeys(" ".join(_SPELLED).split())) + "|hundred|dozen|half|thirds?|quarters?|(?:four|fif|six|seven|eigh|nin|ten)ths?"
-# all words of one number: "two hundred", "two-thirds", and "two and a half" are not 2, and "two thousand five hundred" is not 2,000
-_JOIN = r"\W|(?<=hundred)\Wand\W|\Wand\W(?:a|one)\W|\W(?:thousand|million|billion|trillion)\W"
-_SPELLED_NUM = re.compile(rf"\b(?:{_PART})\b(?:(?:{_JOIN})(?:{_PART})\b)*", re.I)
+_OTHER = "zero|hundred|dozen|half|thirds?|quarters?|(?:four|fif|six|seven|eigh|nin|ten)ths?"
+_PART = "|".join(dict.fromkeys(" ".join(_SPELLED).split())) + f"|{_OTHER}"
+# all words of one number: "two hundred", "two-thirds", "two point five", and "two and a half" are not 2, and "two thousand five hundred" is not 2,000;
+# but "three five-year contracts" has two numbers
+_JOIN = (rf"(?<=ty)-?\W|\W(?=(?:{_OTHER})\b)|(?<=hundred)\W(?:and\W)?|\Wand\W(?:a|one)\W|"
+         rf"\W(?:point(?:\W(?:{_PART}))*|thousand|million|billion|trillion)\W")
+_SPELLED_NUM = re.compile(rf"\b((?:{_PART})\b(?:(?:{_JOIN})(?:{_PART})\b)*)(\Wpoints?\b)?", re.I)
 
 
 def value_in_excerpt(value, unit, text):
     """True / False, or None when the text has no figure to compare. A number word can confirm the value, but not refute it."""
-    if value == 0 and re.search(r"\b(no|none|zero|nil|not any)\b", text or "", re.I):
+    text = " ".join((text or "").split())
+    if value == 0 and re.search(r"\b(no|none|zero(?!\Wpoint\b)|nil|not any)\b", text, re.I):
         return True
     figures = excerpt_numbers(text)
-    in_digits = lambda m: str(_SPELLED.get(" ".join(re.findall(r"\w+", m[0].lower())), m[0]))  # "3 runs" for "three runs"
+    own = rf" {re.escape(str(unit).lower().rstrip('s'))}s?$"  # "three quarters" is 3 when the unit is quarters
+
+    def in_digits(m):  # "3 runs" for "three runs", and "2 pp" for "two points"
+        words = re.sub(own, "", " ".join(re.findall(r"\w+", m[1].lower())))
+        return f"{_SPELLED.get(words, m[1])}{' pp' if m[2] and unit == 'pp' else ''}"
+
     v, scale = abs(value) * (100 if unit == "%" else 1), _UNIT_SCALE.get(unit, 1)
-    for raw, by in excerpt_numbers(_SPELLED_NUM.sub(in_digits, " ".join((text or "").split()))):
+    for raw, by in excerpt_numbers(_SPELLED_NUM.sub(in_digits, text)):
         # a scale word counts when the unit has a known scale ("$1.2 billion" is not $1.2M, "0.42%" is not 42%);
         # a unit such as "customers" can hold it; "the last two weeks" is not 2% or 200%
         plain = by == 1 and (raw, by) in figures

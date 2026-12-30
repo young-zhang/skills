@@ -231,13 +231,14 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   another scale. A unit such as `customers` can hold the scale itself, so equal
   digits are still enough there. A number word from one to ninety-nine confirms
   the value too, so 3 is in "three runs of 2,000 cases". When the unit has a
-  known scale, the scale must follow, so "twelve percent" confirms 12%, and "the
-  last two weeks" does not confirm 2%. "Two hundred", "two-thirds", and "two and
-  a half" do not confirm 2, and a number word alone never refutes a value.
-  Upstream reads only digits, so it fails the value 3 there. The `content` of an
-  input of the kind `file` is its path, so the script does not look for a value
-  in it. Upstream does, so with the path `sales-2025.xlsx` it fails the value
-  383 when it has only a `locator`.
+  known scale, the scale must follow, so "twelve percent" confirms 12%, "two
+  points" confirms 2 pp, and "the last two weeks" does not confirm 2%. "Two
+  hundred", "two-thirds", "two point five", and "two and a half" do not confirm
+  2, and a number word alone never refutes a value. "Three quarters" confirms 3
+  only when the unit is `quarters`. Upstream reads only digits, so it fails the
+  value 3 there. The `content` of an input of the kind `file` is its path, so
+  the script does not look for a value in it. Upstream does, so with the path
+  `sales-2025.xlsx` it fails the value 383 when it has only a `locator`.
 - `scripts/check.py`, units: the values on one scale must have one unit. One
   scale is an axis of a chart with its benchmark, a column of a bar table or of
   a heat map without its benchmark rows, a dumbbell chart, a map, the widths or
