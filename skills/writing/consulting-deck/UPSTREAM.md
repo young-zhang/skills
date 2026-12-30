@@ -49,9 +49,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
   charts draw a benchmark. The excerpt of a table cell has the column header.
   The sizes of bubbles must be above zero, and a mosaic chart has no value that
-  is unknown or below zero. An unknown value on a `ghost` slide needs only the
-  sticker. Rule CC-01 includes the `tail` of a cost curve, rule MP-04 an unknown
-  value, and rule B-13 an unknown `threshold`.
+  is unknown or below zero. A scatter chart has a trend line only when every
+  position is known. An unknown value on a `ghost` slide needs only the sticker.
+  Rule CC-01 includes the `tail` of a cost curve, rule MP-04 an unknown value,
+  and rule B-13 an unknown `threshold`.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -92,7 +93,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `scripts/renderer/pptx_render.py`, scatter charts: a point with an unknown
   bubble size has a dashed outline and a `?` after its name, like a point with
   an unknown position. Upstream draws it as a known bubble that has the average
-  size.
+  size. A chart with an unknown position has no trend line. Upstream draws the
+  line, and calculates it from the place that the renderer makes up for this
+  point too.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
@@ -116,8 +119,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   content slides, and draws a negative width as a positive one. An unknown value
   on a bubble map fails with this reason (rule MP-04). Upstream reports it as a
   second unit, or reports nothing when no value is known. A benchmark line whose
-  value is not known gives a warning, and so does an unknown `threshold` in the
-  body `model` (rule B-13), because the slide shows neither of them.
+  value is not known gives a warning, because the slide does not show the line.
+  So does an unknown `threshold` in the body `model` (rule B-13), and
+  `trendline` in a scatter chart with an unknown position.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows
   the number, such as a sample size in a caption. It also has a row for each

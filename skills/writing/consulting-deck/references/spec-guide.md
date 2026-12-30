@@ -199,7 +199,7 @@ Row `note`s and a slide `callout` on a table render as the table's **last column
  "quadrant_labels": ["Low online, high no-shows", "", "", "High online, low no-shows"], "focus_quadrant": "top-left"}
 ```
 
-A third series makes bubbles (sizes, all above zero). `reference_lines: "none"` drops the average lines; `trendline: true` adds a dashed linear trend; `label_points: "highlight"` names only highlighted points (default when there are more than 14).
+A third series makes bubbles (sizes, all above zero). `reference_lines: "none"` drops the average lines; `trendline: true` adds a dashed linear trend (only when every position is known); `label_points: "highlight"` names only highlighted points (default when there are more than 14).
 
 ## Heatmap
 
