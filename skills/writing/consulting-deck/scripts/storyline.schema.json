@@ -3951,7 +3951,7 @@
               },
               "benchmark": {
                 "type": "boolean",
-                "description": "Reference row (total, median): grey bars, left out of each column's scale. Put it first."
+                "description": "Reference row (total, median): gray bars, on the scale of each column. Put it first."
               },
               "cells": {
                 "type": "array",

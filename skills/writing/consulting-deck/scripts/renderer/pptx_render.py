@@ -4923,7 +4923,7 @@ def equation_body(c, spec, body, box):
 
 def bartable(c, spec, slide, body, box):
     """Rows compared on several measures with a small bar per cell (composition.md: bar-table).
-    Each bar column has its own scale; the benchmark row is grey and left out of the scale."""
+    Each bar column has its own scale, which holds all rows; the benchmark row is gray."""
     x, y, w, h = box
     t = c.t
     cols, rows = body["columns"], body["rows"]
@@ -4943,12 +4943,11 @@ def bartable(c, spec, slide, body, box):
     for col, cx, wd in zip(cols, xs, widths):
         c.text(cx, y, wd - 0.2, head_h - 0.08, col["header"], size=S["label"], bold=True, color=t["muted"], anchor="b")
     c.line(x, y + head_h, x + w, y + head_h, color=t["primary"], weight=1.5)
-    # each bar column scales to its largest non-benchmark value; leave room for the value label
-    scale = {}
-    for j, k in enumerate(kinds):
-        if k == "bar":
-            vals = [abs(spec.value(r["cells"][j].get("point")) or 0) for r in rows if not r.get("benchmark") and j < len(r["cells"])]
-            scale[j] = max(vals or [1]) or 1
+    # each bar column scales to its largest value; leave room for the value label
+    def size_of(r, j):
+        return abs(spec.value(r["cells"][j].get("point")) or 0) if j < len(r["cells"]) else 0
+
+    scale = {j: max(size_of(r, j) for r in rows) or 1 for j, k in enumerate(kinds) if k == "bar"}
     # one number of decimals per bar column (5.0 beside 5.2, not 5)
     col_dec = {}
     for j in scale:
@@ -4964,9 +4963,11 @@ def bartable(c, spec, slide, body, box):
     label_ws = {j: max(measure.width_pt(label(r, j) or "0", fam, S["body"], bool(r.get("highlight"))) for r in rows) / 72 + 0.12
                 for j in scale}
     for j, lw_ in label_ws.items():
-        if widths[j] - 0.25 - lw_ < 0.3:
+        longest = max([size_of(r, j) for r in rows if not r.get("benchmark")] or [0]) / scale[j] or 1  # 1: no value is known
+        if (widths[j] - 0.25 - lw_) * longest < 0.3:
             SIDEBAR_WARN.append(f"slide {slide.get('id')}: the bars of the column '{cols[j]['header']}' have too little room beside their "
-                                "values to show the sizes; give the bar table more width or fewer columns")
+                                "values to show the sizes; give the bar table more width or fewer columns, or leave out a benchmark "
+                                "row that is much longer than the others")
     size = S["body"]
     need = [max([0.5] + [_est_h(r["cells"][j].get("text", ""), widths[j] - 0.2, size, 1.1) + 0.2
                          for j, k in enumerate(kinds) if k == "text" and j < len(r["cells"])]) for r in rows]
@@ -4992,7 +4993,7 @@ def bartable(c, spec, slide, body, box):
             v = spec.value(cell.get("point"))
             lw_ = label_ws[j]
             full = wd - 0.25 - lw_
-            frac = 0.45 if v is None else min(1.0, abs(v) / scale[j])
+            frac = 0.45 if v is None else abs(v) / scale[j]
             blen = max(0.03, full * frac)
             by = cy + (rh_ - 0.04 - bh) / 2
             if v is None:

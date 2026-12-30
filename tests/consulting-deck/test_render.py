@@ -290,6 +290,22 @@ class AxisTests(unittest.TestCase):
                 self.assertEqual([round(4 * bar / bars[columns], 3) for bar in bars[::columns]], sizes)
                 self.assertEqual("too little room" in page.printed, warned)
 
+    def test_total_of_a_table(self) -> None:
+        """A total is on the scale of its column, so its bar is longer than the bars of the parts."""
+        for total, warned in ((180, False), (9000, True)):
+            with self.subTest(total):
+                points = [point("total", total), point("north", 100), point("south", 80)]
+                rows = [{"label": p["id"], "cells": [{"point": ref(p["id"])}, {"text": "Growth"}]} for p in points]
+                rows[0]["benchmark"] = True
+                columns = [{"header": "Sales, $M"}, {"header": "Why", "kind": "text"}]
+                page = render(deck({"kind": "bartable", "columns": columns, "rows": rows}, points))
+                bars = [
+                    number(s, f".//{DRAWING}ext", "cx")
+                    for s in page.slide.iterfind(f".//{SLIDE}spPr[{DRAWING}solidFill]")
+                ]
+                self.assertEqual([round(total * bar / bars[0]) for bar in bars], [total, 100, 80])
+                self.assertEqual("too little room" in page.printed, warned)
+
 
 def column(sheet: Any, letter: str, first: int) -> list[Any]:
     """The values of a column of a sheet, from the row ``first`` to the first empty cell."""
