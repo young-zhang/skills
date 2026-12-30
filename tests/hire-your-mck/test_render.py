@@ -31,6 +31,7 @@ from sample_deck import CHART, DRAWING, SLIDE, Rendered, Rows, chart, chart_deck
 
 sys.path.insert(0, str(sample_deck.SCRIPTS))
 pptx_render = importlib.import_module("renderer.pptx_render")
+tokens = importlib.import_module("renderer.tokens")
 xlsx_render = importlib.import_module("renderer.xlsx_render")
 
 MINUS, DASH = "\u2212", "\u2013"  # the signs that the renderer writes for a negative number and for a range
@@ -139,6 +140,16 @@ class LabelTests(unittest.TestCase):
             with self.subTest(style):
                 texts = render(deck({**body, "style": style}, [point("share", 0.42, "%")])).texts()
                 self.assertEqual([t for t in texts if "%" in t], labels)
+
+    def test_shades_of_a_map(self) -> None:
+        """In each theme, the lowest class of a map is clearly darker than a region with no data."""
+        no_data = pptx_render._luma(pptx_render.MAP_LAND)
+        for theme in tokens.load_themes()["themes"]:
+            for classes in (2, 5, 7):
+                with self.subTest(f"{theme} {classes}"):
+                    shades = pptx_render._class_colors(tokens.resolve(theme), classes)
+                    self.assertEqual(len(set(shades)), classes)
+                    self.assertLess(pptx_render._luma(shades[0]), no_data - 0.1)
 
     def test_unknown_step_of_a_waterfall(self) -> None:
         points = [point("a", 2.5, "$B"), point("b", 1, "$B"), point("d", 4.5, "$B")]

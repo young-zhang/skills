@@ -3381,10 +3381,9 @@ def _freeform(c, rings, fill, line, name):
 
 
 def _class_colors(t, n):
-    """n steps of one hue, light to dark: tints of the primary, then the primary (the accent is not a step of a scale)."""
-    if n <= 2:
-        return [tint_of(t["primary"], 0.6), t["primary"]][-n:]
-    return [tint_of(t["primary"], 0.84 * (1 - k / (n - 1))) for k in range(n - 1)] + [t["primary"]]
+    """n steps of one hue, light to dark: tints of the primary, then the primary (the accent is not a step of a scale).
+    A tint with more white than the first step looks like MAP_LAND, the color of a region with no data."""
+    return [tint_of(t["primary"], 0.6 * (1 - k / (n - 1))) for k in range(n - 1)] + [t["primary"]]
 
 
 def map_body(c, spec, slide, body, box):
