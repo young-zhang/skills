@@ -667,6 +667,14 @@ class TextTests(unittest.TestCase):
                 body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amount}"}]}
                 self.assertEqual(len(self.reported(deck(body, [point("a", 96, "$K")]))), 1)
 
+    def test_quantity_that_looks_like_a_year(self) -> None:
+        """The x in "3 x 2000 units" means times, as before a year, unless a data point has the value 2000."""
+        caption = "3 x 2000 units; 4 x 2000E EBITDA; 5 x 2025 EBITDA; 12 x 2000 units"
+        for value, found in ((2000, ["4 x", "5 x", "12 x"]), (2000.4, ["3 x", "4 x", "5 x", "12 x"])):
+            with self.subTest(value=value):
+                body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": caption}]}
+                self.assertEqual(self.reported(deck(body, [point("a", value, "units")])), found)
+
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
 

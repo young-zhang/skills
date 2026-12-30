@@ -842,6 +842,9 @@ for place, texts in _written():
             if (re.match(r"\d (million|billion|trillion)-dollar \w+(?<![isu])s\b", txt[m.start(1):], re.I)
                     and not re.search(rf"({_MONEY}|\ban?)[\s\u2212-]*$", txt[:m.start(1)], re.I)):
                 continue  # "3 billion-dollar brands" are 3 brands, but "a 3 billion-dollar sales plan" has an amount
+            by = re.match(r"\d x (\d+)\b", txt[m.start(1):])
+            if by and int(by[1]) in [d.get("value") for d in dps.values()]:
+                continue  # "3 x 2000 units", when a data point has the value 2000, so it is not a year
             try:
                 v = float(raw)
             except ValueError:
