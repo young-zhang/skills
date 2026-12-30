@@ -91,16 +91,20 @@ class LabelTests(unittest.TestCase):
                 self.assertEqual(page.charts[0].findtext(f".//{CHART}val//{CHART}formatCode"), code)
 
     def test_decimals_of_a_chart(self) -> None:
-        """Without a format, all bars have the decimals of the value that asks for the most, or needs the most."""
-        cases: list[tuple[dict[str, float], float, list[str]]] = [
-            ({"decimals": 3}, 300, ["299.000", "317.000", "300.000"]),
-            ({}, 12.5, ["299.0", "317.0", "12.5"]),
+        """All bars have the decimals of the format, or else of the value that asks for the most, or needs the most."""
+        cases: list[tuple[dict[str, float], float, str | None, list[str], str]] = [
+            ({"decimals": 3}, 300, None, ["299.000", "317.000", "300.000"], "#,##0.000"),
+            ({"decimals": 3}, 300, "0.0", ["299.0", "317.0", "300.0"], "0.0"),
+            ({}, 12.5, None, ["299.0", "317.0", "12.5"], "#,##0.0"),
         ]
-        for fields, limit, labels in cases:
+        for fields, limit, number_format, labels, code in cases:
             with self.subTest(labels):
                 points = [point("a", 299, "index", **fields), point("b", 317, "index"), point("limit", limit, "index")]
                 body = chart("bar", {"Index": ["a", "b"]}, benchmark={"label": "Limit", "point": ref("limit")})
-                self.assertEqual(render(deck(body, points)).labels(), [labels])
+                body.update({"value_format": number_format} if number_format else {})
+                page = render(deck(body, points))
+                self.assertEqual(page.labels(), [labels])
+                self.assertEqual(page.charts[0].findtext(f".//{CHART}val//{CHART}formatCode"), code)
 
     def test_decimals_of_a_benchmark_line(self) -> None:
         """The label of the line has the decimals that its data point asks for, unless the chart has a format."""
@@ -142,19 +146,19 @@ class LabelTests(unittest.TestCase):
     def test_scatter_axes_without_a_format(self) -> None:
         """The numbers of an axis have the decimals of its step: with one decimal, 0.25 shows as 0.3. The cells of x and y
         have one format, which keeps a decimal when the steps are whole numbers."""
-        cases: list[tuple[str, list[float], str]] = [
-            ("index", [10, 20, 35], "#,##0"),
-            ("index", [1, 5, 11], "#,##0.0"),
-            ("index", [0.3, 0.7, 1.2], "#,##0.00"),
-            ("%", [0.011, 0.014, 0.02], "0.00%"),
+        cases: list[tuple[str, list[float], list[float], list[str]]] = [
+            ("index", [10, 20, 35], [0.3, 0.7, 1.2], ["#,##0", "#,##0.00"]),
+            ("index", [1, 5, 11], [10, 20, 35], ["#,##0.0", "#,##0"]),
+            ("%", [0.011, 0.014, 0.02], [0.1, 0.2, 0.35], ["0.00%", "0%"]),
         ]
-        for unit, values, code in cases:
-            with self.subTest(code):
-                points = [point(f"{axis}{i}", value, unit) for axis in "xy" for i, value in enumerate(values)]
+        for unit, across, up, codes in cases:
+            with self.subTest(codes):
+                points = [point(f"x{i}", value, unit) for i, value in enumerate(across)]
+                points += [point(f"y{i}", value, unit) for i, value in enumerate(up)]
                 body = chart("scatter", {"X": ["x0", "x1", "x2"], "Y": ["y0", "y1", "y2"]})
                 page = render(deck(body, points)).charts[0]
                 axes = page.iterfind(f".//{CHART}valAx/{CHART}numFmt")
-                self.assertEqual([number_format.get("formatCode") for number_format in axes], [code, code])
+                self.assertEqual([number_format.get("formatCode") for number_format in axes], codes)
                 self.assertIn(".0", page.findtext(f".//{CHART}xVal//{CHART}formatCode") or "")
 
     def test_scatter_format(self) -> None:
