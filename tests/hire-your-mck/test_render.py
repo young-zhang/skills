@@ -127,6 +127,19 @@ class LabelTests(unittest.TestCase):
                 table = {"kind": "bartable", "columns": [{"header": "Share"}], "rows": rows}
                 self.assertEqual([t for t in render(deck(table, points)).texts() if t in labels], labels)
 
+    def test_legend_of_a_map(self) -> None:
+        """The legend has the unit of the data, also when the value of the first region is not known."""
+        regions = [{"code": "USA", "point": ref(None)}, {"code": "CAN", "point": ref("share")}]
+        body = {"kind": "map", "geo": "world", "regions": regions, "breaks": [0.2, 0.3, 0.4]}
+        cases = [
+            ("choropleth", ["40% or more", "30%\u201340%", "20%\u201330%", "Under 20%"]),
+            ("bubble", ["42%", "20% \u00b7 4%; area = value"]),
+        ]
+        for style, labels in cases:
+            with self.subTest(style):
+                texts = render(deck({**body, "style": style}, [point("share", 0.42, "%")])).texts()
+                self.assertEqual([t for t in texts if "%" in t], labels)
+
     def test_unknown_step_of_a_waterfall(self) -> None:
         points = [point("a", 2.5, "$B"), point("b", 1, "$B"), point("d", 4.5, "$B")]
         steps = render(deck(chart("waterfall", {"Sales": ["a", "b", None, "d"]}), points, status="drafted"))
@@ -236,6 +249,22 @@ class AxisTests(unittest.TestCase):
         page = draw("stacked_column", [[None, None], [10, 9]])
         colors = [n.get("val") for n in page.charts[0].iterfind(f".//{CHART}dLbl//{DRAWING}srgbClr")]
         self.assertNotIn("FFFFFF", colors[:2])
+
+    def test_ticks_of_a_cost_curve(self) -> None:
+        """A percentage is stored as a fraction, but the axis shows it as a percentage."""
+        cases: list[tuple[str, list[float], str, list[float], list[str]]] = [
+            ("users", [1e6, 2e6, 2e6], "%", [0.05, 0.1, 0.2], ["0%", "5%", "10%", "15%", "20%", "0", "1,000,000"]),
+            ("%", [0.2, 0.3, 0.5], "$", [5, 10, 20], ["0", "5", "10", "15", "20", "0%", "20%", "40%"]),
+            ("$M", [1, 2, 2], "%", [-0.15, -0.05, 0.05], ["-15%", "-10%", "-5%", "0%", "5%", "0", "1", "2"]),
+        ]
+        for width, widths, height, heights, ticks in cases:
+            with self.subTest(width):
+                points = [point(f"w{i}", value, width) for i, value in enumerate(widths)]
+                points += [point(f"h{i}", value, height) for i, value in enumerate(heights)]
+                items = [{"label": "North", "width": ref(f"w{i}"), "height": ref(f"h{i}")} for i in range(3)]
+                curve = {"kind": "cost_curve", "x_label": "Volume", "y_label": "Cost", "items": items}
+                texts = [t for t in render(deck(curve, points)).texts() if t and not t.strip("0123456789,.e+-%")]
+                self.assertEqual(texts[: len(ticks)], ticks)
 
 
 def column(sheet: Any, letter: str, first: int) -> list[Any]:
