@@ -675,6 +675,22 @@ class ExcerptTests(CheckTest):
                 spec["data_points"][0].update(unit=unit, excerpt=excerpt)
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
 
+    def test_number_with_no_excerpt(self) -> None:
+        """A pasted text is the excerpt of its numbers. The content of a file is only its path."""
+        cases: list[tuple[str, str, dict[str, str], list[str]]] = [
+            ("file", "exports/sales-2025.xlsx", {"locator": "Table 1"}, []),
+            ("file", "exports/sales-2025.xlsx", {}, ["have neither excerpt nor locator"]),
+            ("pasted_research", "Sales in 2025: 383", {}, []),
+            ("pasted_research", "Sales in 2025: 384", {"locator": "Table 1"}, ["is not in its excerpt"]),
+        ]
+        for kind, content, place, reports in cases:
+            with self.subTest(f"{kind}: {content}, {place}"):
+                spec = chart_deck("column", [[383]])
+                spec["inputs"][0].update(kind=kind, content=content)
+                del spec["data_points"][0]["locator"]
+                spec["data_points"][0].update(place)
+                self.assert_reports(spec, *reports)
+
 
 class CalculationTests(CheckTest):
     """The value of a calculated data point follows from the data points in its formula."""
