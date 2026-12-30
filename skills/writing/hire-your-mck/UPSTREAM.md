@@ -46,12 +46,19 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `scripts/verify.py` rewrites the spec in place.
   `scripts/renderer/xlsx_render.py` turns a text that starts with `=` into a
   formula, and its formulas need each id of `calc` in `derived_from`.
-  `scripts/renderer/pptx_render.py` gives `$M` labels no decimals when
-  `value_format` is missing, draws an average for an unknown value inside a
-  line, draws some benchmarks wrong or not at all, and cuts some negative
+  `scripts/renderer/pptx_render.py` draws an average for an unknown value inside
+  a line, draws some benchmarks wrong or not at all, and cuts some negative
   values. When upstream fixes a defect, remove the rule.
-- The other text, the scripts, the schema, the themes, the map data, and the
-  examples are unchanged.
+- `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
+  `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
+  its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
+  `decimals`, and in a bar table and a dot chart (`dumbbell`). The low end of a
+  range is not rounded to fewer decimals than it needs (0.05-0.1%, not
+  0.1-0.1%). An unknown step of a waterfall has no plus sign. It shows the scale
+  of the chart (`$?B`), not always `$?M`, and `?` when the unit is not in dollars.
+- The other text, the other scripts, the schema, the themes, the map data, and
+  the examples are unchanged. The tests of the changed scripts are in
+  `tests/hire-your-mck/` of this repository.
 - Not copied: `README.md`, `docs/`, `renderer/`, `requirements.txt`, `skill/`,
   `src/`, `templates/`, `tools/`, and the plugin manifests. Upstream builds the
   skill directory from `docs/spec/`, `renderer/`, `skill/`, `templates/`, and
