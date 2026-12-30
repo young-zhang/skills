@@ -1,0 +1,129 @@
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""Tests for skills/writing/hire-your-mck/scripts/verify.py. They open no web page.
+
+Run from the repository root:
+
+    make test
+
+or, without Make:
+
+    uv run tests/hire-your-mck/test_verify.py
+"""
+
+from __future__ import annotations
+
+import runpy
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from sample_deck import SCRIPTS
+
+find = runpy.run_path(str(SCRIPTS / "verify.py"), run_name="verify")["find"]
+
+
+class TextTests(unittest.TestCase):
+    """An excerpt is on a page only when the page has the same numbers in the same places."""
+
+    def test_part_of_a_number(self) -> None:
+        self.assert_found(
+            ("The share of the firms was 12", "The share of the firms was 120 in 2019.", False),
+            ("234 firms took part", "In total 1,234 firms took part.", False),
+            ("The share grew by 12%", "The share grew by 12.5% in 2019.", False),
+            ("5% of the firms", "Only .5% of the firms", False),
+            ("Sales were $2023 million", "Sales were $2023.5 million", False),
+            ("Output was 2023", "Output was 2023.5 tons.", False),
+            ("The share of the firms was 12", "The share of the firms was 12, then it fell.", True),
+            ("The share grew by 12.5%", "The  share grew\nby 12.5 % in 2019.", True),
+        )
+
+    def test_number_from_another_place(self) -> None:
+        share = "In the United States, the share of small firms that use at least one AI tool every week"
+        self.assert_found(
+            (
+                "Model 5.5 is the best choice for small firms with few orders at $2 a month",
+                "Model 5.6 is the best choice for small firms with few orders at $2 a month. Model 5.5 costs $3 a month.",
+                False,
+            ),
+            (f"{share} was 12%", f"{share} was 48%, up from 12% in 2019.", False),
+            ("12% of the small and 48% of the large firms", "48% of the small and 12% of the large firms", False),
+            ("Sales rose from 12% to 48%", "Sales rose from 12% to 12%, then to 48%.", False),
+            ("Sales were $1,234 million in 2025.", "Sales were $ 1,234 million in 2025, up 4% from 2024.", True),
+        )
+
+    def test_footnote_number(self) -> None:
+        for page in (
+            "Churn (1.14%)10 fell in all areas in 2025.3 Costs rose.",
+            "Churn (1.14%) fell in all areas.7 In 2024",
+        ):
+            with self.subTest(page):
+                self.assertTrue(find("Churn (1.14%) fell in all areas", page))
+        self.assert_found(
+            ("Churn fell in all areas in 2025. Costs rose", "Churn fell in all areas in 2025.3 Costs rose.", True),
+            ("Churn fell in all areas in 2025.3 Costs rose", "Churn fell in all areas in 2025.3 Costs rose.", True),
+        )
+
+    def test_ellipsis(self) -> None:
+        page = "The share of small firms with AI grew quickly from 2019 on, to 48%."
+        self.assert_found(
+            ("The share of small firms ... grew quickly from 2019 ... to 48%", page, True),
+            ("The share of small firms ... grew quickly from 2019 ... to 12%", page, False),
+            ("grew quickly from 2019 ... The share of small firms", page, False),
+            ("The share of small firms with AI grew quickly from 2019 on ... down to 48%", page, False),
+            ("The share of small firms [...] to 12%", page + " x" * 200 + " Prices rose to 12%.", False),
+            (
+                "The share of small firms [...] A survey of 900 firms",
+                page + " x" * 2000 + " A survey of 900 firms.",
+                True,
+            ),
+        )
+
+    def assert_found(self, *cases: tuple[str, str, bool]) -> None:
+        for excerpt, page, expected in cases:
+            with self.subTest(excerpt, page=page[:80]):
+                self.assertEqual(find(excerpt, page), expected)
+
+
+class TableTests(unittest.TestCase):
+    """The value of a table excerpt is in the row and in the column of the excerpt."""
+
+    def test_cell(self) -> None:
+        now, plan = "Does this firm use AI now?", "Does this firm plan to use AI?"
+        sheet = [
+            ["Survey of firms"],
+            ["State", "Question", "Answer", "Q3 2025", "Q4 2025"],
+            ["AL", now, "Yes", "17%", "18%"],
+            ["AL", plan, "Yes", "25%", "26%"],
+            ["IN", now, "Yes", "31%", "32%"],
+            ["IN", "Total cost", "", "$40", "$50"],
+            ["IN", "Total", "", "$60", "$70"],
+        ]
+        row = f'State "AL", "{now}", answer "Yes"'
+        cases = [
+            (f'{row}; column Q3 2025 = "17%"', True),
+            (f'{row}; column "Q3 2025" = "17%"', True),
+            (f'{row}; column \u201cQ3 2025\u201d = "17%"', True),
+            (f'{row} = "18%"', True),
+            ('"AL", "Does this firm now use AI tools?"; column Q3 2025 = "17%"', True),
+            (f'{row}; column Q4 2025 = "17%"', False),
+            (f'{row}. Column Q4 2025 = "17%"', False),
+            (f'{row}; column Q1 2026 = "17%"', False),
+            (f'{row}; column Q3 2025 = "25%"', False),
+            (f'{row}; column Q3 2025 = "31%"', False),
+            (f'State "IN", "{now}", answer "Yes"; column Q3 2025 = "31%"', True),
+            (f'State "IN", "{now}", answer "Yes"; column Q3 2025 = "17%"', False),
+            ('"IN", "Total"; column Q3 2025 = "$60"', True),
+            ('"IN", "Total"; column Q3 2025 = "$40"', False),
+        ]
+        for excerpt, expected in cases:
+            with self.subTest(excerpt):
+                self.assertEqual(find(excerpt, [[["Notes"]], sheet]), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
