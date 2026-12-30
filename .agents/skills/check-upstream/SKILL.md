@@ -113,11 +113,15 @@ that the recorded commit exists as in item 1, then list commits with
 `git -C <up> log --format="%h %ad %s" --date=short <commit>..<ref> --
 <upstream path>` for each file in `## References`. Compare each upstream
 file at `<ref>` with the local file named in the same line. Report each
-change separately. Update a reference file only after the user picks it,
-by writing the upstream file over the local file, and set `Commit:` to
-the new SHA as in step 5. If an upstream file was moved or deleted, report
-it and ask the user how to proceed; do not guess a new path. The license
-check in item 5 applies at the repository root only.
+change separately. Update all reference files that changed in the same
+update, by writing each upstream file over the local file, and set
+`Commit:` to the new SHA as in step 5. Do not advance `Commit:` for only
+some of the changed files: the remaining files would no longer match.
+Do not edit a reference-only file to fix a reference in it. Record such
+a reference in `## Missing references` instead. If an upstream file was
+moved or deleted, report it and ask the user how to proceed; do not
+guess a new path. The license check in item 5 applies at the repository
+root only.
 
 For each other skill, with `<dir>` as the upstream skill directory:
 

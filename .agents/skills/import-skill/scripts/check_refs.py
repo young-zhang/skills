@@ -21,8 +21,9 @@ The script runs only Git commands that read, and it changes no file.
 
 A copy with a `Source kind` of `reference-only` has no upstream `SKILL.md`.
 The script then checks each file listed in its `## References` section
-against the upstream repository at the recorded commit, instead of
-looking for a `SKILL.md`.
+against the upstream repository at the recorded commit, including its
+content, and checks that every file in `references/` is listed, instead
+of looking for a `SKILL.md`.
 
 Kinds of references:
     skill, agent, command
@@ -136,6 +137,9 @@ class Copy:
     # each pair as (local path, upstream path), in the order of UPSTREAM.md.
     kind: str = "skill"
     references: tuple[tuple[str, str], ...] = ()
+    # True when a `- ` line in `## References` does not match the expected
+    # form. Such a line is not silently ignored.
+    references_malformed: bool = False
 
     @property
     def name(self) -> str:
@@ -228,15 +232,18 @@ def read_copies(root: Path) -> list[Copy]:
         text = path.read_text(encoding="utf-8")
         kind = value(text, "Source kind", "`([^`]+)`") or "skill"
         references: list[tuple[str, str]] = []
+        references_malformed = False
         if kind == "reference-only":
             in_references = False
             for line in text.splitlines():
                 if line.startswith("## "):
                     in_references = line.strip() == "## References"
-                elif in_references:
+                elif in_references and line.startswith("- "):
                     match = re.match(r"- `([^`]+)` from `([^`]+)`\s*$", line)
                     if match:
                         references.append((match.group(1), match.group(2)))
+                    else:
+                        references_malformed = True
         copies.append(
             Copy(
                 directory=path.parent.relative_to(root).as_posix(),
@@ -247,6 +254,7 @@ def read_copies(root: Path) -> list[Copy]:
                 key=value(text, "Checkout key", "`([^`]+)`"),
                 kind=kind,
                 references=tuple(references),
+                references_malformed=references_malformed,
             )
         )
     return copies
@@ -530,8 +538,18 @@ def check_copy(root: Path, copy: Copy, copies: list[Copy], files: set[str], chec
         if f"{copy.directory}/SKILL.md" not in files:
             raise CheckError("the copy has no SKILL.md")
         if copy.kind == "reference-only":
+            if copy.references_malformed:
+                raise CheckError("UPSTREAM.md has a malformed line in `## References`")
+            if len({local for local, _ in copy.references}) != len(copy.references):
+                raise CheckError("UPSTREAM.md lists a reference file more than once")
             if not (copy.url and copy.commit and copy.references):
                 raise CheckError("UPSTREAM.md has no `Repository:`, `Commit:`, or `## References` value")
+            listed = {local for local, _ in copy.references}
+            for path in sorted(files):
+                if path.startswith(f"{copy.directory}/references/"):
+                    local = path[len(copy.directory) + 1 :]
+                    if local not in listed:
+                        raise CheckError(f"{local} is not listed in `## References`")
         elif not (copy.url and copy.source and copy.commit):
             raise CheckError("UPSTREAM.md has no `Repository:`, `Source path:`, or `Commit:` value")
         if copy.key not in checkouts:
@@ -543,6 +561,18 @@ def check_copy(root: Path, copy: Copy, copies: list[Copy], files: set[str], chec
                     raise CheckError(f"{upstream_path} is not in the upstream repository at {copy.commit}")
                 if f"{copy.directory}/{local}" not in files:
                     raise CheckError(f"the copy has no {local} file")
+
+                # Line endings are normalized, because a checkout can use
+                # CRLF where the upstream blob uses LF, or the reverse.
+                def normalized(data: bytes) -> bytes:
+                    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+                upstream_data = normalized(
+                    git(checkouts[copy.key], "cat-file", "blob", f"{copy.commit}:{upstream_path}")
+                )
+                local_data = normalized((root / copy.directory / local).read_bytes())
+                if upstream_data != local_data:
+                    raise CheckError(f"{local} does not match {upstream_path} at {copy.commit}")
         elif f"{path_prefix(copy.source)}SKILL.md" not in upstream_files:
             raise CheckError(f"{copy.source} has no SKILL.md at {copy.commit}")
         present = [other for other in copies if f"{other.directory}/SKILL.md" in files]

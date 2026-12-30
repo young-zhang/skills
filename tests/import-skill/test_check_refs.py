@@ -54,6 +54,7 @@ UPSTREAM = {
     "docs/\u6307\u5357.md": "Name with other letters.\n",
     "SKILL.md": "Use `absent`. Read docs/more.md, `more.md`, and [all](./).\n",
     "docs/more.md": "More.\n",
+    "docs/crlf.md": "More.\r\n",
     "tie/one/same/SKILL.md": "Same.\n",
     "tie/two/same/SKILL.md": "Same.\n",
     "tie/above/SKILL.md": "See [a](../), [b](../../), and [c](./).\n",
@@ -364,6 +365,49 @@ class CheckRefsTest(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("docs/none.md is not in the upstream repository at", output)
 
+    def test_a_reference_only_copy_rejects_bad_references(self) -> None:
+        record = (
+            f"# Upstream\n\n- Repository: <{URL}>\n- Source kind: `reference-only`\n"
+            f"- Commit: `{self.commit}` (2026-01-01)\n- Checkout key: `{KEY}`.\n\n"
+            "## References\n\n- `references/guide.md` from `docs/more.md`\n"
+        )
+        write(
+            self.root / "skills/group/ref-only",
+            {"UPSTREAM.md": record, "SKILL.md": "Text.\n", "references/guide.md": "More.\n"},
+        )
+        self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
+        # Wrong content.
+        write(self.root / "skills/group/ref-only", {"references/guide.md": "Other.\n"})
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("does not match docs/more.md", output)
+        write(self.root / "skills/group/ref-only", {"references/guide.md": "More.\n"})
+        # Unlisted local file.
+        write(self.root / "skills/group/ref-only", {"references/extra.md": "Extra.\n"})
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("not listed in `## References`", output)
+        (self.root / "skills/group/ref-only/references/extra.md").unlink()
+        # Duplicate local name.
+        write(
+            self.root / "skills/group/ref-only",
+            {"UPSTREAM.md": record + "- `references/guide.md` from `docs/more.md`\n"},
+        )
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("more than once", output)
+        # Malformed line.
+        write(self.root / "skills/group/ref-only", {"UPSTREAM.md": record + "- not a reference\n"})
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("malformed line", output)
+        # CRLF in the upstream blob and CR in the local file both match LF.
+        crlf_record = record.replace("docs/more.md", "docs/crlf.md")
+        write(self.root / "skills/group/ref-only", {"UPSTREAM.md": crlf_record, "references/guide.md": "More.\n"})
+        self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
+        write(self.root / "skills/group/ref-only", {"references/guide.md": "More.\r"})
+        self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
+
     def test_a_copy_without_its_skill_file_or_source_is_an_error(self) -> None:
         self.write_record("group/first", "plugin/skills/none/SKILL.md")
         code, output = self.run_script("skills/group/first")
@@ -460,6 +504,8 @@ class RepositoryTest(unittest.TestCase):
                 self.assertTrue(copy.url and copy.commit and copy.key)
                 if copy.kind == "reference-only":
                     self.assertTrue(copy.references)
+                    self.assertFalse(copy.references_malformed)
+                    self.assertEqual(len({local for local, _ in copy.references}), len(copy.references))
                 else:
                     self.assertTrue(copy.source)
 
