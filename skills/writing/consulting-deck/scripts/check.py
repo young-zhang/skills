@@ -303,10 +303,6 @@ for s in content:
         continue
     if b.get("kind") == "cost_curve":
         labels = [it["label"] for it in b["items"]]
-        for it in b["items"]:
-            wv = (dps.get((it.get("width") or {}).get("data_ref")) or {}).get("value")
-            if wv is not None and wv <= 0:
-                out("CC-01", "fail", f"bar '{it['label']}' has width {wv}; width is a volume and must be positive", s["id"])
         groups = {it.get("group") for it in b["items"] if it.get("group")}
         if len(groups) > 4:
             out("CC-02", "warn", f"{len(groups)} colour groups; keep 4 or fewer so the legend reads", s["id"])
@@ -559,6 +555,10 @@ for s in spec["slides"]:
                 out("A-02", "fail", f"panel '{pn.get('header', '')[:40]}' highlights {sorted(extra)}, which lead_message.highlights does not name; "
                     "highlight only what the title concludes about, or nothing", sid)
     if (body or {}).get("kind") == "cost_curve":
+        for it in body["items"] + ([body["tail"]] if body.get("tail") else []):
+            wv = (dps.get((it.get("width") or {}).get("data_ref")) or {}).get("value")
+            if wv is not None and wv <= 0:
+                out("CC-01", "fail", f"bar '{it['label']}' has width {wv}; width is a volume and must be positive", sid)
         drawable({"chart_type": "cost_curve", "series": [body["items"], body.get("tail")], "benchmark": body.get("price_line")}, s, sid)
     elif (body or {}).get("style") == "choropleth":  # the map has a color for a region with no value
         drawable({"chart_type": "map", "series": body.get("regions", [])}, s, sid)

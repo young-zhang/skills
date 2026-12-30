@@ -107,10 +107,7 @@ class ChartTests(CheckTest):
         for kind, unknown, high, texts in cases:
             with self.subTest(f"{kind} {unknown} {high}"):
                 at = {name: ref(None if name == unknown else name) for name in names}
-                items = [{"label": f"Area {i}", "width": at[f"w{i}"], "height": at[f"h{i}"]} for i in range(3)]
-                tail, price = {"label": "Others", "width": at["tail"]}, {"label": "Price", "point": at["price"]}
-                axes = {"x_label": "Sales", "y_label": "Cost"}
-                body = {"kind": "cost_curve", **axes, "items": items, "tail": tail, "price_line": price}
+                body = self.curve(at)
                 if kind == "map":
                     regions = [{"code": "USA", "point": at["w0"]}, {"code": "CAN", "point": at["w1"]}]
                     body = {"kind": "map", "geo": "world", "style": "choropleth", "regions": regions}
@@ -119,6 +116,25 @@ class ChartTests(CheckTest):
                     points[names.index(high)]["value_high"] = 9
                 drafted = {"status": "drafted", "sticker": "ILLUSTRATIVE \u2014 DATA NEEDED"} if unknown else {}
                 self.assert_reports(deck(body, points, **drafted), *texts)
+
+    def test_width_in_a_cost_curve(self) -> None:
+        """A bar and the last block need a width above zero."""
+        names = ["w0", "h0", "w1", "h1", "w2", "h2", "tail", "price"]
+        for name, label in (("w1", "Area 1"), ("tail", "Others")):
+            for width, refused in ((-4, 1), (0, 1), (0.1, 0)):
+                for role in ({}, {"role": "backup", "backup_of": "1"}):
+                    with self.subTest(f"{name} {width} {role}"):
+                        points = [point(n, width if n == name else i + 1) for i, n in enumerate(names)]
+                        found = check(deck(self.curve({n: ref(n) for n in names}), points, **role))
+                        text = f"[FAIL] CC-01 slide 1 bar '{label}' has width {width}"
+                        self.assertEqual(sum(text in line for line in found), refused, found)
+
+    def curve(self, at: dict[str, Any]) -> dict[str, Any]:
+        """A cost curve with three bars, a last block, and a price line."""
+        items = [{"label": f"Area {i}", "width": at[f"w{i}"], "height": at[f"h{i}"]} for i in range(3)]
+        tail, price = {"label": "Others", "width": at["tail"]}, {"label": "Price", "point": at["price"]}
+        axes = {"x_label": "Sales", "y_label": "Cost"}
+        return {"kind": "cost_curve", **axes, "items": items, "tail": tail, "price_line": price}
 
     def test_value_below_zero(self) -> None:
         self.assert_reports(chart_deck("stacked_area", [[5, 6, 7], [2, -1, 3]]), "a stacked area cannot show")
