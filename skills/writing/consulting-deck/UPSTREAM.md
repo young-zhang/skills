@@ -13,6 +13,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 
 ## Changes
 
+- Renamed the skill from `hire-your-mck` to `consulting-deck`, because the
+  upstream name does not say what the skill does. This changes the directory
+  name, and the `name` field and the title in `SKILL.md`.
 - `SKILL.md`: added the frontmatter lines `license: MIT (see LICENSE)` and
   `disable-model-invocation: true`. Upstream lets the agent start the skill on
   its own. Here the skill runs only when you invoke it, because the agent reads
@@ -155,7 +158,7 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   column, and the value of each row that has 70% of the words of all labels.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
-  `tests/hire-your-mck/` of this repository.
+  `tests/consulting-deck/` of this repository.
 - Not copied: `README.md`, `docs/`, `renderer/`, `requirements.txt`, `skill/`,
   `src/`, `templates/`, `tools/`, and the plugin manifests. Upstream builds the
   skill directory from `docs/spec/`, `renderer/`, `skill/`, `templates/`, and

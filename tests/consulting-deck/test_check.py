@@ -2,7 +2,7 @@
 # requires-python = ">=3.9"
 # dependencies = ["jsonschema>=4.0"]
 # ///
-"""Tests for skills/writing/hire-your-mck/scripts/check.py.
+"""Tests for skills/writing/consulting-deck/scripts/check.py.
 
 Run from the repository root:
 
@@ -10,7 +10,7 @@ Run from the repository root:
 
 or, without Make:
 
-    uv run tests/hire-your-mck/test_check.py
+    uv run tests/consulting-deck/test_check.py
 
 uv reads the inline metadata above and installs the package that the script needs.
 """
