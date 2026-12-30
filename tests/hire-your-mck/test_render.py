@@ -60,17 +60,33 @@ class LabelTests(unittest.TestCase):
                 self.assertEqual(pptx_render.dp_fmt(spec, ref("a")), label)
 
     def test_chart_format(self) -> None:
-        cases = [
-            ([2.3, 12], "$M", None, ["$2.3M", "$12.0M"]),
-            ([2.3, 12], "$M", '"$"#,##0"M"', ["$2M", "$12M"]),
-            ([1.92, 3], "x", '0.00"x"', ["1.92x", "3.00x"]),
-            ([1.92, 3], "x", None, ["1.9x", "3x"]),
+        """The last text of each case is the number format of the cells in the chart."""
+        cases: list[tuple[list[float], str, str | None, list[str], str]] = [
+            ([2.3, 12], "$M", None, ["$2.3M", "$12.0M"], '"$"#,##0.0"M"'),
+            ([2.3, 12], "$M", '"$"#,##0"M"', ["$2M", "$12M"], '"$"#,##0"M"'),
+            ([2.3, 12], "$M", "$0.0B", ["$2.3M", "$12.0M"], '"$"0.0"M"'),
+            ([1.92, 3], "x", '0.00"x"', ["1.92x", "3.00x"], '0.00"x"'),
+            ([1.92, 3], "x", None, ["1.9x", "3x"], '0.0"x"'),
+            ([0.42, 0.5], "%", "0.0", ["42.0%", "50.0%"], "0.0%"),
+            ([0.42, 0.5], "%", '0.0"x";-0.0"x"', ["42.0%", "50.0%"], "0.0%"),
+            ([0.42, 0.5], "%", "General", ["42.0%", "50.0%"], "0.0%"),
+            ([8, 12], "pp", "0%", ["8", "12"], "0"),
+            ([2.3, 12], "M", "0.0", ["2.3", "12.0"], '0.0"M"'),
+            ([4200, 50], "accounts", '"$"#,##0,"K"', ["4,200", "50"], "#,##0"),
         ]
-        for values, unit, value_format, labels in cases:
-            with self.subTest(labels):
+        for values, unit, value_format, labels, code in cases:
+            with self.subTest(f"{unit} {value_format}"):
                 points = [point(name, value, unit) for name, value in zip("ab", values)]
                 body = chart("column", {"Sales": ["a", "b"]}, value_format=value_format)
-                self.assertEqual(render(deck(body, points)).labels(), [labels])
+                page = render(deck(body, points))
+                self.assertEqual(page.labels(), [labels])
+                self.assertEqual(page.charts[0].findtext(f".//{CHART}val//{CHART}formatCode"), code)
+
+    def test_scatter_format(self) -> None:
+        points = [point("a", 0.42, "%"), point("b", 0.5, "%"), point("c", 8, "pp"), point("d", 12, "pp")]
+        body = chart("scatter", {"Share": ["a", "b"], "Change": ["c", "d"]}, x_format="0.0", value_format="0%")
+        axes = render(deck(body, points)).charts[0].iterfind(f".//{CHART}valAx/{CHART}numFmt")
+        self.assertEqual([number_format.get("formatCode") for number_format in axes], ["0.0%", "0"])
 
     def test_bar_table_and_dumbbell(self) -> None:
         points = [point("a", 1.5, "pp"), point("b", 3, "pp"), point("c", 1.25, "M", decimals=2)]
