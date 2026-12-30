@@ -674,6 +674,21 @@ class CalculationTests(CheckTest):
                 spec["data_points"].append(derived("total", value, unit, f"p00 * {result}"))
                 self.assert_reports(spec, *([] if right else [f"calc 'p00 * {result}' gives"]))
 
+    def test_message_for_a_rounded_result(self) -> None:
+        """The message says how to store a rounded result. Any other value is wrong, or its formula is."""
+        cases: list[tuple[float, str, float, bool]] = [
+            (3.4, "x", 3.355, True),
+            (3, "x", 3.355, True),
+            (0.9, "%", 0.909, True),
+            (3.3, "x", 3.355, False),
+            (120, "$M", 123, False),
+        ]
+        for value, unit, result, rounded in cases:
+            with self.subTest(f"{result} stored as {value} {unit}"):
+                spec = chart_deck("column", [[1, 6]])
+                spec["data_points"].append(derived("total", value, unit, f"p00 * {result}"))
+                self.assertEqual(["store the result, not a rounded value" in line for line in check(spec)], [rounded])
+
     def test_order_of_powers(self) -> None:
         """Excel reads -a ^ 2 as (-a) ^ 2, and a ^ b ^ c from the left, so the workbook would show another result."""
         cases: list[tuple[str, float, bool]] = [
