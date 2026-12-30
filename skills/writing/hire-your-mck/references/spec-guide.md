@@ -246,7 +246,7 @@ Shows `next_steps` (action, owner, timing). Add `storyline.key_takeaways` only i
 
 ## Benchmarks
 
-`body.benchmark: {"label": "US grocery average", "point": {...}}` draws a dashed extra bar on `bar` charts with one series, and a dashed horizontal line on `column` charts and on `line` charts with one series. Do not use the line on a `stacked_column` chart, on a `line` chart with several series, or with negative values: the renderer can cut the columns, or draw the line at the wrong height. On a `line` chart with several series, give the benchmark as its own series. Avoid negative values on `stacked_column` charts, and on `column` charts with `growth`: the renderer can cut them.
+`body.benchmark: {"label": "US grocery average", "point": {...}}` draws a dashed extra bar on `bar` charts with one series, and a dashed horizontal line on `column` and `stacked_column` charts and on `line` charts with one series. On a `line` chart with several series, give the benchmark as its own series. Avoid negative values on `column` charts with `growth`: the renderer can cut them.
 
 ## Sidebar
 

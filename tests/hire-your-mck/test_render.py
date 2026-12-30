@@ -20,12 +20,15 @@ from __future__ import annotations
 import importlib
 import sys
 import unittest
+import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import sample_deck
-from sample_deck import chart, deck, point, ref, render
+from sample_deck import CHART, DRAWING, SLIDE, Rendered, chart, deck, point, ref, render
 
 sys.path.insert(0, str(sample_deck.SCRIPTS))
 pptx_render = importlib.import_module("renderer.pptx_render")
@@ -67,7 +70,7 @@ class LabelTests(unittest.TestCase):
             with self.subTest(labels):
                 points = [point(name, value, unit) for name, value in zip("ab", values)]
                 body = chart("column", {"Sales": ["a", "b"]}, value_format=value_format)
-                self.assertEqual(render(deck(body, points)).charts[0]["labels"], [labels])
+                self.assertEqual(render(deck(body, points)).labels(), [labels])
 
     def test_bar_table_and_dumbbell(self) -> None:
         points = [point("a", 1.5, "pp"), point("b", 3, "pp"), point("c", 1.25, "M", decimals=2)]
@@ -77,22 +80,136 @@ class LabelTests(unittest.TestCase):
             for n, p, q in (("X", "a", "c"), ("Y", "b", "d"))
         ]
         table = {"kind": "bartable", "columns": [{"header": "Change"}, {"header": "Users"}], "rows": rows}
-        texts = render(deck(table, points, unit_line="**Users**, change")).texts
+        texts = render(deck(table, points, unit_line="**Users**, change")).texts()
         self.assertEqual([t for t in texts if t.endswith(("pp", "M"))], ["1.5 pp", "1.25M", "3.0 pp", "3.00M"])
         dots = {
             "kind": "dumbbell",
             "names": ["2025", "2026"],
             "rows": [{"label": "X", "from": ref("a"), "to": ref("b")}],
         }
-        texts = render(deck(dots, points)).texts
+        texts = render(deck(dots, points)).texts()
         self.assertEqual([t for t in texts if t.endswith("pp")], ["1.5 pp", "3.0 pp"])
 
     def test_unknown_step_of_a_waterfall(self) -> None:
         points = [point("a", 2.5, "$B"), point("b", 1, "$B"), point("d", 4.5, "$B")]
         steps = render(deck(chart("waterfall", {"Sales": ["a", "b", None, "d"]}), points, status="drafted"))
-        self.assertEqual([t for t in sum(steps.charts[0]["labels"], []) if t], ["$2.5B", "+$1.0B", "$?B", "$4.5B"])
+        self.assertEqual([t for t in sum(steps.labels(), []) if t], ["$2.5B", "+$1.0B", "$?B", "$4.5B"])
         ghost = render(deck(chart("waterfall", {"Sales": [None, None, None]}), [], status="ghost"))
-        self.assertEqual([t for t in sum(ghost.charts[0]["labels"], []) if t], ["?", "?", "?"])
+        self.assertEqual([t for t in sum(ghost.labels(), []) if t], ["?", "?", "?"])
+
+
+Rows = Sequence[Sequence[Optional[float]]]  # for each series, the value in each category
+
+
+def draw(kind: str, rows: Rows, limit: float | None = None, **fields: Any) -> Rendered:
+    """A chart with one series for each row of values, and with a benchmark when ``limit`` is given."""
+    points, series = [], {}
+    for i, row in enumerate(rows):
+        series[f"Layer {i + 1}"] = [None if value is None else f"p{i}{j}" for j, value in enumerate(row)]
+        points += [point(f"p{i}{j}", value) for j, value in enumerate(row) if value is not None]
+    if limit is not None:
+        points.append(point("limit", limit))
+        fields["benchmark"] = {"label": "Limit", "point": ref("limit")}
+    return render(deck(chart(kind, series, **fields), points))
+
+
+def number(node: ET.Element, path: str, name: str = "val") -> float:
+    """A number in an attribute of the first node at the path."""
+    found = node.find(path)
+    return float("nan") if found is None else float(found.get(name, "nan"))
+
+
+def axis(page: Rendered) -> tuple[float, float]:
+    """The lowest and the highest value of the value axis."""
+    scale = f".//{CHART}valAx/{CHART}scaling/{CHART}"
+    return number(page.charts[0], scale + "min"), number(page.charts[0], scale + "max")
+
+
+def height(page: Rendered, node: ET.Element) -> float:
+    """The value on the axis at the top edge of a shape. The chart must have a fixed plot area."""
+    frame, layout = f".//{SLIDE}graphicFrame/{SLIDE}xfrm/{DRAWING}", f".//{CHART}manualLayout/{CHART}"
+    top, tall = number(page.slide, frame + "off", "y"), number(page.slide, frame + "ext", "cy")
+    top, tall = top + tall * number(page.charts[0], layout + "y"), tall * number(page.charts[0], layout + "h")
+    low, high = axis(page)
+    return high - (number(node, f".//{DRAWING}off", "y") - top) / tall * (high - low)
+
+
+def ends(page: Rendered, kind: str) -> list[float]:
+    """The ends of the columns as drawn. A stack has one end below zero and one above it."""
+    series = [
+        [float(v.text or "nan") for v in s.iterfind(f"{CHART}val//{CHART}v")]
+        for s in page.charts[0].iter(CHART + "ser")
+    ]
+    if kind != "stacked_column":
+        return sum(series, [])
+    return [sum(side(v, 0) for v in column) for column in zip(*series) for side in (min, max)]
+
+
+class AxisTests(unittest.TestCase):
+    """The axis holds all that a chart draws, and a benchmark line has the height of its value."""
+
+    def assert_axis_holds_all(self, page: Rendered, kind: str) -> None:
+        low, high = axis(page)
+        self.assertLessEqual(low, min(ends(page, kind)))
+        self.assertGreaterEqual(high, max(ends(page, kind)))
+
+    def test_benchmark(self) -> None:
+        """Each case has the chart type, the values, the benchmark, and the side of the line where its label stands."""
+        cases: list[tuple[str, Rows, float, str]] = [
+            ("stacked_column", [[10, 9, 2], [10, 9, 3]], 12, "right"),
+            ("stacked_column", [[10, 9], [-3, -6]], -4, "left"),
+            ("column", [[10, -5, 7]], 8, "right"),
+            ("column", [[10, 6]], -3, "left"),
+            ("column", [[-10, -1]], -5, "right"),
+            ("column", [[0, 0]], 0, "left"),
+            ("column", [[None, None]], 0.2, "left"),
+            ("line", [[5, -3, 7]], 4, "left"),
+        ]
+        for kind, rows, limit, side in cases:
+            with self.subTest(f"{kind} {rows} {limit}"):
+                page = draw(kind, rows, limit)
+                self.assert_axis_holds_all(page, kind)
+                dashes = [n for n in page.slide.iter(SLIDE + "cxnSp") if n.find(f".//{DRAWING}prstDash") is not None]
+                self.assertEqual([round(height(page, line), 3) for line in dashes], [limit])
+                label = next(n for n in page.slide.iter(SLIDE + "sp") if "Limit" in "".join(n.itertext()))
+                self.assertEqual("right" if label.find(f".//{DRAWING}pPr[@algn='r']") is not None else "left", side)
+                self.assertEqual(height(page, label) > limit, limit >= 0)  # on the side of the line away from zero
+                names = page.charts[0].find(f".//{CHART}catAx/{CHART}tickLblPos")
+                assert names is not None
+                self.assertEqual(names.get("val") == "low", axis(page)[0] < 0)
+
+    def test_parts_of_a_stack(self) -> None:
+        cases: list[Rows] = [[[10, 9], [-4, 2]], [[10, 9], [-12, 2]], [[10, 9], [None, None]]]
+        for rows in cases:
+            with self.subTest(str(rows)):
+                self.assert_axis_holds_all(draw("stacked_column", rows), "stacked_column")
+
+    def test_unknown_values_end_under_the_benchmark(self) -> None:
+        for kind in ("column", "stacked_column"):
+            with self.subTest(kind):
+                self.assertLess(max(ends(draw(kind, [[None, None], [None, None]], 12), kind)), 12)
+
+    def test_unknown_benchmark(self) -> None:
+        page = draw("column", [[95, 100]], benchmark={"label": "Limit", "point": ref(None)})
+        self.assertEqual(axis(page)[0], 0)
+
+    def test_names_of_the_layers(self) -> None:
+        for rows, limit in (([[10, 9], [4, 2]], 12), ([[10, 9], [-4, 2]], None)):
+            with self.subTest(f"{rows} {limit}"):
+                page = draw("stacked_column", rows, limit, forecast_from="Area 2")
+                self.assertIsNotNone(page.charts[0].find(f".//{CHART}legend"))
+
+    def test_value_beside_the_line(self) -> None:
+        for sign in (1, -1):
+            with self.subTest(sign):
+                page = draw("column", [[5 * sign, 2 * sign]], 5.4 * sign)
+                places = [n.get("val") for n in page.charts[0].iterfind(f".//{CHART}dLbl/{CHART}dLblPos")]
+                self.assertEqual(places, ["inEnd", "outEnd"])
+
+    def test_unknown_part(self) -> None:
+        page = draw("stacked_column", [[None, None], [10, 9]])
+        colors = [n.get("val") for n in page.charts[0].iterfind(f".//{CHART}dLbl//{DRAWING}srgbClr")]
+        self.assertNotIn("FFFFFF", colors[:2])
 
 
 if __name__ == "__main__":
