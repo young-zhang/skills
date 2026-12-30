@@ -159,17 +159,19 @@ def collect_refs(obj, out=None):
 
 
 def in_text(d, obj):
-    """Whether a text in this part of a slide has the value of a data point, rounded and in any scale: $96,000 or $0.1M for 96 $K."""
+    """Whether a text in this part of a slide has the value of a data point, rounded and in any scale: $96,500 or $0.1M for 96.48 $K."""
     if isinstance(obj, dict):
         obj = [v for k, v in obj.items() if k not in ("id", "data_ref", "data_refs", "source_id")]
     if not isinstance(obj, str):
         return isinstance(obj, list) and any(in_text(d, v) for v in obj)
     values = [abs(d[k]) * (100 if d.get("unit") == "%" else 1) for k in ("value", "value_high") if d.get(k) is not None]
     for n in re.findall(r"(?<![\w.])(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)", obj):
-        n = re.sub("(,000)+$", "", n).replace(",", "")
-        half = 0.5 * 10 ** -len(n.partition(".")[2]) + 1e-9  # of the last digit in the text
-        if any(abs(float(n) - v * 1000.0 ** k) <= half and (float(n) or k == 0) for v in values for k in range(-5, 4)):
-            return True
+        n = Decimal(n.replace(",", ""))
+        last = n.as_tuple().exponent or n.normalize().as_tuple().exponent  # the place of the last digit: -1 in 2.0, 2 in 96,500
+        for k in range(-5, 4):
+            half = 0.5000001 * 10 ** min(last, max(3 * k, last // 3 * 3, 0))  # 60,000 for 60,441; $96,500 for 96.48 $K
+            if any(abs(float(n) - v * 1000.0 ** k) <= half for v in values) and (n or k == 0):
+                return True
     return False
 
 

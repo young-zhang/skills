@@ -536,18 +536,20 @@ class ConfidenceNoteTests(unittest.TestCase):
 
     def test_number_in_a_text(self) -> None:
         bullets = [
-            "**Rent:** $96,000, 125% more than in 2024",
-            "**Lease:** up to 6 years, a 0% fee, .6x the deposit, 4 shops",
+            "**Rent:** $96,500, 125% more than in 2024, for 60,000 visits",
+            "**Lease:** up to 6 years, a 0% fee, .6x the deposit, 4 shops in 2.0 miles",
         ]
         spec = self.weak_deck(
-            point("d1-12", 287),
-            point("rent", -96.4, "$K"),
+            point("d1-57", 287),
+            point("rent", -96.48, "$K"),
             point("change", 1.2507, "%"),
+            point("visits", 60_441, "visits"),
             point("lease", 2.5, "years", value_high=6),
             point("fee", 0.004, "%"),
             point("deposit", 0.6, "x"),
             point("survey", 212, "customers"),
-            point("staff", 12, "people"),  # in no text of the slide
+            point("staff", 57, "people"),  # in no text of the slide
+            point("walk", 1.6, "miles"),  # in no text: 2.0 is not 1.6 rounded
             point("firms", 212, "firms", slide_id="2"),
             layout={"variant": "takeaway_sidebar", "sidebar": {"kind": "bullets", "bullets": bullets}},
             footnotes=["A survey of 212 customers"],
@@ -555,14 +557,14 @@ class ConfidenceNoteTests(unittest.TestCase):
         spec["data_points"].append(point("shops", 4, "shops"))  # from a good source
         shapes = [(frame(shape), "".join(shape.itertext())) for shape in render(spec).slide.iter(SLIDE + "sp")]
         place, notes = next(shape for shape in shapes if "Lower confidence" in shape[1])
-        names = "; ".join(f"Sales {name}" for name in ("d1-12", "rent", "change", "lease", "fee", "deposit", "survey"))
-        self.assertEqual(notes.partition("differ): ")[2], names)
+        names = ["d1-57", "rent", "change", "visits", "lease", "fee", "deposit", "survey"]
+        self.assertEqual(notes.partition("differ): ")[2], "; ".join(f"Sales {name}" for name in names))
         self.assertEqual([text for f, text in shapes if f[1] < place[1] < f[3]], [])  # the sidebar ends above the notes
 
     def test_each_text_of_a_slide(self) -> None:
         for field in ("unit_line", "basis_line", "so_what"):
             with self.subTest(field):
-                page = render(self.weak_deck(point("a", 5), point("b", 71), **{field: "Sales of $71M"}))
+                page = render(self.weak_deck(point("a", 5), point("b", 96, "$K"), **{field: "Sales of $0.1M"}))
                 self.assertIn("differ): Sales a; Sales b", "".join(page.texts()))
 
     def weak_deck(self, *points: dict[str, Any], **slide: Any) -> dict[str, Any]:
