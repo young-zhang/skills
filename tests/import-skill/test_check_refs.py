@@ -71,7 +71,16 @@ def write(root: Path, files: dict[str, str]) -> None:
 
 
 def git(repo: Path, *args: str) -> str:
-    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+    identity = [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.autocrlf=false",
+    ]
     result = subprocess.run(["git", "-C", str(repo), *identity, *args], capture_output=True, check=True)
     return result.stdout.decode().strip()
 
@@ -407,6 +416,20 @@ class CheckRefsTest(unittest.TestCase):
         self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
         write(self.root / "skills/group/ref-only", {"references/guide.md": "More.\r"})
         self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
+        # CRLF in the local file also matches LF in the upstream blob.
+        write(self.root / "skills/group/ref-only", {"references/guide.md": "More.\r\n"})
+        self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
+        # A listed file that does not exist locally is an error.
+        write(self.root / "skills/group/ref-only", {"UPSTREAM.md": record, "references/guide.md": "More.\n"})
+        (self.root / "skills/group/ref-only/references/guide.md").unlink()
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("the copy has no references/guide.md", output)
+        # A missing `## References` section is an error.
+        write(self.root / "skills/group/ref-only", {"UPSTREAM.md": record.split("## References")[0]})
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("## References", output)
 
     def test_a_copy_without_its_skill_file_or_source_is_an_error(self) -> None:
         self.write_record("group/first", "plugin/skills/none/SKILL.md")

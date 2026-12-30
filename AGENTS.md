@@ -287,7 +287,9 @@ by hand:
    `- Source kind: \`reference-only\`` in place of `Source path:`, and a
    `## References` section with one line per copied file:
    `- \`references/<local path>\` from \`<upstream path>\``. `/import-skill`
-   and `/check-upstream` handle this form.
+   and `/check-upstream` handle this form. Reference files must not be
+   edited to fix a reference in them; record such a reference in
+   `## Missing references` instead.
    Under a `## Missing references` heading, list each reference that stays in
    the text although its target is not here (step 10).
 6. If `.env.example` has no line for the checkout key, add one: a comment

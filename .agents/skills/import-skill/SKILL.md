@@ -87,8 +87,10 @@ record it in `UPSTREAM.md` with `- Source kind: \`reference-only\`` and
 no `Source path:` line. Add a `## References` section with one line for
 each copied file, in this form:
 `- \`references/<local path>\` from \`<upstream path>\``.
-`check_refs.py` checks each upstream path at the recorded commit.
-`/check-upstream` compares each listed file, not a `<dir>`.
+`check_refs.py` checks each upstream path and its content at the
+recorded commit. `/check-upstream` compares each listed file, not a
+`<dir>`. Do not edit a reference-only file to fix a reference in it;
+record such a reference in `## Missing references` instead.
 
 ## 3. Inspect the skill
 

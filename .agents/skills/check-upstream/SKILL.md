@@ -55,8 +55,10 @@ From each `UPSTREAM.md`, read these lines:
 - `Checkout key:` the `.env` key for a local checkout of the repository.
 - The `## Changes` list: the local changes that an update must keep.
 
-If `Repository:`, `Source path:`, or `Commit:` is missing, report that skill
-as "cannot check" with the reason and go on to the next one.
+If `Repository:` or `Commit:` is missing, report that skill as "cannot
+check" with the reason and go on to the next one. If `Source path:` is
+missing but the copy is `reference-only`, use the `## References` handling
+in step 3 instead.
 
 Use only the key that `Checkout key:` names. Do not work out a key from the
 URL. If the line is missing, use a temporary clone for that skill, report the
@@ -118,7 +120,8 @@ update, by writing each upstream file over the local file, and set
 `Commit:` to the new SHA as in step 5. Do not advance `Commit:` for only
 some of the changed files: the remaining files would no longer match.
 Do not edit a reference-only file to fix a reference in it. Record such
-a reference in `## Missing references` instead. If an upstream file was
+a reference in `## Missing references` instead. Run `check_refs.py` for
+this copy as in item 8 below. If an upstream file was
 moved or deleted, report it and ask the user how to proceed; do not
 guess a new path. The license check in item 5 applies at the repository
 root only.
@@ -254,7 +257,11 @@ For each picked reference:
 
 ### Update skills
 
-For each picked skill:
+For a `reference-only` copy, update it as described in step 3: update
+all changed reference files together and set `Commit:` to the new SHA.
+Do not use the `<dir>` steps below.
+
+For each other picked skill:
 
 1. Write each upstream file at `<ref>` from `<dir>` over the matching file in
    `skills/<group>/<skill-name>/`. Read the files with
