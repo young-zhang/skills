@@ -594,6 +594,23 @@ class TextTests(unittest.TestCase):
         spec["slides"][0]["lead_message"].update(text="Sales rise by $24M and costs by $124M", numbers=numbers)
         self.assertEqual(self.reported(spec), ["$124M"])
 
+    def test_count_before_a_declared_number(self) -> None:
+        """The 3 in "3 x 40 stores" is a count, also when the title declares the 40. Only rule A-01 compares the 40."""
+        cases: list[tuple[str, str, list[str]]] = [
+            ("3 x 40 Stores", "40 stores", []),
+            ("3 x 2000 units", "2000", []),
+            ("8 x $40M", "$40M", ["8 x"]),
+            ("12 x 40 stores", "40", ["12 x"]),
+            ("1.5 x 40 stores", "40", ["1.5 x"]),
+        ]
+        for said, number, found in cases:
+            with self.subTest(said):
+                body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": "Now"}]}
+                spec = deck(body, [point("a", 41, "stores")])
+                title = {"text": f"We plan {said}", "numbers": [{"text": number, "data_ref": "a"}]}
+                spec["slides"][0]["lead_message"].update(title)
+                self.assertEqual(self.reported(spec), found)
+
     def test_number_in_another_scale(self) -> None:
         """A text can write the value of a data point in another scale than its unit."""
         cases: list[tuple[float, str, str, bool]] = [
@@ -670,10 +687,11 @@ class TextTests(unittest.TestCase):
     def test_quantity_that_looks_like_a_year(self) -> None:
         """The x in "3 x 2000 units" means times, as before a year, unless a data point has the value 2000."""
         caption = "3 x 2000 units; 4 x 2000E EBITDA; 5 x 2025 EBITDA; 12 x 2000 units"
-        for value, found in ((2000, ["4 x", "5 x", "12 x"]), (2000.4, ["3 x", "4 x", "5 x", "12 x"])):
+        others = ["4 x", "5 x", "12 x"]
+        for value, high, found in ((2000, 2100, others), (1500, 2000, others), (2000.4, 2100, ["3 x", *others])):
             with self.subTest(value=value):
                 body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": caption}]}
-                self.assertEqual(self.reported(deck(body, [point("a", value, "units")])), found)
+                self.assertEqual(self.reported(deck(body, [point("a", value, "units", value_high=high)])), found)
 
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))

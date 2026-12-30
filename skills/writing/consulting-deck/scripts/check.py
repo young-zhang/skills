@@ -823,7 +823,8 @@ def _written():
         full = s["role"] in ("content", "backup") and s.get("status") != "ghost"
         title = " ".join(s["lead_message"]["text"].split()) if full else ""
         for n in s["lead_message"].get("numbers", []) if full else []:
-            title = _said(n).sub(" ", title)  # A-01 compares the declared numbers with their data points
+            # A-01 compares the declared numbers with their data points; the count in "3 x 2,000 units" goes with the 2,000
+            title = re.sub(rf"((?<![\w.])\d x (?=\d))?{_said(n).pattern}", " ", title, flags=re.I)
         if full or s["role"] == "content":
             yield s["id"], [*_texts(s), title]
     st = spec["storyline"]
@@ -843,7 +844,7 @@ for place, texts in _written():
                     and not re.search(rf"({_MONEY}|\ban?)[\s\u2212-]*$", txt[:m.start(1)], re.I)):
                 continue  # "3 billion-dollar brands" are 3 brands, but "a 3 billion-dollar sales plan" has an amount
             by = re.match(r"\d x (\d+)\b", txt[m.start(1):])
-            if by and int(by[1]) in [d.get("value") for d in dps.values()]:
+            if by and any(int(by[1]) in (d.get("value"), d.get("value_high")) for d in dps.values()):
                 continue  # "3 x 2000 units", when a data point has the value 2000, so it is not a year
             try:
                 v = float(raw)
