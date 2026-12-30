@@ -360,7 +360,7 @@ for s in content:
             units_ = {(dps.get((r.get("point") or {}).get("data_ref")) or {}).get("unit") for r in b.get("regions", []) if r.get("point")}
             if None in units_:  # an unknown value has no unit
                 units_.remove(None)
-                out("MP-04", "fail", "a bubble map has no mark for a value that is not known; leave the region out, or use a choropleth or bars", s["id"])
+                out("MP-04", "fail", "a bubble map has no mark for a value that is not known; use a choropleth or bars until every value is known", s["id"])
             if len(units_) > 1:
                 out("MP-04", "fail", f"bubble values in different units ({', '.join(map(str, units_))})", s["id"])
             if any(((dps.get((r.get("point") or {}).get("data_ref")) or {}).get("value") or 0) < 0 for r in b.get("regions", [])):
