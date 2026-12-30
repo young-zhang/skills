@@ -48,6 +48,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
   `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
   charts draw a benchmark. The excerpt of a table cell has the column header.
+  The sizes of bubbles must be above zero, and a mosaic chart has no value below
+  zero.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -92,8 +94,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   data. This covers a line, a stacked area, or a cost curve with a value that is
   not known, a range (also in a cost curve and on a shaded map), a value below
   zero in a stacked area or in columns with `growth`, and a benchmark beside a
-  `gap` or on a chart that cannot show it. A benchmark line whose value is not
-  known gives a warning.
+  `gap` or on a chart that cannot show it. It also covers a value below zero in
+  a mosaic chart, which upstream draws as a positive value, and a bubble in a
+  scatter chart whose size is not above zero. PowerPoint leaves out such a
+  bubble and the name of its point. A benchmark line whose value is not known
+  gives a warning.
 - `scripts/renderer/xlsx_render.py`, rows: the sheet of a slide has a row for
   each data point with the `slide_id` of that slide, also when only a text shows
   the number, such as a sample size in a caption. It also has a row for each
