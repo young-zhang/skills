@@ -1077,7 +1077,7 @@ if any(s["role"] == "end_page" for s in spec["slides"]) and not spec["storyline"
 _SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
                 "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
 _UNIT_SCALE = {"$K": 1e3, "$M": 1e6, "$B": 1e9, "$T": 1e12, "k": 1e3, "M": 1e6, "B": 1e9}
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(thousand|million|billion|trillion|mn|mm|bn|tn|[kKmMbBtT])(?![A-Za-z]))?")
+_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?((?i:thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt]))(?![A-Za-z]))?")
 
 
 def excerpt_numbers(text):
@@ -1119,6 +1119,37 @@ def foreign_currency(unit, text):
         if sym != "$" and re.search(pat, text or ""):
             return sym
     return None
+
+
+# ---- A-01: a number in a title is the number of its data point --------------------------------
+_ABOUT = re.compile(r"(?:\b(?:about|around|roughly|approximately|nearly|almost|close to|some|over|under|above|below|more than|less than|"
+                    r"fewer than|at least|at most|up to)\s|[~≈])\s*\S{0,3}$", re.I)
+for s in spec["slides"]:
+    lm = s.get("lead_message") or {}
+    title = " ".join((lm.get("text") or "").split())
+    for n in lm.get("numbers") or []:
+        said = re.escape(" ".join(n["text"].split()))
+        at = re.search(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){said}(?!\w|[.,]\d)", title, re.I)  # "24%" is not in "124%"
+        if not at:
+            out("A-01", "fail", f"title number '{n['text']}' is not in the title as a complete number; declare it as the title writes it", s["id"])
+            continue
+        d, figures = dps.get(n.get("data_ref")), [m for m in _NUM.finditer(title) if at.start() <= m.start() < at.end()]
+        if not d or len(figures) != 1:
+            continue  # "twice" and "1 in 5" have no figure to compare
+        (raw, absolute), = excerpt_numbers(figures[0][0])
+        by, unit = absolute / raw if raw else 1, d.get("unit", "")
+        ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
+        amounts = [abs(v) * _UNIT_SCALE.get(unit, 1) / by for v in ends]  # in the scale of the title
+        if by == 1 or unit not in _UNIT_SCALE:
+            amounts += [abs(v) for v in ends]
+        near = min(amounts, key=lambda v: abs(raw - v))
+        if abs(raw - near) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9:  # half a unit of the last digit in the title
+            continue
+        shown_v = " to ".join(f"{v:g}%" if unit == "%" else f"{v:g} {unit}".strip() for v in ends)
+        if not _ABOUT.search(title[:figures[0].start()]):
+            out("A-01", "fail", f"the title says '{n['text']}', but {d['id']} is {shown_v}; correct the title, the data_ref, or the value", s["id"])
+        elif abs(raw - near) > 0.05 * near:
+            out("A-01", "warn", f"the title says '{n['text']}', but {d['id']} is {shown_v}: more than 5% apart; use a closer number", s["id"])
 
 
 # ---- V · source verification ------------------------------------------------------------------

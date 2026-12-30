@@ -35,9 +35,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `docs/research/composition.md`, a research note that is not in the upstream
   skill directory.
 - `SKILL.md`, step 4: added a comparison of the numbers by hand, and a second
-  run of `check.py` after `verify.py`. `scripts/check.py` does not compare the
-  numbers in titles, in the executive summary, and on backup slides with the
-  data points. It can accept an excerpt with the wrong scale or sign.
+  run of `check.py` after `verify.py`. `scripts/check.py` does not compare each
+  number in the executive summary and on a backup slide with its data point, and
+  not the number words and undeclared numbers in titles. It can accept an
+  excerpt with the wrong scale or sign.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
@@ -84,6 +85,12 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   0.011, or by 1%, and a percentage by at most half a percentage point. Upstream
   accepts a difference of 0.011 in every unit, so a result of 1% can be stored
   as 2%.
+- `scripts/check.py`, title numbers: a number in `lead_message.numbers` must
+  occur in the title as a complete number, so `24%` fails for a title with 124%.
+  It must be the value of its data point, rounded to the last digit in the
+  title. After a word such as "about" or "more than", only a difference of more
+  than 5% is reported, as a warning. Number words and ratios such as "1 in 5"
+  are not compared. A scale word can start with a capital letter ("Million").
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
