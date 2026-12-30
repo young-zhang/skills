@@ -266,6 +266,19 @@ class AxisTests(unittest.TestCase):
                 texts = [t for t in render(deck(curve, points)).texts() if t and not t.strip("0123456789,.e+-%")]
                 self.assertEqual(texts[: len(ticks)], ticks)
 
+    def test_bars_of_a_table(self) -> None:
+        """The bars of a column have one scale, also when their labels have different widths."""
+        points = [point("a", 3, "x"), point("b", 4, "x", value_high=5.5), point("c", 1.92, "x")]
+        for columns, sizes, warned in ((1, [3, 4, 1.92], False), (9, [4, 4, 4], True)):
+            with self.subTest(columns):
+                rows = [{"label": name, "cells": [{"point": ref(name)}] * columns} for name in "abc"]
+                table = {"kind": "bartable", "columns": [{"header": "Ratio"}] * columns, "rows": rows}
+                page = render(deck(table, points))
+                shapes = page.slide.iterfind(f".//{SLIDE}spPr[{DRAWING}solidFill]")
+                bars = [number(shape, f".//{DRAWING}ext", "cx") for shape in shapes]
+                self.assertEqual([round(4 * bar / bars[columns], 3) for bar in bars[::columns]], sizes)
+                self.assertEqual("too little room" in page.printed, warned)
+
 
 def column(sheet: Any, letter: str, first: int) -> list[Any]:
     """The values of a column of a sheet, from the row ``first`` to the first empty cell."""
