@@ -151,8 +151,9 @@ Then judge what the script cannot check, slide by slide, and fix what fails:
 - Numbers: compare each number in the executive summary and on a backup slide
   with its data point. Do the same for a title number that is a word ("twice")
   or that `lead_message.numbers` does not declare. Compare each value with its
-  source: the scale (million, billion), and the sign or direction. `check.py`
-  can miss all of these errors.
+  source: the sign or direction, and the scale. The scale needs this when the
+  excerpt does not state it, such as a table in thousands, or when the unit is a
+  text such as `customers`. `check.py` can miss all of these errors.
 
 ### Step 5 · Render and deliver
 Run `render.py`. It prints `warn:` lines, each with its page and slide id, for layout problems it can detect (text running into the element below, a rule or the edge of its panel, text spilling out of a shape, shapes off the slide, an exec summary that does not fit at full size, chart bars too thin or narrow for their names and values, body text that only fits below 12 pt or captions below 10 pt). Fix every one by shortening the text (the shrink warning says about how much), dropping a bullet or a sidebar row, giving a crowded chart a full-width panel or fewer bars, or splitting the slide, then render again until none are left. Give the user the `.pptx` and the `-sources.xlsx`, then a short note: slide count, theme, how many numbers are sourced, and the list of placeholders still open with the data each one needs.
