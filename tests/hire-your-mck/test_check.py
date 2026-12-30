@@ -18,6 +18,7 @@ uv reads the inline metadata above and installs the package that the script need
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -143,9 +144,9 @@ class TitleTests(CheckTest):
                 "%",
                 ["[FAIL] A-01 slide 1 the title says '24%', but p00 is 42%; correct"],
             ),
-            ("Sales rise 124% a year", "24%", 0.24, "%", [other]),
+            ("Sales rise 124% a year", "24%", 0.24, "%", ["number '124%' in text has no data point", other]),
             ("Sales rise 24.5% a year", "24", 0.24, "%", [other]),
-            ("Sales rise 25% a year", "24%", 0.24, "%", [other]),
+            ("Sales rise in each area", "24%", 0.24, "%", [other]),
             ("Sales reach US$1.2B", "$1.2B", 1234, "$M", []),
             ("Sales reach $40 million", "$40", 40, "$M", []),
             ("Sales reach $40 Million", "$40", 40, "$B", ["but p00 is 40 $B"]),
@@ -181,6 +182,44 @@ class TitleTests(CheckTest):
                 title = {"text": f"Sales change by {said}", "numbers": [{"text": said, "data_ref": "range"}]}
                 spec = deck(body, [point("range", -0.08, "%", value_high=0)], lead_message=title)
                 self.assert_reports(spec, *texts)
+
+
+class TextTests(unittest.TestCase):
+    """A number in a text needs a data point."""
+
+    def test_number_without_a_data_point(self) -> None:
+        spec = chart_deck("column", [[5, 6]])
+        page = spec["slides"][0]
+        page["lead_message"]["text"] = "Sales rise in 71% of the areas"
+        backup = {**page, "id": "b1", "role": "backup", "backup_of": "1", "so_what": "72% of the areas"}
+        backup["lead_message"] = {"text": "Sales rise to $6M", "numbers": []}
+        spec["slides"].append(backup)
+        spec["storyline"] = {
+            "governing_thought": "Sales rise in 73% of the areas",
+            "exec_summary": [
+                {
+                    "id": "e1",
+                    "text": "74% of it",
+                    "supports": ["1"],
+                    "sub_points": [{"text": "75% of it", "slide_id": "1"}],
+                }
+            ],
+            "key_takeaways": ["76% of it"],
+            "next_steps": [{"action": "Raise 77% of the prices", "owner": "Sales", "timing": "in 78 days"}],
+        }
+        self.assertEqual(self.reported(spec), ["71%", "72%", "73%", "76%", "77%", "74%", "75%"])
+        for slide in spec["slides"]:
+            slide["status"] = "ghost"
+        self.assertEqual(self.reported({**spec, "mode": "deck_flow"}), [])
+
+    def test_undeclared_number_in_a_title(self) -> None:
+        spec = chart_deck("column", [[24, 6]])
+        numbers = [{"text": "$24M", "data_ref": "p00"}]
+        spec["slides"][0]["lead_message"].update(text="Sales rise by $24M and costs by $124M", numbers=numbers)
+        self.assertEqual(self.reported(spec), ["$124M"])
+
+    def reported(self, spec: dict[str, Any]) -> list[str]:
+        return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
 
 
 class CalculationTests(CheckTest):
