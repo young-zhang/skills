@@ -871,7 +871,8 @@ for d in dps.values():
             if d.get("unit") == "%":
                 room = min(room, _tol(0.01))  # half a percentage point: 1% is not 2%
             if abs(got - d["value"]) > room:
-                out("B-08", "fail", f"{d['id']}: calc '{d['calc']}' gives {got:.4g}, value is {d['value']}")
+                rounded = "; store the result, not a rounded value, and set 'decimals' for the label" if abs(got - d["value"]) <= _tol(d["value"]) else ""
+                out("B-08", "fail", f"{d['id']}: calc '{d['calc']}' gives {got:.4g}, value is {d['value']}{rounded}")
             if d.get("value_high") is not None:
                 out("B-08", "warn", f"{d['id']}: calc gives only the low end of the range, and no check calculates the high end {d['value_high']}; "
                     "calculate it by hand, or give each end its own data point with a calc")
