@@ -165,16 +165,16 @@ def _count_placeholders(obj):
     return 0
 
 
-OPS = {"−": "-", "×": "*", "÷": "/"}
+OPS = {"−": "-", "×": "*", "÷": "/", "**": "^"}
 
 
 def excel_formula(calc, cell_of):
-    """'(us1 - pl1) * 100' -> '=(C5-C4)*100'. Ids are matched whole, longest first."""
+    """'(us1 - pl1) * 100' -> '=(C5-C4)*100'. Ids are matched whole, longest first, in one pass: an id can look like a cell."""
     f = calc
     for a, b in OPS.items():
         f = f.replace(a, b)
-    for i in sorted(cell_of, key=len, reverse=True):
-        f = re.sub(rf"(?<![\w.]){re.escape(i)}(?![\w-])", cell_of[i], f)
+    ids = "|".join(re.escape(i) for i in sorted(cell_of, key=len, reverse=True))
+    f = re.sub(rf"(?<![\w.])(?:{ids})(?![\w-])", lambda m: cell_of[m[0]], f)
     return "=" + f.replace(" ", "")
 
 

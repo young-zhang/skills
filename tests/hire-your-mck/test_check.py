@@ -25,7 +25,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sample_deck import SCRIPTS, Rows, chart_deck, check, derived, ref
+from sample_deck import SCRIPTS, Rows, chart_deck, check, derived, point, ref
 
 
 class CheckTest(unittest.TestCase):
@@ -127,6 +127,29 @@ class ChartTests(CheckTest):
                 spec = chart_deck("line", [[5, None, 7]])
                 spec["slides"][0].update(changes)
                 self.assertIn("a height that is not in the data", "\n".join(check(spec)))
+
+
+class CalculationTests(CheckTest):
+    """The value of a calculated data point follows from the data points in its formula."""
+
+    def test_inputs_are_listed(self) -> None:
+        for listed, texts in (
+            (["p00", "p01"], []),
+            (["p00"], ["total: calc reads p01, which derived_from does not list"]),
+        ):
+            with self.subTest(listed):
+                spec = chart_deck("column", [[5, 6]])
+                spec["data_points"].append(derived("total", 11, "$M", "p00 + p01", derived_from=listed))
+                self.assert_reports(spec, *texts)
+
+    def test_ids_are_read_as_in_the_workbook(self) -> None:
+        """An id can have a hyphen and a point, so a minus sign needs spaces around it."""
+        for calc, texts in (("1 - 2.50 + 1-2", []), ("1-2.50 + 1-2", ["total: calc cannot be evaluated"])):
+            with self.subTest(calc):
+                spec = chart_deck("column", [[5, 6]])
+                spec["data_points"] += [point("1-2", 3), point("2.50", 4)]
+                spec["data_points"].append(derived("total", 0, "$M", calc, derived_from=["1-2", "2.50"]))
+                self.assert_reports(spec, *texts)
 
 
 if __name__ == "__main__":

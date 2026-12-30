@@ -41,11 +41,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   calculated percentage that is off by one percentage point.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
-- `references/spec-guide.md`: added rules that avoid defects of the scripts.
-  `scripts/verify.py` rewrites the spec in place. The formulas of
-  `scripts/renderer/xlsx_render.py` need each id of `calc` in `derived_from`.
-  When upstream fixes a defect, remove the rule. "Benchmarks" says which charts
-  draw a benchmark.
+- `references/spec-guide.md`: added a rule to copy the spec first, because
+  `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
+  charts draw a benchmark.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -78,7 +76,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   describes the data that a `?` needs.
 - `scripts/renderer/xlsx_render.py`, formulas: only the values on the sheet
   "Calculations" are formulas. A text that starts with `=`, for example an
-  excerpt from a web page, stays text.
+  excerpt from a web page, stays text. `**` in a `calc` becomes `^`, and an id
+  that looks like a cell, such as `C5`, does not change the cell of another id.
+- `scripts/check.py`, `calc`: an id in `calc` that `derived_from` does not list
+  is a failure. The Excel formula then had the id in place of a cell. The check
+  finds the ids in the text of `calc` in the same way as the workbook.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.

@@ -31,6 +31,7 @@ from sample_deck import CHART, DRAWING, SLIDE, Rendered, Rows, chart, chart_deck
 
 sys.path.insert(0, str(sample_deck.SCRIPTS))
 pptx_render = importlib.import_module("renderer.pptx_render")
+xlsx_render = importlib.import_module("renderer.xlsx_render")
 
 MINUS, DASH = "\u2212", "\u2013"  # the signs that the renderer writes for a negative number and for a range
 
@@ -236,6 +237,13 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual(
             [book["p1 (slide 1)"][cell].value for cell in ("A1", "A7", "J7")], ["=Sales rise", "=11 total", "=A1"]
         )
+
+    def test_formula_of_a_calculation(self) -> None:
+        cells = {"cost": "C5", "C5": "C6", "cost-2": "C7"}
+        cases = [("cost ** 2 - C5", "=C5^2-C6"), ("(cost-2 \u2212 cost) \u00f7 C5 ^ 2", "=(C7-C5)/C6^2")]
+        for calc, formula in cases:
+            with self.subTest(calc):
+                self.assertEqual(xlsx_render.excel_formula(calc, cells), formula)
 
     def test_unknown_values_are_counted_once(self) -> None:
         need = {"id": "r1", "description": "Sales of each area", "status": "needed"}
