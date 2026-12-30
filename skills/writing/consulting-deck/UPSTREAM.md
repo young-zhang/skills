@@ -206,7 +206,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   to 2099 is a year only when it has no comma, no currency sign, and no unit
   directly after it, so "$1,950" and "2,050 stores" need a data point. Upstream
   reads them as years, and it gives a warning for a year at the end of a
-  sentence ("in 2025.").
+  sentence ("in 2025."). A letter after a number is a unit only when it is not a
+  part of a word. Upstream reads "3 Midwest stores" as 3 million and gives a
+  warning.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and
