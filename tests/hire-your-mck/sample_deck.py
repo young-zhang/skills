@@ -102,8 +102,8 @@ def chart_deck(kind: str, rows: Rows, limit: float | None = None, **fields: Any)
     return deck(body, points)
 
 
-def run(script: str, spec: dict[str, Any], folder: str, *options: str) -> str:
-    """Run a script on the spec and give what it prints. The spec is ``deck.json`` in the folder.
+def run(script: str, spec: dict[str, Any], folder: str, *options: str) -> tuple[object, str]:
+    """Run a script on the spec and give its exit code and what it prints. The spec is ``deck.json`` in the folder.
 
     The scripts open text files with no encoding, because the skill runs them with ``python -X utf8``. The ``open``
     that a script gets here reads and writes UTF-8 in the same way.
@@ -113,16 +113,21 @@ def run(script: str, spec: dict[str, Any], folder: str, *options: str) -> str:
     printed = io.StringIO()
     arguments = mock.patch("sys.argv", [script, str(path), *options])
     utf8 = {"open": functools.partial(open, encoding="utf-8")}
-    with arguments, contextlib.redirect_stdout(printed), contextlib.suppress(SystemExit), warnings.catch_warnings():
+    with arguments, contextlib.redirect_stdout(printed), warnings.catch_warnings():
         warnings.simplefilter("ignore", ResourceWarning)  # the scripts do not close each file that they read
-        runpy.run_path(str(SCRIPTS / script), init_globals=utf8, run_name="__main__")
-    return printed.getvalue()
+        try:
+            runpy.run_path(str(SCRIPTS / script), init_globals=utf8, run_name="__main__")
+        except SystemExit as stop:
+            return stop.code or 0, printed.getvalue()
+    return 0, printed.getvalue()
 
 
 def check(spec: dict[str, Any]) -> list[str]:
-    """What check.py reports, without the warnings that a slide has little text (A-12)."""
+    """What check.py reports, without the warnings that a slide has little text (A-12). It stops with 1 after a failure."""
     with tempfile.TemporaryDirectory() as folder:
-        lines = run("check.py", spec, folder).splitlines()
+        code, printed = run("check.py", spec, folder)
+    assert code == int("[FAIL]" in printed), f"check.py stopped with {code} and printed {printed}"
+    lines = printed.splitlines()
     return [" ".join(line.split()) for line in lines if line.startswith(("[FAIL]", "[WARN]")) and " A-12 " not in line]
 
 
@@ -149,7 +154,8 @@ def render(spec: dict[str, Any]) -> Rendered:
     import openpyxl  # here, because the tests of the other scripts run without this package
 
     with tempfile.TemporaryDirectory() as folder:
-        printed = run("render.py", spec, folder, "--out", folder)
+        code, printed = run("render.py", spec, folder, "--out", folder)
+        assert code == 0, f"render.py stopped with {code} and printed {printed}"
         book = openpyxl.load_workbook(Path(folder, "deck-sources.xlsx"))
         with zipfile.ZipFile(Path(folder, "deck.pptx")) as pptx:
             names = sorted(n for n in pptx.namelist() if re.fullmatch(r"ppt/charts/chart\w*\.xml", n))
