@@ -564,6 +564,35 @@ class TextTests(unittest.TestCase):
         spec["slides"][0]["lead_message"].update(text="Sales rise by $24M and costs by $124M", numbers=numbers)
         self.assertEqual(self.reported(spec), ["$124M"])
 
+    def test_number_in_another_scale(self) -> None:
+        """A text can write the value of a data point in another scale than its unit."""
+        cases: list[tuple[float, str, str, bool]] = [
+            (96, "$K", "$96,000", True),
+            (96, "$K", "US$ 96,000", True),
+            (96, "$K", "$0.1M", True),
+            (96, "$K", "$0.2M", False),
+            (96, "$K", "$95,000", False),
+            (96, "$K", "96,000 trips", False),
+            (96, "k", "$ 96,000", False),
+            (383.314, "$K", "$383,000", True),
+            (383.314, "$K", "$383,314", True),
+            (383.314, "$K", "$387,000", False),
+            (2.5, "$K", "$3,000", True),
+            (-3.3, "$M", "$3,300,000", True),
+            (0.3, "$B", "$100", False),
+            (1200, "$K", "$1.2 million", True),
+            (1200, "$M", "$1.2bn", True),
+            (96000, "$", "$96K", True),
+            (96000, "$", "$97K", False),
+            (51500, "trips", "51.5K trips", True),
+            (51.5, "k", "51,500 trips", True),
+            (12, "pp", "0.12", False),
+        ]
+        for value, unit, said, right in cases:
+            with self.subTest(f"{said} for {value} {unit}"):
+                spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
+                self.assertEqual(self.reported(spec) == [], right)
+
     def reported(self, spec: dict[str, Any]) -> list[str]:
         return re.findall(r"number '(.*?)' in text has no data point", "\n".join(check(spec)))
 

@@ -175,7 +175,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next
   steps. It leaves out the titles of ghost slides, ghost backup slides, and the
-  storyline of a `deck_flow` deck, because these have no data yet.
+  storyline of a `deck_flow` deck, because these have no data yet. A number in
+  another scale than its data point gives no warning, so "$96,000" and "$0.1M"
+  are the value 96 `$K`. Upstream compares only the digits.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and
