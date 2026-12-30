@@ -427,6 +427,12 @@ class CalculationTests(CheckTest):
                 spec["data_points"].append(derived("total", value, unit, f"p00 * {result}"))
                 self.assert_reports(spec, *([] if right else [f"calc 'p00 * {result}' gives"]))
 
+    def test_high_end_of_a_range(self) -> None:
+        """A formula gives one value, so it cannot confirm the high end."""
+        spec = chart_deck("column", [[5, 6]])
+        spec["data_points"].append(derived("total", 11, "$M", "p00 + p01", value_high=14))
+        self.assert_reports(spec, "[WARN] B-08 total: calc gives only the low end of the range")
+
     def test_ids_are_read_as_in_the_workbook(self) -> None:
         """An id can have a hyphen and a point, so a minus sign needs spaces around it."""
         for calc, texts in (("1 - 2.50 + 1-2", []), ("1-2.50 + 1-2", ["total: calc cannot be evaluated"])):

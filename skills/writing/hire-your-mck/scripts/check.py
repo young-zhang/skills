@@ -812,6 +812,9 @@ for d in dps.values():
                 room = min(room, _tol(0.01))  # half a percentage point: 1% is not 2%
             if abs(got - d["value"]) > room:
                 out("B-08", "fail", f"{d['id']}: calc '{d['calc']}' gives {got:.4g}, value is {d['value']}")
+            if d.get("value_high") is not None:
+                out("B-08", "warn", f"{d['id']}: calc gives only the low end of the range, and no check calculates the high end {d['value_high']}; "
+                    "calculate it by hand, or give each end its own data point with a calc")
         except Exception as ex:
             out("B-08", "fail", f"{d['id']}: calc cannot be evaluated: {ex}")
     if d.get("estimate"):
