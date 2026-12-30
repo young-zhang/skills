@@ -282,6 +282,12 @@ by hand:
    (the `.env` key for the repository, in the form `UPSTREAM_<OWNER>_<REPO>`
    that `.env.example` explains). Under a `## Changes` heading, list every
    change you made. See `skills/planning/reprompt/UPSTREAM.md` for an example.
+   A skill whose text is written here and whose upstream repository has no
+   `SKILL.md` is reference-only: its `UPSTREAM.md` has
+   `- Source kind: \`reference-only\`` in place of `Source path:`, and a
+   `## References` section with one line per copied file:
+   `- \`references/<local path>\` from \`<upstream path>\``. `/import-skill`
+   and `/check-upstream` handle this form.
    Under a `## Missing references` heading, list each reference that stays in
    the text although its target is not here (step 10).
 6. If `.env.example` has no line for the checkout key, add one: a comment

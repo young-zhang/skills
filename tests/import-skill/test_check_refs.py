@@ -348,6 +348,22 @@ class CheckRefsTest(unittest.TestCase):
         code, _ = self.run_script("--checkout", f"{KEY}={self.upstream}", "skills/group/new-name")
         self.assertEqual(code, 1)
 
+    def test_a_reference_only_copy_checks_its_reference_files(self) -> None:
+        record = (
+            f"# Upstream\n\n- Repository: <{URL}>\n- Source kind: `reference-only`\n"
+            f"- Commit: `{self.commit}` (2026-01-01)\n- Checkout key: `{KEY}`.\n\n"
+            "## References\n\n- `references/guide.md` from `docs/more.md`\n"
+        )
+        write(
+            self.root / "skills/group/ref-only",
+            {"UPSTREAM.md": record, "SKILL.md": "Text.\n", "references/guide.md": "More.\n"},
+        )
+        self.assertEqual(self.run_script("skills/group/ref-only")[0], 0)
+        write(self.root / "skills/group/ref-only", {"UPSTREAM.md": record.replace("docs/more.md", "docs/none.md")})
+        code, output = self.run_script("skills/group/ref-only")
+        self.assertEqual(code, 3)
+        self.assertIn("docs/none.md is not in the upstream repository at", output)
+
     def test_a_copy_without_its_skill_file_or_source_is_an_error(self) -> None:
         self.write_record("group/first", "plugin/skills/none/SKILL.md")
         code, output = self.run_script("skills/group/first")
@@ -441,8 +457,11 @@ class RepositoryTest(unittest.TestCase):
         for copy in check_refs.read_copies(REPO):
             with self.subTest(copy.directory):
                 self.assertEqual(check_refs.read_records(copy.record)[1], [])
-                for field in (copy.url, copy.source, copy.commit, copy.key):
-                    self.assertTrue(field)
+                self.assertTrue(copy.url and copy.commit and copy.key)
+                if copy.kind == "reference-only":
+                    self.assertTrue(copy.references)
+                else:
+                    self.assertTrue(copy.source)
 
 
 def load_tests(loader: unittest.TestLoader, tests: unittest.TestSuite, pattern: str | None) -> unittest.TestSuite:

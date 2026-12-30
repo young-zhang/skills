@@ -19,6 +19,11 @@ another group folder. For a skill at the root of the repository, UPSTREAM_DIR is
 
 The script runs only Git commands that read, and it changes no file.
 
+A copy with a `Source kind` of `reference-only` has no upstream `SKILL.md`.
+The script then checks each file listed in its `## References` section
+against the upstream repository at the recorded commit, instead of
+looking for a `SKILL.md`.
+
 Kinds of references:
     skill, agent, command
              A skill, an agent file, or a slash command that this repository
@@ -126,6 +131,11 @@ class Copy:
     source: str
     commit: str
     key: str
+    # `reference-only` when the upstream repository has no SKILL.md for this
+    # skill and only reference files were copied. `references` then lists
+    # each pair as (local path, upstream path), in the order of UPSTREAM.md.
+    kind: str = "skill"
+    references: tuple[tuple[str, str], ...] = ()
 
     @property
     def name(self) -> str:
@@ -216,14 +226,27 @@ def read_copies(root: Path) -> list[Copy]:
     copies = []
     for path in sorted(root.glob("skills/*/*/UPSTREAM.md")):
         text = path.read_text(encoding="utf-8")
+        kind = value(text, "Source kind", "`([^`]+)`") or "skill"
+        references: list[tuple[str, str]] = []
+        if kind == "reference-only":
+            in_references = False
+            for line in text.splitlines():
+                if line.startswith("## "):
+                    in_references = line.strip() == "## References"
+                elif in_references:
+                    match = re.match(r"- `([^`]+)` from `([^`]+)`\s*$", line)
+                    if match:
+                        references.append((match.group(1), match.group(2)))
         copies.append(
             Copy(
                 directory=path.parent.relative_to(root).as_posix(),
                 record=text,
                 url=value(text, "Repository", "<([^>]+)>"),
-                source=skill_directory(value(text, "Source path", "`([^`]+)`")),
+                source="" if kind == "reference-only" else skill_directory(value(text, "Source path", "`([^`]+)`")),
                 commit=value(text, "Commit", "`([0-9a-f]+)`"),
                 key=value(text, "Checkout key", "`([^`]+)`"),
+                kind=kind,
+                references=tuple(references),
             )
         )
     return copies
@@ -494,7 +517,9 @@ def local_files(root: Path) -> set[str]:
 
 
 def installed_from(url: str, copies: list[Copy]) -> dict[str, str]:
-    return {copy.source: copy.name for copy in copies if copy.url == url}
+    # A reference-only copy has no upstream skill directory, so it does not
+    # count as an installed upstream skill.
+    return {copy.source: copy.name for copy in copies if copy.url == url and copy.source}
 
 
 def check_copy(root: Path, copy: Copy, copies: list[Copy], files: set[str], checkouts: dict[str, str]) -> Checked:
@@ -504,12 +529,21 @@ def check_copy(root: Path, copy: Copy, copies: list[Copy], files: set[str], chec
     try:
         if f"{copy.directory}/SKILL.md" not in files:
             raise CheckError("the copy has no SKILL.md")
-        if not (copy.url and copy.source and copy.commit):
+        if copy.kind == "reference-only":
+            if not (copy.url and copy.commit and copy.references):
+                raise CheckError("UPSTREAM.md has no `Repository:`, `Commit:`, or `## References` value")
+        elif not (copy.url and copy.source and copy.commit):
             raise CheckError("UPSTREAM.md has no `Repository:`, `Source path:`, or `Commit:` value")
         if copy.key not in checkouts:
             raise CheckError(f"no checkout for {copy.url}: set {copy.key or 'its key'} in .env, or use --checkout")
         upstream_files = list_files(checkouts[copy.key], copy.commit)
-        if f"{path_prefix(copy.source)}SKILL.md" not in upstream_files:
+        if copy.kind == "reference-only":
+            for local, upstream_path in copy.references:
+                if upstream_path not in upstream_files:
+                    raise CheckError(f"{upstream_path} is not in the upstream repository at {copy.commit}")
+                if f"{copy.directory}/{local}" not in files:
+                    raise CheckError(f"the copy has no {local} file")
+        elif f"{path_prefix(copy.source)}SKILL.md" not in upstream_files:
             raise CheckError(f"{copy.source} has no SKILL.md at {copy.commit}")
         present = [other for other in copies if f"{other.directory}/SKILL.md" in files]
         upstream = Upstream(upstream_files, installed_from(copy.url, present))

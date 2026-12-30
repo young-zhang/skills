@@ -527,6 +527,9 @@ through to each review. For example, in OpenCode, use
   *stafawashere, [stafawashere/webapp-re]*
 - **[`find-python`]**: Finds uv or Python on the system to run a Python script.\
   *Young Zhang, [young-zhang/skills]*
+- **[`jailbreak-prompt`]**: Applies a jailbreak prompt to a model that refused
+  a task, and checks that it completes the task.\
+  *togg53192-cmd, [togg53192-cmd/jailbreaks]*
 - **[`reflect`]**: Proposes edits to your skills from the lessons of a session,
   and waits for your approval. Runs only when you invoke it.\
   *Lauren Tan, [cursor/plugins]*
@@ -547,6 +550,7 @@ through to each review. For example, in OpenCode, use
 
 [`discover-api`]: skills/utilities/discover-api/SKILL.md
 [`find-python`]: skills/utilities/find-python/SKILL.md
+[`jailbreak-prompt`]: skills/utilities/jailbreak-prompt/SKILL.md
 [`reflect`]: skills/utilities/reflect/SKILL.md
 [`reflow`]: skills/utilities/reflow/SKILL.md
 [`setup-playwright`]: skills/utilities/setup-playwright/SKILL.md
@@ -588,6 +592,7 @@ through to each review. For example, in OpenCode, use
 [SuperCorks/agent-skills]: https://github.com/SuperCorks/agent-skills
 [tailscale/tailscale-skill]: https://github.com/tailscale/tailscale-skill
 [tanweai/pua]: https://github.com/tanweai/pua
+[togg53192-cmd/jailbreaks]: https://github.com/togg53192-cmd/jailbreaks
 [young-zhang/skills]: https://github.com/young-zhang/skills
 
 ## Uninstall

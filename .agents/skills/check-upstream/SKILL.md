@@ -44,8 +44,14 @@ From each `UPSTREAM.md`, read these lines:
 - `Repository:` the upstream Git URL.
 - `Source path:` the upstream path of the skill's `SKILL.md` or of its
   directory. The upstream skill directory is the directory that holds
-  `SKILL.md`.
-- `Commit:` the upstream commit SHA the local copy came from.
+  `SKILL.md`. A `reference-only` copy has no `Source path:` line. It has
+  `- Source kind: \`reference-only\`` instead, and a `## References` section
+  with one line per copied file:
+  `- \`references/<local path>\` from \`<upstream path>\``. The skill text
+  is written in this repository; only the reference files come from
+  upstream. For such a copy, compare each listed upstream file, not a
+  `<dir>`, in step 3 below. Do not look for a `<dir>` or a `SKILL.md`
+  in the upstream repository.
 - `Checkout key:` the `.env` key for a local checkout of the repository.
 - The `## Changes` list: the local changes that an update must keep.
 
@@ -102,7 +108,18 @@ clone next time.
 
 ## 3. Compare
 
-For each skill, with `<dir>` as the upstream skill directory:
+For a `reference-only` copy, do not use the `<dir>` steps below. Confirm
+that the recorded commit exists as in item 1, then list commits with
+`git -C <up> log --format="%h %ad %s" --date=short <commit>..<ref> --
+<upstream path>` for each file in `## References`. Compare each upstream
+file at `<ref>` with the local file named in the same line. Report each
+change separately. Update a reference file only after the user picks it,
+by writing the upstream file over the local file, and set `Commit:` to
+the new SHA as in step 5. If an upstream file was moved or deleted, report
+it and ask the user how to proceed; do not guess a new path. The license
+check in item 5 applies at the repository root only.
+
+For each other skill, with `<dir>` as the upstream skill directory:
 
 1. Confirm that the recorded commit exists:
    `git -C <up> cat-file -e <commit>^{commit}`. If it does not, the upstream
