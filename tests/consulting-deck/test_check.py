@@ -165,7 +165,9 @@ class ChartTests(CheckTest):
 
     def test_unknown_value_on_a_bubble_map(self) -> None:
         """The map has no circle for such a value. It has no unit, so it is not a second unit."""
-        unknown = "[FAIL] MP-04 slide 1 a bubble map has no mark for a value that is not known"
+        unknown = (
+            "[FAIL] MP-04 slide 1 a bubble map has no mark for a value that is not known; use a choropleth or bars"
+        )
         mixed = "[FAIL] MP-04 slide 1 bubble values in different units"
         scale = "[FAIL] D5 slide 1 one scale shows values in different units"
         for units, texts in (
