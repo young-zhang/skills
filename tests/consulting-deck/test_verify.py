@@ -61,6 +61,16 @@ class TextTests(unittest.TestCase):
             ("Sales reached $1.2 million", "Sales reached $ 1.2\nmillion3 in 2025.", True),
         )
 
+    def test_number_word(self) -> None:
+        self.assert_found(
+            ("The pilot has three runs of 2,000 cases each", "The pilot has four runs of 2,000 cases each.", False),
+            ("three runs of 2,000 cases each", "The pilot has twenty-three runs of 2,000 cases each.", False),
+            ("It sold 2,000 units to three million homes", "It sold 2,000 units to three billion homes.", False),
+            ("It has three stores with 2,000 workers", "It has three hundred stores with 2,000 workers.", False),
+            ("The pilot has three runs of 2,000 cases each", "The pilot  has three runs, of 2,000 cases each.", True),
+            ("It runs three plants in Ohio and two in Texas", "It runs three plants in Ohio, and two in Texas.", True),
+        )
+
     def test_number_from_another_place(self) -> None:
         share = "In the United States, the share of small firms that use at least one AI tool every week"
         self.assert_found(

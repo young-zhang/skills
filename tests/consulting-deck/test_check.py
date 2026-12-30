@@ -776,6 +776,36 @@ class ExcerptTests(CheckTest):
                 spec["data_points"][0].update(unit=unit, excerpt=excerpt)
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
 
+    def test_number_word(self) -> None:
+        """A number word can confirm the value. Other words can hide a larger or smaller number, so none can refute it."""
+        cases: list[tuple[float, str, str, bool]] = [
+            (3, "runs", "Three runs of 2,000 cases each", True),
+            (4, "runs", "Three runs of 2,000 cases each", False),
+            (25, "stores", "twenty-five of the 300 stores", True),
+            (20, "stores", "twenty-five of the 300 stores", False),
+            (5, "stores", "twenty-five of the 300 stores", False),
+            (0.12, "%", "twelve percent of 300 firms", True),
+            (3, "$M", "three million dollars for 40 stores", True),
+            (3, "$B", "three million dollars for 40 stores", False),
+            (2, "stores", "two  hundred of the 300 stores", False),
+            (2000, "stores", "two thousand five hundred of the 3,000 stores", False),
+            (20, "stores", "a hundred and twenty of the 300 stores", False),
+            (2, "stores", "two-thirds of the 300 stores", False),
+            (2, "years", "two and a half years for 40 stores", False),
+            (1, "plants", "one plant makes 2,000 units", True),
+            (3, "x", "three times the sales of 2020", True),
+            (0.02, "%", "42% in the last two weeks", False),
+            (2, "%", "42% in the last two weeks", False),
+            (3, "$M", "$42 million in the last three years", False),
+        ]
+        for value, unit, excerpt, right in cases:
+            with self.subTest(f"{value} {unit}: {excerpt}"):
+                spec = chart_deck("column", [[value]])
+                spec["data_points"][0].update(unit=unit, excerpt=excerpt)
+                self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
+        spec["data_points"][0].update(value=2500, excerpt="Two thousand five hundred units")
+        self.assert_reports(spec, "excerpt has no figure to check 2500 against")
+
     def test_number_with_no_excerpt(self) -> None:
         """A pasted text is the excerpt of its numbers. The content of a file is only its path."""
         cases: list[tuple[str, str, dict[str, str], list[str]]] = [

@@ -97,9 +97,11 @@ def find_in_table(excerpt, sheets):
     return found[0] >= 0.7 and found == best
 
 
-# a complete figure, with the sign, the currency, the percent sign, and the scale beside it: 1,120, -12.5%, $1.2 million
-_FIGURE = re.compile(r"(?:(?<![\w%)-])-)?(?:[$£¥\u20a0-\u20cf]\s?)?\.?\d+(?:[.,]\d+)*"
-                     r"(?:\s?(?:%|(?:percent|thousand|million|billion|trillion)(?![a-z])|(?:mn|mm|bn|tn|[kmbt])(?![a-z\d]|&[a-z])))?")
+_ONE = "one|two|three|four|five|six|seven|eight|nine"
+_WORD = rf"(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:\W(?:{_ONE}))?|{_ONE}|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
+# a complete figure, with the sign, the currency, the percent sign, and the scale beside it: 1,120, -12.5%, $1.2 million, three hundred
+_FIGURE = re.compile(rf"(?:(?:(?<![\w%)-])-)?(?:[$£¥\u20a0-\u20cf]\s?)?\.?\d+(?:[.,]\d+)*|\b(?:{_WORD})\b)"
+                     r"(?:\s?(?:%|(?:percent|hundred|thousand|million|billion|trillion)(?![a-z])|(?:mn|mm|bn|tn|[kmbt])(?![a-z\d]|&[a-z])))?")
 # the number of a footnote in the text of a PDF: "(1.14%)10 remained", "in the survey.1 The"
 _NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%])\.)\d\d?(?![\w%]|[.,]\d)")
 
