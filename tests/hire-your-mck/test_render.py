@@ -27,7 +27,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import sample_deck
-from sample_deck import CHART, DRAWING, SLIDE, Rendered, Rows, chart, chart_deck, deck, point, ref, render
+from sample_deck import CHART, DRAWING, SLIDE, Rendered, Rows, chart, chart_deck, deck, derived, point, ref, render
 
 sys.path.insert(0, str(sample_deck.SCRIPTS))
 pptx_render = importlib.import_module("renderer.pptx_render")
@@ -222,6 +222,20 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual(column(book["p2 (slide es)"], "A", 5), ["Sales total"])
         self.assertEqual(column(book["Index"], "B", 2), ["Sales rise in every area", "Exec summary"])
         self.assertEqual(column(book["Index"], "D", 2), [4, 1])
+
+    def test_only_calculations_are_formulas(self) -> None:
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["lead_message"]["text"] = "=Sales rise"
+        spec["sources"][0]["name"] = "=Export"
+        texts = {"label": "=11 total", "excerpt": "=A1", "formula": "=both areas"}
+        spec["data_points"].append(derived("total", 11, "$M", "p00 + p01", **texts))
+        book = render(spec).book
+        cells = [(sheet.title, cell) for sheet in book for row in sheet.iter_rows() for cell in row]
+        formulas = [(title, cell.coordinate, cell.value) for title, cell in cells if cell.data_type == "f"]
+        self.assertEqual(formulas, [("Calculations", "C7", "=C5+C6")])
+        self.assertEqual(
+            [book["p1 (slide 1)"][cell].value for cell in ("A1", "A7", "J7")], ["=Sales rise", "=11 total", "=A1"]
+        )
 
     def test_unknown_values_are_counted_once(self) -> None:
         need = {"id": "r1", "description": "Sales of each area", "status": "needed"}

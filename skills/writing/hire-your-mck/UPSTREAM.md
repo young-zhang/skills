@@ -42,11 +42,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
 - `references/spec-guide.md`: added rules that avoid defects of the scripts.
-  `scripts/verify.py` rewrites the spec in place.
-  `scripts/renderer/xlsx_render.py` turns a text that starts with `=` into a
-  formula, and its formulas need each id of `calc` in `derived_from`. When
-  upstream fixes a defect, remove the rule. "Benchmarks" says which charts draw
-  a benchmark.
+  `scripts/verify.py` rewrites the spec in place. The formulas of
+  `scripts/renderer/xlsx_render.py` need each id of `calc` in `derived_from`.
+  When upstream fixes a defect, remove the rule. "Benchmarks" says which charts
+  draw a benchmark.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
@@ -77,6 +76,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   shows the number of `?` values of a slide or the number of its open data
   requirements, the larger of the two. Upstream adds them, but a requirement
   describes the data that a `?` needs.
+- `scripts/renderer/xlsx_render.py`, formulas: only the values on the sheet
+  "Calculations" are formulas. A text that starts with `=`, for example an
+  excerpt from a web page, stays text.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
