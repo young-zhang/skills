@@ -98,9 +98,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   steps. It leaves out the titles of ghost slides, ghost backup slides, and the
   storyline of a `deck_flow` deck, because these have no data yet.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
-  the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. Upstream
-  also accepts equal digits with another scale. A unit such as `customers` can
-  hold the scale itself, so equal digits are still enough there.
+  the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
+  percent sign counts in the same way, so "1.5%" confirms the value 0.015 and
+  not 1.5, which a slide shows as 150%. Upstream also accepts equal digits with
+  another scale. A unit such as `customers` can hold the scale itself, so equal
+  digits are still enough there.
 - `scripts/verify.py`, texts: a figure on a page counts only as a complete
   figure, so an excerpt with "12" is not in "120", "12.5", or "1,120". The minus
   sign, the currency sign before the digits, the percent sign, and a scale such

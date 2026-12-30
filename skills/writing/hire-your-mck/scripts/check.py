@@ -1093,18 +1093,17 @@ if any(s["role"] == "end_page" for s in spec["slides"]) and not spec["storyline"
 # ---- V-01: the value appears in its excerpt -------------------------------------------------
 _SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
                 "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
-_UNIT_SCALE = {"$K": 1e3, "$M": 1e6, "$B": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
-               "$": 1, "%": 1, "pp": 1, "x": 1}
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*((?i:thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt]))(?![A-Za-z\d]|&[A-Za-z]))?")  # not "12 M&A deals", "10 B2B firms"
+_UNIT_SCALE = {"$k": 1e3, "$K": 1e3, "$M": 1e6, "$B": 1e9, "$bn": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
+               "$": 1, "x": 1, "%": 0.01, "pp": 0.01}  # of the number on the slide: 42, not 0.42, for 42%
+_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
 
 
 def excerpt_numbers(text):
-    """(raw, absolute) for every figure in the text; absolute applies a scale word ("1.2 billion")."""
+    """(figure, scale) for every figure in the text: (1.2, 1e9) for "1.2 billion", (42, 0.01) for "42%", and (42, 1) for "42"."""
     out = []
     for m in _NUM.finditer(text or ""):
         raw = float(m.group(1).replace(",", "") + (m.group(2) or ""))
-        sc = _SCALE_WORDS.get((m.group(3) or "").lower(), 1)
-        out.append((raw, raw * sc))
+        out.append((raw, _SCALE_WORDS.get(m.group(3).lower(), 0.01) if m.group(3) else 1))  # the words for percent are not in the table
     return out
 
 
@@ -1115,14 +1114,14 @@ def value_in_excerpt(value, unit, text):
     nums = excerpt_numbers(text)
     if not nums:
         return None
-    v = abs(value)
-    shown = [v] + ([v * 100] if unit in ("%", "pp") else [])
-    absolute = v * _UNIT_SCALE.get(unit, 1)
-    for raw, ab in nums:
-        # a scale word counts when the unit has a known scale ("$1.2 billion" is not $1.2M); a unit such as "customers" can hold it
-        if (ab == raw or unit not in _UNIT_SCALE) and any(abs(raw - c) <= _tol(c) for c in shown):
+    v, scale = abs(value) * (100 if unit == "%" else 1), _UNIT_SCALE.get(unit, 1)
+    for raw, by in nums:
+        # a scale word counts when the unit has a known scale ("$1.2 billion" is not $1.2M, "0.42%" is not 42%);
+        # a unit such as "customers" can hold it
+        if (by == 1 or unit not in _UNIT_SCALE) and abs(raw - v) <= _tol(v):
             return True
-        if abs(ab - absolute) <= _tol(v) * _UNIT_SCALE.get(unit, 1):
+        # "1,200,000" is 1.2M, and a cell with 0.42 is 42%, but "42%" is not $0.42, and "0.08" is not 8 pp
+        if ((by < 1) == (scale < 1) or (by, unit) == (1, "%")) and abs(raw * by / scale - v) <= _tol(v):
             return True
     return False
 
@@ -1154,13 +1153,14 @@ for s in spec["slides"]:
         d, figures = dps.get(n.get("data_ref")), [m for m in _NUM.finditer(title) if at.start() <= m.start() < at.end()]
         if not d or len(figures) != 1:
             continue  # "twice" and "1 in 5" have no figure to compare
-        (raw, absolute), = excerpt_numbers(figures[0][0])
-        by, unit = absolute / raw if raw else 1, d.get("unit", "")
+        (raw, by), = excerpt_numbers(figures[0][0])
+        unit = d.get("unit", "")
+        scale = _UNIT_SCALE.get(unit, 1)
         ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
-        amounts = [abs(v) * _UNIT_SCALE.get(unit, 1) / by for v in ends]  # in the scale of the title
+        amounts = [abs(v) * scale / by for v in ends if (by < 1) == (scale < 1)]  # in the scale of the title
         if by == 1 or unit not in _UNIT_SCALE:
             amounts += [abs(v) for v in ends]
-        near = min(amounts, key=lambda v: abs(raw - v))
+        near = min(amounts, key=lambda v: abs(raw - v), default=-math.inf)
         if abs(raw - near) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9:  # half a unit of the last digit in the title
             continue
         shown_v = " to ".join(f"{v:g}%" if unit == "%" else f"{v:g} {unit}".strip() for v in ends)
