@@ -96,7 +96,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   0.011, or by 1%, and a percentage by at most half a percentage point. Upstream
   accepts a difference of 0.011 in every unit, so a result of 1% can be stored
   as 2%. A formula gives only the low end of a range, so a calculated range
-  gives a warning.
+  gives a warning. The forms `-a ^ 2` and `a ^ b ^ c` fail, because Excel reads
+  them in another order than Python.
 - `scripts/check.py`, title numbers: a number in `lead_message.numbers` must
   occur in the title as a complete number, so `24%` fails for a title with 124%.
   It must be the value of its data point, rounded to the last digit in the

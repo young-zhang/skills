@@ -458,6 +458,23 @@ class CalculationTests(CheckTest):
                 spec["data_points"].append(derived("total", value, unit, f"p00 * {result}"))
                 self.assert_reports(spec, *([] if right else [f"calc 'p00 * {result}' gives"]))
 
+    def test_order_of_powers(self) -> None:
+        """Excel reads -a ^ 2 as (-a) ^ 2, and a ^ b ^ c from the left, so the workbook would show another result."""
+        cases: list[tuple[str, float, bool]] = [
+            ("(-p00) ^ 2", 4, True),
+            ("p01 * (0 - p00 ^ 2)", -12, True),
+            ("p00 ^ -1", 0.5, True),
+            ("(p00 ^ p01) ^ 2", 64, True),
+            ("-p00 ^ 2", -4, False),
+            ("p01 * -p00 ** 2", -12, False),
+            ("p00 ^ p01 ^ 2", 512, False),
+        ]
+        for calc, value, right in cases:
+            with self.subTest(calc):
+                spec = chart_deck("column", [[2, 3]])
+                spec["data_points"].append(derived("total", value, "$M", calc))
+                self.assert_reports(spec, *([] if right else ["total: calc cannot be evaluated: Excel reads -a ^ 2"]))
+
     def test_high_end_of_a_range(self) -> None:
         """A formula gives one value, so it cannot confirm the high end."""
         spec = chart_deck("column", [[5, 6]])
