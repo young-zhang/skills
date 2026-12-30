@@ -78,7 +78,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   executive summary, has a sheet when data points have its `slide_id`. The index
   shows the number of `?` values of a slide or the number of its open data
   requirements, the larger of the two. Upstream adds them, but a requirement
-  describes the data that a `?` needs.
+  describes the data that a `?` needs. A value that is a range has both ends on
+  the sheet of a slide, and in the columns "Low" and "High" of the sheet
+  "Calculations" when the data point has no `range`. Upstream writes only the
+  low end.
 - `scripts/renderer/xlsx_render.py`, formulas: only the values on the sheet
   "Calculations" are formulas. A text that starts with `=`, for example an
   excerpt from a web page, stays text. `**` in a `calc` becomes `^`, and an id

@@ -275,6 +275,16 @@ class WorkbookTests(unittest.TestCase):
             [book["p1 (slide 1)"][cell].value for cell in ("A1", "A7", "J7")], ["=Sales rise", "=11 total", "=A1"]
         )
 
+    def test_both_ends_of_a_range(self) -> None:
+        spec = chart_deck("column", [[5, 6]])
+        spec["data_points"][0].update(value_high=5.5, range={"low": 4, "high": 7, "basis": "Two forecasts"})
+        spec["data_points"] += [point("span", 2, value_high=3.5), derived("total", 13, "$M", "p00 + p01 + span")]
+        spec["data_points"].append(point("share", 0.0512, "%", value_high=0.07))
+        book = render(spec).book
+        self.assertEqual(column(book["p1 (slide 1)"], "B", 5), ["5\u20135.5", 6, "2\u20133.5", 13, "5.12\u20137%"])
+        rows = [[cell.value for cell in row] for row in book["Calculations"]["J5:L8"]]
+        self.assertEqual(rows, [[4, 7, "Two forecasts"], [None] * 3, [2, 3.5, None], [None] * 3])
+
     def test_formula_of_a_calculation(self) -> None:
         cells = {"cost": "C5", "C5": "C6", "cost-2": "C7"}
         cases = [("cost ** 2 - C5", "=C5^2-C6"), ("(cost-2 \u2212 cost) \u00f7 C5 ^ 2", "=(C7-C5)/C6^2")]
