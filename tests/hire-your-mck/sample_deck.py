@@ -19,7 +19,8 @@ from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "skills" / "writing" / "hire-your-mck" / "scripts"
 CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
-TEXT = "{http://schemas.openxmlformats.org/drawingml/2006/main}t"
+DRAWING = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+SLIDE = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
 
 def point(name: str, value: float | None, unit: str = "$M", **fields: Any) -> dict[str, Any]:
@@ -84,11 +85,21 @@ def run(script: str, spec: dict[str, Any], folder: str, *options: str) -> str:
 
 
 class Rendered(NamedTuple):
-    """What the tests read from the files of render.py."""
+    """What the tests read from the files of render.py: the first slide, and the charts of the deck."""
 
     printed: str
-    charts: list[dict[str, Any]]  # for each chart: "labels", with the texts for each series
-    texts: list[str]  # the text of each shape on the first slide
+    slide: ET.Element
+    charts: list[ET.Element]
+
+    def texts(self) -> list[str]:
+        """The text of each shape on the slide."""
+        return [_text(body) for body in self.slide.iter(SLIDE + "txBody")]
+
+    def labels(self) -> list[list[str]]:
+        """The value labels of each series of the first chart."""
+        return [
+            [_text(label) for label in series.iter(CHART + "dLbl")] for series in self.charts[0].iter(CHART + "ser")
+        ]
 
 
 def render(spec: dict[str, Any]) -> Rendered:
@@ -96,15 +107,9 @@ def render(spec: dict[str, Any]) -> Rendered:
         printed = run("render.py", spec, folder, "--out", folder)
         with zipfile.ZipFile(Path(folder, "deck.pptx")) as pptx:
             names = sorted(n for n in pptx.namelist() if re.fullmatch(r"ppt/charts/chart\w*\.xml", n))
-            charts = [_chart(ET.fromstring(pptx.read(name))) for name in names]
-            slide = ET.fromstring(pptx.read("ppt/slides/slide1.xml"))
-    bodies = slide.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}txBody")
-    return Rendered(printed, charts, [_text(body) for body in bodies])
+            charts = [ET.fromstring(pptx.read(name)) for name in names]
+            return Rendered(printed, ET.fromstring(pptx.read("ppt/slides/slide1.xml")), charts)
 
 
 def _text(node: ET.Element) -> str:
-    return "".join(t.text or "" for t in node.iter(TEXT))
-
-
-def _chart(root: ET.Element) -> dict[str, Any]:
-    return {"labels": [[_text(label) for label in series.iter(CHART + "dLbl")] for series in root.iter(CHART + "ser")]}
+    return "".join(t.text or "" for t in node.iter(DRAWING + "t"))

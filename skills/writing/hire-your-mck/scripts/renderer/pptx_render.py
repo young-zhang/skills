@@ -943,7 +943,10 @@ def _chart(c, spec, slide, body, box):
         return stacked_area(c, spec, slide, body, box)
     cats, series = _sorted(body, spec)
     known = [spec.value(p) for s in series for p in s["points"] if spec.value(p) is not None]
-    stand_in = (sum(known) / len(known)) if known else None
+    bench = body.get("benchmark")
+    bench_at = spec.value(bench["point"]) if bench else None
+    # height of a column with an unknown value; when no value is known: each column or stack ends under the benchmark
+    stand_in = sum(known) / len(known) if known else (bench_at or 0) * 0.7 / (len(series) if ctype == "stacked_column" else 1) or None
     fc, growth = _forecast_at(body), _growth_entries(spec, body)
     if any(g["series"] for g in growth) and (w < 5 or ctype == "stacked_column" and (w - 2.8) / len(cats) < 0.5):
         SIDEBAR_WARN.append(f"slide {slide.get('id')}: no room beside the chart for the growth rates of its layers or lines, so they are not "
@@ -957,18 +960,18 @@ def _chart(c, spec, slide, body, box):
         if ends and multi and fc is not None else set()
     cases = [s_ for s_ in series if s_["name"] not in flat]
     fan = ends and fc is not None and len(cases) > 1 and len({tuple(p.get("data_ref") or "" for p in s_["points"][:fc]) for s_ in cases}) == 1
-    named = ctype == "stacked_column" and multi and (bool(growth) or fc is not None) and (w - 1.65) / len(cats) >= 0.5  # layers named at the right, with their growth: no legend
+    bench_line = bench if bench_at is not None and ctype in ("column", "line", "stacked_column") else None
+    named = ctype == "stacked_column" and multi and (bool(growth) or fc is not None) and (w - 1.65) / len(cats) >= 0.5 \
+        and not bench_line and min(known, default=0) >= 0  # layers named at the right, with their growth: no legend
     names_w = min(1.4, max(measure.width_pt(s_["name"], t["font_body"], S["label"] + 1, True) for s_ in series) / 72 + 0.1) if named else 0
     rated = named and len(arrows) < len(growth)
     under = rated and sum(_rate_h(s_["name"], max(names_w, RATE_W), S["label"] + 1) + 0.04 for s_ in series) < h - 1.0  # rates under the names, else beside them
     names_w = max(names_w + 0.08, RATE_W) if under else names_w
     side = (names_w + 0.25 + (GROWTH_W if rated and not under else 0)) if named else 0
     wp = w - side  # width the columns have
-    bench = body.get("benchmark")
-    bench_line = bench if (bench and ctype in ("column", "line", "stacked_column")) else None
-    if bench_line:
+    if ctype not in ("bar", "survey_bar"):
         bench = None
-    if bench and ctype in ("bar", "survey_bar") and len(series) == 1:
+    if bench and len(series) == 1:
         cats = cats + [bench["label"]]
         series = [dict(series[0], points=series[0]["points"] + [bench["point"]])]
     synth = _stand_ins(len(cats), ctype)
@@ -994,9 +997,11 @@ def _chart(c, spec, slide, body, box):
     ch.has_title = False
     ch.font.name = t["font_body"]
     ch.font.size = Pt(S["label"] + 1)
+    # lowest and highest end of each column as drawn; a stack has its parts below zero on one side and the others on the other
+    reach = [(sum(min(v, 0) for v in col), sum(max(v, 0) for v in col)) if ctype == "stacked_column" else (min(col), max(col))
+             for col in zip(*(s_.values for s_ in ch.plots[0].series))]
     if bench_line:
-        bench_lh = _bench_line(c, spec, ch, bench_line, (x, y, w, h), [v for s_ in series for v in [spec.value(p) for p in s_["points"]] if v is not None], unit, body.get("value_format"), cats if ctype != "line" else (),
-                              [spec.value(p) for p in series[0]["points"]] if ctype == "column" and not multi else None) or 0.78
+        bench_lh = _bench_line(c, spec, ch, bench_line, (x, y, w, h), reach, unit, body.get("value_format"), cats if ctype != "line" else ())
     ch.has_legend = multi and ctype != "line" and not named
     if ch.has_legend:
         ch.legend.position = XL_LEGEND_POSITION.TOP
@@ -1005,7 +1010,7 @@ def _chart(c, spec, slide, body, box):
     _clean_axes(ch, t)
     if not bench_line and ctype in ("bar", "survey_bar", "column", "stacked_column"):
         # bars start at zero, or small differences look large; headroom keeps end labels off the bar
-        tops = [sum(v) for v in zip(*[[spec.value(p) or 0 for p in s_["points"]] for s_ in series])] \
+        tops = [v for ends_ in reach for v in ends_] \
             if ctype == "stacked_column" else [spec.value(p) for s_ in series for p in s_["points"] if spec.value(p) is not None]
         head = 1.15 if ctype in ("bar", "survey_bar") else 1.12
         if tops and min(tops) >= 0 and max(tops) > 0:
@@ -1077,7 +1082,7 @@ def _chart(c, spec, slide, body, box):
     _level_names(ch.category_axis)
     if ctype in ("bar", "survey_bar"):
         ch.category_axis.reverse_order = True
-    if any((spec.value(p) or 0) < 0 for s_ in series for p in s_["points"]):
+    if (ch.value_axis.minimum_scale or 0) < 0 or any((spec.value(p) or 0) < 0 for s_ in series for p in s_["points"]):
         from pptx.enum.chart import XL_TICK_LABEL_POSITION
         ch.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW  # names stay left of (or under) negative bars
     plot = ch.plots[0]
@@ -1090,12 +1095,10 @@ def _chart(c, spec, slide, body, box):
             return False
         if v == 0:
             return True
-        cols = list(zip(*[[abs(spec.value(q) or 0) for q in s_["points"]] for s_ in series]))
-        top = max((sum(col) for col in cols), default=0)
         if ctype == "stacked_100":
             return False
         plot_h = h - (0.45 if multi else 0.1) - 0.35
-        return top > 0 and abs(v) / (top * 1.12) * plot_h < size * 1.2 / 72.0
+        return abs(v) / (ch.value_axis.maximum_scale - ch.value_axis.minimum_scale) * plot_h < size * 1.2 / 72.0
     highlight = set(body.get("highlight", []))
     colors = series_colors(t, [s_["name"] for s_ in series], highlight, line=ctype == "line", compare=body.get("compare", []),
                            stack=ctype in ("stacked_column", "stacked_100")) if multi else [t["other_bars"]]
@@ -1179,17 +1182,17 @@ def _chart(c, spec, slide, body, box):
             run.font.name = t["font_body"]
             stacked = ctype in ("stacked_column", "stacked_100")
             on_dark = stacked and _luma(base) < 0.55
-            run.font.color.rgb = rgb(t["white"] if on_dark else (t["placeholder"] if p.get("placeholder") else t["title"]))
+            run.font.color.rgb = rgb(t["placeholder"] if p.get("placeholder") else t["white"] if on_dark else t["title"])  # an unknown part is light in every layer
             if cat in highlight and not multi and ctype != "line" and abs(spec.value(p) or 0) < 0.02 * max([abs(v_) for v_ in known] or [0]):
                 run.font.color.rgb = rgb(t["highlight"])  # the bar is too small to show its colour
             if ctype == "line":
                 dl.position = XL_LABEL_POSITION.RIGHT if pi else XL_LABEL_POSITION.LEFT
             else:
                 dl.position = XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END
-                v_, b_ = spec.value(p), spec.value(bench_line["point"]) if bench_line and ctype == "column" else None
-                if v_ and b_ and v_ <= b_:  # at or just under the dashed line: the label would sit on it
-                    per = ch.value_axis.maximum_scale / (h * bench_lh)  # _bench_line pins the plot to this share of the height
-                    if (b_ - v_) / per < label_size * 1.2 / 72 + 0.14 and v_ / per > 0.4:
+                v_, b_ = spec.value(p), bench_at if bench_line and ctype == "column" else None
+                if v_ and b_ and 0 < v_ / b_ <= 1:  # at or just short of the dashed line: the label would sit on it
+                    per = (ch.value_axis.maximum_scale - ch.value_axis.minimum_scale) / (h * bench_lh)  # _bench_line pins the plot to this share of the height
+                    if abs(b_ - v_) / per < label_size * 1.2 / 72 + 0.14 and abs(v_) / per > 0.4:
                         dl.position = XL_LABEL_POSITION.INSIDE_END
                         tucked.add(pi)
                         bar_ = base if multi else t["highlight"] if cat in highlight else t["primary"] if cat in body.get("compare", []) else base
@@ -4204,16 +4207,16 @@ def so_what_bar(c, slide):
     c.label_in(bar, slide["so_what"], size=S["sowhat"], bold=True, color=t["white"], align="l", font=t["font_title"])
 
 
-def _bench_line(c, spec, ch, bench, box, values, unit, value_format, cats=(), bars=None):
-    """Benchmark as a dashed horizontal line across a column or line chart (not as an extra category)."""
+def _bench_line(c, spec, ch, bench, box, reach, unit, value_format, cats=()):
+    """Benchmark as a dashed horizontal line across a column or line chart (not as an extra category).
+    reach: the lowest and the highest end of each column, which the axis must hold."""
     x, y, w, h = box
     t = c.t
     bv = spec.value(bench["point"])
-    if bv is None:
-        return
-    top = max(values + [bv]) * 1.18
+    low, top = min([bv, 0] + [lo for lo, _ in reach]), max([bv, 0] + [hi for _, hi in reach])
+    low, top = low - (top - low) * 0.16 if low < 0 else 0, top * 1.18 if top > low else 1  # room for the label under a column too
     va = ch.value_axis
-    va.minimum_scale = 0
+    va.minimum_scale = low
     va.maximum_scale = top
     # fix the inner plot area so the line can be placed exactly
     lx, ly, lw, lh = 0.03, 0.10, 0.94, 0.78
@@ -4234,21 +4237,20 @@ def _bench_line(c, spec, ch, bench, box, values, unit, value_format, cats=(), ba
     for tag, val in (("c:layoutTarget", "inner"), ("c:xMode", "edge"), ("c:yMode", "edge"),
                      ("c:x", lx), ("c:y", ly), ("c:w", lw), ("c:h", lh)):
         etree.SubElement(ml, qn(tag), val=str(val))
-    yy = y + h * (ly + lh * (1 - bv / top))
+    at = lambda v: y + h * (ly + lh * (top - v) / (top - low))
+    yy = at(bv)
     c.bench_y = yy
     c.line(x + w * lx, yy, x + w * (lx + lw), yy, color=t["gray_dark"], weight=1.25, dash=True)
     bx, align = x + w * lx, "l"
-    if bars:  # columns: at the end of the line where no bar or value stands in the label's way
+    if cats:  # columns: at the end of the line where no bar or value stands in the label's way
         txt = bench["label"] + "  " + fmt(bv, (spec.dpoint(bench["point"]) or {}).get("unit"), value_format)
-        tw, step_ = measure.width_pt(txt, t["font_body"], S["label"], True) / 72 + 0.1, w * lw / len(bars)
-        tag = (S["label"] + 2) * 1.2 / 72 + 0.08
-        def hits(a, b):  # columns under a..b whose body or value label reaches into the strip above the line
+        tw, step_ = measure.width_pt(txt, t["font_body"], S["label"], True) / 72 + 0.1, w * lw / len(reach)
+        def hits(a, b):  # columns between a and b that pass the line, to the side where its label stands
             n_ = 0
-            for i, v in enumerate(bars):
-                mid, up = x + w * lx + step_ * (i + 0.5), y + h * (ly + lh * (1 - (v or 0) / top))
-                half = step_ / 1.45 / 2 if up < yy - 0.04 else 0.32
-                inside = v is not None and v <= bv and up - yy < tag + 0.06  # tucked into its bar, under the line
-                n_ += v is not None and not inside and a < mid + half and b > mid - half and up - tag < yy - 0.04
+            for i, (lo, hi) in enumerate(reach):
+                mid, end = x + w * lx + step_ * (i + 0.5), lo if bv < 0 else hi
+                half = step_ / 1.45 / 2 if abs(at(end) - yy) > 0.04 else 0.32
+                n_ += (end < bv if bv < 0 else end > bv) and a < mid + half and b > mid - half
             return n_
         left, right = hits(bx, bx + tw), hits(x + w * (lx + lw) - tw, x + w * (lx + lw))
         if left and not right:
@@ -4256,7 +4258,7 @@ def _bench_line(c, spec, ch, bench, box, values, unit, value_format, cats=(), ba
         elif left:
             SIDEBAR_WARN.append(f"benchmark '{bench['label'][:30]}': its label meets a bar or a value at both ends of the line; "
                                 "shorten it, or sort the bars so the low ones stand at one end")
-    c.text(bx, yy - 0.3, 3.4, 0.26,
+    c.text(bx, yy + 0.04 if bv < 0 else yy - 0.3, 3.4, 0.26,  # on the side away from zero, where only a longer column stands
            [[(bench["label"] + "  ", {"color": t["gray_dark"]}), (fmt(bv, (spec.dpoint(bench["point"]) or {}).get("unit"), value_format), {"bold": True, "color": t["gray_dark"]})]],
            size=S["label"], align=align)
     return lh

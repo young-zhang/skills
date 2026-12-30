@@ -47,15 +47,26 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `scripts/renderer/xlsx_render.py` turns a text that starts with `=` into a
   formula, and its formulas need each id of `calc` in `derived_from`.
   `scripts/renderer/pptx_render.py` draws an average for an unknown value inside
-  a line, draws some benchmarks wrong or not at all, and cuts some negative
-  values. When upstream fixes a defect, remove the rule.
+  a line, draws no benchmark on a line chart with several series, and cuts
+  negative values on a column chart with `growth`. When upstream fixes a defect,
+  remove the rule.
 - `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
   `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
   its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
   `decimals`, and in a bar table and a dot chart (`dumbbell`). The low end of a
   range is not rounded to fewer decimals than it needs (0.05-0.1%, not
   0.1-0.1%). An unknown step of a waterfall has no plus sign. It shows the scale
-  of the chart (`$?B`), not always `$?M`, and `?` when the unit is not in dollars.
+  of the chart (`$?B`), not always `$?M`, and `?` when the unit is not in
+  dollars.
+- `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
+  of a line chart with a benchmark, holds all that the chart draws: negative
+  values, both ends of a stack, the heights that stand in for unknown values,
+  and the benchmark. The benchmark line has the height of its value, also below
+  zero and on a `stacked_column` chart, where its name stands clear of the
+  columns if there is room. A `stacked_column` chart with `forecast_from` has a
+  legend when it has a benchmark or a negative value, because the renderer then
+  does not write the names at the right. The `?` of an unknown part is gray in
+  each layer.
 - The other text, the other scripts, the schema, the themes, the map data, and
   the examples are unchanged. The tests of the changed scripts are in
   `tests/hire-your-mck/` of this repository.
