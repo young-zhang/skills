@@ -315,6 +315,17 @@ class AxisTests(unittest.TestCase):
                 assert names is not None
                 self.assertEqual(names.get("val") == "low", axis(page)[0] < 0)
 
+    def test_no_room_for_the_label_of_a_benchmark(self) -> None:
+        """When each column passes the line, its label has no free place. A bar chart has a bar for the benchmark."""
+        advice = (
+            "use chart_type 'bar' with one series, where the benchmark is a bar of its own, or state it in the text"
+        )
+        for kind, warned in (("column", True), ("bar", False)):
+            with self.subTest(kind):
+                page = draw(kind, [[10, 9, 8]], 4)
+                self.assertEqual(advice in page.printed, warned)
+                self.assertTrue(any("Limit" in text for text in [*page.texts(), *page.charts[0].itertext()]))
+
     def test_parts_of_a_stack(self) -> None:
         cases: list[Rows] = [[[10, 9], [-4, 2]], [[10, 9], [-12, 2]], [[10, 9], [None, None]]]
         for rows in cases:
