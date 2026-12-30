@@ -63,18 +63,18 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   all other units one, so $2.3M becomes $2M, and 51,500 becomes 51,500.0. The
   numbers on the axes of a scatter chart have the decimals of the step, so steps
   of 0.25 do not show as 0.3, 0.5, and 0.8. A label keeps its unit (`pp`, `x`,
-  `k`, `M`, `B`) and its decimals when the data point has `decimals`, and in a
-  bar table and a dot chart (`dumbbell`). There, the values of one column have
-  the same number of decimals: the largest number that a data point has in
-  `decimals` or, without this field, needs. `$0` is always shown with no
-  decimals. The low end of a range is not rounded to fewer decimals than it
-  needs (0.05-0.1%, not 0.1-0.1%). An unknown step of a waterfall has no plus
-  sign. It shows the scale of the chart (`$?B`), not always `$?M`, and `?` when
-  the unit is not in dollars. `value_format` sets only the digits of a chart:
-  the percent sign, the `$`, and the scale letter come from the unit of the
-  data, so the format `0.0` shows 42% as 42.0% and not as 0.4. The axes of a
-  cost curve show 20%, not 0.2, and 1,000,000, not 1e+06. The legend of a map
-  keeps its unit when the first region has no value.
+  `k`, `M`, `B`) and its decimals when the data point has `decimals`, also at a
+  benchmark line, and in a bar table and a dot chart (`dumbbell`). There, the
+  values of one column have the same number of decimals: the largest number that
+  a data point has in `decimals` or, without this field, needs. `$0` is always
+  shown with no decimals. The low end of a range is not rounded to fewer
+  decimals than it needs (0.05-0.1%, not 0.1-0.1%). An unknown step of a
+  waterfall has no plus sign. It shows the scale of the chart (`$?B`), not
+  always `$?M`, and `?` when the unit is not in dollars. `value_format` sets
+  only the digits of a chart: the percent sign, the `$`, and the scale letter
+  come from the unit of the data, so the format `0.0` shows 42% as 42.0% and not
+  as 0.4. The axes of a cost curve show 20%, not 0.2, and 1,000,000, not 1e+06.
+  The legend of a map keeps its unit when the first region has no value.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,
