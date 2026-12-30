@@ -67,7 +67,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   columns if there is room. A `stacked_column` chart with `forecast_from` has a
   legend when it has a benchmark or a negative value, because the renderer then
   does not write the names at the right. The `?` of an unknown part is gray in
-  each layer.
+  each layer. The bars of one column of a bar table have one scale, and a column
+  with too little room for its bars gives a warning. Upstream makes a bar
+  shorter when its own label is wider.
 - `scripts/check.py`, `drawable`: a chart fails when its type cannot show its
   data. This covers a line, a stacked area, or a cost curve with a value that is
   not known, a range (also in a cost curve and on a shaded map), a value below

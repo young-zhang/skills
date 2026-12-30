@@ -4956,6 +4956,18 @@ def bartable(c, spec, slide, body, box):
         unit_ = next(((spec.dpoint(r["cells"][j].get("point")) or {}).get("unit") for r in rows if spec.dpoint(r["cells"][j].get("point"))), None)
         sc = 100 if unit_ == "%" else 1
         col_dec[j] = _shared_decimals(spec, [r["cells"][j].get("point") for r in rows], sc) or None
+
+    def label(r, j):
+        p = r["cells"][j].get("point")
+        return dp_fmt(spec, p, decimals=col_dec[j]) if p else ""
+
+    # one scale per bar column: each bar leaves the room that the widest label of the column needs
+    label_ws = {j: max(measure.width_pt(label(r, j) or "0", fam, S["body"], bool(r.get("highlight"))) for r in rows) / 72 + 0.12
+                for j in scale}
+    for j, lw_ in label_ws.items():
+        if widths[j] - 0.25 - lw_ < 0.3:
+            SIDEBAR_WARN.append(f"slide {slide.get('id')}: the bars of the column '{cols[j]['header']}' have too little room beside their "
+                                "values to show the sizes; give the bar table more width or fewer columns")
     size = S["body"]
     need = [max([0.5] + [_est_h(r["cells"][j].get("text", ""), widths[j] - 0.2, size, 1.1) + 0.2
                          for j, k in enumerate(kinds) if k == "text" and j < len(r["cells"])]) for r in rows]
@@ -4978,10 +4990,8 @@ def bartable(c, spec, slide, body, box):
             if k == "text":
                 c.text(cx, cy, wd - 0.15, rh_ - 0.04, cell.get("text", ""), size=size, anchor="m", line_spacing=1.1)
                 continue
-            p = cell.get("point")
-            v = spec.value(p)
-            lab = dp_fmt(spec, p, decimals=col_dec.get(j)) if p else ""
-            lw_ = measure.width_pt(lab or "0", fam, S["body"], bool(on)) / 72 + 0.12
+            v = spec.value(cell.get("point"))
+            lw_ = label_ws[j]
             full = wd - 0.25 - lw_
             frac = 0.45 if v is None else min(1.0, abs(v) / scale[j])
             blen = max(0.03, full * frac)
@@ -4990,7 +5000,7 @@ def bartable(c, spec, slide, body, box):
                 c.rect(cx, by, blen, bh, line=t["placeholder"], dash=True)
             else:
                 c.rect(cx, by, blen, bh, fill=t["gray_light"] if bench else (t["highlight"] if on else t["other_bars"]))
-            c.text(cx + blen + 0.08, cy, lw_ + 0.2, rh_ - 0.04, lab, size=S["body"], bold=bool(on), anchor="m",
+            c.text(cx + blen + 0.08, cy, lw_ + 0.2, rh_ - 0.04, label(r, j), size=S["body"], bold=bool(on), anchor="m",
                    color=t["placeholder"] if v is None else t["title"])
         cy += rh_
         c.line(x, cy - 0.02, x + w, cy - 0.02, color=t["rule"])
