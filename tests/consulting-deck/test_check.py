@@ -589,6 +589,20 @@ class CalculationTests(CheckTest):
         spec["data_points"].append(derived("total", 11, "$M", "p00 + p01", value_high=14))
         self.assert_reports(spec, "[WARN] B-08 total: calc gives only the low end of the range")
 
+    def test_limit_of_a_calculation_table(self) -> None:
+        """The table draws a line for the limit of its result. An unknown limit has no line, so there is a warning."""
+        ends = {"low": 1, "high": 9, "basis": "Table 1", "kind": "assumption"}
+        points = [point(name, value, range=ends) for name, value in (("build", 6), ("run", 4), ("gain", 2))]
+        drivers = [{"point": ref(p["id"]), "label": f"Driver {p['id']}", "basis": "Table 1"} for p in points]
+        points += [derived("years", 5, "years", "(build + run) / gain"), point("limit", 6, "years")]
+        known, unknown = ({"threshold": {"label": "Limit", "point": ref(name)}} for name in ("limit", None))
+        warning = "[WARN] B-13 slide 1 the limit in result.threshold is not known"
+        for limit, texts in ((known, []), (unknown, [warning]), ({}, [])):
+            with self.subTest(limit):
+                result = {"point": ref("years"), "label": "Time", **limit}
+                body = {"kind": "model", "drivers": drivers, "result": result}
+                self.assert_reports(deck(body, points), *texts, rule=" B-13 ")
+
     def test_ids_are_read_as_in_the_workbook(self) -> None:
         """An id can have a hyphen and a point, so a minus sign needs spaces around it."""
         for calc, texts in (("1 - 2.50 + 1-2", []), ("1-2.50 + 1-2", ["total: calc cannot be evaluated"])):
