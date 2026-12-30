@@ -306,6 +306,57 @@ class AxisTests(unittest.TestCase):
                 self.assertEqual([round(total * bar / bars[0]) for bar in bars], [total, 100, 80])
                 self.assertEqual("too little room" in page.printed, warned)
 
+    def test_bars_below_zero(self) -> None:
+        """The bar of a value below zero goes from a zero line to the left, on one scale with the others."""
+        cases: list[list[float | None]] = [[3, -2, 1], [-3, 0, -0.5], [3, 2, 1], [1, -4, None]]
+        for kind, height in (("bartable", 0.24), ("levers", 0.28), ("sidebar", 0.08)):
+            for values in cases if kind == "bartable" else cases[:3]:  # the others have no bars beside an unknown value
+                with self.subTest(f"{kind} {values}"):
+                    page = render(self.bars_of(kind, values))
+                    bars = [frame(shape) for shape in page.slide.iter(SLIDE + "sp")]
+                    bars = [f for f in bars if round(f[3] - f[1], 3) == height]
+                    ends = [-1.8 if value is None else value for value in values]  # 45% of the longest bar
+                    low, high = min(0, *ends), max(0, *ends)
+                    left, right = min(f[0] for f in bars), max(f[2] for f in bars)
+                    unit = (right - left) / (high - low)
+                    found = [[round((edge - left) / unit + low, 2) for edge in (f[0], f[2])] for f in bars]
+                    self.assertEqual(found, [sorted([0, value]) for value in ends if value])  # 0 has only the line
+                    lines = [frame(line) for line in page.slide.iter(SLIDE + "cxnSp")]
+                    zero = [f for f in lines if f[0] == f[2] and abs(f[0] - left + low * unit) < 0.001]
+                    self.assertEqual(len(zero), 3 if low < 0 else 0)
+
+    def test_bar_beside_a_metric(self) -> None:
+        """The bar of a lever is above the text that says what its number measures."""
+        spec = self.bars_of("levers", [-3, -2, -0.5])
+        for item in spec["slides"][0]["body"]["items"]:
+            item["metric"] = "Change in operating profit by 2027"
+        shapes = [(frame(shape), "".join(shape.itertext())) for shape in render(spec).slide.iter(SLIDE + "sp")]
+        bars = [f for f, _ in shapes if round(f[3] - f[1], 3) == 0.28]
+        texts = [f for f, text in shapes if "operating profit" in text]
+        self.assertEqual([bar[3] < text[1] for bar, text in zip(bars, texts)], [True] * 3)
+
+    def bars_of(self, kind: str, values: list[float | None]) -> dict[str, Any]:
+        """A spec whose only values are the bars of a table, of a list of levers, or of the rows of a sidebar."""
+        points = [point(f"p{i}", value) for i, value in enumerate(values) if value is not None]
+        rows = [(f"Area {i}", ref(None if value is None else f"p{i}")) for i, value in enumerate(values)]
+        if kind == "bartable":
+            cells = [{"label": label, "cells": [{"point": value}]} for label, value in rows]
+            return deck({"kind": kind, "columns": [{"header": "Change"}], "rows": cells}, points)
+        if kind == "levers":
+            items = [{"code": label[-1], "text": label, "point": value} for label, value in rows]
+            return deck({"kind": kind, "items": items, "headers": ["Area", "Change"]}, points)
+        sidebar = {"header": "Change", "rows": [{"label": label, "point": value} for label, value in rows]}
+        return deck({}, points, layout={"variant": "takeaway_sidebar", "sidebar": sidebar})
+
+
+def frame(shape: ET.Element) -> tuple[float, float, float, float]:
+    """The left, top, right, and bottom edges of a shape or a line in inches."""
+    place = f"./{SLIDE}spPr/{DRAWING}xfrm/{DRAWING}"
+    x, y, w, h = (
+        number(shape, place + k, n) / 914400 for k, n in (("off", "x"), ("off", "y"), ("ext", "cx"), ("ext", "cy"))
+    )
+    return x, y, x + w, y + h
+
 
 def column(sheet: Any, letter: str, first: int) -> list[Any]:
     """The values of a column of a sheet, from the row ``first`` to the first empty cell."""

@@ -560,6 +560,31 @@ def body_box(slide):
     return x, y, w, bottom - y
 
 
+def _bar_scale(values):
+    """The low and the high end of a scale for bars. It holds zero and each known value."""
+    known = [0] + [v for v in values if v is not None]
+    return min(known), max(known)
+
+
+def _value_bar(c, x, y, w, h, v, values, fill, share, least, axis=None):
+    """Draw the bar of v on the scale of `values`, which takes the width w, and return the right end of the bar.
+    The bar of a value below zero goes to the left of zero. Each bar on a scale with such a value has a zero line.
+    The bar of an unknown value is dashed and has a share of the longest bar."""
+    lo, hi = _bar_scale(values)
+    span = (hi - lo) or 1
+    zero = x - w * (lo / span)
+    to = share * (max(hi, lo, key=abs) or 1) if v is None else v
+    size = max(least, w * (abs(to) / span))
+    left = zero - size if to < 0 else zero
+    if v is None:
+        c.rect(left, y, size, h, line=c.t["placeholder"], dash=True)
+    elif v or lo == 0:  # where there is a zero line, the line alone shows the value 0
+        c.rect(left, y, size, h, fill=fill)
+    if lo < 0:
+        c.line(zero, y - 0.04, zero, y + h + 0.04, color=axis or c.t["muted"])
+    return left + size
+
+
 def sidebar(c, spec, slide, x=None, w=None):
     lay = slide.get("layout") or {}
     if lay.get("variant") != "takeaway_sidebar":
@@ -724,8 +749,7 @@ def sidebar(c, spec, slide, x=None, w=None):
         cy = (bottom - (0.55 + more if sb.get("note") else 0.1)) - sum(needs_r) - 0.12
         c.line(x + pad, cy, x + w - pad, cy, color=t["rule"] if not dark else ink)
         cy += 0.12
-        vals = [abs(spec.value(r["point"]) or 0) for r in rows]
-        vmax = max(vals) or 1
+        vals = [spec.value(r["point"]) for r in rows]
         spare = 0.0
         same_unit = len({(spec.dpoint(r["point"]) or {}).get("unit") for r in rows}) == 1
         taken = exhibit_has_accent(slide.get("body"))
@@ -746,9 +770,8 @@ def sidebar(c, spec, slide, x=None, w=None):
                    color=t["placeholder"] if ph else (t["highlight"] if accent else ink), align="r")
             by = cy + max(0.3, lh) + 0.04
             if same_unit:  # bars compare values only when they share a unit
-                bw_ = (w - 2 * pad) * (v / vmax if not ph else 0.4)
-                c.rect(x + pad, by, max(0.04, bw_), 0.08, fill=None if ph else (t["highlight"] if accent else t["primary"] if on and not dark else t["other_bars"]),
-                       line=t["placeholder"] if ph else None, dash=ph)
+                _value_bar(c, x + pad, by, w - 2 * pad, 0.08, v, vals, t["highlight"] if accent else t["primary"] if on and not dark else t["other_bars"],
+                           share=0.4, least=0.04, axis=ink if dark else None)
             else:
                 c.line(x + pad, by + 0.06, x + w - pad, by + 0.06, color=t["rule"] if not dark else ink)
             cy = max(cy + rh, by + 0.14)
@@ -4753,7 +4776,6 @@ def levers(c, spec, slide, body, box):
         SIDEBAR_WARN.append(f"slide {slide.get('id')}: lever rows need {real:.2f} in but have {h / n:.2f} in; "
                             "shorten the lever text or the metric line, or drop a lever")
     vals = [spec.value(it.get("point")) for it in items]
-    vmax = max([abs(v) for v in vals if v is not None] or [1])
     same_unit = same_unit0
     tw = w * (0.5 if any(it.get("metric") for it in items) else 0.56)
     vx = x + 0.75 + tw
@@ -4775,12 +4797,9 @@ def levers(c, spec, slide, body, box):
         v = vals[i]
         p = it.get("point")
         if p is not None:
-            if not same_unit:
-                pass  # different units: a bar would compare apples and oranges
-            elif v is None:
-                c.rect(vx, ry + rh / 2 - 0.14, barw * 0.5, 0.28, fill=None, line=t["placeholder"], dash=True)
-            else:
-                c.rect(vx, ry + rh / 2 - 0.14, max(0.05, barw * abs(v) / vmax), 0.28, fill=t["other_bars"])
+            if same_unit:  # different units: a bar would compare apples and oranges
+                by = ry + (0.08 if it.get("metric") else rh / 2 - 0.14)  # beside the number, above its metric line
+                _value_bar(c, vx, by, barw, 0.28, v, vals, t["other_bars"], share=0.5, least=0.05)
             col = t["placeholder"] if v is None else t["title"]
             if it.get("metric"):
                 c.text(x + w - mw, ry + 0.06, mw, 0.42, dp_fmt(spec, p), size=S["header"] + 3, bold=True, font=t["font_title"], color=col, align="r")
@@ -4943,14 +4962,12 @@ def bartable(c, spec, slide, body, box):
     for col, cx, wd in zip(cols, xs, widths):
         c.text(cx, y, wd - 0.2, head_h - 0.08, col["header"], size=S["label"], bold=True, color=t["muted"], anchor="b")
     c.line(x, y + head_h, x + w, y + head_h, color=t["primary"], weight=1.5)
-    # each bar column scales to its largest value; leave room for the value label
-    def size_of(r, j):
-        return abs(spec.value(r["cells"][j].get("point")) or 0) if j < len(r["cells"]) else 0
-
-    scale = {j: max(size_of(r, j) for r in rows) or 1 for j, k in enumerate(kinds) if k == "bar"}
+    # each bar column scales to its values; leave room for the value label
+    values = {j: [spec.value(r["cells"][j].get("point")) if j < len(r["cells"]) else None for r in rows]
+              for j, k in enumerate(kinds) if k == "bar"}
     # one number of decimals per bar column (5.0 beside 5.2, not 5)
     col_dec = {}
-    for j in scale:
+    for j in values:
         unit_ = next(((spec.dpoint(r["cells"][j].get("point")) or {}).get("unit") for r in rows if spec.dpoint(r["cells"][j].get("point"))), None)
         sc = 100 if unit_ == "%" else 1
         col_dec[j] = _shared_decimals(spec, [r["cells"][j].get("point") for r in rows], sc) or None
@@ -4961,9 +4978,10 @@ def bartable(c, spec, slide, body, box):
 
     # one scale per bar column: each bar leaves the room that the widest label of the column needs
     label_ws = {j: max(measure.width_pt(label(r, j) or "0", fam, S["body"], bool(r.get("highlight"))) for r in rows) / 72 + 0.12
-                for j in scale}
+                for j in values}
     for j, lw_ in label_ws.items():
-        longest = max([size_of(r, j) for r in rows if not r.get("benchmark")] or [0]) / scale[j] or 1  # 1: no value is known
+        lo, hi = _bar_scale(values[j])
+        longest = max([abs(v) for r, v in zip(rows, values[j]) if v and not r.get("benchmark")] or [0]) / ((hi - lo) or 1) or 1  # 1: no value is known
         if (widths[j] - 0.25 - lw_) * longest < 0.3:
             SIDEBAR_WARN.append(f"slide {slide.get('id')}: the bars of the column '{cols[j]['header']}' have too little room beside their "
                                 "values to show the sizes; give the bar table more width or fewer columns, or leave out a benchmark "
@@ -4992,15 +5010,9 @@ def bartable(c, spec, slide, body, box):
                 continue
             v = spec.value(cell.get("point"))
             lw_ = label_ws[j]
-            full = wd - 0.25 - lw_
-            frac = 0.45 if v is None else abs(v) / scale[j]
-            blen = max(0.03, full * frac)
-            by = cy + (rh_ - 0.04 - bh) / 2
-            if v is None:
-                c.rect(cx, by, blen, bh, line=t["placeholder"], dash=True)
-            else:
-                c.rect(cx, by, blen, bh, fill=t["gray_light"] if bench else (t["highlight"] if on else t["other_bars"]))
-            c.text(cx + blen + 0.08, cy, lw_ + 0.2, rh_ - 0.04, label(r, j), size=S["body"], bold=bool(on), anchor="m",
+            end = _value_bar(c, cx, cy + (rh_ - 0.04 - bh) / 2, wd - 0.25 - lw_, bh, v, values[j],
+                             t["gray_light"] if bench else (t["highlight"] if on else t["other_bars"]), share=0.45, least=0.03)
+            c.text(end + 0.08, cy, lw_ + 0.2, rh_ - 0.04, label(r, j), size=S["body"], bold=bool(on), anchor="m",
                    color=t["placeholder"] if v is None else t["title"])
         cy += rh_
         c.line(x, cy - 0.02, x + w, cy - 0.02, color=t["rule"])
