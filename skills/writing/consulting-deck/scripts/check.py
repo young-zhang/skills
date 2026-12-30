@@ -514,15 +514,34 @@ for s in content:
 if spec["mode"] == "single_slide" and len(content) != 1:
     out("mode", "fail", f"single_slide mode needs exactly 1 content slide, has {len(content)}")
 
+_SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
+                "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
+_UNIT_SCALE = {"$k": 1e3, "$K": 1e3, "$M": 1e6, "$B": 1e9, "$bn": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
+               "$": 1, "x": 1, "%": 0.01, "pp": 0.01}  # of the number on the slide: 42, not 0.42, for 42%
+_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
+
+
+def excerpt_numbers(text):
+    """(figure, scale) for every figure in the text: (1.2, 1e9) for "1.2 billion", (42, 0.01) for "42%", and (42, 1) for "42"."""
+    out = []
+    for m in _NUM.finditer(text or ""):
+        raw = float(m.group(1).replace(",", "") + (m.group(2) or ""))
+        out.append((raw, _SCALE_WORDS.get(m.group(3).lower(), 0.01) if m.group(3) else 1))  # the words for percent are not in the table
+    return out
+
+
 def _in_line(number, line):
-    """Is the title's number written in the basis_line or a sidebar bullet ('$3M' is met by '−$3.0M' or '$2.99M', not by '3.0%')?"""
-    t_ = _AMOUNT.search(number)
-    if not t_ or not line:
-        return False
-    v = t_.group(2).replace(",", "")
-    dec = len(v.split(".")[1]) if "." in v else 0
-    return any(m.group(1) == t_.group(1) and (m.group(3) or "") == (t_.group(3) or "")
-               and abs(float(m.group(2).replace(",", "")) - float(v)) <= 0.5 * 10 ** -dec + 1e-9 for m in _AMOUNT.finditer(line))
+    """Is the title's number written in the basis_line or a sidebar bullet ('$3M' is met by '−$3.0M', '$2.99M' or '$3,000,000', not by '3.0%')?"""
+    def read(text):
+        """The unit, the amount, and half a unit of the last digit of each number."""
+        for m in _NUM.finditer(text or ""):
+            (raw, by), = excerpt_numbers(m[0])
+            unit = "$" if text[:m.start()].rstrip().endswith("$") else re.match(r"\s?x\b|\w*", text[m.end():])[0].strip()  # x, bps
+            if by < 1:
+                unit = "pp" if re.search("pp|point", m[3], re.I) else "%"
+            yield unit, raw * by, 0.5 * by * 10 ** (1 - len(m[2] or "."))
+    unit, amount, room = next(read(number), ("", math.inf, 0))
+    return any(u == unit and abs(a - amount) <= room * (1 + 1e-9) for u, a, _ in read(line))
 
 
 for s in spec["slides"]:
@@ -750,20 +769,6 @@ for s in content:
         labels = [str(x) for x in collect_labels(s["body"])]
         if co["target"] not in labels:
             out("A-12", "fail", f"callout target '{co['target']}' matches no element on the slide", s["id"])
-_SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6, "m": 1e6,
-                "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
-_UNIT_SCALE = {"$k": 1e3, "$K": 1e3, "$M": 1e6, "$B": 1e9, "$bn": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
-               "$": 1, "x": 1, "%": 0.01, "pp": 0.01}  # of the number on the slide: 42, not 0.42, for 42%
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
-
-
-def excerpt_numbers(text):
-    """(figure, scale) for every figure in the text: (1.2, 1e9) for "1.2 billion", (42, 0.01) for "42%", and (42, 1) for "42"."""
-    out = []
-    for m in _NUM.finditer(text or ""):
-        raw = float(m.group(1).replace(",", "") + (m.group(2) or ""))
-        out.append((raw, _SCALE_WORDS.get(m.group(3).lower(), 0.01) if m.group(3) else 1))  # the words for percent are not in the table
-    return out
 # D5: numbers written into text (bullets, captions, so_what, unit lines...) need a data point too
 def _shown_values():
     vals = set()

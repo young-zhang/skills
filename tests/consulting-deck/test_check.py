@@ -525,6 +525,36 @@ class TitleTests(CheckTest):
                 spec["slides"][0].update(lead_message=title, **fields)
                 self.assert_reports(spec, *texts, rule="A-01")
 
+    def test_declared_amount_in_another_scale(self) -> None:
+        """The text beside the chart can write the number of the title in another scale, but not less exactly."""
+        cases: list[tuple[float, str, str, str, bool]] = [
+            (96, "$K", "$96K", "$96,000", True),
+            (96, "$K", "$96K", "$ 96k", True),
+            (96, "$K", "$96,000", "$96K", True),
+            (96, "$K", "$0.1M", "$96K", True),
+            (96, "$K", "$96K", "$0.096 million", True),
+            (96, "$K", "$96K", "$95,000", False),
+            (96, "$K", "$96K", "$0.1M", False),
+            (96, "$K", "$96K", "96,000 trips", False),
+            (96, "$K", "$96 thousand", "$96 million", False),
+            (1.2, "$bn", "$1.2bn", "$1.2B", True),
+            (1.2, "$bn", "$1.2bn", "$1.3bn", False),
+            (0.42, "%", "42%", "42 percent", True),
+            (0.42, "%", "42%", "42 pp", False),
+            (3, "pp", "3 pp", "3 percentage points", True),
+            (42, "stores", "42", "4,200 percent", False),
+            (42, "stores", "42", "42bps", False),
+            (3.4, "x", "3.4x", "3.4 years", False),
+        ]
+        for value, unit, number, said, right in cases:
+            with self.subTest(f"{said} for {number}"):
+                spec = chart_deck("column", [[383, 287]])
+                spec["data_points"].append(point("gap", value, unit))
+                title = {"text": f"Area 1 has {number} more", "numbers": [{"text": number, "data_ref": "gap"}]}
+                spec["slides"][0].update(lead_message=title, layout=self.sidebar(f"**The gap:** {said} a year"))
+                missing = f"[FAIL] A-01 slide 1 title number '{number}' (gap) is not shown in the body"
+                self.assert_reports(spec, *([] if right else [missing]), rule="A-01")
+
     def sidebar(self, *bullets: str) -> dict[str, Any]:
         return {"variant": "takeaway_sidebar", "sidebar": {"kind": "bullets", "bullets": list(bullets)}}
 
