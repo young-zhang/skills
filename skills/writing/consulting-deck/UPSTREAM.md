@@ -45,6 +45,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   does not state the scale, or when the unit is a text such as `customers`.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
+- `SKILL.md`, step 2, and `references/spec-guide.md`: the text gives the right
+  place of four fields. The schema has `url` and `accessed` on a source, and
+  `derived_from` and `formula` on a data point. The upstream text has them the
+  other way round, and a spec that follows it does not fit the schema.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
   `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
   charts draw a benchmark. The excerpt of a table cell has the column header.
