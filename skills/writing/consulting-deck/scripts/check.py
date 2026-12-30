@@ -544,6 +544,25 @@ def _in_line(number, line):
     return any(u == unit and abs(a - amount) <= room * (1 + 1e-9) for u, a, _ in read(line))
 
 
+_WORD = r"[\w&]|\.\w|[-\u2013](?!plus\b|\d[\d,.]*\s?[xkmKMBT]\b)\w"  # after the letter in "3 Midwest stores", "3 M&A deals", "6 K-8 schools"; not in "$3 M-plus", "$3 M-5 M"
+_UNIT = r"(?i:per\s?cent(?:age[\s-]points?)?|thousand|million|billion|trillion|bn|mm)|[Mm]n|[Tt]n"  # not "3 MN stores"
+_TIMES = r"x\s(?!(?:19|20)\d\d(?!\d))\d"  # "3 x 3 grid", not "3 x 2025E EBITDA"
+_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)(\s?(?:%|pp)|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
+_MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
+# not a count, although _TEXT_NUM reads no unit: "€3", "1 in 5", "3 p.p.", "3 times", "9 months"; "phase 2 in 2027" has a count
+_SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d(?:/|\s(?:in|of|out of)\s)\d{{1,3}}\b|"
+                           r"\d[\s-]?(?:p\.p\.|(?:bps|basis points?|fold|times|(?:second|minute|hour|day|week|month|quarter|year)s?)\b)", re.I)
+
+
+def _is_small(m):
+    """Is this match of _TEXT_NUM a whole number below 10 with no unit after it: 3 in "3 levers" and "3 billion-dollar brands", not in "a 3 billion-dollar sales plan"?"""
+    txt, at = m.string, m.start(1)
+    if m.group(2):
+        return (re.match(r"\d (million|billion|trillion)-dollar \w+(?<![isu])s\b", txt[at:], re.I)
+                and not re.search(rf"({_MONEY}|\ban?)[\s\u2212-]*$", txt[:at], re.I))
+    return "." not in m.group(1) and float(m.group(1).replace(",", "")) < 10
+
+
 for s in spec["slides"]:
     sid = s["id"]
     if s["role"] not in ("content", "backup"):
@@ -555,7 +574,9 @@ for s in spec["slides"]:
     elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
     if lm["text"].rstrip().endswith("."): out("D8", "warn", "title ends with a period", sid)
     # A-01 numbers in title appear on slide
-    nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", re.sub(r"\(\d+/\d+\)|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", lm["text"]))  # "(1/2)" continuations
+    title = re.sub(r"\(\d+/\d+\)|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", lm["text"])  # "(1/2)" continuations
+    title = _TEXT_NUM.sub(lambda m: "" if _is_small(m) and not _SMALL_AMOUNT.match(m.string, m.start(1)) else m[0], title)  # a count: "3 brands"
+    nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", title)
     nums = [n for n in nums if not re.fullmatch(r"(19|20)\d\d(s)?", n.strip().rstrip(",.;:"))]  # years are not claims
     quarters = set(re.findall(r"\b(?:Q|H|FY)(\d)\b", lm["text"]))  # "Q1 2028", "H2": period names, not claims
     nums = [n for n in nums if n.strip().rstrip(",.;:") not in quarters]
@@ -794,11 +815,6 @@ def _in_other_scale(m):
                 for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
             return True
     return False
-_WORD = r"[\w&]|\.\w|[-\u2013](?!plus\b|\d[\d,.]*\s?[xkmKMBT]\b)\w"  # after the letter in "3 Midwest stores", "3 M&A deals", "6 K-8 schools"; not in "$3 M-plus", "$3 M-5 M"
-_UNIT = r"(?i:per\s?cent(?:age[\s-]points?)?|thousand|million|billion|trillion|bn|mm)|[Mm]n|[Tt]n"  # not "3 MN stores"
-_TIMES = r"x\s(?!(?:19|20)\d\d(?!\d))\d"  # "3 x 3 grid", not "3 x 2025E EBITDA"
-_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)(\s?(?:%|pp)|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
-_MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
 _YEAR = re.compile(rf"(?<!{_MONEY})(?<!{_MONEY}[\s\u2212-])(19|20)\d\d(?![.,]?\d|\s?(%|pp)|[xKMBkmb])")  # not "$2,000", "US$ 2000", or "2000%"
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
              "footer", "support", "situation", "approach", "sub", "label"}
@@ -838,11 +854,8 @@ for place, texts in _written():
         txt = re.sub(r"\d[\d,]*\s?[–-]\s?\d[\d,]*|\d[\d,]*\s+or more|\b\d[\d,]*\+", "", txt)  # class labels like "20–49", "250 or more"
         for m in _TEXT_NUM.finditer(txt):
             raw = m.group(1).replace(",", "")
-            if not raw or _YEAR.match(txt, m.start(1)) or (not m.group(2) and float(raw) < 10 and "." not in raw):
+            if not raw or _YEAR.match(txt, m.start(1)) or _is_small(m):
                 continue  # years and small counting words ("3 levers") are fine
-            if (re.match(r"\d (million|billion|trillion)-dollar \w+(?<![isu])s\b", txt[m.start(1):], re.I)
-                    and not re.search(rf"({_MONEY}|\ban?)[\s\u2212-]*$", txt[:m.start(1)], re.I)):
-                continue  # "3 billion-dollar brands" are 3 brands, but "a 3 billion-dollar sales plan" has an amount
             by = re.match(r"\d x (\d+)\b", txt[m.start(1):])
             if by and any(int(by[1]) in (d.get("value"), d.get("value_high")) for d in dps.values()):
                 continue  # "3 x 2000 units", when a data point has the value 2000, so it is not a year

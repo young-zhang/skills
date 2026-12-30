@@ -500,6 +500,40 @@ class TitleTests(CheckTest):
                 }
                 self.assert_reports(spec, *texts)
 
+    def test_count_in_a_title(self) -> None:
+        """A title must declare its numbers, but not a small count of things."""
+        cases: list[tuple[str, list[str]]] = [
+            ("3 strong brands", []),
+            ("3 billion-dollar brands", []),
+            ("a 3-step plan", []),
+            ("3 Midwest stores", []),
+            ("a 3 x 3 grid", []),
+            ("for firms with 1-20 people", []),
+            ("phase 2 in 2027", []),
+            ("3 x 40 stores", ["40 "]),
+            ("a 3 billion-dollar sale", ["3 "]),
+            ("a price of $3", ["$3"]),
+            ("a price of \u20ac3", ["3"]),
+            ("a price of US$ 3", ["3"]),
+            ("3 million boxes", ["3 "]),
+            ("3 percent more", ["3 "]),
+            ("3 p.p. more", ["3 p.p."]),
+            ("3 Times the sales", ["3 "]),
+            ("1 in 5 areas", ["1 "]),
+            ("1/3 of the sales", ["1"]),
+            ("a 9-month test", ["9"]),
+            ("9 months of tests", ["9 "]),
+            ("3 basis points more", ["3 "]),
+            ("3x the sales", ["3x"]),
+            ("3.5 shifts", ["3.5 "]),
+            ("12 brands", ["12 "]),
+        ]
+        for said, numbers in cases:
+            with self.subTest(said):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"][0]["lead_message"]["text"] = f"We plan {said}"
+                self.assert_reports(spec, *[f"title numbers {numbers} not declared"] * bool(numbers), rule="A-01")
+
     def test_declared_end_of_a_range(self) -> None:
         for said, texts in (("8%", []), ("0%", []), ("4%", ["but range is -8% to 0%"])):
             with self.subTest(said):

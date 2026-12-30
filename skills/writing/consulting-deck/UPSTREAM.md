@@ -195,7 +195,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   bullet of the sidebar, as `SKILL.md` says. Upstream accepts it only in
   `basis_line`. In both places, the number can have another scale: "$96,000"
   shows the "$96K" of a title. Upstream knows only the letters K, M, and B
-  there, so it accepts "$1.7bn" for "$1.2bn".
+  there, so it accepts "$1.7bn" for "$1.2bn". A whole number below 10 with no
+  unit is a count, so "3 strong brands" and "3 billion-dollar brands" need no
+  declaration. Upstream gives a warning for each of them.
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next
