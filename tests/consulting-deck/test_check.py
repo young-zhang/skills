@@ -638,10 +638,10 @@ class TextTests(unittest.TestCase):
 
     def test_letter_after_a_number(self) -> None:
         """The letter of a unit is not a part of the next word. A number below 10 with no unit needs no data point."""
-        counts = "1 Midwest store, 2 M&A deals, 3 M.D.s, 4 B2B firms, 6 K-8 schools, 7 x-ray rooms, a 9x9 grid"
-        amounts = "$3M, 4 M, 5B, $6 B-$7 B, 8K-plus, 9x, 1.5 x, 2%, 1 %, 3.5pp, 4.5 pp, 2.5 K, 11 Midwest trucks"
+        counts = "1 Midwest store, 2 M&A deals, 3 M.D.s, 4 B2B firms, 6 K\u20138 schools, 7 x-ray rooms, a 9x9 grid"
+        amounts = "$3M, 4 M, 5B, $6 B-7 B, 8K-plus, 9x, 1.5 x, 2%, 1 %, 3.5pp, 4.5 pp, 2.5 K-plus, 11 Midwest trucks"
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amounts}"}]}
-        found = ["$3M", "4 M", "5B", "$6 B", "$7 B", "8K", "9x", "1.5 x", "2%", "1 %", "3.5pp", "4.5 pp", "2.5 K", "11"]
+        found = ["$3M", "4 M", "5B", "$6 B", "7 B", "8K", "9x", "1.5 x", "2%", "1 %", "3.5pp", "4.5 pp", "2.5 K", "11"]
         self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
 
     def reported(self, spec: dict[str, Any]) -> list[str]:

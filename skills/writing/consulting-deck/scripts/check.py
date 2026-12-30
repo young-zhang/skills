@@ -794,7 +794,8 @@ def _in_other_scale(m):
                 for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
             return True
     return False
-_TEXT_NUM = re.compile(r"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)(\s?(?:%|pp)|[xMBK](?![A-Za-z\d])|\s[xMBK](?![\w&]|[-.]\w))?")  # not "3 Midwest stores", "3 M&A deals"
+_WORD = r"[\w&]|\.\w|[-\u2013](?!plus\b|\d[\d,.]*\s?[xMBK]\b)\w"  # after the letter in "3 Midwest stores", "3 M&A deals", "6 K-8 schools"; not in "$3 M-plus", "$3 M-5 M"
+_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)(\s?(?:%|pp)|[xMBK](?![A-Za-z\d])|\s[xMBK](?!{_WORD}))?")
 _MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
 _YEAR = re.compile(rf"(?<!{_MONEY})(?<!{_MONEY}[\s\u2212-])(19|20)\d\d(?![.,]?\d|\s?(%|pp)|[xKMBkmb])")  # not "$2,000", "US$ 2000", or "2000%"
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
