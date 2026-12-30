@@ -210,6 +210,15 @@ class ChartTests(CheckTest):
                 body = {"kind": "marimekko", "rows": ["North", "South"], "columns": columns}
                 self.assert_reports(deck(body, [point(*p) for p in known], **slide), *texts, rule=" MK-01 ")
 
+    def test_total(self) -> None:
+        """A chart does not draw `total`, so a number of the title must not be only there."""
+        text = "[FAIL] schema+ slide 1 a chart does not draw 'total'"
+        spec = chart_deck("column", [[5, 6]], total={"label": "Total", "point": ref("sum")})
+        spec["data_points"].append(point("sum", 11))
+        spec["slides"][0]["lead_message"].update(text="Sales of $11M", numbers=[{"text": "$11M", "data_ref": "sum"}])
+        self.assert_reports(spec, text)
+        self.assert_reports(chart_deck("column", [[5, 6]], total={}), text)
+
     def test_benchmark(self) -> None:
         one: Rows = [[5, 6, 7]]
         two: Rows = [[5, 6, 7], [2, 3, 4]]
