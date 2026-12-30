@@ -184,9 +184,17 @@ def _safe_eval(expr, env):
 
 
 def excel_format(unit, value_format=None):
-    if value_format:
+    """The number format of a chart: the digits of value_format ("0.0") with the signs of the unit, such as % or "M"."""
+    if value_format and not unit:
         return value_format
-    return {"%": "0.0%", "x": '0.0"x"', "$M": '"$"#,##0.0"M"', "$B": '"$"#,##0.0"B"'}.get(unit or "", "#,##0.0")
+    digits = re.sub(r"[^#,0.]", "", (value_format or "").split(";")[0]).rstrip(",")
+    if not digits:
+        return {"%": "0.0%", "x": '0.0"x"', "$M": '"$"#,##0.0"M"', "$B": '"$"#,##0.0"B"'}.get(unit or "", "#,##0.0")
+    if unit == "%":
+        return digits + "%"
+    if unit.startswith("$"):
+        return '"$"' + digits + (f'"{unit[1:]}"' if unit[1:] else "")
+    return digits + (f'"{unit}"' if unit == "x" or unit in SCALE_UNITS else "")
 
 
 def half_up(v, decimals):
@@ -237,7 +245,7 @@ def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
         out = fmt(-value, unit, value_format, decimals=decimals)
         return "−" + out if re.search("[1-9]", out) else out
     if value_format:
-        f = value_format
+        f = excel_format(unit, value_format)
         decimals = len(re.match(r"0*", f.split(".")[1]).group(0)) if "." in f else 0
         if f.endswith("%"):
             return f"{sign}{half_up(value * 100, decimals):.{decimals}f}%".replace("-", "−")
@@ -2083,8 +2091,7 @@ def scatter(c, spec, slide, body, box):
         sizes = [v if v is not None else (sum(known_s) / len(known_s) if known_s else 1) for v in sizes]
     ux = next(((spec.dpoint(p) or {}).get("unit") for p in ser[0]["points"] if spec.dpoint(p)), None)
     uy = next(((spec.dpoint(p) or {}).get("unit") for p in ser[1]["points"] if spec.dpoint(p)), None)
-    fx = body.get("x_format") or excel_format(ux)
-    fy = body.get("value_format") or excel_format(uy)
+    fx, fy = excel_format(ux, body.get("x_format")), excel_format(uy, body.get("value_format"))
     axis_h = 0.62  # room under the plot for tick labels and the x-axis title
     axis_w = 0.95  # room left of the plot for tick labels and the y-axis title
     if sizes is not None:
