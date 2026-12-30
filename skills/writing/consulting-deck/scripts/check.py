@@ -17,13 +17,24 @@ results = []
 def out(rule, status, detail, slide=None):
     results.append((rule, status, slide, detail))
 
+def failures(e):
+    """The lines for one schema error, each with the path and the reason. For a body, jsonschema says only that none of the
+    forms fits, so these are the failures of the form that has the `kind` of the body."""
+    at = "/".join(map(str, e.absolute_path))
+    if e.validator == "oneOf" and at.endswith("body") and isinstance(e.instance, dict):
+        kind, kinds = e.instance.get("kind"), [form["$ref"].split("/body_")[1] for form in e.validator_value]
+        return ([line for c in e.context if kinds[c.schema_path[0]] == kind for line in failures(c)]
+                or [f"{at}/kind: {kind!r} is not one of {kinds}"])
+    text = " or ".join(c.message for c in e.context) if e.validator == "anyOf" else e.message
+    return [f"{at}: {text if len(text) <= 160 else text[:75] + ' ... ' + text[-80:]}"]  # the reason comes after the value
+
 # 1. schema
 try:
     import jsonschema
     v = jsonschema.Draft202012Validator(json.load(open(a.schema)))
-    errs = sorted(v.iter_errors(spec), key=lambda e: list(e.path))
-    for e in errs:
-        print(f"[FAIL] schema  {'/'.join(map(str, e.path))}: {e.message[:160]}")
+    errs = [line for e in sorted(v.iter_errors(spec), key=lambda e: list(e.path)) for line in failures(e)]
+    for line in errs:
+        print(f"[FAIL] schema  {line}")
     if errs:  # the other checks read the fields of a valid spec
         print(f"\n{len(errs)} fail; correct these first, because the other checks need a spec that fits the schema")
         sys.exit(1)
