@@ -136,7 +136,7 @@ Follow `references/spec-guide.md` and the examples. The rules that most often go
 ### Step 4 · QA, then fix
 Run `check.py`. Fix every `FAIL`. Treat every `WARN` as something to fix unless you can say why it does not apply.
 
-Before rendering a deck with web sources, re-check them (V-05): run `verify.py spec.json --write`, which opens every source again and records whether each excerpt is still there. If the script cannot reach the network (some sandboxes), open the pages with your own web fetch instead and set `verified` by hand (`"by": "verifier"`). For every `not_found`, open the page: re-quote the passage, correct the value, or replace the source. Then run `check.py` again. The workbook grades every number A/B/C/E from these results and C numbers get a footnote on their slide.
+Before rendering a deck with web sources, re-check them (V-05): run `verify.py spec.json --write`, which opens every source again and records whether each excerpt is still there. If the script cannot reach the network (some sandboxes), open the pages with your own web fetch instead and set `verified` on each data point by hand (`"by": "verifier"`). If you cannot open a page at all, keep the result `unreachable` and tell the user; never set `match` for a page that you did not read. For every `not_found`, open the page: re-quote the passage, correct the value, or replace the source. Then run `check.py` again. The workbook grades every number A/B/C/E from these results and C numbers get a footnote on their slide.
 
 Then judge what the script cannot check, slide by slide, and fix what fails:
 - B-01: cover the body; does the title alone give the slide's point?

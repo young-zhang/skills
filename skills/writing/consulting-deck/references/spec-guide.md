@@ -21,6 +21,11 @@ The spec is one JSON file (schema: `scripts/storyline.schema.json`, JSON Schema 
 
 - `exec_summary[]`: `{id, text, supports: [slide ids], sub_points: [{text, slide_id}]}` (2–3 sub_points each). Exec item id = section id.
 - `next_steps[]`: `{action, owner, timing}`, 3–5 items. Shown on the end page.
+- `inputs[]`: one for each thing that the user gave you. For a pasted text,
+  `kind` is `pasted_research`, and `content` is the complete text, not a
+  summary: `check.py` looks there for a number from this text that has no
+  `excerpt`. For a file, such as a spreadsheet or a PDF, `kind` is `file`, and
+  `content` is its path. For an answer at a checkpoint, `kind` is `qa_answer`.
 - `single_slide`: one `content` slide. `storyline` needs `governing_thought` and
   one `exec_summary` item that `supports` the slide. The slide needs the id of
   this item as its `section_id`. Leave out `sections`.
@@ -162,7 +167,7 @@ Always give a placeholder a `label` that says what data is needed; it is shown t
 - Sources: `{"id", "kind": "user_provided | web | derived", "name", "publisher", "url", "accessed", "published", "input_id"}`. User material beats web (D2). `derived` = your own calculation; each data point that cites it must list `derived_from` and `formula`.
 - `excerpt` is verbatim from the source, and the value must appear in it (V-01): `"value": 1.2, "unit": "$B"` matches "$1.23 billion"; `0.047` with `%` matches "4.7 percent"; `3` matches "three runs". If you computed the value from figures in the excerpt, it is a `derived` number with `calc`. User numbers carry an `excerpt` or at least a `locator` ("P&L export, Margin tab, row 14").
 - A number read from a spreadsheet or table cell gets an excerpt in this form, so `verify.py` can find the row: the row labels in quotes, then the column header and the cell as shown: `Q7 "did this business use AI in any of its business functions?", answer "Yes"; column 202524 = "17.3%"`.
-- `verified` is written by `verify.py --write` (`{"result": "match", "at": "2026-11-10", "by": "verify.py"}`); set `"by": "verifier"` when you or an independent reviewer confirmed the page by reading it. Make a copy of the spec before `--write`: the script rewrites the file in place.
+- `verified` is a field of a data point, not of a source. `verify.py --write` writes it (`{"result": "match", "at": "2026-11-10", "by": "verify.py"}`); set `"by": "verifier"` when you or an independent reviewer confirmed the page by reading it. Make a copy of the spec before `--write`: the script rewrites the file in place.
 - `corroboration` (deck_deep: every title and exec summary number): `[{"source_id": "s7", "value": 0.18, "excerpt": "...", "note": "BTOS used: larger sample"}]`. The second source is another publisher that does not cite the first; a value more than 2% off needs the note.
 - Web sources carry a `tier` (V-03): `T1` primary (official statistics, regulators, filings, peer-reviewed papers, a company about itself) · `T2` research firms, industry bodies, reputable surveys · `T3` reporting on another source: cite the primary instead, or name it in `"cites"` · `T4` never for numbers (blogs, vendor market claims, statistics aggregators, AI-generated pages). Give `published`; a source 4+ years old needs `"recency_ok": "<why it still holds>"` (V-04).
 - When a label could mean more than one thing, pin it down (V-02): `"geography": "US"`, `"definition": "employer firms only; share of firms, not of employees"`. A number in another currency becomes a derived number converted with a dated rate in `assumptions`.

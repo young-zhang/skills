@@ -38,11 +38,12 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `docs/research/composition.md`, a research note that is not in the upstream
   skill directory.
 - `SKILL.md`, step 4: added a comparison of the numbers by hand, and a second
-  run of `check.py` after `verify.py`. `scripts/check.py` does not compare each
-  number in the executive summary and on a backup slide with its data point, and
-  not the number words and undeclared numbers in titles. It can accept an
-  excerpt with the wrong sign. It can also accept a wrong scale when the excerpt
-  does not state the scale, or when the unit is a text such as `customers`.
+  run of `check.py` after `verify.py`. The text says what to do when a page does
+  not open. `scripts/check.py` does not compare each number in the executive
+  summary and on a backup slide with its data point, and not the number words
+  and undeclared numbers in titles. It can accept an excerpt with the wrong
+  sign. It can also accept a wrong scale when the excerpt does not state the
+  scale, or when the unit is a text such as `customers`.
 - `SKILL.md`, step 5: added that a new render replaces files with the same
   names.
 - `SKILL.md`, step 2, and `references/spec-guide.md`: the text gives the right
@@ -50,15 +51,16 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `derived_from` and `formula` on a data point. The upstream text has them the
   other way round, and a spec that follows it does not fit the schema.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
-  `scripts/verify.py --write` rewrites it in place. "Top level" says which
-  fields a spec with one slide needs, because the schema requires `section_id`
-  and `storyline` in every mode. "Benchmarks" says which charts draw a
-  benchmark. The excerpt of a table cell has the column header. The sizes of
-  bubbles must be above zero, and a mosaic chart has no value that is unknown or
-  below zero. A scatter chart has a trend line only when every position is
-  known. An unknown value on a `ghost` slide needs only the sticker. Rule CC-01
-  includes the `tail` of a cost curve, rule MP-04 an unknown value, and rule
-  B-13 an unknown `threshold`.
+  `scripts/verify.py --write` rewrites it in place. `verified` is a field of a
+  data point, and `inputs[]` says which `kind` a pasted text, a file, and an
+  answer have. "Top level" says which fields a spec with one slide needs,
+  because the schema requires `section_id` and `storyline` in every mode.
+  "Benchmarks" says which charts draw a benchmark. The excerpt of a table cell
+  has the column header. The sizes of bubbles must be above zero, and a mosaic
+  chart has no value that is unknown or below zero. A scatter chart has a trend
+  line only when every position is known. An unknown value on a `ghost` slide
+  needs only the sticker. Rule CC-01 includes the `tail` of a cost curve, rule
+  MP-04 an unknown value, and rule B-13 an unknown `threshold`.
 - `scripts/renderer/pptx_render.py`, labels: a chart with no `value_format` has
   the decimals that its values need or its data points ask for: none for whole
   numbers, cents for $7.55, one for $2.3M. Upstream gives `$M` no decimals and
