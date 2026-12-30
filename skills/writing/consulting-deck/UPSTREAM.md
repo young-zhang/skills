@@ -94,8 +94,7 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   bubble size has a dashed outline and a `?` after its name, like a point with
   an unknown position. Upstream draws it as a known bubble that has the average
   size. A chart with an unknown position has no trend line. Upstream draws the
-  line, and calculates it from the place that the renderer makes up for this
-  point too.
+  line, and the place that the renderer makes up for this point changes it.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a

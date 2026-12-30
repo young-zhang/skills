@@ -289,7 +289,7 @@ class ChartTests(CheckTest):
         self.assert_reports(chart_deck("bar", [[5, 7]], benchmark=unknown))
 
     def test_trend_line_with_an_unknown_position(self) -> None:
-        """Only the positions decide the trend line, not the sizes. Only a ghost slide has unknown values."""
+        """The positions decide the trend line, not the sizes. A ghost slide has only unknown values and no warning."""
         warning = "[WARN] D5 slide 1 the position of a point is not known, so the chart has no trend line"
         needed = [{"id": "r1", "description": "Sales in each area", "status": "needed"}]
         ghost = {"status": "ghost", "data_requirements": needed}
