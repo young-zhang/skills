@@ -183,13 +183,15 @@ def _safe_eval(expr, env):
     return ev(ast.parse(expr, mode="eval"))
 
 
-def excel_format(unit, value_format=None):
-    """The number format of a chart: the digits of value_format ("0.0") with the signs of the unit, such as % or "M"."""
+def excel_format(unit, value_format=None, decimals=1):
+    """The number format of a chart: the digits of value_format ("0.0") with the signs of the unit, such as % or "M".
+    A value_format with no digits, or none at all, gives a format with this number of decimals."""
     if value_format and not unit:
         return value_format
     digits = re.sub(r"[^#,0.]", "", (value_format or "").split(";")[0]).rstrip(",")
     if not digits:
-        return {"%": "0.0%", "x": '0.0"x"', "$M": '"$"#,##0.0"M"', "$B": '"$"#,##0.0"B"'}.get(unit or "", "#,##0.0")
+        default = {"%": "0.0%", "x": '0.0"x"', "$M": '"$"#,##0.0"M"', "$B": '"$"#,##0.0"B"'}.get(unit or "", "#,##0.0")
+        return default.replace(".0", "." + "0" * decimals if decimals else "")
     if unit == "%":
         return digits + "%"
     if unit.startswith("$"):
@@ -251,7 +253,7 @@ def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
             return f"{sign}{half_up(value * 100, decimals):.{decimals}f}%".replace("-", "−")
         out = f"{half_up(value, decimals):,.{decimals}f}"
         if unit == "x":
-            out = (out if decimals > 1 else _num(value)) + "x"
+            out = (out if decimals != 1 else _num(value)) + "x"
         elif unit and unit.startswith("$"):
             out = "$" + out + unit[1:]
         elif '"$"' in f:
@@ -272,15 +274,23 @@ def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
     return (sign + out).replace("-", "−")
 
 
-def _shared_decimals(spec, points, scale=1):
+def _shared_decimals(spec, points, scale=1, most=3):
     """One number of decimals for values read side by side (5.0 beside 5.2, not 5): the most that one of them asks for,
-    or needs when it does not ask."""
+    or needs when it does not ask. A value that does not ask gets at most ``most``."""
     ds = [d for d in map(spec.dpoint, points) if d and d.get("value") is not None]
     own = [d["decimals"] for d in ds if d.get("decimals") is not None]
     unit = lambda d: d.get("unit") or ""
     texts = [_num_unit(v, unit(d)) if unit(d).startswith("$") or unit(d) in SCALE_UNITS else _num(v * scale)
              for d in ds if d.get("decimals") is None for v in (d["value"], d.get("value_high")) if v is not None]
-    return max(own + [len(t_.split(".")[1]) if "." in t_ else 0 for t_ in texts], default=0)
+    return max(own + [min(most, len(t_.split(".")[1])) if "." in t_ else 0 for t_ in texts], default=0)
+
+
+def _chart_format(spec, unit, body, points):
+    """The number format of a chart. Without value_format, all labels have the most decimals that one of them asks for or
+    needs: none for whole numbers, cents for $7.55, one for 47.25, and up to three when all values are below 1 (0.864)."""
+    scale = 100 if unit == "%" else 1
+    small = all(abs(spec.value(p) or 0) * scale < 1 for p in points)
+    return excel_format(unit, body.get("value_format"), _shared_decimals(spec, points, scale, 3 if small else 2 if unit == "$" else 1))
 
 
 def _join_range(lo, hi):
@@ -1012,7 +1022,8 @@ def _chart(c, spec, slide, body, box):
     synth = _stand_ins(len(cats), ctype)
     unit = next(((spec.dpoint(p) or {}).get("unit") for s in series for p in s["points"] if spec.dpoint(p)), None)
     # number format on the source cells too: Keynote and Google Slides read it from there, not from the labels
-    cd = CategoryChartData(number_format=excel_format(unit, body.get("value_format")))
+    points = [p for s in series for p in s["points"]]
+    cd = CategoryChartData(number_format=_chart_format(spec, unit, body, points))
     if ctype in ("bar", "survey_bar"):
         cd.categories = cats
     else:  # level names wrap only at line breaks we put in
@@ -1026,7 +1037,7 @@ def _chart(c, spec, slide, body, box):
             unit = unit or (d or {}).get("unit")
             vals.append(v if v is not None else (stand_in if stand_in is not None else synth[i]))
         cd.add_series(s["name"], vals)
-    nf = excel_format(unit, body.get("value_format"))
+    nf = _chart_format(spec, unit, body, points)
     gf = c.slide.shapes.add_chart(CHART_TYPES[ctype], Inches(x), Inches(y), Inches(w), Inches(h), cd)
     ch = gf.chart
     ch.has_title = False
@@ -1479,7 +1490,7 @@ def stacked_area(c, spec, slide, body, box):
     t = c.t
     cats, series = list(body["categories"]), body["series"]
     unit = next(((spec.dpoint(p) or {}).get("unit") for s in series for p in s["points"] if spec.dpoint(p)), None)
-    nf = excel_format(unit, body.get("value_format"))
+    nf = _chart_format(spec, unit, body, [p for s in series for p in s["points"]])
     cd = CategoryChartData(number_format=nf)
     cd.categories = cats
     for s in series:
@@ -1545,7 +1556,8 @@ def _line_end_labels(c, spec, ch, box, series, unit, nf, highlight, colors, grow
         last = spec.value(s_["points"][-1]) if s_["points"] else None
         if last is None:
             continue
-        val_ = fmt(last, unit, nf if nf != "#,##0.0" else None)
+        # a format of digits only does not have the unit: fmt adds it
+        val_ = fmt(last, unit, nf) if nf.strip("#,.0") else fmt(last, unit, decimals=len(nf.partition(".")[2]))
         name = "" if lone else s_["name"] + "  "  # a lone line is named by the unit line
         txt = [[(name, {"color": col if col != t["other_bars"] else t["text"], "bold": s_["name"] in highlight}),
                 (val_, {"bold": True, "color": t["title"]})]]
@@ -1951,7 +1963,7 @@ def waterfall(c, spec, body, box, slide):
     pts = body["series"][0]["points"]
     vals = [spec.value(p) for p in pts]
     unit = next(((spec.dpoint(p) or {}).get("unit") for p in pts if spec.dpoint(p)), None)
-    nf = excel_format(unit, body.get("value_format"))
+    nf = _chart_format(spec, unit, body, pts)
     n = len(cats)
     synth = _stand_ins(n, "waterfall")
     if any(v is not None for v in vals):
@@ -2118,17 +2130,22 @@ def scatter(c, spec, slide, body, box):
         sizes = [v if v is not None else (sum(known_s) / len(known_s) if known_s else 1) for v in sizes]
     ux = next(((spec.dpoint(p) or {}).get("unit") for p in ser[0]["points"] if spec.dpoint(p)), None)
     uy = next(((spec.dpoint(p) or {}).get("unit") for p in ser[1]["points"] if spec.dpoint(p)), None)
-    fx, fy = excel_format(ux, body.get("x_format")), excel_format(uy, body.get("value_format"))
+    (xmin, xmax, xstep), (ymin, ymax, ystep) = _nice_axis(xs), _nice_axis(ys, pad=0.12)
+    # without a format, the numbers of an axis have the decimals of its step: two for 0.25
+    decimals = lambda unit, step: max(0, -Decimal(f"{step * (100 if unit == '%' else 1):.6g}").normalize().as_tuple().exponent)
+    fx = excel_format(ux, body.get("x_format"), decimals(ux, xstep))
+    fy = excel_format(uy, body.get("value_format"), decimals(uy, ystep))
+    cells = excel_format(uy, body.get("value_format"))  # one format for x, y, and size: steps of 10 on y must not show x 0.2 as 0
     axis_h = 0.62  # room under the plot for tick labels and the x-axis title
     axis_w = 0.95  # room left of the plot for tick labels and the y-axis title
     if sizes is not None:
-        cd = BubbleChartData(number_format=fy)
+        cd = BubbleChartData(number_format=cells)
         s_ = cd.add_series(ser[1]["name"])
         for xv, yv, sv in zip(xs, ys, sizes):
             s_.add_data_point(xv, yv, sv)
         ctype = XL_CHART_TYPE.BUBBLE
     else:
-        cd = XyChartData(number_format=fy)
+        cd = XyChartData(number_format=cells)
         s_ = cd.add_series(ser[1]["name"])
         for xv, yv in zip(xs, ys):
             s_.add_data_point(xv, yv)
@@ -2139,8 +2156,6 @@ def scatter(c, spec, slide, body, box):
     ch.has_legend = False
     ch.font.name = t["font_body"]
     ch.font.size = Pt(S["label"])
-    xmin, xmax, xstep = _nice_axis(xs)
-    ymin, ymax, ystep = _nice_axis(ys, pad=0.12)
     from pptx.enum.chart import XL_TICK_MARK
     from pptx.enum.chart import XL_TICK_LABEL_POSITION
     for ax, lo, hi, st, nf, known in ((ch.category_axis, xmin, xmax, xstep, fx, kx), (ch.value_axis, ymin, ymax, ystep, fy, ky)):

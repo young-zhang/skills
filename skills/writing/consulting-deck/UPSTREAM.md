@@ -53,14 +53,18 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   position is known. An unknown value on a `ghost` slide needs only the sticker.
   Rule CC-01 includes the `tail` of a cost curve, rule MP-04 an unknown value,
   and rule B-13 an unknown `threshold`.
-- `scripts/renderer/pptx_render.py`, labels: a chart in `$M` with no
-  `value_format` shows one decimal, so $2.3M does not become $2M. A label keeps
-  its unit (`pp`, `x`, `k`, `M`, `B`) and its decimals when the data point has
-  `decimals`, and in a bar table and a dot chart (`dumbbell`). There, the values
-  of one column have the same number of decimals: the largest number that a data
-  point has in `decimals` or, without this field, needs. `$0` is always shown
-  with no decimals. The low end of a range is not rounded to fewer decimals than
-  it needs (0.05-0.1%, not 0.1-0.1%). An unknown step of a waterfall has no plus
+- `scripts/renderer/pptx_render.py`, labels: a chart with no `value_format` has
+  the decimals that its values need or its data points ask for: none for whole
+  numbers, cents for $7.55, one for $2.3M. Upstream gives `$M` no decimals and
+  all other units one, so $2.3M becomes $2M, and 51,500 becomes 51,500.0. The
+  numbers on the axes of a scatter chart have the decimals of the step, so steps
+  of 0.25 do not show as 0.3, 0.5, and 0.8. A label keeps its unit (`pp`, `x`,
+  `k`, `M`, `B`) and its decimals when the data point has `decimals`, and in a
+  bar table and a dot chart (`dumbbell`). There, the values of one column have
+  the same number of decimals: the largest number that a data point has in
+  `decimals` or, without this field, needs. `$0` is always shown with no
+  decimals. The low end of a range is not rounded to fewer decimals than it
+  needs (0.05-0.1%, not 0.1-0.1%). An unknown step of a waterfall has no plus
   sign. It shows the scale of the chart (`$?B`), not always `$?M`, and `?` when
   the unit is not in dollars. `value_format` sets only the digits of a chart:
   the percent sign, the `$`, and the scale letter come from the unit of the
