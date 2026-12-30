@@ -4305,7 +4305,8 @@ def _bench_line(c, spec, ch, bench, box, reach, unit, value_format, cats=()):
             bx, align = x + w * (lx + lw) - 3.4, "r"
         elif left:
             SIDEBAR_WARN.append(f"benchmark '{bench['label'][:30]}': its label meets a bar or a value at both ends of the line; "
-                                "shorten it, or sort the bars so the low ones stand at one end")
+                                "shorten it, or sort the bars so the low ones stand at one end; if no end has room, use chart_type 'bar' "
+                                "with one series, where the benchmark is a bar of its own, or state it in the text")
     c.text(bx, yy + 0.04 if bv < 0 else yy - 0.3, 3.4, 0.26,  # on the side away from zero, where only a longer column stands
            [[(bench["label"] + "  ", {"color": t["gray_dark"]}), (fmt(bv, (spec.dpoint(bench["point"]) or {}).get("unit"), value_format), {"bold": True, "color": t["gray_dark"]})]],
            size=S["label"], align=align)

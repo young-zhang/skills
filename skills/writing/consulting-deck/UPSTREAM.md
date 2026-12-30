@@ -85,6 +85,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   does not write the names at the right. The `?` of an unknown part is gray in
   each layer. The lowest class of a shaded map is darker than a region with no
   data. With three or more classes, upstream gives both almost the same gray.
+  The message for a benchmark label that meets a bar at both ends of its line
+  also says what helps when every column passes the line: a bar chart, or the
+  text of the slide.
 - `scripts/renderer/pptx_render.py`, bars in a bar table, in a list of levers,
   and in the value rows of a sidebar: the bar of a negative value goes to the
   left of a zero line. Upstream draws the same bar for -$5M and $5M. The bars of
