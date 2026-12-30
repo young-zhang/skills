@@ -91,7 +91,9 @@ class Spec:
         from .grade import grade, key_refs
         if self._key is None:
             self._key = key_refs(self.raw)
-        refs = dict.fromkeys(collect_refs({k: slide.get(k) for k in ("body", "layout", "lead_message", "callout", "basis")}))
+        shown = {k: slide.get(k) for k in ("body", "layout", "lead_message", "callout", "basis", "basis_line", "unit_line", "so_what", "footnotes")}
+        own = [i for i, d in self.dp.items() if d.get("slide_id") == slide["id"] and in_text(d, shown)]  # a text has no data_ref
+        refs = dict.fromkeys(collect_refs(shown) + own)
         return [self.dp[r]["label"] for r in refs if r in self.dp and grade(self, r, self._key)[0] == "C"]
 
     def top_of(self, sid):
@@ -154,6 +156,21 @@ def collect_refs(obj, out=None):
         for v in obj:
             collect_refs(v, out)
     return out
+
+
+def in_text(d, obj):
+    """Whether a text in this part of a slide has the value of a data point, rounded and in any scale: $96,000 or $0.1M for 96 $K."""
+    if isinstance(obj, dict):
+        obj = [v for k, v in obj.items() if k not in ("id", "data_ref", "data_refs", "source_id")]
+    if not isinstance(obj, str):
+        return isinstance(obj, list) and any(in_text(d, v) for v in obj)
+    values = [abs(d[k]) * (100 if d.get("unit") == "%" else 1) for k in ("value", "value_high") if d.get(k) is not None]
+    for n in re.findall(r"(?<![\w.])(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)", obj):
+        n = re.sub("(,000)+$", "", n).replace(",", "")
+        half = 0.5 * 10 ** -len(n.partition(".")[2]) + 1e-9  # of the last digit in the text
+        if any(abs(float(n) - v * 1000.0 ** k) <= half and (float(n) or k == 0) for v in values for k in range(-5, 4)):
+            return True
+    return False
 
 
 def has_placeholder(obj):
@@ -612,7 +629,8 @@ def sidebar(c, spec, slide, x=None, w=None):
     x = x if x is not None else G["slide_w"] - m - w
     y = G["content_top"]
     bottom = G["content_bottom"] - ((_sowhat_h(slide) + G["gap"]) if slide.get("so_what") else 0)
-    bottom -= _foot_lines_h(slide) if slide.get("so_what") else max(0.0, _foot_lines_h(slide) - G["line_h"])  # one line has its own room
+    taken = slide.get("so_what") or spec.low_confidence(slide)  # by the bar or by the note
+    bottom -= _foot_lines_h(slide) if taken else max(0.0, _foot_lines_h(slide) - G["line_h"])  # one line has its own room
     h = bottom - y
     linked = _linked(slide, spec)
     open_ = spec.sidebar_style(sb) == "open" and not linked

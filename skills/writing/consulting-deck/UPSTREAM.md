@@ -116,6 +116,14 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   A-07 in `scripts/check.py` fails each data point whose source does not exist
   and each derived one with no inputs. Upstream checks only the data points that
   a value on a slide refers to.
+- `scripts/renderer/pptx_render.py`, note on low confidence: it also has each
+  number of low confidence that is only in a text of the slide, such as a bullet
+  or a footnote. This is a data point that has the `slide_id` of the slide, and
+  whose value is in the text, rounded and in any scale. Upstream has only the
+  numbers that a field of the slide refers to, so a number from a weak source in
+  a bullet has no note. A sidebar ends above the notes. Upstream lets them
+  overlap the lower edge of the sidebar by 6 pixels on a slide with this note, a
+  footnote, and no `so_what`.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
