@@ -47,20 +47,21 @@ def render(spec_dict, out_path, primary="0B1F33"):
     calc_rows = _calculations(wb, spec, primary)
     key = key_refs(spec_dict)
     for sl in spec_dict["slides"]:
-        if sl["role"] not in ("content", "backup"):
+        own = [i for i, d in spec.dp.items() if d.get("slide_id") == sl["id"]]  # some of them are only in a text of the slide
+        if sl["role"] not in ("content", "backup") and not own:
             continue
         refs = []
-        for r in collect_refs({"b": sl.get("body"), "l": sl.get("layout"), "m": sl.get("lead_message")}):
+        for r in collect_refs({"b": sl.get("body"), "l": sl.get("layout"), "m": sl.get("lead_message"), "s": sl}) + own:
             if r in spec.dp and r not in refs:
                 refs.append(r)
                 for sub in spec.dp[r].get("derived_from", []):
                     if sub in spec.dp and sub not in refs:
                         refs.append(sub)
         open_reqs = [r for r in sl.get("data_requirements", []) if r.get("status") in ("needed", "not_found")]
-        n_ph = _count_placeholders(sl.get("body")) + _count_placeholders(sl.get("layout"))
+        n_ph = _count_placeholders(sl)
         sheet = f"p{pages[sl['id']]} (slide {sl['id']})"[:31]  # page number as on the slide
         ws = wb.create_sheet(sheet)
-        title = (spec.prefix(sl) + " " + (sl.get("lead_message") or {}).get("text", "")).strip()
+        title = (spec.prefix(sl) + " " + (sl.get("lead_message") or {}).get("text", "")).strip() or sl["role"].replace("_", " ").capitalize()
         ws["A1"] = title
         ws["A1"].font = Font(bold=True, size=13)
         ws["A2"] = f"Status: {sl['status']} · archetype: {sl.get('archetype', '')}"
@@ -108,7 +109,7 @@ def render(spec_dict, out_path, primary="0B1F33"):
             for col in range(1, len(COLS) + 1):
                 ws.cell(row=ws.max_row, column=col).fill = missing_fill
         ws.freeze_panes = "A5"
-        idx.append([pages[sl["id"]], title, sl["status"], len(refs), n_ph + len(open_reqs), sheet])
+        idx.append([pages[sl["id"]], title, sl["status"], len(refs), max(n_ph, len(open_reqs)), sheet])  # a requirement tells which data a "?" needs
         idx.cell(row=idx.max_row, column=6).hyperlink = f"#'{sheet}'!A1"
 
     idx.append([])

@@ -160,9 +160,7 @@ Offer the next useful step: fill the open placeholders, switch theme (`navy` def
 
 `render.py` replaces files with the same names in the output folder. When the
 user already has the files, render into a new folder, so that the user's own
-edits are not lost. The workbook has no row for some numbers, such as a sample
-size in a caption. Find the data points with no row, and give the user their
-sources in your note.
+edits are not lost.
 
 ## Never
 - Never put a number on a slide without a `data_point` that has a source. No round "illustrative" numbers.
