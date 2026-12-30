@@ -186,7 +186,7 @@ def _safe_eval(expr, env):
 def excel_format(unit, value_format=None):
     if value_format:
         return value_format
-    return {"%": "0.0%", "x": '0.0"x"', "$M": '"$"#,##0"M"', "$B": '"$"#,##0.0"B"'}.get(unit or "", "#,##0.0")
+    return {"%": "0.0%", "x": '0.0"x"', "$M": '"$"#,##0.0"M"', "$B": '"$"#,##0.0"B"'}.get(unit or "", "#,##0.0")
 
 
 def half_up(v, decimals):
@@ -212,8 +212,10 @@ def _num(v, decimals=None):
 SCALE_UNITS = ("k", "K", "M", "B", "bn")
 
 
-def _num_unit(v, unit):
+def _num_unit(v, unit, decimals=None):
     """Amounts: $0.7M, not $0.658M (an exact $0.25M stays); a price in plain dollars shows its cents ($7.55, $3.90)."""
+    if decimals is not None:
+        return _num(v, decimals)
     a = abs(v)
     if unit == "$" and a < 100 and abs(v - round(v)) > 1e-9:
         return _num(v, 2) if a >= 0.1 or abs(v - round(v, 2)) < 1e-9 else _num(v)
@@ -224,15 +226,15 @@ def _num_unit(v, unit):
     return _num(v)
 
 
-def fmt(value, unit=None, value_format=None, signed=False):
-    """Format a value for display. Without value_format: no trailing .0, unit-aware."""
+def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
+    """Format a value for display. Without value_format: with its unit, and no trailing .0 unless decimals says so."""
     if value is None:
         return "?"
     sign = "+" if (signed and value > 0) else ""
     if value == 0 and (unit or "").startswith("$") and unit[1:] in ("",) + SCALE_UNITS:
         return "$0"  # not $0.0M; $0/month keeps its unit
     if value < 0:  # −$3.3M, not $−3.3M; and $0.0M, not −$0.0M, when it rounds to zero
-        out = fmt(-value, unit, value_format)
+        out = fmt(-value, unit, value_format, decimals=decimals)
         return "−" + out if re.search("[1-9]", out) else out
     if value_format:
         f = value_format
@@ -241,24 +243,24 @@ def fmt(value, unit=None, value_format=None, signed=False):
             return f"{sign}{half_up(value * 100, decimals):.{decimals}f}%".replace("-", "−")
         out = f"{half_up(value, decimals):,.{decimals}f}"
         if unit == "x":
-            out = _num(value) + "x"
+            out = (out if decimals > 1 else _num(value)) + "x"
         elif unit and unit.startswith("$"):
             out = "$" + out + unit[1:]
         elif '"$"' in f:
             out = "$" + out
         return (sign + out).replace("-", "−")
     if unit == "%":
-        out = _num(value * 100) + "%"
+        out = _num(value * 100, decimals) + "%"
     elif unit == "x":
-        out = _num(value) + "x"
+        out = _num(value, decimals) + "x"
     elif unit and unit.startswith("$"):
-        out = "$" + _num_unit(value, unit) + unit[1:]
+        out = "$" + _num_unit(value, unit, decimals) + unit[1:]
     elif unit == "pp":
-        out = _num(value) + " pp"
+        out = _num(value, decimals) + " pp"
     elif unit in SCALE_UNITS:  # 4.2M, 120k: the scale word is part of the number
-        out = _num_unit(value, unit) + unit
+        out = _num_unit(value, unit, decimals) + unit
     else:
-        out = _num(value)
+        out = _num(value, decimals)
     return (sign + out).replace("-", "−")
 
 
@@ -285,25 +287,19 @@ def _join_range(lo, hi):
     return f"{lo}–{hi}"
 
 
-def dp_fmt(spec, point, value_format=None, signed=False):
+def dp_fmt(spec, point, value_format=None, signed=False, decimals=None):
     d = spec.dpoint(point)
     if d is None:
         return "?"
-    if value_format is None and d.get("decimals") is not None:  # keep the source's precision (1.92, not 1.9)
-        n_ = d["decimals"]
-        value_format = (("0." + "0" * n_) if n_ else "0") + ("%" if d.get("unit") == "%" else "")
+    if value_format is None and decimals is None:
+        decimals = d.get("decimals")  # keep the source's precision (1.92, not 1.9)
     if d.get("value_high") is not None:  # a range, e.g. 4–5 years
-        hi = fmt(d["value_high"], d.get("unit"), value_format)
-        lo_vf = value_format
-        if not lo_vf:  # the low end takes the high end's decimals: 3.0–3.7, not 3–3.7
-            scale = 100 if d.get("unit") == "%" else 1
-            digits = _num(d["value_high"] * scale)
-            dec = len(digits.split(".")[1]) if "." in digits else 0
-            if dec:
-                lo_vf = "0." + "0" * dec + ("%" if d.get("unit") == "%" else "")
-        lo = fmt(d["value"], d.get("unit"), lo_vf)
+        lo, hi = (fmt(d[k], d.get("unit"), value_format, decimals=decimals) for k in ("value", "value_high"))
+        places = lambda text: len((re.search(r"\.(\d+)", text) or ["", ""])[1])
+        if places(lo) < places(hi):  # the low end has at least the high end's decimals: 3.0–3.7, not 3–3.7
+            lo = fmt(d["value"], d.get("unit"), decimals=places(hi))
         return _join_range(lo, hi)
-    return fmt(d.get("value"), d.get("unit"), value_format, signed)
+    return fmt(d.get("value"), d.get("unit"), value_format, signed, decimals)
 
 
 # ---------------------------------------------------------------- primitives
@@ -1950,8 +1946,8 @@ def waterfall(c, spec, body, box, slide):
     slot = w * 0.92 / max(n, 1)
     name_size, fits = _fit_names(cats, slot * 0.96, t["font_body"], S["label"] + 1)
     # value labels fit inside their bars; narrower gaps before smaller type
-    unit_ph = "$?M" if (unit or "$M").startswith("$") else "?"
-    texts = [("+" if 0 < i < n - 1 and (v is None or v > 0) else "") + (unit_ph if v is None else fmt(v, unit, nf))
+    unit_ph = "$?" + unit[1:] if (unit or "").startswith("$") else "?"
+    texts = [("+" if 0 < i < n - 1 and (v or 0) > 0 else "") + (unit_ph if v is None else fmt(v, unit, nf))
              for i, v in enumerate(vals)]
     gap = 40 if slot > 0.8 else 25
     if _fit_width(texts, slot / (1 + gap / 100) - 0.04, t["font_body"], S["label"] + 2, bold=True) < S["label"] + 2:
@@ -4946,12 +4942,11 @@ def bartable(c, spec, slide, body, box):
             vals = [abs(spec.value(r["cells"][j].get("point")) or 0) for r in rows if not r.get("benchmark") and j < len(r["cells"])]
             scale[j] = max(vals or [1]) or 1
     # one number of decimals per bar column (5.0 beside 5.2, not 5)
-    col_vf = {}
+    col_dec = {}
     for j in scale:
         unit_ = next(((spec.dpoint(r["cells"][j].get("point")) or {}).get("unit") for r in rows if spec.dpoint(r["cells"][j].get("point"))), None)
         sc = 100 if unit_ == "%" else 1
-        dec = _shared_decimals(spec, [r["cells"][j].get("point") for r in rows], sc)
-        col_vf[j] = (("0." + "0" * dec) if dec else "0") + ("%" if unit_ == "%" else "") if dec else None
+        col_dec[j] = _shared_decimals(spec, [r["cells"][j].get("point") for r in rows], sc) or None
     size = S["body"]
     need = [max([0.5] + [_est_h(r["cells"][j].get("text", ""), widths[j] - 0.2, size, 1.1) + 0.2
                          for j, k in enumerate(kinds) if k == "text" and j < len(r["cells"])]) for r in rows]
@@ -4976,7 +4971,7 @@ def bartable(c, spec, slide, body, box):
                 continue
             p = cell.get("point")
             v = spec.value(p)
-            lab = dp_fmt(spec, p, col_vf.get(j)) if p else ""
+            lab = dp_fmt(spec, p, decimals=col_dec.get(j)) if p else ""
             lw_ = measure.width_pt(lab or "0", fam, S["body"], bool(on)) / 72 + 0.12
             full = wd - 0.25 - lw_
             frac = 0.45 if v is None else min(1.0, abs(v) / scale[j])
@@ -5005,7 +5000,7 @@ def dumbbell(c, spec, slide, body, box):
     fam = FONTS["body"]
     pct = all((spec.dpoint(r[k]) or {}).get("unit", "%") == "%" for r in rows for k in ("from", "to"))
     dec = _shared_decimals(spec, [r[k] for r in rows for k in ("from", "to")], 100 if pct else 1)
-    vf = ("0." + "0" * dec if dec else "0") + ("%" if pct else "") if dec or pct else None
+    dec = dec if dec or pct else None
     lab_w = min(w * 0.3, max(measure.width_pt(r["label"], fam, S["body"] + 2, True) for r in rows) / 72 + 0.3)
     has_change = any(r.get("change") for r in rows)
     ch_w = 1.3 if has_change else 0
@@ -5016,7 +5011,7 @@ def dumbbell(c, spec, slide, body, box):
         if a is None or b is None:
             continue
         k, v_ = ("from", a) if a < b else ("to", b)
-        left = 0.1 + 0.06 + measure.width_pt(dp_fmt(spec, r[k], vf), fam, S["label"] + 1, k == "to") / 72 + 0.1
+        left = 0.1 + 0.06 + measure.width_pt(dp_fmt(spec, r[k], decimals=dec), fam, S["label"] + 1, k == "to") / 72 + 0.1
         short = (x + lab_w + 0.1) - (X(v_) - left)
         if short > 0:
             x0 += short / max(0.2, 1 - (v_ - lo) / ((hi - lo) or 1))
@@ -5063,7 +5058,7 @@ def dumbbell(c, spec, slide, body, box):
         c.rect(min(xa, xb), cy - 0.025, max(0.02, abs(xb - xa)), 0.05, fill=t["highlight"] if on else t["gray_mid"])
         c.rect(xa - d / 2, cy - d / 2, d, d, fill=c_from, shape=MSO_SHAPE.OVAL)
         c.rect(xb - d / 2, cy - d / 2, d, d, fill=t["highlight"] if on else c_to, shape=MSO_SHAPE.OVAL)
-        la, lb = dp_fmt(spec, r["from"], vf), dp_fmt(spec, r["to"], vf)
+        la, lb = dp_fmt(spec, r["from"], decimals=dec), dp_fmt(spec, r["to"], decimals=dec)
         wa = measure.width_pt(la, fam, S["label"] + 1) / 72 + 0.1
         wb = measure.width_pt(lb, fam, S["label"] + 1, True) / 72 + 0.1
         right_a = xa >= xb  # each value sits on the outer side of its dot
