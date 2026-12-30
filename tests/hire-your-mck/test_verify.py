@@ -37,9 +37,28 @@ class TextTests(unittest.TestCase):
             ("The share grew by 12%", "The share grew by 12.5% in 2019.", False),
             ("5% of the firms", "Only .5% of the firms", False),
             ("Sales were $2023 million", "Sales were $2023.5 million", False),
-            ("Output was 2023", "Output was 2023.5 tons.", False),
+            ("Output reached 2023 MW", "Output reached 2023.5 MW.", False),
             ("The share of the firms was 12", "The share of the firms was 12, then it fell.", True),
             ("The share grew by 12.5%", "The  share grew\nby 12.5 % in 2019.", True),
+        )
+
+    def test_unit_of_a_number(self) -> None:
+        self.assert_found(
+            ("Annual sales reached $1.2 million", "Annual sales reached $1.2 billion in 2025.", False),
+            ("Annual sales reached $1.2M", "Annual sales reached $1.2B in 2025.", False),
+            ("The plan costs $29 a month for one user", "The plan costs \u20ac29 a month for one user.", False),
+            ("The plan costs 29 a month for one user", "The plan costs \u20b929 a month for one user.", False),
+            ("The margin was -12% in the last year", "The margin was 12% in the last year.", False),
+            ("Margin in the last year: 12%", "Margin in the last year:-12%", False),
+            ("The share of the firms fell by 12%", "The share of the firms fell by 12 percentage points.", False),
+            (
+                "The share of the firms fell by 12 percent",
+                "The share of the firms fell by 12 percentage points.",
+                False,
+            ),
+            ("The margin was -12% in the last year", "The margin was \u221212 % in the last year.", True),
+            ("The share grew from 10-12% in all areas", "The share grew from 10\u201312% in all the areas.", True),
+            ("Sales reached $1.2 million", "Sales reached $ 1.2\nmillion3 in 2025.", True),
         )
 
     def test_number_from_another_place(self) -> None:
@@ -64,7 +83,6 @@ class TextTests(unittest.TestCase):
             with self.subTest(page):
                 self.assertTrue(find("Churn (1.14%) fell in all areas", page))
         self.assert_found(
-            ("Churn fell in all areas in 2025. Costs rose", "Churn fell in all areas in 2025.3 Costs rose.", True),
             ("Churn fell in all areas in 2025.3 Costs rose", "Churn fell in all areas in 2025.3 Costs rose.", True),
         )
 

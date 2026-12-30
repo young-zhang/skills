@@ -58,7 +58,7 @@ def page_text(body, ctype, url):
 def norm(t):
     t = t.replace("|", " ")  # excerpts copied from a reader's markdown table
     t = t.replace(" ", " ").replace("’", "'").replace("“", '"').replace("”", '"').replace("–", "-").replace("—", "-")
-    t = t.replace("...", "…")
+    t = t.replace("−", "-").replace("...", "…")
     return re.sub(r"\s+", " ", t).strip().lower()
 
 
@@ -96,9 +96,11 @@ def find_in_table(excerpt, sheets):
     return found >= 0.7 and found == best
 
 
-_FIGURE = re.compile(r"\.?\d+(?:[.,]\d+)*")  # a complete one: 12, 12.5, 1,120
-# the number of a footnote in the text of a PDF: "(1.14%)10 remained", "in the survey.1 The", "in 2023.2 Respondents"
-_NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%])\.|(?<=\s20\d\d)\.(?=\d+\s+[A-Z]))\d\d?(?![\w%]|[.,]\d)")
+# a complete figure, with the sign, the currency, the percent sign, and the scale beside it: 1,120, -12.5%, $1.2 million
+_FIGURE = re.compile(r"(?:(?<![\w%)-])-)?(?:[$£¥\u20a0-\u20cf]\s?)?\.?\d+(?:[.,]\d+)*"
+                     r"(?:\s?(?:%|(?:percent|thousand|million|billion|trillion)(?![a-z])|(?:mn|mm|bn|tn|[kmbt])(?![a-z\d]|&[a-z])))?")
+# the number of a footnote in the text of a PDF: "(1.14%)10 remained", "in the survey.1 The"
+_NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%])\.)\d\d?(?![\w%]|[.,]\d)")
 
 
 def find(excerpt, page):
@@ -114,10 +116,12 @@ def find(excerpt, page):
 
 def _find(e, p):
     """True when the excerpt e is on the page p; norm() made both."""
-    # Each figure becomes one character, so "12" is not in "12.5", "120", or "1,120". No page has a lone surrogate, and
-    # "\0" is a figure that the excerpt does not have.
-    nums = {n: chr(0xD800 + i) for i, n in enumerate(sorted(dict.fromkeys(_FIGURE.findall(e)), key=len, reverse=True))}
-    e, p = (_FIGURE.sub(lambda m: nums.get(m[0], "\0"), t) for t in (e, p))
+    # Each figure becomes one character, so "12" is not in "12.5", "120", or "1,120", and "$1.2 million" is not almost
+    # "$1.2 billion". No page has a lone surrogate, and "\0" is a figure that the excerpt does not have.
+    complete = lambda figure: figure.replace(" ", "")
+    nums = sorted(dict.fromkeys(map(complete, _FIGURE.findall(e))), key=len, reverse=True)
+    nums = {n: chr(0xD800 + i) for i, n in enumerate(nums)}
+    e, p = (_FIGURE.sub(lambda m: nums.get(complete(m[0]), "\0"), t) for t in (e, p))
 
     def figures(t):
         return [c for c in t if c in nums.values()]

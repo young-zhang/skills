@@ -102,14 +102,16 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   also accepts equal digits with another scale. A unit such as `customers` can
   hold the scale itself, so equal digits are still enough there.
 - `scripts/verify.py`, texts: a figure on a page counts only as a complete
-  figure, so an excerpt with "12" is not in "120", "12.5", or "1,120". When the
-  wording on the page differs, the figures must be the same ones in the same
-  places, with no other figure between them. The number of a footnote does not
-  count. Each part of an excerpt with an ellipsis must be on the page, in the
-  same order, and a part of 12 characters or less must be within 300 characters
-  of the parts beside it. Upstream also accepts a part of a figure and a figure
-  from another sentence nearby, and it ignores the parts of 12 characters or
-  less.
+  figure, so an excerpt with "12" is not in "120", "12.5", or "1,120". The minus
+  sign, the currency sign before the digits, the percent sign, and a scale such
+  as "million" are a part of the figure. When the wording on the page differs,
+  the figures must be the same ones in the same places, with no other figure
+  between them. The number of a footnote does not count when it is directly
+  after `)`, `%`, or a period that follows a letter, `)`, or `%`. Each part of
+  an excerpt with an ellipsis must be on the page, in the same order, and a part
+  of 12 characters or less must be within 300 characters of the parts beside it.
+  Upstream also accepts a part of a figure and a figure from another sentence
+  nearby, and it ignores the parts of 12 characters or less.
 - `scripts/verify.py`, tables: the column in an excerpt must exist, and its name
   can have several words. The row that fits the quoted labels best must have the
   value. A label that is an entire cell fits better than a row that only has its
