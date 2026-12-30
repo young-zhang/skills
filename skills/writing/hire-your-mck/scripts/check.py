@@ -1179,6 +1179,32 @@ for s in spec["slides"]:
             out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}: more than 5% apart; use a closer number", s["id"])
 
 
+# ---- D5: the values on one scale have one unit ------------------------------------------------
+def scales(b):
+    """The parts of a body whose values share an axis, the bars of a table column, or the shades of a table column or a map."""
+    k, rows = b.get("kind"), b.get("rows") or []
+    if k == "chart":
+        return b["series"] if b.get("chart_type") == "scatter" else [[b["series"], b.get("benchmark")]]
+    if k == "bartable" or b.get("table_type") == "heatmap":  # a heat map does not shade a benchmark row
+        return [[r["cells"][j:j + 1] for r in rows if k == "bartable" or not r.get("benchmark")] for j in range(len(b["columns"]))]
+    if k == "dumbbell":
+        return [[[r["from"], r["to"]] for r in rows]]
+    if k == "cost_curve":
+        return [[[i["width"] for i in b["items"]], b.get("tail")], [[i["height"] for i in b["items"]], b.get("price_line")]]
+    if k == "marimekko":
+        return [[c["width"] for c in b["columns"]]] + [c["cells"] for c in b["columns"]]
+    return [b.get("regions")] if k == "map" else []
+
+
+for s in spec["slides"]:
+    b = s.get("body") or {}
+    for scale in [g for x in [b] + [p.get("body") or {} for p in b.get("panels") or []] for g in scales(x)]:
+        units = {dps[r].get("unit", ""): r for r in collect_data_refs(scale) if r in dps}
+        if len({{"k": "K", "bn": "B", "$k": "$K", "$bn": "$B"}.get(u, u) for u in units}) > 1:
+            out("D5", "fail" if set(units) & set(_UNIT_SCALE) else "warn", "one scale shows values in different units ("
+                + ", ".join(f"{r} in {u or 'no unit'}" for u, r in units.items()) + "); store them in one unit", s["id"])
+
+
 # ---- V · source verification ------------------------------------------------------------------
 import datetime
 _this_year = datetime.date.today().year

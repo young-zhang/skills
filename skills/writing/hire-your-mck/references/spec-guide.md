@@ -148,7 +148,7 @@ Always give a placeholder a `label` that says what data is needed; it is shown t
  "source_id": "s3", "derived_from": ["m26", "m27"], "formula": "160 − 120"}
 ```
 
-- Units: `%` (store fractions: 0.047 = 4.7%), `pp`, `x`, `$M`, `$B`, `$K`, `$`, `k`, or a plain word (`accounts`, `index points`, `months`, `years`).
+- Units: `%` (store fractions: 0.047 = 4.7%), `pp`, `x`, `$M`, `$B`, `$K`, `$`, `k`, or a plain word (`accounts`, `index points`, `months`, `years`). The values on one scale have one unit: do not mix `$M` and `$B` in a chart, its benchmark, a column of bars, or a map.
 - Signs: values show their own sign ("−8 pp"); store a gap as a negative number if it is a shortfall. Panel `delta` pills add "+" to positive changes (not to multiples).
 - Ranges: `"value": 4, "value_high": 5, "unit": "years"` → "4–5 years".
 - One number, one data point: reuse it on every slide that shows it; `slide_id` is the first slide.
