@@ -273,15 +273,14 @@ def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
 
 
 def _shared_decimals(spec, points, scale=1):
-    """One number of decimals for values read side by side (5.0 beside 5.2, not 5): what most data points ask for,
-    else the most any of them needs."""
+    """One number of decimals for values read side by side (5.0 beside 5.2, not 5): the most that one of them asks for,
+    or needs when it does not ask."""
     ds = [d for d in map(spec.dpoint, points) if d and d.get("value") is not None]
     own = [d["decimals"] for d in ds if d.get("decimals") is not None]
-    if len(own) > len(ds) / 2:
-        return max(set(own), key=own.count)
     unit = lambda d: d.get("unit") or ""
-    texts = [_num_unit(d["value"], unit(d)) if unit(d).startswith("$") or unit(d) in SCALE_UNITS else _num(d["value"] * scale) for d in ds]
-    return max([len(t_.split(".")[1]) if "." in t_ else 0 for t_ in texts] or [0])
+    texts = [_num_unit(v, unit(d)) if unit(d).startswith("$") or unit(d) in SCALE_UNITS else _num(v * scale)
+             for d in ds if d.get("decimals") is None for v in (d["value"], d.get("value_high")) if v is not None]
+    return max(own + [len(t_.split(".")[1]) if "." in t_ else 0 for t_ in texts], default=0)
 
 
 def _join_range(lo, hi):
