@@ -50,13 +50,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `derived_from` and `formula` on a data point. The upstream text has them the
   other way round, and a spec that follows it does not fit the schema.
 - `references/spec-guide.md`: added a rule to copy the spec first, because
-  `scripts/verify.py --write` rewrites it in place. "Benchmarks" says which
-  charts draw a benchmark. The excerpt of a table cell has the column header.
-  The sizes of bubbles must be above zero, and a mosaic chart has no value that
-  is unknown or below zero. A scatter chart has a trend line only when every
-  position is known. An unknown value on a `ghost` slide needs only the sticker.
-  Rule CC-01 includes the `tail` of a cost curve, rule MP-04 an unknown value,
-  and rule B-13 an unknown `threshold`.
+  `scripts/verify.py --write` rewrites it in place. "Top level" says which
+  fields a spec with one slide needs, because the schema requires `section_id`
+  and `storyline` in every mode. "Benchmarks" says which charts draw a
+  benchmark. The excerpt of a table cell has the column header. The sizes of
+  bubbles must be above zero, and a mosaic chart has no value that is unknown or
+  below zero. A scatter chart has a trend line only when every position is
+  known. An unknown value on a `ghost` slide needs only the sticker. Rule CC-01
+  includes the `tail` of a cost curve, rule MP-04 an unknown value, and rule
+  B-13 an unknown `threshold`.
 - `scripts/renderer/pptx_render.py`, labels: a chart with no `value_format` has
   the decimals that its values need or its data points ask for: none for whole
   numbers, cents for $7.55, one for $2.3M. Upstream gives `$M` no decimals and
