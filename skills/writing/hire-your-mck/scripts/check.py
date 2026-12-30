@@ -760,13 +760,14 @@ for s in content:
 import ast, operator
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
 def _eval(expr):
+    """The result of the formula, and the ids of the data points that it reads."""
     e = expr.replace("−", "-").replace("×", "*").replace("÷", "/").replace("^", "**")
-    ids = sorted(dps, key=len, reverse=True)
-    env = {}
-    for k, i in enumerate(ids):
-        e2 = re.sub(rf"(?<![\w.]){re.escape(i)}(?![\w-])", f"_v{k}", e)
-        if e2 != e:
-            env[f"_v{k}"] = dps[i]["value"]; e = e2
+    ids = "|".join(re.escape(i) for i in sorted(dps, key=len, reverse=True))
+    env, read = {}, []
+    def variable(m):
+        read.append(m[0]); env[f"_v{len(env)}"] = dps[m[0]]["value"]
+        return f"_v{len(env) - 1}"
+    e = re.sub(rf"(?<![\w.])(?:{ids})(?![\w-])", variable, e)  # the ids that excel_formula in renderer/xlsx_render.py finds
     def ev(n):
         if isinstance(n, ast.Expression): return ev(n.body)
         if isinstance(n, ast.BinOp) and type(n.op) in _OPS: return _OPS[type(n.op)](ev(n.left), ev(n.right))
@@ -774,11 +775,14 @@ def _eval(expr):
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
         if isinstance(n, ast.Name) and n.id in env: return env[n.id]
         raise ValueError(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / ^ only; spaces around '-')")
-    return ev(ast.parse(e, mode="eval"))
+    return ev(ast.parse(e, mode="eval")), read
 for d in dps.values():
     if d.get("calc"):
         try:
-            got = _eval(d["calc"])
+            got, read = _eval(d["calc"])
+            unlisted = sorted(set(read) - set(d.get("derived_from", [])))
+            if unlisted:  # the workbook finds the inputs of the formula, and their grades, in derived_from
+                out("B-08", "fail", f"{d['id']}: calc reads {', '.join(unlisted)}, which derived_from does not list; add it there")
             if abs(got - d["value"]) > max(0.011, abs(d["value"]) * 0.01):
                 out("B-08", "fail", f"{d['id']}: calc '{d['calc']}' gives {got:.4g}, value is {d['value']}")
         except Exception as ex:
