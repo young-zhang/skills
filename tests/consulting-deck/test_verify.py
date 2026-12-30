@@ -69,6 +69,10 @@ class TextTests(unittest.TestCase):
             ("It has three stores with 2,000 workers", "It has three hundred stores with 2,000 workers.", False),
             ("The pilot has three runs of 2,000 cases each", "The pilot  has three runs, of 2,000 cases each.", True),
             ("It runs three plants in Ohio and two in Texas", "It runs three plants in Ohio, and two in Texas.", True),
+            ("It has twenty-five stores in 2025", "It has twenty five stores in 2025.", True),
+            ("It has twenty-five stores in 2025", "It has twenty-\nfive stores in 2025.", True),
+            ("It has twenty-five stores in 2025", "It has twenty-six stores in 2025.", False),
+            ("It has twenty-five of them in 2025", "It has twenty, five of them in 2025.", False),
         )
 
     def test_number_from_another_place(self) -> None:

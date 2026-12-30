@@ -98,7 +98,7 @@ def find_in_table(excerpt, sheets):
 
 
 _ONE = "one|two|three|four|five|six|seven|eight|nine"
-_WORD = rf"(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:\W(?:{_ONE}))?|{_ONE}|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
+_WORD = rf"(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[\s\u2010\u2011-]\s?(?:{_ONE}))?|{_ONE}|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
 # a complete figure, with the sign, the currency, the percent sign, and the scale beside it: 1,120, -12.5%, $1.2 million, three hundred
 _FIGURE = re.compile(rf"(?:(?:(?<![\w%)-])-)?(?:[$£¥\u20a0-\u20cf]\s?)?\.?\d+(?:[.,]\d+)*|\b(?:{_WORD})\b)"
                      r"(?:\s?(?:%|(?:percent|hundred|thousand|million|billion|trillion)(?![a-z])|(?:mn|mm|bn|tn|[kmbt])(?![a-z\d]|&[a-z])))?")
@@ -121,7 +121,7 @@ def _find(e, p):
     """True when the excerpt e is on the page p; norm() made both."""
     # Each figure becomes one character, so "12" is not in "12.5", "120", or "1,120", and "$1.2 million" is not almost
     # "$1.2 billion". No page has a lone surrogate, and "\0" is a figure that the excerpt does not have.
-    complete = lambda figure: figure.replace(" ", "")
+    complete = lambda figure: re.sub(r"\s|(?<=[a-z])\W+(?=[a-z])", "", figure)  # "twenty five" is "twenty-five"
     nums = sorted(dict.fromkeys(map(complete, _FIGURE.findall(e))), key=len, reverse=True)
     nums = {n: chr(0xD800 + i) for i, n in enumerate(nums)}
     e, p = (_FIGURE.sub(lambda m: nums.get(complete(m[0]), "\0"), t) for t in (e, p))
