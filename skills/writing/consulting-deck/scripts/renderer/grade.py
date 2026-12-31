@@ -4,14 +4,14 @@ A  T1/T2 source, excerpt re-found on the page, and for title or exec summary num
    independent source that agrees
 B  T1/T2 (or the user's own data) and the excerpt matches, but no re-check or no second source yet
 C  rests on a T3 source, the page could not be re-checked, or sources disagree without a reason
-E  our estimate: calc and assumptions, basis shown on the slide (B-08)
+E  our estimate: calc and assumptions, basis shown on the slide (B-08); or a value that we assume, with the reason
 """
 
 GRADES = {
     "A": "Primary or research source, re-checked on the page, key numbers confirmed by a second source",
     "B": "Excerpt matches its source; not yet re-checked or not confirmed by a second source",
     "C": "Lower confidence: secondary source, page could not be re-checked, or sources disagree",
-    "E": "Team estimate: built from sourced inputs with stated assumptions",
+    "E": "Team estimate: built from sourced inputs with stated assumptions, or a value that the team assumes",
 }
 _RANK = "ABCE"
 
@@ -40,7 +40,7 @@ def grade(spec, dp_id, key=frozenset(), _known=None):
     if d is None:
         return "C", "unknown data point"
     if d.get("estimate"):
-        return "E", "estimate"
+        return "E", "estimate" if d.get("calc") else "assumption"
     src = spec.src.get(d.get("source_id"), {})
     if src.get("kind") == "derived":
         # a calculation is as good as its weakest input

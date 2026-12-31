@@ -822,10 +822,14 @@ for s in spec["slides"]:
     if s["role"] == "backup" and s.get("backup_of") not in slides and not s.get("tree_node"):
         out("S4", "fail", f"backup_of {s.get('backup_of')} does not exist", sid)
 
+def _is_assumed(d):
+    """Whether the data point is a value that the team assumes: it has a reason, no formula, and no inputs. A web source gives no such value."""
+    calculated = d.get("calc") or d.get("formula") or d.get("derived_from")
+    return bool(d.get("estimate") and d.get("assumptions")) and not calculated and srcs.get(d["source_id"], {}).get("kind") != "web"
 for d in dps.values():
     if d["slide_id"] not in slides: out("A-07", "fail", f"data point {d['id']} on unknown slide {d['slide_id']}")
     if d["source_id"] not in srcs: out("A-07", "fail", f"{d['id']} cites unknown source {d['source_id']}", d["slide_id"])
-    if srcs.get(d["source_id"], {}).get("kind") == "derived" and not d.get("derived_from"):
+    if srcs.get(d["source_id"], {}).get("kind") == "derived" and not d.get("derived_from") and not _is_assumed(d):
         out("A-07", "fail", f"{d['id']} is derived but lists no inputs", d["slide_id"])
     for x in d.get("derived_from", []):
         if x not in dps: out("A-07", "fail", f"{d['id']} derived from unknown {x}")
@@ -1032,7 +1036,9 @@ for d in dps.values():
         except Exception as ex:
             out("B-08", "fail", f"{d['id']}: calc cannot be evaluated: {ex}")
     if d.get("estimate"):
-        if not d.get("calc"): out("B-08", "fail", f"{d['id']} is an estimate without calc (needed for the live Excel formula)")
+        if not d.get("calc") and not _is_assumed(d):
+            out("B-08", "fail", f"{d['id']} is an estimate without calc (needed for the live Excel formula); a value that you assume needs none, but "
+                "it has the reason in assumptions, no formula or derived_from, and no web source (references/spec-guide.md, 'Values the team assumes')")
         if not d.get("assumptions"): out("B-08", "fail", f"{d['id']} is an estimate without assumptions")
     elif (srcs.get(d.get("source_id"), {}).get("kind") == "derived"
           # "members who say they would buy more" is an answer in a survey
@@ -1067,11 +1073,13 @@ for s in content:
     if s.get("basis_line"):
         if re.search(r"\d", s["basis_line"]) and re.search(r"[×÷+−=*/]|% of\b|\btimes\b|\bless\b|\bplus\b", s["basis_line"]):
             covered |= est  # one line for the estimates of the slide
+        elif est and all(_is_assumed(dps[r]) for r in est):
+            covered |= est  # the reason for a value that the team assumes
         else:
             out("B-08", "fail", "basis_line shows no calculation; write the inputs and how they combine", s["id"])
     # the basis also covers sibling estimates built from the same inputs (e.g. every bar of one projection)
     blocks = covered | {i for r in covered for i in (dps.get(r) or {}).get("derived_from", [])}
-    missing = {r for r in est - covered if not (set(dps[r].get("derived_from", [])) <= blocks)}
+    missing = {r for r in est - covered if _is_assumed(dps[r]) or not (set(dps[r].get("derived_from", [])) <= blocks)}
     if missing:
         out("B-08", "fail", f"estimate(s) {', '.join(sorted(missing))} shown without their basis; add a 'basis_line' (one small line), slide.basis (number cards, when the title's number is built here), an equation body, or a row 'basis', or move the derivation to its own slide (B-03)", s["id"])
     # B-05: a plain sum, difference or remainder of body numbers is the same information again
@@ -1442,7 +1450,7 @@ no_trace = {}
 for d in dps.values():
     src = srcs.get(d.get("source_id"), {})
     kind = src.get("kind")
-    if kind == "derived" or d.get("estimate"):
+    if kind == "derived" or d.get("estimate") and not _is_assumed(d):  # the user's material must state the value that it assumes
         continue
     vals = [d["value"]] + ([d["value_high"]] if "value_high" in d else [])
     text = d.get("excerpt")

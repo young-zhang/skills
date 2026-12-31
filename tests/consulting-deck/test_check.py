@@ -1463,6 +1463,51 @@ class CalculationTests(CheckTest):
                 body = {"kind": "model", "drivers": drivers, "result": {"point": ref("years"), "label": "Time"}}
                 self.assert_reports(deck(body, points), *texts, rule="is not an input")
 
+    def test_assumed_value(self) -> None:
+        """A value that the team assumes has a reason and no formula, and the user or the team is its source."""
+        calc = "guess is an estimate without calc"
+        cases: list[tuple[dict[str, Any], list[str]]] = [
+            ({}, []),
+            ({"source_id": "s1"}, []),
+            ({"source_id": "s1", "excerpt": "We assume sales of $3M"}, []),
+            ({"source_id": "s1", "excerpt": "We assume sales of $2M"}, ["guess = 3 $M is not in its excerpt"]),
+            ({"source_id": "s1", "locator": ""}, ["have neither excerpt nor locator (guess)"]),
+            ({"assumptions": []}, ["guess is derived but lists no inputs", calc, "guess is an estimate without assum"]),
+            ({"estimate": False}, ["guess is derived but lists no inputs", "guess is derived but has no calc"]),
+            ({"derived_from": ["p00"]}, [calc]),
+            ({"formula": "Area 1 + 1"}, ["guess is derived but lists no inputs", calc]),
+            ({"source_id": "web"}, [calc]),
+        ]
+        for fields, texts in cases:
+            with self.subTest(fields):
+                spec = chart_deck("column", [[5, 6]])
+                page = {"id": "web", "kind": "web", "name": "Report", "url": "https://example.com", "tier": "T1"}
+                spec["sources"].append({**page, "accessed": "2026-01-05", "published": "2026"})
+                guess = {"source_id": "s2", "estimate": True, "assumptions": ["As much as Area 1 in its first year"]}
+                spec["data_points"].append(point("guess", 3, **{**guess, **fields}))
+                self.assert_reports(spec, *texts)
+
+    def test_reason_for_an_assumed_value(self) -> None:
+        """The slide that shows an assumed value says why. A calculated estimate still needs its calculation there."""
+        assumed = {"estimate": True, "assumptions": ["As much as the best new area"], "source_id": "s2"}
+        missing, formula = "shown without their basis", "basis_line shows no calculation"
+        for line, sum_too, texts in (
+            ("We assume that Area 2 sells as much as the best new area", False, []),
+            ("We assume $6M for Area 2, as much as the best new area", False, []),
+            (None, False, [missing]),
+            ("We assume $6M for Area 2, as much as the best new area", True, [formula, missing]),
+            ("$5M + $6M that we assume for Area 2 = $11M", True, []),
+        ):
+            with self.subTest(line, sum_too=sum_too):
+                spec = chart_deck("column", [[5, 6, 11] if sum_too else [5, 6]])
+                points = spec["data_points"]
+                points[1].update(assumed)
+                if sum_too:
+                    points[2] = derived("p02", 11, "$M", "p00 + p01", estimate=True, assumptions=["Area 1 stays flat"])
+                if line:
+                    spec["slides"][0]["basis_line"] = line
+                self.assert_reports(spec, *texts)
+
     def test_label_that_reads_like_an_estimate(self) -> None:
         """What people say that they would do is an answer in a survey, not an estimate of the team."""
         warning = "reads like an estimate; set estimate: true"

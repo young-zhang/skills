@@ -2172,7 +2172,7 @@
         },
         "estimate": {
           "type": "boolean",
-          "description": "true for projections, sizings and uplifts: our own estimate, not a fact. Needs calc, assumptions and a visible basis on the slide (B-08)."
+          "description": "true for projections, sizings and uplifts: our own estimate, not a fact. Needs calc, assumptions and a visible basis on the slide (B-08). Also true for a value that the team assumes: it has the reason in assumptions, and no calc, formula, or derived_from."
         },
         "assumptions": {
           "type": "array",

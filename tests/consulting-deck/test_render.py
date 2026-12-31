@@ -835,6 +835,17 @@ class GradeTests(unittest.TestCase):
         self.assertEqual((letter, reason[-9:]), ("C", "T3 source"))
         self.assertLess(len(reads), 60)
 
+    def test_estimate_and_assumption(self) -> None:
+        reason: dict[str, Any] = {"estimate": True, "assumptions": ["As much as Area 1"]}
+        points = [
+            point("guess", 1, source_id="s2", **reason),
+            derived("plan", 2, "$M", "guess * 2", **reason),
+            derived("total", 3, "$M", "guess + plan"),
+        ]
+        spec = pptx_render.Spec(deck({"kind": "kpi", "items": []}, points))
+        grades = [("E", "assumption"), ("E", "estimate"), ("E", "built on an estimate")]
+        self.assertEqual([grade(spec, name) for name in ("guess", "plan", "total")], grades)
+
     def test_calculations_from_each_other(self) -> None:
         """check.py refuses them, but the renderer can run without this check."""
         points = [
@@ -901,6 +912,28 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual(
             [book["p1 (slide 1)"][cell].value for cell in ("A1", "A7", "J7")], ["=Sales rise", "=11 total", "=A1"]
         )
+
+    def test_assumed_value(self) -> None:
+        """The reader can change an assumed value, and sees why the team chose it, also when no formula reads it."""
+        spec = chart_deck("column", [[5, 6]])
+        why = ["As much as Area 1", "No growth"]
+        reason: dict[str, Any] = {"source_id": "s2", "estimate": True, "assumptions": why}
+        spec["data_points"] += [point("days", 30, "days", **reason), point("guess", 3, **reason)]
+        spec["data_points"].append(derived("total", 8, "$M", "p00 + guess"))
+        book = render(spec).book
+        rows = [[cell.value for cell in row] for row in book["Calculations"]["A5:H8"]]
+        listed = "\u2022 As much as Area 1\n\u2022 No growth"
+        self.assertEqual(
+            [[row[0], row[2], row[5], row[7]] for row in rows],
+            [["days", 30, "assumption", listed], ["guess", 3, "assumption", listed], ["p00", 5, "input", None]]
+            + [["total", "=C7+C6", "calculated", None]],
+        )
+        blue = [book["Calculations"][f"C{i}"].font.color.rgb == "001F4FD1" for i in range(5, 8)]
+        self.assertEqual(blue, [True] * 3)
+        built = [" ".join(book["p1 (slide 1)"][f"N{i}"].value.split()) for i in (5, 7, 8, 9)]
+        assumed, place = "Assumed: As much as Area 1; No growth ", "\u2192 Calculations!C"
+        total = "p00 + guess (from guess, p00) \u2192 live formula: Calculations!C8"
+        self.assertEqual(built, [place + "7", assumed + place + "5", assumed + place + "6", total])
 
     def test_names_in_the_data_of_a_chart(self) -> None:
         """A name that starts with "=" is a text there too. As a formula, it changes when someone edits the data."""
