@@ -592,8 +592,9 @@ _CALENDAR = re.compile("|".join(
     [rf"\s?{_BY}\s?{n}\b(?!{_EACH}[a-z])|(?<![\w.,])(?:{_BY}\s?)?{n}(?:{_EACH}{period}\b|\s?{_BY}\s?)" for n, period in _FIXED.items()]
     + [rf"\s?{_BY}\s?36[56](?=\s*(?:x\s|-\s|[^\w\s%.,-]|$)|[.,](?:\s|$))", r"(?<![\w./])24/7(?:/365)?(?![\w/])"]), re.I)
 def _undated(text):
-    """The text in one line, without the dates and the calendar numbers, which need no data point."""
-    return _CALENDAR.sub("", _DATE.sub("", " ".join(text.split())))
+    """The text in one line, without the dates and the calendar numbers, which need no data point, also when the mark of a footnote follows ("March 31¹")."""
+    text = re.sub(r"(?:(?<=\d)|(?<=[A-Za-z]{3}))[¹²³⁴-⁹]+", "", " ".join(text.split()))  # but "12 m²" has a unit
+    return _CALENDAR.sub("", _DATE.sub("", text))
 
 
 def _said(number):

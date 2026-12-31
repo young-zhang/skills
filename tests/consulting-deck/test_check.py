@@ -660,7 +660,15 @@ class TitleTests(CheckTest):
     def test_date_in_a_title(self) -> None:
         """The day of a date is not a number that the slide must prove."""
         dates = ["March 31", "Mar. 31, 2027", "May 10-15", "June 10 to 15", "the 31st of March", "10\u201315 Sept 2027"]
-        dates += ["1/20/2027", "20.01.2027", "2027-01-20", "2027/01/20"]
+        dates += [
+            "1/20/2027",
+            "20.01.2027",
+            "2027-01-20",
+            "2027/01/20",
+            "March 31\u00b9",
+            "31 May\u00b2",
+            "1/20/2027\u00b9",
+        ]
         for date in dates:
             with self.subTest(date):
                 self.assertEqual(self.undeclared(f"Open the first store by {date}"), [])
@@ -684,6 +692,7 @@ class TitleTests(CheckTest):
     def test_calendar_number_in_a_title(self) -> None:
         """The number of days in a year is not a number that the slide must prove."""
         self.assertEqual(self.undeclared("Offer 24/7 support, 365 days a year"), [])
+        self.assertEqual(self.undeclared("Offer 24/7\u00b9 support, 365 days\u00b2 a year\u00b3"), [])
         self.assertEqual(self.undeclared("Pay back in 24 months, not in 365 days"), ["24 ", "365 "])
 
     def undeclared(self, title: str) -> list[str]:
