@@ -3,7 +3,7 @@
 Usage: python check.py <spec.json> [--schema docs/spec/storyline.schema.json]
 Exit code 1 if any rule fails. Warnings do not fail.
 """
-import argparse, json, math, re, sys, pathlib
+import argparse, functools, json, math, re, sys, pathlib
 
 ap = argparse.ArgumentParser()
 ap.add_argument("spec")
@@ -800,21 +800,26 @@ for s in content:
         if co["target"] not in labels:
             out("A-12", "fail", f"callout target '{co['target']}' matches no element on the slide", s["id"])
 # D5: numbers written into text (bullets, captions, so_what, unit lines...) need a data point too
-def _shown_values():
+@functools.lru_cache(maxsize=None)
+def _shown_values(by, sign):
+    """The numbers of the data points that a text can write with this scale and sign: "$96B" is not 96 $K, "$96" is not 96 $M,
+    and "8%" is not 8 pp. A word can hold the unit, as in "sales of 96"."""
     vals = set()
     for d in dps.values():
+        unit = d.get("unit")
+        if unit in _UNIT_SCALE and (not unit.startswith(sign) or (sign or by != 1) and _UNIT_SCALE[unit] != by):
+            continue
         for v in (d.get("value"), d.get("value_high")):
             if isinstance(v, (int, float)):
-                for x in (v, v * 100 if d.get("unit") == "%" else v, abs(v), abs(v) * 100 if d.get("unit") == "%" else abs(v)):
+                share = v * 100 if unit == "%" else v
+                for x in (share, abs(share), *(() if sign else (v, abs(v)))):  # "a share of 0.42", but not "0.42%", for 42%
                     vals.add(round(x, 1)); vals.add(round(x)); vals.add(round(x, 2))
                     for n_ in (0, 1, 2):  # and half up, as the slide shows it: 2.5 reads 3
                         vals.add(math.floor(float(f"{x * 10 ** n_:.12g}") + 0.5) / 10 ** n_)
     return vals
-_vals = _shown_values()
-def _in_other_scale(m):
+def _in_other_scale(m, by):
     """A data point has this number of a text in another scale: 96 $K for $96,000 and $0.1M, and 96,000 $ for $96K."""
-    raw, by = excerpt_numbers(m.string[m.start(1):])[0]
-    dollars = m.string[:m.start(1)].rstrip().endswith("$")
+    raw, dollars = float(m[1].replace(",", "")), _sign_of(m) == "$"
     clean = lambda x: float(f"{x:.12g}")  # 23, not 22.999999999999996
     for d in dps.values():
         scale = max(1, _UNIT_SCALE.get(d.get("unit"), 1))
@@ -873,7 +878,8 @@ for place, texts in _written():
                 v = float(raw)
             except ValueError:
                 continue
-            if round(v, 1) not in _vals and round(v) not in _vals and raw not in seen and not _in_other_scale(m):
+            shown = any({round(v, 1), round(v)} & _shown_values(by, _sign_of(m)) or _in_other_scale(m, by) for by in _scales_of(m))
+            if not shown and raw not in seen:
                 seen.add(raw)
                 out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
 def _tol(x):
