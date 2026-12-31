@@ -1279,16 +1279,17 @@ _ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:les
                     r"(?P<less>\b(?:under|below|less than|fewer than|at most|up to|nearly|almost|not? more than)\s|[<≤])|"
                     r"\b(?:about|around|roughly|approximately|close to|some)\s|[~≈])\s*\S{0,3}$", re.I)
 _SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
+_first_digit = lambda m: m.start() + len(re.match(r"\D*", m[0])[0])
 for s in spec["slides"]:
     lm = s.get("lead_message") or {}
-    title, after = " ".join((lm.get("text") or "").split()), {}
+    title, used = " ".join((lm.get("text") or "").split()), set()
     for n in lm.get("numbers") or []:
-        key = " ".join(n["text"].lower().split())  # "$12m" is "$12M", as in _said()
-        at = _said(n).search(title, after.get(key, 0)) or _said(n).search(title)  # "+12% in Asia, -12% in Europe"
+        places = list(_said(n).finditer(title))  # "12%" is two times in "+12% in Asia, -12% in Europe"
+        at = next((m for m in places if _first_digit(m) not in used), places[0] if places else None)
         if not at:
             out("A-01", "fail", f"title number '{n['text']}' is not in the title as a complete number; declare it as the title writes it", s["id"])
             continue
-        after[key] = at.end()
+        used.add(_first_digit(at))
         d, figures = dps.get(n.get("data_ref")), [m for m in _NUM.finditer(title) if at.start() <= m.start() < at.end()]
         if n.get("data_ref") and not d:
             out("A-07", "fail", f"data_ref {n['data_ref']} not in data_points", s["id"])

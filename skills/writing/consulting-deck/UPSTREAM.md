@@ -227,19 +227,19 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   title. A number directly after `$` is the complete amount, so "$42" fails for
   $42M, but it passes in "from $42 to $50 million" and "$42-50 million", where
   the scale stands after the second number. The unit must fit, so "8%" fails for
-  8 `pp`, "$3" fails for 3 `x`, and "3 times" fails for 3 `$M`. When two
-  declarations have the same text, each one is compared with its own place in
-  the title. A plus or minus sign directly before a number must be the sign of
-  the value. After a word such as "about" or "more than", a difference of more
-  than 5% and a value on the wrong side ("more than 40%" for 39.6%) are reported
-  as warnings. Number words, ratios such as "1 in 5", and ranges such as "4-5
-  years" are not compared. A scale word can start with a capital letter
-  ("Million"). A title number that no value on the slide has can stand in a
-  bullet of the sidebar, as `SKILL.md` says. Upstream accepts it only in
-  `basis_line`. In both places, the number can have another scale: "$96,000"
-  shows the "$96K" of a title. Upstream knows only the letters K, M, and B
-  there, so it accepts "$1.7bn" for "$1.2bn". A whole number below 10 with no
-  unit is a count, so "3 strong brands" and "3 billion-dollar brands" need no
+  8 `pp`, "$3" fails for 3 `x`, and "3 times" fails for 3 `$M`. When the title
+  has the text of a declaration two times, the declaration is compared with the
+  first place that no earlier declaration has. A plus or minus sign directly
+  before a number must be the sign of the value. After a word such as "about" or
+  "more than", a difference of more than 5% and a value on the wrong side ("more
+  than 40%" for 39.6%) are reported as warnings. Number words, ratios such as "1
+  in 5", and ranges such as "4-5 years" are not compared. A scale word can start
+  with a capital letter ("Million"). A title number that no value on the slide
+  has can stand in a bullet of the sidebar, as `SKILL.md` says. Upstream accepts
+  it only in `basis_line`. In both places, the number can have another scale:
+  "$96,000" shows the "$96K" of a title. Upstream knows only the letters K, M,
+  and B there, so it accepts "$1.7bn" for "$1.2bn". A whole number below 10 with
+  no unit is a count, so "3 strong brands" and "3 billion-dollar brands" need no
   declaration. Upstream gives a warning for each of them. A `data_ref` that does
   not exist fails (rule A-07), also when the number is in the sidebar or in
   `basis_line`. Upstream accepts the second case. A share ("1 in 5") and a ratio

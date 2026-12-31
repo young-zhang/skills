@@ -543,18 +543,17 @@ class TitleTests(CheckTest):
     def test_number_two_times_in_a_title(self) -> None:
         """Each declaration takes the next place that has its text, so each one has its own sign."""
         spec = chart_deck("column", [[12, -12]])
-        for title, second, texts in (
-            ("Sales change by +$12M in Area 1 and -$12M in Area 2", "$12M", []),
-            ("Sales change by +$12M in Area 1 and -$12M in Area 2", "$12m", []),
-            (
-                "Sales change by +$12M in Area 1 and +$12M in Area 2",
-                "$12M",
-                ["the title says '+$12M', but p01 is -12 $M"],
-            ),
-            ("Sales change by $12M in both areas", "$12M", []),
+        change = "Sales change by +$12M in Area 1 and -$12M in Area 2"
+        wrong = change.replace("-", "+")
+        for title, first, second, texts in (
+            (change, "$12M", "$12M", []),
+            (change, "$12M", "$12m", []),
+            (change, "+$12M", "$12M", []),
+            (wrong, "$12M", "$12M", ["the title says '+$12M', but p01 is -12 $M"]),
+            ("Sales change by $12M in both areas", "$12M", "$12M", []),
         ):
-            with self.subTest(title, second=second):
-                numbers = [{"text": "$12M", "data_ref": "p00"}, {"text": second, "data_ref": "p01"}]
+            with self.subTest(title, first=first, second=second):
+                numbers = [{"text": first, "data_ref": "p00"}, {"text": second, "data_ref": "p01"}]
                 spec["slides"][0]["lead_message"].update(text=title, numbers=numbers)
                 self.assert_reports(spec, *texts)
 
