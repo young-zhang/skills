@@ -19,6 +19,7 @@ import runpy
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -265,6 +266,14 @@ class PageTests(unittest.TestCase):
                 body = f"{name},2025\nNorth,1350\n".encode()
                 sheets = page_text(body, "application/vnd.ms-excel", "https://example.org/sales.csv?id=3")
                 self.assertEqual(sheets, [[[name, "2025"], ["North", "1350"]]])
+
+    def test_excel_file_with_the_content_type_of_a_table(self) -> None:
+        """The first bytes of the file say that it is not a text. These tests run without the package that reads it."""
+        sheet = mock.Mock(**{"iter_rows.return_value": [("North", 1350, None)]})
+        package = mock.Mock(**{"load_workbook.return_value.worksheets": [sheet]})
+        with mock.patch.dict("sys.modules", openpyxl=package):
+            sheets = page_text(b"PK\x03\x04", "text/csv", "https://example.org/sales.csv")
+        self.assertEqual(sheets, [[["North", "1350", ""]]])
 
 
 if __name__ == "__main__":

@@ -245,10 +245,10 @@ class LabelTests(unittest.TestCase):
     def test_order_of_a_dumbbell_chart(self) -> None:
         """The widest gap comes first. The rows with a gap that is not known come last, in the order of the spec."""
         points = [point("a", 0.9, "%"), point("b", 0.4, "%"), point("c", 0.6, "%"), point("d", 0.5, "%")]
-        pairs = {"North": ("d", None), "East": ("a", None), "South": ("d", "c"), "West": ("b", "c")}
+        pairs = {"North": ("d", None), "East": (None, "a"), "Bay": ("c", "c"), "South": ("d", "c"), "West": ("b", "c")}
         rows = [{"label": name, "from": ref(first), "to": ref(last)} for name, (first, last) in pairs.items()]
         texts = render(deck({"kind": "dumbbell", "names": ["2025", "2026"], "rows": rows}, points)).texts()
-        self.assertEqual([t for t in texts if t in pairs], ["West", "South", "North", "East"])
+        self.assertEqual([t for t in texts if t in pairs], ["West", "South", "Bay", "North", "East"])
 
     def test_shared_decimals(self) -> None:
         """The values of one column have the same decimals: as many as one of them asks for, or needs."""
