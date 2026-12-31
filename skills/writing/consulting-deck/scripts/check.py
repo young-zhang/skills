@@ -597,9 +597,9 @@ def _undated(text):
 
 
 def _said(number):
-    """Finds a declared title number as a complete number or word: "24%" is not in "124%"."""
+    """Finds a declared title number as a complete number or word: "24%" is not in "124%". The mark of a footnote can follow it ("24%¹")."""
     text = re.escape(" ".join(number["text"].split()))
-    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?!\w|[.,]\d)", re.I)
+    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?![^\W¹²³⁴-⁹]|[.,]\d)", re.I)
 
 
 def _labels(o):

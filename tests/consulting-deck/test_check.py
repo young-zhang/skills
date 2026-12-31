@@ -688,6 +688,19 @@ class TitleTests(CheckTest):
         spec["slides"][0]["lead_message"]["text"] = title
         return re.findall(r"'([^']*)'", " ".join(re.findall(r"title numbers \[(.*?)\] not", "\n".join(check(spec)))))
 
+    def test_mark_of_a_footnote(self) -> None:
+        """The mark after a number points to a footnote. It is not a part of the number."""
+        for title, texts in (
+            ("Sales rise to $6M\u00b9 in Area 2", []),
+            ("Sales rise to $6M\u00b2", []),
+            ("Sales rise to $6M\u2074, a record", []),
+            ("Sales rise to $6M\u207f in Area 2", ["is not in the title as a complete number"]),
+        ):
+            with self.subTest(title):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"][0]["lead_message"].update(text=title, numbers=[{"text": "$6M", "data_ref": "p01"}])
+                self.assert_reports(spec, *texts)
+
     def test_limit_in_a_title(self) -> None:
         """In "only above 271 kWh", the number is the limit itself, so it can be rounded up or down."""
         side, far = "change the word or the number", "more than 5% apart"

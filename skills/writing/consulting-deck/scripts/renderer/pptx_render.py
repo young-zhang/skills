@@ -5,6 +5,7 @@ is a placeholder drawn as a dashed "?" (D5). Charts are native PowerPoint charts
 so the data stays editable (D3).
 """
 import copy
+import json
 import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
@@ -485,7 +486,14 @@ def _title_w(title):
     return G["title_w"]
 
 
-def chrome(c, spec, slide, page_no, footnotes=None):
+def _footnotes(slide):
+    """The footnotes as the slide shows them. They have numbers only when a text of the slide has the mark of the first one (¹)."""
+    shown = {k: v for k, v in slide.items() if k not in ("footnotes", "speaker_notes", "rationale")}
+    marked = "¹" in json.dumps(shown, ensure_ascii=False)
+    return [f"{i}  {note}" if marked else f"Note: {note}" for i, note in enumerate(slide.get("footnotes") or [], 1)]
+
+
+def chrome(c, spec, slide, page_no):
     t = c.t
     m = G["margin"]
     # tracker (S3): every section label, current one emphasised
@@ -516,13 +524,12 @@ def chrome(c, spec, slide, page_no, footnotes=None):
                      line=t["caution"], radius=0.05)
         c.label_in(shp, slide.get("sticker") or STICKER, size=9, color=t["caution_ink"], bold=True)
     y = G["source_top"] - _source_rise(spec, slide)
-    notes = list(footnotes or []) + list(slide.get("footnotes", []))
+    lines = _footnotes(slide)
     low = spec.low_confidence(slide) if slide.get("role") in ("content", "backup") else []
     if low:
         txt = "; ".join(low)
-        notes.append("Lower confidence (secondary source, not re-checked, or sources differ): " + (txt if len(txt) < 110 else txt[:107] + "…"))
-    if notes:
-        lines = [f"{i + 1}  {n}" for i, n in enumerate(notes)]
+        lines.append("Lower confidence (secondary source, not re-checked, or sources differ): " + (txt if len(txt) < 110 else txt[:107] + "…"))
+    if lines:
         n_lines = sum(max(1, _lines(ln, G["title_w"], S["source"])) for ln in lines)
         if n_lines > len(lines) + 1:
             SIDEBAR_WARN.append(f"slide {slide.get('id')}: footnotes run to {n_lines} lines; keep each to one line "
@@ -589,8 +596,7 @@ def _source_rise(spec, slide):
 
 def _foot_lines_h(spec, slide):
     """Height of the footnotes as they wrap, and of the part of a long source line that has no room of its own."""
-    return _source_rise(spec, slide) + G["line_h"] * sum(
-        max(1, _lines(f"{i + 1}  {n}", G["title_w"], S["source"])) for i, n in enumerate(slide.get("footnotes") or []))
+    return _source_rise(spec, slide) + G["line_h"] * sum(max(1, _lines(note, G["title_w"], S["source"])) for note in _footnotes(slide))
 
 
 def _sowhat_h(slide):

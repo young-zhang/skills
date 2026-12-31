@@ -148,6 +148,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   a bullet has no note. A sidebar ends above the notes. Upstream lets them
   overlap the lower edge of the sidebar by 6 pixels on a slide with this note, a
   footnote, and no `so_what`.
+- `scripts/renderer/pptx_render.py`, footnotes: they have the numbers 1, 2, 3
+  only when a text of the slide has the mark of the first one (¹). Without a
+  mark, each one starts with "Note:". Upstream gives each note a number, and
+  most slides have no text that the number belongs to. The note on low
+  confidence has no number. Rule A-01 in `scripts/check.py` accepts a title
+  number with a mark after it ("$6M¹"). `references/spec-guide.md` and
+  `scripts/storyline.schema.json` explain the marks.
 - `scripts/renderer/pptx_render.py`, milestones of a timeline: the line of the
   milestones leaves out the labels that stand in its row. A label that would
   cover the mark of another milestone goes to a lower row. The width of a label

@@ -431,6 +431,7 @@
         },
         "footnotes": {
           "type": "array",
+          "description": "Notes at the foot of the slide, each shown as 'Note: ...'. When a text of the slide has the mark ¹, the notes have the numbers 1, 2, 3 in their order.",
           "items": {
             "type": "string"
           }

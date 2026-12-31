@@ -812,6 +812,44 @@ class CalculationLabelTests(unittest.TestCase):
                     self.assertIn(text, render(spec).texts())
 
 
+class FootnoteTests(unittest.TestCase):
+    """The footnotes have numbers only when a text of the slide has the mark of the first one."""
+
+    def test_number_of_a_footnote(self) -> None:
+        notes = ["Without one-time sales", "2026 is a forecast"]
+        cases: list[tuple[dict[str, Any], list[str]]] = [
+            ({}, ["Note: Without one-time sales", "Note: 2026 is a forecast"]),
+            ({"so_what": "Area 2 has the most sales\u00b9"}, ["1  Without one-time sales", "2  2026 is a forecast"]),
+            ({"speaker_notes": "See the plan\u00b9"}, ["Note: Without one-time sales", "Note: 2026 is a forecast"]),
+            (
+                {"unit_line": "**Sales**, $M per km\u00b2 of the area"},
+                ["Note: Without one-time sales", "Note: 2026 is a forecast"],
+            ),
+        ]
+        for texts, lines in cases:
+            with self.subTest(texts):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"][0].update(footnotes=notes, **texts)
+                self.assertEqual(self.notes(spec), lines)
+
+    def test_note_on_low_confidence(self) -> None:
+        """No text has a mark for this note, so it has no number. The script adds it after the footnotes."""
+        spec = chart_deck("column", [[5, 6]])
+        spec["sources"].append({"id": "news", "kind": "web", "tier": "T3", "name": "News"})
+        spec["data_points"][0]["source_id"] = "news"
+        spec["slides"][0].update(footnotes=["Without one-time sales"], so_what="Area 2 has the most sales\u00b9")
+        low = "Lower confidence (secondary source, not re-checked, or sources differ): Sales p00"
+        self.assertEqual(self.notes(spec), ["1  Without one-time sales", low])
+
+    def notes(self, spec: dict[str, Any]) -> list[str]:
+        """The paragraphs of the text box above the source line."""
+        for shape in render(spec).slide.iter(SLIDE + "sp"):
+            lines = ["".join(part.itertext()) for part in shape.iter(DRAWING + "p")]
+            if lines[0].endswith("Without one-time sales"):
+                return lines
+        return []
+
+
 class ConfidenceNoteTests(unittest.TestCase):
     """A note at the foot of a slide has each number of low confidence that the slide shows."""
 
