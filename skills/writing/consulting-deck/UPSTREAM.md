@@ -78,8 +78,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   always `$?M`, and `?` when the unit is not in dollars. `value_format` sets
   only the digits of a chart: the percent sign, the `$`, and the scale letter
   come from the unit of the data, so the format `0.0` shows 42% as 42.0% and not
-  as 0.4. The axes of a cost curve show 20%, not 0.2, and 1,000,000, not 1e+06.
-  The legend of a map keeps its unit when the first region has no value.
+  as 0.4. It also sets the digits of a multiple, so 3.0x stands beside 1.9x.
+  Upstream shows 3x there. In a chart with no format, the multiples have as many
+  decimals as they need: at most two (1.04x), or three when all of them are
+  below 1. With the format `0.0`, a multiple below 1 keeps its digits (0.864x),
+  as upstream shows it. A small multiple is not shown as zero (0.004x). When the
+  decimals of the format are optional (`0.##`), all labels have as many of them
+  as the values need, so $0.42M is not shown as $0M. The axes of a cost curve
+  show 20%, not 0.2, and 1,000,000, not 1e+06. The legend of a map keeps its
+  unit when the first region has no value.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,
