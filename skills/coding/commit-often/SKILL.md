@@ -1,8 +1,7 @@
 ---
 name: commit-often
-description: Do a task in small commits. Ask a secondary agent to review each staged change with duel-consult. Run pony-review on all commits and fix confirmed findings. Runs only when you invoke it.
+description: Do a task in small commits. Ask a secondary agent to review each staged change with duel-consult. Run pony-review on all commits and fix confirmed findings. Use when the user, an instruction file such as CLAUDE.md, or another skill asks for commit-often, in a request or in an answer, or when the user asks for small commits with a second opinion on each one. Do not use it for a plain request to commit, because it runs many reviews.
 argument-hint: "[--secondary <harness>] <task>"
-disable-model-invocation: true
 compatibility: Claude Code only. Uses the Skill and AskUserQuestion tools. Needs Git. The secondary reviews need Python 3.9 or later and the selected CLI, installed and authenticated.
 ---
 

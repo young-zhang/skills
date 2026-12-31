@@ -318,7 +318,7 @@ through to each review. For example, in OpenCode, use
   *Lauren Tan, [cursor/plugins]*
 - **[`commit-often`]**: Claude Code does a task in small commits. The selected
   secondary checks each commit and the final result, unless you choose to
-  continue without it. Runs only when you invoke it.\
+  continue without it.\
   *Young Zhang, [young-zhang/skills]*
 - **[`correct`]**: Finds the mistakes that agents repeat in a repository, and
   changes the code to prevent them. Runs only when you invoke it.\
