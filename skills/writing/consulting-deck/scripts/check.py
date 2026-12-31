@@ -540,7 +540,9 @@ def _sign_of(m):
 def _scales_of(m):
     """The scales that this number can have. "From $96 to $120 million" and "$96-120M" have the scale of the 96 only after the 120."""
     by, after = excerpt_numbers(m.string[m.start(1):])[0][1], m.string[m.end():]
-    end = re.match(r"\s?(?:to|and|or|[-\u2013])\s?[-\u2212]?\$?\s?(?=\d)", after, re.I)
+    end = re.match(r"\s?(?:to|(and|or)|[-\u2013])\s?[-\u2212]?(\$)?\s?(?=\d)", after, re.I)
+    if end and end[1] and not end[2] and not re.search(r"\bbetween\W*$", m.string[:m.start(1)], re.I):
+        end = None  # "$40 and 6 million users"
     return {by, excerpt_numbers(after[end.end():])[0][1]} if by == 1 and end and _sign_of(m) == "$" else {by}
 
 
