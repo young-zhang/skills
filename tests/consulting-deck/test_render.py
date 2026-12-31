@@ -566,6 +566,12 @@ def frame(shape: ET.Element) -> tuple[float, float, float, float]:
     return x, y, x + w, y + h
 
 
+def overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    """Whether two frames have a part in common. Frames that only touch have none."""
+    least = 0.001
+    return a[0] + least < b[2] and b[0] + least < a[2] and a[1] + least < b[3] and b[1] + least < a[3]
+
+
 def column(sheet: Any, letter: str, first: int) -> list[Any]:
     """The values of a column of a sheet, from the row ``first`` to the first empty cell."""
     values = [cell.value for cell in sheet[letter]][first - 1 :]
@@ -636,6 +642,54 @@ class SourceLineTests(unittest.TestCase):
                 self.assertEqual([text[:9] for text in below], ["Sources: "])
         self.assertEqual(tops[0], tops[1])  # two lines have their own room
         self.assertEqual(sorted(set(tops[1:]), reverse=True), tops[1:])
+
+
+class TimelineTests(unittest.TestCase):
+    """The label of a milestone stays free of the line, of the other marks, and of the other labels."""
+
+    def test_label_of_a_milestone(self) -> None:
+        cases = {
+            "far apart": [(1, "Board decides"), (7, "First site opens")],
+            "in a row": [(1, "Board decides on the budget"), (2, "Offer signed by both sides"), (3, "Permits")],
+            "at the right end": [
+                (9, "Permits"),
+                (10, "Permits are ready"),
+                (12, "All ten sites are open for customers"),
+            ],
+            "the same month": [(3, "Board decides on the budget"), (4, "Offer ends"), (4, "Permits are ready")],
+            "the same last month": [(12, "Permits are ready"), (12, "Offer ends")],
+            "wide letters": [(1, "WWWWWWWWWWWWWWWWWWWWWWWW"), (5, "MMMMMMMM")],
+            "labels that face each other": [(10, "Permits are ready"), (11, "Board decides now")],
+            "every month": [(i, f"Site {i} is open now") for i in range(1, 13)],
+            "over two marks": [(8, "All ten sites are open for customers"), (10, "Go"), (11, "Permits are ready")],
+        }
+        for name, marks in cases.items():
+            with self.subTest(name):
+                months = [f"M{i}" for i in range(1, 13)]
+                bar = {"start": "M1", "end": "M12", "label": "Work"}
+                points = [{"at": f"M{i}", "label": label} for i, label in marks]
+                names = [label for _, label in marks]
+                body = {"kind": "timeline", "periods": months, "rows": [{"label": "Sites", "bars": [bar]}] * 2}
+                page = render(deck({**body, "milestones": points}, [point("a", 5)])).slide
+                shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                labels = [place for place, text in shapes if text in names]
+                self.assertEqual(len(labels), len(marks))
+                for place, text in shapes:
+                    if text in names:
+                        self.assertGreaterEqual(place[2] - place[0], self.width(text))
+                signs = [frame(s) for s in page.iter(SLIDE + "sp") if 'prst="diamond"' in ET.tostring(s, "unicode")]
+                self.assertEqual(len(signs), len(marks))
+                lines = [frame(line) for line in page.iter(SLIDE + "cxnSp")]
+                for i, label in enumerate(labels):
+                    found = [other for other in signs + lines + labels[:i] if overlap(label, other)]
+                    self.assertEqual(found, [], f"label {i} at {label}")
+                height = (signs[0][1] + signs[0][3]) / 2
+                pieces = [line for line in lines if abs(line[1] - height) < 0.01 and line[1] == line[3]]
+                self.assertGreater(sum(line[2] - line[0] for line in pieces), 3)  # the line is still there
+
+    def width(self, label: str) -> float:
+        """The width of the label of a milestone in inches."""
+        return float(pptx_render.measure.width_pt(label, pptx_render.FONTS["body"], tokens.SIZES["small"], True) / 72)
 
 
 class CalculationLabelTests(unittest.TestCase):

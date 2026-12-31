@@ -4663,38 +4663,45 @@ def timeline(c, spec, slide, body, box):
     pw = gw / len(periods)
     idx = {p: i for i, p in enumerate(periods)}
     head_h = 0.4
-    ms = body.get("milestones", [])
-    # milestone labels: estimate each label's span; a label that would collide moves to a second line
-    placed, lanes = [], []
-    for m_ in ms:
-        if m_["at"] not in idx:
-            continue
+    # milestones: the label starts right of its mark. It ends left of it where the slide ends, and where it would face such a label,
+    # because each of the two would then cover the mark of the other
+    def covers(a, b, at):
+        return a - 0.15 < at < b + 0.15
+    ms = []  # (place of the mark, left end, right end, and text of the label)
+    for m_ in sorted((k for k in body.get("milestones", []) if k["at"] in idx), key=lambda k: -idx[k["at"]]):  # from the last mark back
         mx = gx + (idx[m_["at"]] + 0.5) * pw
-        lab_w = min(pw * 1.6, len(m_["label"]) * S["small"] * 0.5 / 72 + 0.1)
-        right = mx + 0.14 + lab_w > x + w
-        span = (mx - 0.14 - lab_w, mx + 0.14) if right else (mx - 0.14, mx + 0.14 + lab_w)
+        lab_w = measure.width_pt(m_["label"], FONTS["body"], S["small"], True) / 72 + 0.05
+        right, left = mx + 0.14, mx - 0.14 - lab_w
+        faces = left > x and any(b < at and mx < at and covers(a, b, mx) and covers(right, right + lab_w, at) for at, a, b, _ in ms)
+        start = left if faces or right + lab_w > x + w else right
+        ms.insert(0, (mx, start, start + lab_w, m_["label"]))
+    # a label that would cover another label or mark goes to a lower row, below the row of that mark, whose line would cross it
+    covered = [{j for j, k in enumerate(ms) if k[0] != mx and covers(a, b, k[0])} for mx, a, b, _ in ms]
+    lanes = {}
+    while len(lanes) < len(ms):
+        i = min((j for j in range(len(ms)) if j not in lanes), key=lambda j: len(covered[j] - lanes.keys()))  # its marks have a row
         lane = 0
-        while any(l_ == lane and not (span[1] < a_ or span[0] > b_) for (a_, b_), l_ in zip(placed, lanes)):
+        while any(lane <= lanes.get(j, 0) for j in covered[i]) or any(
+                lane == n and ms[i][1] < ms[j][2] + 0.1 and ms[j][1] < ms[i][2] + 0.1 for j, n in lanes.items()):
             lane += 1
-        placed.append(span); lanes.append(lane)
-        m_["_layout"] = (mx, lab_w, right, lane)
-    ms_h = (0.55 + 0.26 * max(lanes or [0])) if ms else 0
+        lanes[i] = lane
+    ms_h = 0.55 + 0.26 * max(lanes.values()) if ms else 0
     for i, p in enumerate(periods):
         c.rect(gx + i * pw + 0.02, y, pw - 0.04, head_h, fill=t["panel"])
         c.text(gx + i * pw, y + 0.08, pw, 0.26, p, size=S["label"], bold=True, color=t["title"], align="c")
     if ms:
         my = y + head_h + 0.12
-        c.line(gx, my + 0.12, gx + gw, my + 0.12, color=t["rule"])
-        for m_ in ms:
-            if "_layout" not in m_:
-                continue
-            mx, lw_, right, lane = m_.pop("_layout")
+        start = gx  # the line leaves out the labels in its row
+        for a, b in sorted((min(mx, a - 0.06), max(mx, b + 0.06)) for i, (mx, a, b, _) in enumerate(ms) if not lanes[i]) + [(gx + gw, gx + gw)]:
+            if a > start:
+                c.line(start, my + 0.12, a, my + 0.12, color=t["rule"])
+            start = max(start, b)
+        for i, (mx, a, b, label) in enumerate(ms):
             c.rect(mx - 0.1, my + 0.02, 0.2, 0.2, fill=t["primary"], shape=MSO_SHAPE.DIAMOND)
-            ly = my - 0.02 + lane * 0.26
-            if lane:
+            ly = my - 0.02 + lanes[i] * 0.26
+            if lanes[i]:
                 c.line(mx, my + 0.22, mx, ly + 0.04, color=t["rule"])
-            c.text(mx - 0.14 - lw_ if right else mx + 0.14, ly, lw_, 0.28, m_["label"], size=S["small"], bold=True,
-                   color=t["title"], align="r" if right else "l", wrap=False)
+            c.text(a, ly, b - a, 0.26, label, size=S["small"], bold=True, color=t["title"], align="r" if a < mx else "l", wrap=False)
     top = y + head_h + ms_h + 0.12
     rh = (y + h - top) / max(1, len(rows))
     for i in range(1, len(periods)):

@@ -148,6 +148,12 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   a bullet has no note. A sidebar ends above the notes. Upstream lets them
   overlap the lower edge of the sidebar by 6 pixels on a slide with this note, a
   footnote, and no `so_what`.
+- `scripts/renderer/pptx_render.py`, milestones of a timeline: the line of the
+  milestones leaves out the labels that stand in its row. A label that would
+  cover the mark of another milestone goes to a lower row. The width of a label
+  comes from the font. In upstream, the line runs through the labels, the next
+  mark can stand on a label, and the width is an estimate from the number of
+  letters.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
