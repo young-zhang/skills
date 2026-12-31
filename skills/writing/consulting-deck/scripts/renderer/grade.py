@@ -34,7 +34,7 @@ def key_refs(spec_dict):
     return refs
 
 
-def grade(spec, dp_id, key=frozenset(), _seen=None):
+def grade(spec, dp_id, key=frozenset(), _known=None):
     """(letter, reason) for one data point. spec is a renderer Spec."""
     d = spec.dp.get(dp_id)
     if d is None:
@@ -44,12 +44,13 @@ def grade(spec, dp_id, key=frozenset(), _seen=None):
     src = spec.src.get(d.get("source_id"), {})
     if src.get("kind") == "derived":
         # a calculation is as good as its weakest input
-        _seen = (_seen or set()) | {dp_id}
-        ins = [grade(spec, i, key, _seen) for i in d.get("derived_from", []) if i not in _seen]
-        if any(g == "E" for g, _ in ins):
-            return "E", "built on an estimate"
-        worst = max(ins, key=lambda g: _RANK.index(g[0]), default=("B", "derived"))
-        return worst[0], f"derived; weakest input: {worst[1]}"
+        known = {} if _known is None else _known  # each grade once, also when many calculations read one point
+        if dp_id not in known:
+            known[dp_id] = None  # for a calculation that leads back to this point
+            ins = [g for g in [grade(spec, i, key, known) for i in d.get("derived_from", [])] if g]
+            worst = max(ins, key=lambda g: _RANK.index(g[0]), default=("B", "derived"))
+            known[dp_id] = ("E", "built on an estimate") if worst[0] == "E" else (worst[0], f"derived; weakest input: {worst[1]}")
+        return known[dp_id]
     ver = d.get("verified") or {}
     if src.get("kind") == "web":
         if src.get("tier") in ("T3", "T4") or not src.get("tier"):

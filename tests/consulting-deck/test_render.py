@@ -30,6 +30,7 @@ import sample_deck
 from sample_deck import CHART, DRAWING, SLIDE, Rendered, Rows, chart, chart_deck, deck, derived, point, ref, render
 
 sys.path.insert(0, str(sample_deck.SCRIPTS))
+grade = importlib.import_module("renderer.grade").grade
 pptx_render = importlib.import_module("renderer.pptx_render")
 tokens = importlib.import_module("renderer.tokens")
 xlsx_render = importlib.import_module("renderer.xlsx_render")
@@ -600,6 +601,38 @@ class ConfidenceNoteTests(unittest.TestCase):
         spec = deck(body, [{**data, "source_id": "news"} for data in points], **slide)
         spec["sources"].append({"id": "news", "kind": "web", "tier": "T3", "name": "News"})
         return spec
+
+
+class GradeTests(unittest.TestCase):
+    """The grade of a calculated number is the grade of its weakest input."""
+
+    def test_input_of_many_calculations(self) -> None:
+        """Each data point is read a few times, not once for each way that leads to it: here, 46,368 ways."""
+        reads = []
+
+        class Points(dict[str, Any]):
+            def get(self, name: str, default: Any = None) -> Any:
+                reads.append(name)
+                return super().get(name, default)
+
+        points = [point("p0", 1), point("p1", 1, source_id="news")]
+        points += [derived(f"p{i}", 1, "$M", f"p{i - 1} + p{i - 2}") for i in range(2, 25)]
+        spec = pptx_render.Spec(deck({"kind": "kpi", "items": [{"point": ref("p24"), "caption": "sales"}]}, points))
+        spec.src["news"] = {"id": "news", "kind": "web", "tier": "T3"}
+        spec.dp = Points(spec.dp)
+        letter, reason = grade(spec, "p24")
+        self.assertEqual((letter, reason[-9:]), ("C", "T3 source"))
+        self.assertLess(len(reads), 60)
+
+    def test_calculations_from_each_other(self) -> None:
+        """check.py refuses them, but the renderer can run without this check."""
+        points = [
+            derived("a", 2, "$M", "b + guess"),
+            derived("b", 1, "$M", "a * 0.5"),
+            point("guess", 1, estimate=True),
+        ]
+        spec = pptx_render.Spec(deck({"kind": "kpi", "items": []}, points))
+        self.assertEqual([grade(spec, name)[0] for name in ("a", "b")], ["E", "E"])
 
 
 class WorkbookTests(unittest.TestCase):

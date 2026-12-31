@@ -174,6 +174,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   "Calculations" are formulas. A text that starts with `=`, for example an
   excerpt from a web page, stays text. `**` in a `calc` becomes `^`, and an id
   that looks like a cell, such as `C5`, does not change the cell of another id.
+- `scripts/renderer/grade.py`: the script finds the grade of each calculated
+  number once. Upstream finds it again for each way from a number to its inputs,
+  so a slide with a long chain of calculations can take hours.
 - `scripts/check.py`, `calc`: an id in `calc` that `derived_from` does not list
   is a failure. The Excel formula then had the id in place of a cell. Two data
   points that are calculated from each other fail too (rule A-07), because they
