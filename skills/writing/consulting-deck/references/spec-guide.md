@@ -153,7 +153,7 @@ Always give a placeholder a `label` that says what data is needed; it is shown t
  "period": "2021–25", "source_id": "s2", "excerpt": "Small e-commerce shippers: 4.7% CAGR",
  "locator": "Table 3", "used_in": "bar: E-commerce SMB"}
 {"id": "gap", "slide_id": "1", "label": "Margin gap to target", "value": 40, "unit": "$M", "period": "2027E",
- "source_id": "s3", "derived_from": ["m26", "m27"], "formula": "160 − 120"}
+ "source_id": "s3", "derived_from": ["m26", "m27"], "formula": "160 − 120", "calc": "m27 - m26"}
 ```
 
 - Units: `%` (store fractions: 0.047 = 4.7%), `pp`, `x`, `$M`, `$B`, `$K`, `$`, `k`, or a plain word (`accounts`, `index points`, `months`, `years`). The values on one scale have one unit: do not mix `$M` and `$B` in a chart, its benchmark, a column of bars, or a map.
