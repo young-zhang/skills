@@ -519,7 +519,7 @@ _SCALE_WORDS = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "mm": 1e6,
                 "billion": 1e9, "bn": 1e9, "b": 1e9, "trillion": 1e12, "tn": 1e12, "t": 1e12}
 _UNIT_SCALE = {"$k": 1e3, "$K": 1e3, "$M": 1e6, "$B": 1e9, "$bn": 1e9, "$T": 1e12, "k": 1e3, "K": 1e3, "M": 1e6, "B": 1e9, "bn": 1e9,
                "$": 1, "x": 1, "%": 0.01, "pp": 0.01}  # of the number on the slide: 42, not 0.42, for 42%
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
+_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]*(%|(?i:per\s*cent(?:age[\s-]+points?)?|pp(?:ts)?|thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])(?![A-Za-z\d]|&[A-Za-z])))?")  # not "12 M&A deals", "10 B2B firms"
 
 
 def excerpt_numbers(text):
@@ -559,7 +559,7 @@ def _in_line(number, line):
 _WORD = r"[\w&]|\.\w|[-\u2013](?!plus\b|\d[\d,.]*\s?[xkmKMBT]\b)\w"  # after the letter in "3 Midwest stores", "3 M&A deals", "6 K-8 schools"; not in "$3 M-plus", "$3 M-5 M"
 _UNIT = r"(?i:per\s?cent(?:age[\s-]points?)?|thousand|million|billion|trillion|bn|mm)|[Mm]n|[Tt]n"  # not "3 MN stores"
 _TIMES = r"x\s(?!(?:19|20)\d\d(?!\d))\d"  # "3 x 3 grid", not "3 x 2025E EBITDA"
-_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d+(?:,\d+)*(?:\.\d+)?)(\s?(?:%|pp)|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
+_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d+(?:,\d+)*(?:\.\d+)?)(\s?(?:%|pp(?:ts)?(?!\w))|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
 _MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
 # not a count, although _TEXT_NUM reads no unit: "€3", "1 in 5", "4 of our 6", "3:1", "3 p.p.", "3 points", "3 times", "9 months"; "phase 2 in 2027" and "a 3-point plan" have a count
 _SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d\s(?:points?|pts?)\b|"

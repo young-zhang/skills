@@ -459,6 +459,8 @@ class TitleTests(CheckTest):
             ("Margin falls by 8 percentage points", "8 percentage points", -8, "pp", []),
             ("Margin falls by 8 percentage points", "8 percentage points", -0.08, "%", ["but p00 is -8%"]),
             ("Margin falls by 8%", "8%", -8, "pp", ["the title says '8%', but p00 is -8 pp"]),
+            ("Margin falls by 8 ppts", "8 ppts", -8, "pp", []),
+            ("Margin falls by 8 ppts", "8 ppts", -8, "$M", ["the title says '8 ppts', but p00 is -8 $M"]),
             ("Margin falls by 8 Percent", "8 Percent", -8, "pp", ["but p00 is -8 pp"]),
             ("Sales rise to $3 per dollar spent", "$3", 3, "x", ["the title says '$3', but p00 is 3 x"]),
             ("SALES FALL FROM $40 TO $6 MILLION", "$40", 40, "$M", []),
@@ -770,6 +772,9 @@ class TextTests(unittest.TestCase):
             (0.42, "%", "a share of 0.42", True),
             (18, "pp", "18% more", False),
             (18, "pp", "18 percentage points more", True),
+            (18, "pp", "18 ppts more", True),
+            (0.18, "%", "18 ppts more", False),
+            (18, "pp", "3 ppts more", False),
             (0.18, "%", "18 pp more", False),
             (96, "million trips", "96 million trips", True),
         ]
