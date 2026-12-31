@@ -279,7 +279,8 @@ def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
             return f"{sign}{half_up(value * 100, decimals):.{decimals}f}%".replace("-", "−")
         out = f"{half_up(value, decimals):,.{decimals}f}"
         if unit == "x":
-            out = (_num(value) if value < 1 and (decimals == 1 or not float(out)) else out) + "x"  # 0.864x beside 3.0x, and 0.004x, not 0.00x
+            # 0.864x beside 3.0x; and 0.004x, not 0.00x, and 0.995x, not 1.00x
+            out = (_num(value) if value < 1 and (decimals == 1 or float(out) in (0, 1)) else out) + "x"
         elif unit and unit.startswith("$"):
             out = "$" + out + unit[1:]
         elif '"$"' in f:

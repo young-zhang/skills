@@ -82,14 +82,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   Upstream shows 3x there. In a chart with no format, the multiples have as many
   decimals as they need: at most two (1.04x), or three when all of them are
   below 1. With the format `0.0`, a multiple below 1 keeps its digits (0.864x),
-  as upstream shows it. A small multiple is not shown as zero (0.004x). When the
-  decimals of the format are optional (`0.##`), all labels have as many of them
-  as the values need, so $0.42M is not shown as $0M. The axes of a cost curve
-  show 20%, not 0.2, and 1,000,000, not 1e+06. The legend of a map keeps its
-  unit when the first region has no value. It has more decimals when two of its
-  limits read the same ($1.21M and $1.24M). Upstream writes $1.2M for both. In a
-  dumbbell chart that has the order of the gaps, the rows whose gap is not known
-  come last. Upstream counts the unknown end as 0, so such a row can come first.
+  as upstream shows it. When two decimals show a multiple below 1 as 0 or 1, it
+  gets more decimals (0.004x, 0.995x). When the decimals of the format are
+  optional (`0.##`), all labels have as many of them as the values need, so
+  $0.42M is not shown as $0M. The axes of a cost curve show 20%, not 0.2, and
+  1,000,000, not 1e+06. The legend of a map keeps its unit when the first region
+  has no value. It has more decimals when two of its limits read the same
+  ($1.21M and $1.24M). Upstream writes $1.2M for both. In a dumbbell chart that
+  has the order of the gaps, the rows whose gap is not known come last. Upstream
+  counts the unknown end as 0, so such a row can come first.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,
