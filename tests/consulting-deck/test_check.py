@@ -443,7 +443,7 @@ class TitleTests(CheckTest):
                 "$40",
                 40,
                 "$M",
-                ["the title says '$40', but p00 is 40 $M"],
+                ["number '$6' in text has no data point", "the title says '$40', but p00 is 40 $M"],
             ),
             ("The price is $40 and $6 more in winter", "$40", 40, "$", []),
             ("Sales reach $40", "$40", 0.4, "%", ["the title says '$40', but p00 is 40%"]),
@@ -817,6 +817,14 @@ class TextTests(unittest.TestCase):
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amounts}"}]}
         found = ["$3M", "4 M", "5B", "$6 B", "7 B", "8K", "9x", "1.5 x", "2%", "1 %", "3.5pp", "4.5 pp", "2.5 K", "11"]
         self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
+
+    def test_small_amount(self) -> None:
+        """An amount below 10 is not a count. "Each $1" gives no value."""
+        caption = "$3 for each user, US$ 4 in winter, \u20ac5 in summer, \u2212$6 of profit, $1 of each $7 of sales, and 2 stores; $8 now"
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": caption}]}
+        self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), ["$3", "4", "5", "$6", "$7", "$8"])
+        prices = [point("a", 3, "$"), *(point(f"p{n}", n, "$") for n in range(4, 9))]
+        self.assertEqual(self.reported(deck(body, prices)), [])
 
     def test_unit_word_after_a_number(self) -> None:
         """A number with a scale word or a percent word is an amount, also when it is below 10."""

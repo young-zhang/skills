@@ -572,12 +572,13 @@ def _is_money(m):
 
 
 def _is_small(m):
-    """Is this match of _TEXT_NUM a whole number below 10 with no unit after it: 3 in "3 levers" and "3 billion-dollar brands", not in "a 3 billion-dollar sales plan"?"""
+    """Is this match of _TEXT_NUM a whole number below 10 with no unit: 3 in "3 levers" and "3 billion-dollar brands", not in "$3" and "a 3 billion-dollar sales plan"?"""
     txt, at = m.string, m.start(1)
     if m.group(2):
         return (re.match(r"\d (million|billion|trillion)-dollar \w+(?<![isu])s\b", txt[at:], re.I)
                 and not re.search(rf"({_MONEY}|\ban?)[\s\u2212-]*$", txt[:at], re.I))
-    return "." not in m.group(1) and float(m.group(1).replace(",", "")) < 10
+    amount = m.group(1) != "1" and _is_money(m)  # but "each $1 of sales" gives no value
+    return not amount and "." not in m.group(1) and float(m.group(1).replace(",", "")) < 10
 
 
 for s in spec["slides"]:
