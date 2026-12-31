@@ -487,10 +487,13 @@ def _title_w(title):
 
 
 def _footnotes(slide):
-    """The footnotes as the slide shows them. They have numbers only when a text of the slide has the mark of the first one (¹)."""
+    """The footnotes as the slide shows them. They have numbers only when a text of the slide has the mark of the first one (¹).
+    With no mark, a note starts with "Note:", or with its own lead word ("Source: ...")."""
     shown = {k: v for k, v in slide.items() if k not in ("footnotes", "speaker_notes", "rationale")}
-    marked = "¹" in json.dumps(shown, ensure_ascii=False)
-    return [f"{i}  {note}" if marked else f"Note: {note}" for i, note in enumerate(slide.get("footnotes") or [], 1)]
+    notes = slide.get("footnotes") or []
+    if "¹" in json.dumps(shown, ensure_ascii=False):
+        return [f"{i}  {note}" for i, note in enumerate(notes, 1)]
+    return [note if re.match(r"[^\W\d][^:.;,]{0,25}: ", note) else f"Note: {note}" for note in notes]
 
 
 def chrome(c, spec, slide, page_no):

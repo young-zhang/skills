@@ -126,9 +126,10 @@ Order: `cover`, `exec_summary`, content and backup slides by section, `end_page`
 - `message_type`: `item`, `component`, `time-series`, `frequency`, `correlation`, `structure`, `argument`, `navigation`.
 - `lead_message.highlights` must equal the chart `highlight` (A-02). Declare every number in the title in `numbers` with a data_ref (A-01), but not a year, a date ("March 31"), a number of the calendar ("24/7", "365 days a year"), or a count below 10 with no unit ("3 strong brands").
 - `clauses: 2` needs `layout.variant: "split_2"` or a panels body.
-- `footnotes`: a note on the whole slide is shown as "Note: ...". For a note on
-  one number or word, put the mark ¹ after it in the text (then ², ³). The notes
-  of the slide then have the numbers 1, 2, 3 in their order.
+- `footnotes`: a note on the whole slide is shown as "Note: ...", or as you write
+  it if it starts with its own lead word ("Source: ..."). For a note on one
+  number or word, put the mark ¹ after it in the text (then ², ³). The notes of
+  the slide then have the numbers 1, 2, 3 in their order.
 
 ### Status
 

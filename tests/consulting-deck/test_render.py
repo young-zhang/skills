@@ -876,6 +876,17 @@ class FootnoteTests(unittest.TestCase):
                 spec["slides"][0].update(footnotes=notes, **texts)
                 self.assertEqual(self.notes(spec), lines)
 
+    def test_lead_word_of_a_footnote(self) -> None:
+        """A note that starts with its own lead word, such as "Source:", gets no second one."""
+        own = ["Source: Export, page 4", "Source for 41%: the survey", "Note: 2026 is a forecast", "Estimate: 5 x 2"]
+        other = ["2026: a forecast", "In June, July: a forecast", "At 5:30 in the morning"]
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["footnotes"] = ["Without one-time sales", *own, *other]
+        lines = ["Note: Without one-time sales", *own, *(f"Note: {note}" for note in other)]
+        self.assertEqual(self.notes(spec), lines)
+        spec["slides"][0]["so_what"] = "Area 2 has the most sales\u00b9"
+        self.assertEqual(self.notes(spec)[:2], ["1  Without one-time sales", "2  Source: Export, page 4"])
+
     def test_note_on_low_confidence(self) -> None:
         """No text has a mark for this note, so it has no number. The script adds it after the footnotes."""
         spec = chart_deck("column", [[5, 6]])
