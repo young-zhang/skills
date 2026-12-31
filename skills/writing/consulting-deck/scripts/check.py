@@ -566,6 +566,11 @@ _SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d\s(?:
                            r"\d[\s-]?(?:p\.p\.|(?:bps|basis points?|fold|times|(?:second|minute|hour|day|week|month|quarter|year)s?)\b)", re.I)
 
 
+def _is_money(m):
+    """Does a currency sign stand before this match of _TEXT_NUM?"""
+    return bool(re.search(rf"{_MONEY}[\s\u2212-]?$", m.string[:m.start(1)]))
+
+
 def _is_small(m):
     """Is this match of _TEXT_NUM a whole number below 10 with no unit after it: 3 in "3 levers" and "3 billion-dollar brands", not in "a 3 billion-dollar sales plan"?"""
     txt, at = m.string, m.start(1)
@@ -801,9 +806,9 @@ for s in content:
             out("A-12", "fail", f"callout target '{co['target']}' matches no element on the slide", s["id"])
 # D5: numbers written into text (bullets, captions, so_what, unit lines...) need a data point too
 @functools.lru_cache(maxsize=None)
-def _shown_values(by, sign):
-    """The numbers of the data points that a text can write with this scale and sign: "$96B" is not 96 $K, "$96" is not 96 $M,
-    and "8%" is not 8 pp. A word can hold the unit, as in "sales of 96"."""
+def _shown_values(by, sign, places):
+    """The numbers of the data points, rounded to this number of decimals, that a text can write with this scale and sign: "$96B" is
+    not 96 $K, "$96" is not 96 $M, and "8%" is not 8 pp. A word can hold the unit, as in "sales of 96"."""
     vals = set()
     for d in dps.values():
         unit = d.get("unit")
@@ -813,9 +818,8 @@ def _shown_values(by, sign):
             if isinstance(v, (int, float)):
                 share = v * 100 if unit == "%" else v
                 for x in (share, abs(share), *(() if sign else (v, abs(v)))):  # "a share of 0.42", but not "0.42%", for 42%
-                    vals.add(round(x, 1)); vals.add(round(x)); vals.add(round(x, 2))
-                    for n_ in (0, 1, 2):  # and half up, as the slide shows it: 2.5 reads 3
-                        vals.add(math.floor(float(f"{x * 10 ** n_:.12g}") + 0.5) / 10 ** n_)
+                    vals.add(round(x, places))  # and half up, as the slide shows it: 2.5 reads 3
+                    vals.add(math.floor(float(f"{x * 10 ** places:.12g}") + 0.5) / 10 ** places)
     return vals
 def _in_other_scale(m, by):
     """A data point has this number of a text in another scale: 96 $K for $96,000 and $0.1M, and 96,000 $ for $96K."""
@@ -825,7 +829,7 @@ def _in_other_scale(m, by):
         scale = max(1, _UNIT_SCALE.get(d.get("unit"), 1))
         # half up to the last digit in the text, or to 0-3 decimals as in a label: $5,000 for 4.5 $K, not $4,000
         steps = (by / 10 ** len(m[1].partition(".")[2]), scale, scale / 10, scale / 100, scale / 1000)
-        if by >= 1 and (d.get("unit") or "").startswith("$") == dollars and any(
+        if 1 <= by != scale and (d.get("unit") or "").startswith("$") == dollars and any(
                 math.floor(clean(abs(v) * scale / step) + 0.5) == clean(raw * by / step)
                 for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
             return True
@@ -878,7 +882,9 @@ for place, texts in _written():
                 v = float(raw)
             except ValueError:
                 continue
-            shown = any({round(v, 1), round(v)} & _shown_values(by, _sign_of(m)) or _in_other_scale(m, by) for by in _scales_of(m))
+            # "$12.4M" is not 11.6 $M; a number with no unit can be something else, such as a version, so the whole number is enough there
+            places = [len(raw.partition(".")[2])] if m[2] or _is_money(m) else [0, 1]
+            shown = any(_in_other_scale(m, by) or any(round(v, n) in _shown_values(by, _sign_of(m), n) for n in places) for by in _scales_of(m))
             if not shown and raw not in seen:
                 seen.add(raw)
                 out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)

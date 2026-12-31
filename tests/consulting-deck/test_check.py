@@ -418,7 +418,7 @@ class TitleTests(CheckTest):
                 ["[FAIL] A-01 slide 1 the title says '24%', but p00 is 42%; correct"],
             ),
             ("Sales rise 124% a year", "24%", 0.24, "%", ["number '124%' in text has no data point", other]),
-            ("Sales rise 24.5% a year", "24", 0.24, "%", [other]),
+            ("Sales rise 24.5% a year", "24", 0.24, "%", ["number '24.5%' in text has no data point", other]),
             ("Sales rise in each area", "24%", 0.24, "%", [other]),
             ("Sales reach US$1.2B", "$1.2B", 1234, "$M", []),
             ("Sales reach $40 million", "$40", 40, "$M", []),
@@ -769,6 +769,32 @@ class TextTests(unittest.TestCase):
             (18, "pp", "18 percentage points more", True),
             (0.18, "%", "18 pp more", False),
             (96, "million trips", "96 million trips", True),
+        ]
+        for value, unit, said, right in cases:
+            with self.subTest(f"{said} for {value} {unit}"):
+                spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
+                self.assertEqual(self.reported(spec) == [], right)
+
+    def test_decimals_of_a_number(self) -> None:
+        """A number with a unit has all its digits from a value. A number with no unit can be a version of a program."""
+        cases: list[tuple[float, str, str, bool]] = [
+            (11.6, "$M", "$11.6M", True),
+            (11.6, "$M", "$12M", True),
+            (11.6, "$M", "$12.4M", False),
+            (11.64, "$M", "$11.6M", True),
+            (11.65, "$M", "$11.7M", True),
+            (11.6, "$M", "$11.60M", True),
+            (11.6, "$M", "$12.0M", False),
+            (11.6, "$M", "$12,000,000", True),
+            (11.6, "EUR", "\u20ac12.4", False),
+            (11.6, "EUR", "\u20ac11.6", True),
+            (0.116, "%", "12.4% of the areas", False),
+            (0.116, "%", "11.6 percent of the areas", True),
+            (0.004, "%", "0.004% of the areas", False),
+            (0.004, "%", "0.4% of the areas", True),
+            (1.6, "x", "2.4x", False),
+            (0.864, "x", "0.864x", True),
+            (3.9, "$M", "version 3.6", True),
         ]
         for value, unit, said, right in cases:
             with self.subTest(f"{said} for {value} {unit}"):

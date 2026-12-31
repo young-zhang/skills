@@ -221,15 +221,17 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   another scale than its data point gives no warning, so "$96,000" and "$0.1M"
   are the value 96 `$K`. Equal digits with another scale or another unit are not
   enough: for 96 `$M`, "$96B" and "$96" need their own data points, and so does
-  "8%" for 8 `pp`. Upstream compares only the digits. A number from 1900 to 2099
-  is a year only when it has no comma, no currency sign, and no unit directly
-  after it, so "$1,950" and "2,050 stores" need a data point. Upstream reads
-  them as years, and it gives a warning for a year at the end of a sentence ("in
-  2025."). A letter after a number is a unit only when it is not a part of a
-  word. Upstream reads "3 Midwest stores" as 3 million and gives a warning. The
-  unit can also be a word, so "$3 million", "$3bn", and "3 percent" need a data
-  point. Upstream reads a number below 10 with such a word as a count and gives
-  no warning. The x in "3 x 3 grid" is not a unit, and neither is the x in "3 x
+  "8%" for 8 `pp`. A number with a unit must be the value with the same number
+  of decimals. Upstream compares only the digits, and it accepts "$12.4M" for
+  11.6 `$M`, because both round to 12. A number from 1900 to 2099 is a year only
+  when it has no comma, no currency sign, and no unit directly after it, so
+  "$1,950" and "2,050 stores" need a data point. Upstream reads them as years,
+  and it gives a warning for a year at the end of a sentence ("in 2025."). A
+  letter after a number is a unit only when it is not a part of a word. Upstream
+  reads "3 Midwest stores" as 3 million and gives a warning. The unit can also
+  be a word, so "$3 million", "$3bn", and "3 percent" need a data point.
+  Upstream reads a number below 10 with such a word as a count and gives no
+  warning. The x in "3 x 3 grid" is not a unit, and neither is the x in "3 x
   2000 units" when a data point has the value 2000. The 3 in "3 billion-dollar
   brands" is a count. Several spaces in a row count as one.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
