@@ -567,6 +567,9 @@ class TitleTests(CheckTest):
             ("under $29,000", 29.457, "$K", ["says 'under $29,000', but p00 is 29.457 $K; change the word"]),
             ("over $29,000", 29.457, "$K", []),
             ("from $29,000 to $40,000", 29.457, "$K", []),
+            ("42%", 0.42, "x", ["the title says '42%', but p00 is 0.42 x"]),
+            ("42%", 0.42, "hours", ["the title says '42%', but p00 is 0.42 hours"]),
+            ("42 pp", 0.042, "k", ["the title says '42 pp', but p00 is 0.042 k"]),
         ]
         for said, value, unit, texts in cases:
             with self.subTest(f"{said} for {value} {unit}"):
