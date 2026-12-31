@@ -544,6 +544,53 @@ class TitleTests(CheckTest):
                 }
                 self.assert_reports(spec, *texts)
 
+    def test_amount_in_full(self) -> None:
+        """A title can write 29.457 $K as "$29,000", because "$29K" is right too."""
+        cases: list[tuple[str, float, str, list[str]]] = [
+            ("$29,000", 29.457, "$K", []),
+            ("$29,500", 29.457, "$K", []),
+            ("$29,457", 29.457, "$K", []),
+            ("$30,000", 29.457, "$K", ["the title says '$30,000', but p00 is 29.457 $K"]),
+            ("$29,400", 29.457, "$K", ["the title says '$29,400', but p00 is 29.457 $K"]),
+            ("$3,500,000", 3.47, "$M", []),
+            ("$3,000,000", 3.47, "$M", ["the title says '$3,000,000', but p00 is 3.47 $M"]),
+            ("$4,000,000", 3.47, "$M", ["the title says '$4,000,000', but p00 is 3.47 $M"]),
+            ("$3,500K", 3.47, "$M", []),
+            ("52,000 trips", 51.5, "k", []),
+            ("about $1,000", 1.49, "$K", ["says 'about $1,000', but p00 is 1.49 $K: more than 5% apart"]),
+            ("$29,000", 29457, "$", ["the title says '$29,000', but p00 is 29457 $"]),
+            ("$29,000", 29.457, "k", ["the title says '$29,000', but p00 is 29.457 k"]),
+            ("29,000 trips", 29457, "k", ["the title says '29,000 trips', but p00 is 29457 k"]),
+            ("29,000 trips", 29.457, "$K", ["the title says '29,000 trips', but p00 is 29.457 $K"]),
+            ("-$29,000", -29.457, "$K", []),
+            ("-$29,000", 29.457, "$K", ["the title says '-$29,000', but p00 is 29.457 $K"]),
+            ("under $29,000", 29.457, "$K", ["says 'under $29,000', but p00 is 29.457 $K; change the word"]),
+            ("over $29,000", 29.457, "$K", []),
+            ("from $29,000 to $40,000", 29.457, "$K", []),
+            ("42%", 0.42, "x", ["the title says '42%', but p00 is 0.42 x"]),
+            ("42%", 0.42, "hours", ["the title says '42%', but p00 is 0.42 hours"]),
+            ("42 pp", 0.042, "k", ["the title says '42 pp', but p00 is 0.042 k"]),
+        ]
+        for said, value, unit, texts in cases:
+            with self.subTest(f"{said} for {value} {unit}"):
+                spec = chart_deck("column", [[value, 40]])
+                for data in spec["data_points"]:
+                    data["unit"] = unit
+                number = re.sub("^(about|under|over|from) | to .*", "", said)
+                spec["slides"][0]["lead_message"].update(
+                    text=f"The gap is {said} for each site", numbers=[{"text": number, "data_ref": "p00"}]
+                )
+                self.assert_reports(spec, *texts, rule="A-01")
+
+    def test_amount_in_full_with_a_sign(self) -> None:
+        """The digits of the low end of a range do not confirm a number with the sign of the high end."""
+        for said, texts in (("-$29,000", []), ("+$29,000", ["says '+$29,000', but range is -29.457 $K to 10 $K"])):
+            with self.subTest(said):
+                body = {"kind": "kpi", "items": [{"point": ref("range"), "caption": "change of the sales"}]}
+                title = {"text": f"Sales change by {said}", "numbers": [{"text": said, "data_ref": "range"}]}
+                spec = deck(body, [point("range", -29.457, "$K", value_high=10)], lead_message=title)
+                self.assert_reports(spec, *texts)
+
     def test_number_two_times_in_a_title(self) -> None:
         """Each declaration takes the next place that has its text, so each one has its own sign."""
         spec = chart_deck("column", [[12, -12]])
@@ -610,6 +657,89 @@ class TitleTests(CheckTest):
                 spec["slides"][0]["lead_message"]["text"] = f"We plan {said}"
                 self.assert_reports(spec, *[f"title numbers {numbers} not declared"] * bool(numbers), rule="A-01")
 
+    def test_date_in_a_title(self) -> None:
+        """The day of a date is not a number that the slide must prove."""
+        dates = ["March 31", "Mar. 31, 2027", "May 10-15", "June 10 to 15", "the 31st of March", "10\u201315 Sept 2027"]
+        dates += [
+            "1/20/2027",
+            "20.01.2027",
+            "2027-01-20",
+            "2027/01/20",
+            "March 31\u00b9",
+            "31 May\u00b2",
+            "1/20/2027\u00b9",
+        ]
+        for date in dates:
+            with self.subTest(date):
+                self.assertEqual(self.undeclared(f"Open the first store by {date}"), [])
+                self.assertEqual(self.undeclared(f"By {date}, 12 stores open"), ["12 "])
+        for said, number in (
+            ("In March 31 stores opened", "31 "),
+            ("Sales in March 31% above April", "31%"),
+            ("Expect for March 31 % more", "31 %"),
+            ("Expect for March 12.5 thousand visits", "12.5 "),
+            ("Expect for March 10,000 visits", "10,000 "),
+            ("Expect for March 12 million visits", "12 "),
+            ("Expect for March 12K visits", "12K"),
+            ("Expect for March 12 pp more", "12 pp"),
+            ("Buses march 31 miles", "31 "),
+            ("Split the budget 10/20/30", "10"),
+            ("Split the budget 40/60/2027", "40"),
+        ):
+            with self.subTest(said):
+                self.assertEqual(self.undeclared(said)[:1], [number])
+
+    def test_calendar_number_in_a_title(self) -> None:
+        """The number of days in a year is not a number that the slide must prove."""
+        self.assertEqual(self.undeclared("Offer 24/7 support, 365 days a year"), [])
+        self.assertEqual(self.undeclared("Offer 24/7\u00b9 support, 365 days\u00b2 a year\u00b3"), [])
+        self.assertEqual(self.undeclared("Pay back in 24 months, not in 365 days"), ["24 ", "365 "])
+
+    def undeclared(self, title: str) -> list[str]:
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["lead_message"]["text"] = title
+        return re.findall(r"'([^']*)'", " ".join(re.findall(r"title numbers \[(.*?)\] not", "\n".join(check(spec)))))
+
+    def test_mark_of_a_footnote(self) -> None:
+        """The mark after a number points to a footnote. It is not a part of the number."""
+        for title, texts in (
+            ("Sales rise to $6M\u00b9 in Area 2", []),
+            ("Sales rise to $6M\u00b2", []),
+            ("Sales rise to $6M\u2074, a record", []),
+            ("Sales rise to $6M\u207f in Area 2", ["is not in the title as a complete number"]),
+        ):
+            with self.subTest(title):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"][0]["lead_message"].update(text=title, numbers=[{"text": "$6M", "data_ref": "p01"}])
+                self.assert_reports(spec, *texts)
+
+    def test_limit_in_a_title(self) -> None:
+        """In "only above 271 kWh", the number is the limit itself, so it can be rounded up or down."""
+        side, far = "change the word or the number", "more than 5% apart"
+        cases: list[tuple[float, str, str, list[str]]] = [
+            (270.762, "only above 271 kWh", "271 kWh", []),
+            (270.762, "Only at more than 271 kWh", "271 kWh", []),
+            (270.762, "only above 270 kWh", "270 kWh", []),
+            (270.762, "only above 280 kWh", "280 kWh", [side]),
+            (270.762, "only above 240 kWh", "240 kWh", [far]),
+            (270.762, "above 271 kWh", "271 kWh", [side]),
+            (271.4, "only below 271 kWh", "271 kWh", []),
+            (271.4, "only below 270 kWh", "270 kWh", [side]),
+            (271.4, "below 271 kWh", "271 kWh", [side]),
+            (270.762, "only about 271 kWh", "271 kWh", []),
+            (29.8, "only above $30K", "$30K", []),
+            (29.8, "only above $30,000", "$30,000", []),
+            (29.8, "only above $31,000", "$31,000", [side]),
+            (29.8, "above $30,000", "$30,000", [side]),
+            (30.2, "only below $30,000", "$30,000", []),
+        ]
+        for value, said, number, texts in cases:
+            with self.subTest(f"{said} for {value}"):
+                body = {"kind": "kpi", "items": [{"point": ref("limit"), "caption": "break-even use"}]}
+                title = {"text": f"A port pays back {said} a day", "numbers": [{"text": number, "data_ref": "limit"}]}
+                spec = deck(body, [point("limit", value, "$K" if "$" in number else "kWh")], lead_message=title)
+                self.assert_reports(spec, *texts)
+
     def test_declared_end_of_a_range(self) -> None:
         for said, texts in (("8%", []), ("0%", []), ("4%", ["but range is -8% to 0%"])):
             with self.subTest(said):
@@ -635,6 +765,56 @@ class TitleTests(CheckTest):
                 spec["slides"][0].update(lead_message=title, **fields)
                 self.assert_reports(spec, *texts, rule="A-01")
 
+    def test_declared_number_in_a_label(self) -> None:
+        """A title number that is a limit can stand in the name of a bar or of a row. A number format is not a text."""
+        bars = chart("column", {"Cost": ["a", "600"]}, value_format="0%")
+        rows = {"kind": "bartable", "columns": [{"header": f"Cost {i}, $K"} for i in (1, 2)]}
+        for names, number, right in (
+            (["600 kW or more", "Less than 600 kW"], "600 kW", True),
+            (["Enough", "Less than 600\nkW"], "600 kW", True),
+            (["Enough", "Not enough"], "600", False),
+            (["1,600 kW or more", "Less than 600 stores"], "600 kW", False),
+            (["Growth of more than 0%", "No growth"], "0%", True),
+            (["Growth", "No growth"], "0%", False),
+        ):
+            for body in (
+                {**bars, "categories": names},
+                {
+                    **rows,
+                    "rows": [{"label": name, "cells": [{"point": ref(p)} for p in ("a", "600")]} for name in names],
+                },
+            ):
+                with self.subTest(number, names=names, kind=body["kind"]):
+                    points = [point("a", 465, "$K"), point("600", 605, "$K")]
+                    points.append(point("limit", *((0, "%") if number == "0%" else (600, "kW"))))
+                    title = {
+                        "text": f"Under {number}, a site costs more",
+                        "numbers": [{"text": number, "data_ref": "limit"}],
+                    }
+                    missing = f"title number '{number}' (limit) is not shown in the body"
+                    self.assert_reports(
+                        deck(body, points, lead_message=title), *([] if right else [missing]), rule="A-01"
+                    )
+
+    def test_declared_number_in_an_id(self) -> None:
+        """The slide does not show the ids of the boxes of an organization chart and of a source, but it shows the labels and the quotes."""
+        links = {
+            "side": [{"label": "Board", "attach": "600"}],
+            "roles": [{"node": "600", "bullets": ["Plans the sites"]}],
+        }
+        for said, texts in (("Operations", ["title number '600' (limit) is not shown"]), ("600 people", [])):
+            nodes = [{"id": "600", "label": said}, {"id": "b", "label": "Sales", "parent": "600"}]
+            quotes = [{"header": "Size", "text": said, "speaker": "A manager", "source_id": "600"}] * 2
+            for body in (
+                {"kind": "org", "nodes": nodes, **links},
+                {"kind": "text", "style": "quotes", "quotes": quotes},
+            ):
+                with self.subTest(said, body=body["kind"]):
+                    title = {"text": "A unit has 600 people", "numbers": [{"text": "600", "data_ref": "limit"}]}
+                    spec = deck(body, [point("limit", 600, "people")], lead_message=title)
+                    spec["sources"].append({**spec["sources"][0], "id": "600"})
+                    self.assert_reports(spec, *texts, rule="A-01")
+
     def test_unknown_data_point_of_a_title(self) -> None:
         """The same number in a bullet does not make up for a data point that does not exist."""
         spec = chart_deck("column", [[383, 113]])
@@ -651,6 +831,21 @@ class TitleTests(CheckTest):
             (96, "$K", "$0.1M", "$96K", True),
             (96, "$K", "$96K", "$0.096 million", True),
             (96, "$K", "$96K", "$95,000", False),
+            (29.457, "$K", "$29,000", "$29,457", True),
+            (29.457, "$K", "$29,000", "$29K", True),
+            (29.457, "$K", "$29,500", "$29,457", True),
+            (29.457, "$K", "$29000", "$29457", True),
+            (1.052, "$K", "$1,000", "$1,052", True),
+            (29.457, "$K", "$29,000", "$29,600", False),
+            (29.457, "$K", "$29,457", "$29,000", False),
+            (30, "$K", "$30,000", "$29,457", False),
+            (30, "$K", "$30,000", "$30.4K", True),
+            (300, "$K", "$300,000", "$298,000", False),
+            (3, "$M", "$3,000,000", "$2.99M", True),
+            (3.47, "$M", "$3,500,000", "$3.47M", True),
+            (1, "$M", "$1,000K", "$1.4M", False),
+            (1, "$K", "$1,000", "$1,400", False),
+            (40, "stores", "40 stores", "42 stores", False),
             (96, "$K", "$96K", "$0.1M", False),
             (96, "$K", "$96K", "96,000 trips", False),
             (96, "$K", "$96 thousand", "$96 million", False),
@@ -821,6 +1016,53 @@ class TextTests(unittest.TestCase):
                 spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
                 self.assertEqual(self.reported(spec) == [], right)
 
+    def test_number_after_about(self) -> None:
+        """After a word such as "about" or "over", a number can be 5% from its data point, on the side that the word says."""
+        cases: list[tuple[float, str, str, bool]] = [
+            (29.457, "$K", "about $30,000 of grants", True),
+            (29.457, "$K", "about $30K of grants", True),
+            (29.457, "$K", "About US$ 30,000 of grants", True),
+            (29.457, "$K", "~$30,000 of grants", True),
+            (29.457, "$K", "$30,000 of grants", False),
+            (29.457, "$K", "about $32,000 of grants", False),
+            (29.457, "$K", "about $30M of grants", False),
+            (29.457, "$K", "about 30% of the grants", False),
+            (29.457, "$K", "about 30,000 cars", False),
+            (29.457, "$K", "under $30,000 of grants", True),
+            (29.457, "$K", "over $30,000 of grants", False),
+            (30.8, "$K", "over $30,000 of grants", True),
+            (0.446, "%", "about 46% of the cars", True),
+            (0.446, "%", "about 46 percentage points", False),
+            (-3.1, "pp", "a change below -3.0 pp", True),
+            (-2.9, "pp", "a change below -3.0 pp", False),
+            (3.1, "x", "about 3.2x the sales", True),
+            (162800, "cars", "about 160,000 cars a week", True),
+            (162800, "cars a year", "about 160 thousand more cars", True),
+            (162800, "visits", "about 160,000 cars a week", False),
+            (162.8, "k", "about 160,000 cars a week", True),
+            (157, "cars", "about 160 cars", True),
+            (157, "cars", "about 160 of the cars", True),
+            (157, "cars", "about 160 million cars", False),
+            (157, "cars", "about 160% of cars", False),
+            (157, "cars", "about 160 carpets", False),
+            (157, "cars", "about 160 stores selling cars", False),
+            (157, "M cars", "about 160 million cars", True),
+            (157, "M cars", "about 160 thousand cars", False),
+            (157, "M", "about 160M cars", True),
+            (157, "M", "about 160 cars", False),
+            (157000, "cars", "about 160 thousand cars", True),
+            (157000, "cars", "about 160,000 thousand cars", False),
+            (1, "store", "about 1.02 stores", True),
+            (480, "$/sq ft", "about $500 a sq ft", True),
+            (480, "$ per store", "about $500 per store", True),
+            (480, "$ per store", "about $500 per car", False),
+            (480, "$ per store", "about 500 stores", False),
+        ]
+        for value, unit, said, right in cases:
+            with self.subTest(f"{said} for {value} {unit}"):
+                spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
+                self.assertEqual(self.reported(spec) == [], right)
+
     def test_year(self) -> None:
         """A year needs no data point. An amount from 1,900 to 2,099 needs one."""
         years = "In 2021, sales; 2022 Boston; 2023 x-axis; ~2030; the 1990s; in 2025."
@@ -829,6 +1071,69 @@ class TextTests(unittest.TestCase):
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{years}; {amounts}"}]}
         found = [re.sub(r"[^\d.]", "", number) for number in self.reported(deck(body, [point("a", 96, "$K")]))]
         self.assertEqual(found, [re.sub(r"[^\d.]", "", amount) for amount in amounts.split("; ")])
+
+    def test_date(self) -> None:
+        """The day of a date needs no data point."""
+        dates = (
+            "By March 31, 2027; on 2027-01-20; Dec. 10-15; 31 March; 12/31/2026; on 11 to 14 October; from Aug 11 to 12"
+        )
+        amounts = (
+            "In May 11 stores; March 12%; April 13.5 hours; June 14 thousand visits; \u20ac15 May prices; 16/17/18"
+        )
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{dates}; {amounts}"}]}
+        found = ["11", "12%", "13.5", "14 thousand", "15", "16", "17", "18"]
+        self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
+
+    def test_calendar_number(self) -> None:
+        """The number of days in a year needs no data point in a calculation, but a period of 365 days does."""
+        constants = [
+            "96 x 4 x 365 days = 319",
+            "96 \xd7 366 days",
+            "96 * 365 = 319",
+            "(96 + 4) x 365) / 319",
+            "365 days x 96",
+            "12 months \u00d7 96",
+            "96 \u00f7 12 months",
+            "96 / 52 weeks",
+            "24 hours a day, 365 days a year",
+            "96 x 24 hours a day x 365 days",
+            "96 x 365 - 319 = 319",
+            "60 minutes per hour",
+            "12 months in a year",
+            "52 weeks/year",
+            "help 24/7",
+        ]
+        for said in constants:
+            with self.subTest(said):
+                self.assertEqual(self.numbers(said), [])
+        for said, found in (
+            ("a test of 365 days", ["365"]),
+            ("in 12 months", ["12"]),
+            ("96 x 12 stores", ["12"]),
+            ("96 x 365 stores", ["365"]),
+            ("96 x 52 kWh", ["52"]),
+            ("96 x 24 months", ["24"]),
+            ("96 / 124/7", ["124"]),
+            ("each store opens 60 hours a week", ["60"]),
+            ("work of 24 hours a week", ["24"]),
+            ("96 x 24 hours a week", ["24"]),
+            ("60 minutes/day", ["60"]),
+            ("96 x 365-day contracts", ["365"]),
+            ("$0.96 x 12 months", ["$0.96"]),
+        ):
+            with self.subTest(said):
+                self.assertEqual(self.numbers(said), found)
+
+    def test_quote_in_the_message(self) -> None:
+        """The warning quotes the text as it is on the slide, with the parts that need no data point."""
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": "By March 31, 12  stores open 24/7"}]}
+        found = [line for line in check(deck(body, [point("a", 96, "$K")])) if "has no data point" in line]
+        self.assertEqual([line.split(": ")[-1] for line in found], ['"By March 31, 12 stores open 24/7"'])
+
+    def numbers(self, said: str) -> list[str]:
+        """The numbers of a caption that need a data point. The data points are 96 and 319."""
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}
+        return self.reported(deck(body, [point("a", 96, "$K"), point("b", 319, "MWh")]))
 
     def test_letter_after_a_number(self) -> None:
         """The letter of a unit is not a part of the next word. A number below 10 with no unit needs no data point."""
@@ -938,6 +1243,57 @@ class ExcerptTests(CheckTest):
                 spec["data_points"][0].update(unit=unit, excerpt=excerpt)
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
 
+    def test_row_of_a_csv_file(self) -> None:
+        """A comma in a row of a CSV file separates two cells. In a sentence, the same digits are one number."""
+        row = '1,"Denver, South",CO,15840,31,286,0.8,640'
+        cases: list[tuple[float, str, str, bool]] = [
+            (31, "visits", row, True),
+            (286, "visits", row, True),
+            (640, "visits", row, True),
+            (31286, "visits", row, False),
+            (28, "visits", row, False),
+            (86, "visits", row, False),
+            (31, "visits", "Row 5, Denver: 15840,31,286,0.8", True),
+            (286, "visits", "Denver,31,286", True),
+            (286, "visits", "Denver,31,286,", True),
+            (350, "visits", "12,350,7", True),
+            (123, "visits", "2025,123,456", True),
+            (350, "visits", 'North,"1,350",7', False),
+            (1350, "visits", 'North,"1,350",7', True),
+            (31, "visits", "31,286 visits", False),
+            (31286, "visits", "31,286 visits", True),
+            (286, "visits", "In 2025, 31,286, or 5% more", False),
+            (286, "visits", "31,286,640 visits", False),
+            (31, "visits", "31,286 visits in Denver,Colorado", False),
+            (200, "$", "Sales ($1,200,000,+5%)", False),
+            (1200000, "$", "Sales ($1,200,000,+5%)", True),
+            (1.2, "$B", "Sales,$1.2 billion", True),
+            (1.2, "$M", "Sales,$1.2 billion", False),
+        ]
+        for value, unit, excerpt, right in cases:
+            with self.subTest(f"{value} {unit}: {excerpt}"):
+                spec = chart_deck("column", [[value]])
+                spec["data_points"][0].update(unit=unit, excerpt=excerpt)
+                self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
+
+    def test_range_in_a_row_of_a_csv_file(self) -> None:
+        """An end of a range that is called evidence can be a cell of a row, but not two cells in one number (rule B-13)."""
+        for high, texts in ((286, []), (31286, ["high 31286 is called evidence but matches no sourced number"])):
+            with self.subTest(high):
+                ends = {"low": 31, "high": high, "kind": "evidence", "basis": "sites in the export"}
+                points = [
+                    point("visits", 200, "visits", range=ends),
+                    point("price", 5, "$"),
+                    point("days", 300, "days"),
+                ]
+                points += [point("row", 286, "sites", excerpt="Denver,CO,31,286")]
+                points += [
+                    derived("sales", 300000, "$", "visits * price * days", estimate=True, assumptions=["Each day"])
+                ]
+                drivers = [{"point": ref(p["id"]), "label": p["id"], "basis": "The export"} for p in points[:3]]
+                body = {"kind": "model", "drivers": drivers, "result": {"point": ref("sales"), "label": "Sales"}}
+                self.assert_reports(deck(body, points), *texts, rule="is called evidence")
+
     def test_number_word(self) -> None:
         """A number word can confirm the value. Other words can hide a larger or smaller number, so none can refute it."""
         cases: list[tuple[float, str, str, bool]] = [
@@ -986,6 +1342,37 @@ class ExcerptTests(CheckTest):
         self.assert_reports(spec, "excerpt has no figure to check 2500 against")
         spec["data_points"][0].update(value=2025, excerpt='State "AL"; column 2025 = ""')
         self.assert_reports(spec, "excerpt has no figure to check 2025 against")
+
+    def test_year_of_the_period(self) -> None:
+        """An excerpt with another year than the period can be from another period. A number is not a year."""
+        cases: list[tuple[str, str, bool]] = [
+            ("2025", "17,Provo,UT,11930,29,383,1.8", True),
+            ("2025", "Provo: 19304 kWh for 383 cars", True),
+            ("2025", "Provo,0.1930,2019.5,383", True),
+            ("2025", "383 cars at a share of 0.1930.", True),
+            ("2025", "Sales in 2019: 383", False),
+            ("2025", "Sales on 31.12.2019: 383", False),
+            ("2025", "Provo,2019,383,12", False),
+            ("2025", "Sales in 2019: 383 of 12025 cars", False),
+            ("2025", "Sales in 2019: 383 of 20254 cars", False),
+            ("2025", "Sales in 2019: 383, orders 12022-2026", False),
+            ("2025", "File 20250131.csv, made in 2026: 383", True),
+            ("2025", "20240131,383,12", False),
+            ("2025", "Week 202424: 383 sales", False),
+            ("2025", "Week 20254: 383 sales", True),
+            ("2025", "2019 - 1.5, 2026 - 383", False),
+            ("2025", "Denver,195000,383", True),
+            ("2025", "Sales in 2019: 383, a share of 0.2025", False),
+            ("2023", "Sales in 2022-2026: 383", True),
+            ("2025", 'Answer "Yes"; column 202524 = "383"', True),
+            ("2024", 'Answer "Yes"; column 202524 = "383"', False),
+            ("2025", "Week 202524, published in 2026: 383", True),
+        ]
+        for period, excerpt, right in cases:
+            with self.subTest(f"{period}: {excerpt}"):
+                spec = chart_deck("column", [[383]])
+                spec["data_points"][0].update(period=period, excerpt=excerpt)
+                self.assert_reports(spec, *([] if right else [f"period {period} does not appear in its excerpt"]))
 
     def test_number_with_no_excerpt(self) -> None:
         """A pasted text is the excerpt of its numbers. The content of a file is only its path."""
@@ -1157,6 +1544,127 @@ class CalculationTests(CheckTest):
                 points += [derived("cost", total, "$M", cost, derived_from=["build", "run"])]
                 body = {"kind": "model", "drivers": drivers, "result": {"point": ref("years"), "label": "Time"}}
                 self.assert_reports(deck(body, points), *texts, rule="is not an input")
+
+    def test_assumed_value(self) -> None:
+        """A value that the team assumes has a reason and no formula, and the user or the team is its source."""
+        calc = "guess is an estimate without calc"
+        cases: list[tuple[dict[str, Any], list[str]]] = [
+            ({}, []),
+            ({"source_id": "s1"}, []),
+            ({"source_id": "s1", "excerpt": "We assume sales of $3M"}, []),
+            ({"source_id": "s1", "excerpt": "We assume sales of $2M"}, ["guess = 3 $M is not in its excerpt"]),
+            ({"source_id": "s1", "locator": ""}, ["have neither excerpt nor locator (guess)"]),
+            ({"assumptions": []}, ["guess is derived but lists no inputs", calc, "guess is an estimate without assum"]),
+            ({"estimate": False}, ["guess is derived but lists no inputs", "guess is derived but has no calc"]),
+            ({"derived_from": ["p00"]}, [calc]),
+            ({"formula": "Area 1 + 1"}, ["guess is derived but lists no inputs", calc]),
+            ({"source_id": "web"}, [calc]),
+        ]
+        for fields, texts in cases:
+            with self.subTest(fields):
+                spec = chart_deck("column", [[5, 6]])
+                page = {"id": "web", "kind": "web", "name": "Report", "url": "https://example.com", "tier": "T1"}
+                spec["sources"].append({**page, "accessed": "2026-01-05", "published": "2026"})
+                guess = {"source_id": "s2", "estimate": True, "assumptions": ["As much as Area 1 in its first year"]}
+                spec["data_points"].append(point("guess", 3, **{**guess, **fields}))
+                self.assert_reports(spec, *texts)
+
+    def test_reason_for_an_assumed_value(self) -> None:
+        """The slide that shows an assumed value says why. A calculated estimate still needs its calculation there."""
+        assumed = {"estimate": True, "assumptions": ["As much as the best new area"], "source_id": "s2"}
+        missing, formula = "shown without their basis", "basis_line shows no calculation"
+        for line, sum_too, texts in (
+            ("We assume that Area 2 sells as much as the best new area", False, []),
+            ("We assume $6M for Area 2, as much as the best new area", False, []),
+            (None, False, [missing]),
+            ("We assume $6M for Area 2, as much as the best new area", True, [formula, missing]),
+            ("$5M + $6M that we assume for Area 2 = $11M", True, []),
+        ):
+            with self.subTest(line, sum_too=sum_too):
+                spec = chart_deck("column", [[5, 6, 11] if sum_too else [5, 6]])
+                points = spec["data_points"]
+                points[1].update(assumed)
+                if sum_too:
+                    points[2] = derived("p02", 11, "$M", "p00 + p01", estimate=True, assumptions=["Area 1 stays flat"])
+                if line:
+                    spec["slides"][0]["basis_line"] = line
+                self.assert_reports(spec, *texts)
+
+    def test_assumed_value_beside_a_calculated_one(self) -> None:
+        """The row of a calculated estimate shows its calculation. The basis_line then only says why the other row has an assumed value."""
+        assumed: dict[str, Any] = {"estimate": True, "assumptions": ["As much as last year"], "source_id": "s2"}
+        points = [point("base", 5), derived("plan", 10, "$M", "base * 2", estimate=True, assumptions=["Twice"])]
+        points += [
+            derived("half", 2.5, "$M", "base / 2", estimate=True, assumptions=["Half"]),
+            point("guess", 9, **assumed),
+        ]
+        missing, formula = "shown without their basis", "basis_line shows no calculation"
+        for shown, basis, line, texts in (
+            (["plan", "guess"], "$5M x 2 = $10M", "Area 2: assumed, as much as last year", []),
+            (["plan", "half", "guess"], "$5M x 2 = $10M", "Area 3: assumed, as much as last year", []),
+            (["guess"], "Assumed", "As much as last year", []),
+            (["plan", "guess"], "$5M x 2 = $10M", None, ["estimate(s) guess " + missing]),
+            (
+                ["plan", "guess"],
+                None,
+                "Area 2: assumed, as much as last year",
+                [formula, "estimate(s) guess, plan " + missing],
+            ),
+            (["plan"], "$5M x 2 = $10M", "Twice as much as last year", [formula]),
+        ):
+            with self.subTest(shown=shown, basis=basis, line=line):
+                rows: list[dict[str, Any]] = [
+                    {"label": f"Area {n}", "cells": [{"point": ref(p)}]} for n, p in enumerate(shown, 1)
+                ]
+                if basis:
+                    rows[0]["basis"] = basis
+                spec = deck({"kind": "table", "table_type": "comparison", "columns": ["Sales"], "rows": rows}, points)
+                if line:
+                    spec["slides"][0]["basis_line"] = line
+                self.assert_reports(spec, *texts, rule="B-08")
+
+    def test_formula_that_only_gives_the_wanted_number(self) -> None:
+        """An input changes the result, and a text says what a number such as 0.8008 is. Areas 1 and 2 have equal sales."""
+        idle, unknown = "the result of its calc does not change with", "total: no text says what the"
+        cases: list[tuple[str, float, dict[str, Any], list[str]]] = [
+            ("p00 - p00 + 30", 30, {}, [f"{idle} p00;"]),
+            ("p00 / p00 + p01 / p01", 2, {}, [f"{idle} p00, p01;"]),
+            ("p02 * 2 + p00 - p00", 14, {}, [f"{idle} p00;"]),
+            ("30", 30, {"derived_from": ["p00"]}, ["total: its calc reads no data point"]),
+            ("(p01 - p00) * p02", 0, {}, []),
+            ("p02 * 1000000000 - p00", 6999999995, {}, []),
+            ("(1 - p00) ^ (p02 / 3) * 0 + p02", 7, {}, [f"{idle} p00;"]),
+            ("2 ^ (p02 * 1000) / 2 ^ (p02 * 1000) * p00", 5, {}, []),
+            ("p00 * 0.8008", 4.004, {"formula": "about 80% of Area 1"}, [f"{unknown} 0.8008 in its calc is"]),
+            ("p00 * 0.8008", 4.004, {"formula": "Area 1 x 0.8008 km per unit"}, []),
+            ("p00 * 0.8008", 4.004, {"formula": "Area 1", "assumptions": ["80.08% of the sales"]}, []),
+            ("p00 * 0.8", 4, {"formula": "80% of Area 1"}, []),
+            ("p00 * 1460", 7300, {"formula": "4 ports, each day of a year"}, []),
+            ("p00 * (2026 - 2019)", 35, {"formula": "Area 1 x years"}, []),
+        ]
+        for calc, value, fields, texts in cases:
+            with self.subTest(calc, **fields):
+                spec = chart_deck("column", [[5, 5, 7]])
+                spec["data_points"].append(derived("total", value, "$M", calc, **fields))
+                self.assert_reports(spec, *texts)
+
+    def test_label_that_reads_like_an_estimate(self) -> None:
+        """What people say that they would do is an answer in a survey, not an estimate of the team."""
+        warning = "reads like an estimate; set estimate: true"
+        for label, texts in (
+            ("Members who say they would buy more", []),
+            ("Members who said that they would buy more", []),
+            ("Saying our prices would matter, share of all members", []),
+            ("Members who would buy more", [warning]),
+            ("Members who say the forecast would hold", [warning]),
+            ("Sales that members say they would add, forecast for 2027", [warning]),
+            ("Members who say no, and sales that would be lost", [warning]),
+            ("Potential sales", [warning]),
+        ):
+            with self.subTest(label):
+                spec = chart_deck("column", [[5, 6]])
+                spec["data_points"].append(derived("total", 30, "$M", "p00 * p01", label=label))
+                self.assert_reports(spec, *texts)
 
     def test_ids_are_read_as_in_the_workbook(self) -> None:
         """An id can have a hyphen and a point, so a minus sign needs spaces around it."""

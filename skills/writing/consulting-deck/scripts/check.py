@@ -531,6 +531,15 @@ def excerpt_numbers(text):
     return out
 
 
+def _cells(text):
+    """The text with " | " between the cells of a row of a CSV file: "CO,31,286,0.8" has the cells 31 and 286. "31,286" alone and "$31,286" are one number."""
+    number = r"\d{1,3}(?:,\d{3})+(?!\d)"
+    def split(m):
+        row = "," in re.sub(rf'"[^"]*"|(?<!\d){number}', "", m[0].rstrip(","))
+        return re.sub(rf'("[^"]*"|{_MONEY}{number})|,', lambda c: c[1] or " | ", m[0]) if row else m[0]
+    return re.sub(r'(?:"[^"]*"|[^\s"])+', split, text)
+
+
 def _sign_of(m):
     """The sign of the number that _NUM or _TEXT_NUM found: "pp", "%", "x" (only from _TEXT_NUM), "$", or "" for none."""
     return ("pp" if re.search("pp|point", m[0], re.I) else "%" if re.search("%|cent", m[0], re.I) else "x" if m[0].endswith("x")
@@ -553,7 +562,11 @@ def _in_line(number, line):
         for m in _NUM.finditer(text or ""):
             (raw, by), = excerpt_numbers(m[0])
             unit = _sign_of(m) or re.match(r"\s?x\b|\w*", text[m.end():])[0].strip()  # x, bps
-            yield unit, raw * by, 0.5 * by * 10 ** (1 - len(m[2] or "."))
+            half = 0.5 * by * 10 ** (1 - len(m[2] or "."))
+            if raw >= 1000 and not m[2] and not m[3]:  # "$30,000" is as exact as "$30K", but at most 5% apart
+                digits = m[1].replace(",", "")
+                half = min(0.5 * 10 ** min(len(digits) - len(digits.rstrip("0")), (len(digits) - 1) // 3 * 3), raw / 19)
+            yield unit, raw * by, half
     unit, amount, room = next(read(number), ("", math.inf, 0))
     return any(u == unit and abs(a - amount) <= room * (1 + 1e-9) for u, a, _ in read(line))
 
@@ -567,6 +580,45 @@ _MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
 _SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d\s(?:points?|pts?)\b|"
                            r"\d(?:[/:]|\s[/:]\s|[\s-](?:in|of|out[\s-]of)[\s-](?:(?!and\b)[a-z]+\s){0,2}|[\s-]to[\s-](?=1\b))\d{1,3}\b|"
                            r"\d[\s-]?(?:p\.p\.|(?:bps|basis points?|fold|times|(?:second|minute|hour|day|week|month|quarter|year)s?)\b)", re.I)
+
+
+_YYYY, _DAY = r"(?:19|20)\d\d", r"(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?"
+_MONTH = (r"(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\b|"
+          r"(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?)")
+_DAYS = rf"{_DAY}(?:\s?(?:[-\u2013]|to)\s?{_DAY})?"
+# a date, whose day is not a number to prove: "March 31", "10-15 Sept. 2027", "the 31st of March", "1/20/2027", "2027-01-20";
+# but "in March 31 stores opened", "March 31%", "March 10,000", and "March 12 million" have such a number
+_DATE = re.compile(rf"(?<!\b[Ii]n )\b{_MONTH} {_DAYS}(?![\w%]|[.,]\d|\s(?:%|(?:ppt?s?|[xkmKMBT]|{_UNIT})\b))(?:,? {_YYYY}\b)?|"
+                   rf"(?<![\w.,/$-])(?<!{_MONEY})(?<!{_MONEY}\s){_DAYS}(?: of)? {_MONTH}(?:,? {_YYYY}\b)?|"
+                   rf"(?<![\w./-])(?:{_DAY}([/.]){_DAY}\1{_YYYY}|{_YYYY}([-/])(?:0[1-9]|1[0-2])\2{_DAY})(?![\w/-]|\.\d)")
+
+
+_BY = r"(?:(?<![A-Za-z])x|[\u00d7*\u00f7]|/(?!\s?[A-Za-z]))"
+_EACH = r"(?: (?:an?|per|in an?|each|every) |\s?/\s?)"
+_FIXED = {r"36[56] days": "year", "52 weeks": "year", "12 months": "year", "8,?760 hours": "year", "168 hours": "week", "24 hours": "day",
+          "60 minutes": "hour", "60 seconds": "minute"}
+# a number of the calendar in a calculation, which is not data: "x 365 days", "12 months x", "24 hours a day", "24/7"; but not "24 hours a week"
+_CALENDAR = re.compile("|".join(
+    [rf"\s?{_BY}\s?{n}\b(?!{_EACH}[a-z])|(?<![\w.,])(?:{_BY}\s?)?{n}(?:{_EACH}{period}\b|\s?{_BY}\s?)" for n, period in _FIXED.items()]
+    + [rf"\s?{_BY}\s?36[56](?=\s*(?:x\s|-\s|[^\w\s%.,-]|$)|[.,](?:\s|$))", r"(?<![\w./])24/7(?:/365)?(?![\w/])"]), re.I)
+def _undated(text):
+    """The text in one line, without the dates and the calendar numbers, which need no data point, also when the mark of a footnote follows ("March 31¹")."""
+    text = re.sub(r"(?:(?<=\d)|(?<=[A-Za-z]{3}))[¹²³⁴-⁹]+", "", " ".join(text.split()))  # but "12 m²" has a unit
+    return _CALENDAR.sub("", _DATE.sub("", text))
+
+
+def _said(number):
+    """Finds a declared title number as a complete number or word: "24%" is not in "124%". The mark of a footnote can follow it ("24%¹")."""
+    text = re.escape(" ".join(number["text"].split()))
+    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?![^\W¹²³⁴-⁹]|[.,]\d)", re.I)
+
+
+def _labels(o):
+    """Each text in a part of a slide, such as the categories of a chart and the names of the rows, but not the ids and number formats."""
+    if isinstance(o, str):
+        yield " ".join(o.split())
+    for v in [v for k, v in o.items() if not re.search("(^|_)id$|^(parent|node|attach)$|_refs?$|_format$", k)] if isinstance(o, dict) else o if isinstance(o, list) else []:
+        yield from _labels(v)
 
 
 def _is_money(m):
@@ -595,7 +647,7 @@ for s in spec["slides"]:
     elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
     if lm["text"].rstrip().endswith("."): out("D8", "warn", "title ends with a period", sid)
     # A-01 numbers in title appear on slide
-    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", " ".join(lm["text"].split()))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
+    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", _undated(lm["text"]))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
     title = _TEXT_NUM.sub(lambda m: "" if _is_small(m) and not _SMALL_AMOUNT.match(m.string, m.start(1)) else m[0], title)  # a count: "3 brands"
     nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", title)
     nums = [n for n in nums if not re.fullmatch(r"(19|20)\d\d(s)?", n.strip().rstrip(",.;:"))]  # years are not claims
@@ -607,7 +659,8 @@ for s in spec["slides"]:
         ref = n.get("data_ref")
         if s["status"] in ("filled", "qa_passed") and not ref:
             out("A-01", "fail", f"title number '{n['text']}' has no data_ref", sid)
-        elif ref and not any(p.get("data_ref") == ref for p in pts) and not any(_in_line(n["text"], line) for line in lines):
+        elif (ref and not any(p.get("data_ref") == ref for p in pts) and not any(_in_line(n["text"], line) for line in lines)
+              and not any(_said(n).search(label) for label in _labels(body))):
             out("A-01", "fail", f"title number '{n['text']}' ({ref}) is not shown in the body, sidebar, basis_line or basis strip", sid)
     # A-02 highlights
     if body and body.get("kind") == "chart":
@@ -780,10 +833,14 @@ for s in spec["slides"]:
     if s["role"] == "backup" and s.get("backup_of") not in slides and not s.get("tree_node"):
         out("S4", "fail", f"backup_of {s.get('backup_of')} does not exist", sid)
 
+def _is_assumed(d):
+    """Whether the data point is a value that the team assumes: it has a reason, no formula, and no inputs. A web source gives no such value."""
+    calculated = d.get("calc") or d.get("formula") or d.get("derived_from")
+    return bool(d.get("estimate") and d.get("assumptions")) and not calculated and srcs.get(d["source_id"], {}).get("kind") != "web"
 for d in dps.values():
     if d["slide_id"] not in slides: out("A-07", "fail", f"data point {d['id']} on unknown slide {d['slide_id']}")
     if d["source_id"] not in srcs: out("A-07", "fail", f"{d['id']} cites unknown source {d['source_id']}", d["slide_id"])
-    if srcs.get(d["source_id"], {}).get("kind") == "derived" and not d.get("derived_from"):
+    if srcs.get(d["source_id"], {}).get("kind") == "derived" and not d.get("derived_from") and not _is_assumed(d):
         out("A-07", "fail", f"{d['id']} is derived but lists no inputs", d["slide_id"])
     for x in d.get("derived_from", []):
         if x not in dps: out("A-07", "fail", f"{d['id']} derived from unknown {x}")
@@ -842,6 +899,55 @@ def _in_other_scale(m, by):
                 for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
             return True
     return False
+def _in_full(raw, value, scale):
+    """Is raw this value in full, rounded like a label with 0-3 decimals and by at most 5%: 29,000 or 29,500 for 29.457 and the scale 1,000?"""
+    return scale > 1 and abs(value * scale - raw) <= 0.05 * value * scale and any(
+        math.floor(value * 10 ** n + 0.5 + 1e-9) * scale / 10 ** n == raw for n in range(4))
+_ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:less|fewer) than)\s|[>≥])|"
+                    r"(?P<less>\b(?:under|below|less than|fewer than|at most|up to|nearly|almost|not? more than)\s|[<≤])|"
+                    r"\b(?:about|around|roughly|approximately|close to|some)\s|[~≈])\s*\S{0,3}$", re.I)
+_SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
+def _misfit(d, m, size=None):
+    """Why the number m of a text is not the value of a data point, and where the words before m start that belong to it. The reason is
+    "number" for another number, "side" for the wrong side of a word such as "over", "far" for more than 5% apart after a word such as
+    "about", or "" when the number fits. With the scale of the data point in size, only an amount in this scale fits."""
+    m = _NUM.match(m.string, m.start(1))
+    (raw, by), = excerpt_numbers(m[0])
+    before, unit = re.sub(r"\$ $", "$", m.string[:m.start()]), d.get("unit", "")
+    about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
+    ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
+    mark = _sign_of(m)  # "8%" is not 8 percentage points, and "$3" is not 3 times
+    if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", m.string[m.end():], re.I):
+        mark = "x"  # "3 times" is not $3M, but "1,200 times" can be 1.2 k
+    free = unit not in _UNIT_SCALE and mark != "x"  # a unit such as "customers" can hold the scale
+    amounts = [v * scale / s for v in ends for s in _scales_of(m)  # in the scale of the text
+               if (s < 1) == (scale < 1) and (free or unit.startswith(mark))]
+    if size:
+        amounts = [v * size / s for v in ends for s in _scales_of(m)]
+    elif free or by == 1 and not mark:  # "$42" is not $42M
+        amounts += ends
+    # the value with the sign of the text; a text with no sign can give the direction in words ("falls by 3%")
+    minus = -1 if sign and sign[1] != "+" else 1
+    near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
+    above = (near - raw) * minus
+    rounded = abs(near - raw) <= 0.5 * 10 ** (1 - len(m[2] or ".")) + 1e-9  # half a unit of the last digit in the text
+    rounded |= mark == ("$" if unit.startswith("$") else "") and any(_in_full(raw, v * minus if sign else abs(v), scale / by) for v in ends)
+    limit = about and re.search(r"\bonly (?:at |for |with )?$", before[:about.start()], re.I)  # in "only above 271 kWh", 271 is the value itself
+    wrong_side = about and not (limit and rounded) and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
+    fits = not wrong_side and (rounded or about and abs(near - raw) <= 0.05 * near)
+    return "" if fits else "side" if wrong_side else "far" if about else "number", min(x.start() for x in (about, sign, m) if x)
+def _is_about(m):
+    """A word such as "about" or "over" stands before the number m of a text, and a data point with the same unit fits it as in a title.
+    A unit that is a word must follow the number, so "about 160 stores" is not 157 kWh."""
+    for d in dps.values() if _ABOUT.search(re.sub(r"\$ $", "$", m.string[:m.start(1)])) else ():
+        unit = d.get("unit", "")
+        words = re.findall(r"[^\W\d_]+", unit.lower())
+        size = _UNIT_SCALE.get(unit) or next((_SCALE_WORDS[w] for w in words if w in _SCALE_WORDS), 1)  # "M cars"
+        noun = re.escape(next((w for w in words if len(w) > 1 and w not in _SCALE_WORDS and w not in ("per", "of", "an")), "?"))
+        named = re.match(rf"\s?(?:of (?:\w+ )?)?(?:[\w-]+ )?(?:{noun}|{noun.rstrip('s')}s?)\b", m.string[m.end():], re.I)
+        if re.match(r"\$|%|pp|x\b|", unit)[0] == _sign_of(m) and (unit in _UNIT_SCALE or named) and not _misfit(d, m, size)[0]:
+            return True
+    return False
 _YEAR = re.compile(rf"(?<!{_MONEY})(?<!{_MONEY}[\s\u2212-])(19|20)\d\d(?![.,]?\d|\s?(%|pp)|[xKMBkmb])")  # not "$2,000", "US$ 2000", or "2000%"
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
              "footer", "support", "situation", "approach", "sub", "label"}
@@ -856,10 +962,6 @@ def _texts(o, key=None):
     elif isinstance(o, list):
         for v in o:
             yield from _texts(v, key)
-def _said(number):
-    """Finds a declared title number as a complete number or word: "24%" is not in "124%"."""
-    text = re.escape(" ".join(number["text"].split()))
-    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?!\w|[.,]\d)", re.I)
 def _written():
     """(slide id, texts) for each place that shows numbers. A ghost slide and a flow deck have no data yet."""
     for s in spec["slides"]:
@@ -876,8 +978,8 @@ def _written():
                             "exec_summary": st.get("exec_summary")})
 for place, texts in _written():
     seen = set()
-    for txt in texts:
-        txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", " ".join(txt.split()))  # year ranges like 2021–25
+    for said in texts:
+        txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", _undated(said))  # year ranges like 2021–25
         txt = re.sub(r"N\s?[–-]\s?N|N\s+or more|\bN\+".replace("N", r"\d[\d,]*(?:\.\d+)?"), "", txt)  # class labels like "20–49", "250 or more"
         for m in _TEXT_NUM.finditer(txt):
             raw = m.group(1).replace(",", "")
@@ -893,9 +995,9 @@ for place, texts in _written():
             # "$12.4M" is not 11.6 $M; a number with no unit can be something else, such as a version, so the whole number is enough there
             places = [len(raw.partition(".")[2])] if m[2] or _is_money(m) else [0, 1]
             shown = any(_in_other_scale(m, by) or any(round(v, n) in _shown_values(by, _sign_of(m), n) for n in places) for by in _scales_of(m))
-            if not shown and raw not in seen:
+            if not shown and raw not in seen and not _is_about(m):
                 seen.add(raw)
-                out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
+                out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{' '.join(said.split())[:50]}\"", place)
 def _tol(x):
     """Half a unit of the last shown digit of x, so 1.2 matches 1.23 and 40 matches 40.4."""
     return 0.5 * 10 ** min(0, Decimal(f"{x:.12g}").as_tuple().exponent) + 1e-9
@@ -906,12 +1008,12 @@ import ast, operator
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
 # the ids that excel_formula in renderer/xlsx_render.py finds: the longest one first, so "annual-cost" does not read "cost"
 _IDS = re.compile(rf"(?<![\w.])(?:{'|'.join(re.escape(i) for i in sorted(dps, key=len, reverse=True))})(?![\w-])")
-def _eval(expr):
-    """The result of the formula, and the ids of the data points that it reads."""
+def _eval(expr, values=None):
+    """The result of the formula, and the ids of the data points that it reads. ``values`` stands in for the values of the data points."""
     e = " ".join(expr.split()).replace("−", "-").replace("×", "*").replace("÷", "/").replace("^", "**")
     env, read = {}, []
     def variable(m):
-        read.append(m[0]); env[f"_v{len(env)}"] = dps[m[0]]["value"]
+        read.append(m[0]); env[f"_v{len(env)}"] = values[m[0]] if values else dps[m[0]]["value"]
         return f"_v{len(env) - 1}"
     e = _IDS.sub(variable, e)
     power = lambda n: isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow)
@@ -926,6 +1028,20 @@ def _eval(expr):
         if isinstance(n, ast.Name) and n.id in env: return env[n.id]
         raise ValueError(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / ^ only; spaces around '-')")
     return ev(ast.parse(e, mode="eval")), read
+def _idle(calc, ids):
+    """The inputs that do not change the result, as in "a - a + 30". The values are made up: real ones can be equal, or zero."""
+    trial = {i: 1 + (k + 1) * 0.618 % 1 for k, i in enumerate(dict.fromkeys(ids))}
+    try:
+        result = _eval(calc, trial)[0]
+        return [i for i in trial if abs(_eval(calc, {**trial, i: trial[i] + 1})[0] - result) <= 1e-12 * abs(result)]
+    except ArithmeticError:  # the made-up values do not fit the formula
+        return []
+def _unexplained(d):
+    """The numbers in the calc with four or more digits and a decimal point that no text of the data point has, such as 0.8008 for "about 80%"."""
+    told = {float(n.replace(",", "")) for t in [d["label"], d.get("formula") or "", *d.get("assumptions", [])] for n in re.findall(r"\d[\d,]*(?:\.\d+)?", t)}
+    return [n for n in re.findall(r"\d*\.\d+", _IDS.sub(" ", d["calc"]))
+            if len(n.replace(".", "").strip("0")) > 3 and not {float(n), round(float(n) * 100, 9)} & told]
+_ASSUME = "If you assume the value, or counted it in a file, write no formula (references/spec-guide.md, 'Values the team assumes')"
 for d in dps.values():
     if d.get("calc"):
         try:
@@ -942,12 +1058,24 @@ for d in dps.values():
             if d.get("value_high") is not None:
                 out("B-08", "warn", f"{d['id']}: calc gives only the low end of the range, and no check calculates the high end {d['value_high']}; "
                     "calculate it by hand, or give each end its own data point with a calc")
+            idle = _idle(d["calc"], read)
+            if idle:
+                out("B-08", "warn", f"{d['id']}: the result of its calc does not change with {', '.join(idle)}; a formula shows how its inputs give the value. {_ASSUME}")
+            elif not read:
+                out("B-08", "warn", f"{d['id']}: its calc reads no data point, so nobody can tell where the value comes from. {_ASSUME}")
+            for n in _unexplained(d):
+                out("B-08", "warn", f"{d['id']}: no text says what the {n} in its calc is; write it in 'formula' with its meaning (\"x 1.609 km per mile\"), "
+                    f"or give it its own data point. {_ASSUME}")
         except Exception as ex:
             out("B-08", "fail", f"{d['id']}: calc cannot be evaluated: {ex}")
     if d.get("estimate"):
-        if not d.get("calc"): out("B-08", "fail", f"{d['id']} is an estimate without calc (needed for the live Excel formula)")
+        if not d.get("calc") and not _is_assumed(d):
+            out("B-08", "fail", f"{d['id']} is an estimate without calc (needed for the live Excel formula); a value that you assume needs none, but "
+                "it has the reason in assumptions, no formula or derived_from, and no web source (references/spec-guide.md, 'Values the team assumes')")
         if not d.get("assumptions"): out("B-08", "fail", f"{d['id']} is an estimate without assumptions")
-    elif (srcs.get(d.get("source_id"), {}).get("kind") == "derived" and re.search(r"project|forecast|estimat|uplift|potential|would", d.get("label", ""), re.I)
+    elif (srcs.get(d.get("source_id"), {}).get("kind") == "derived"
+          # "members who say they would buy more" is an answer in a survey
+          and re.search(r"project|forecast|estimat|uplift|potential|would", re.sub(r"(\bsa(?:y|ys|id|ying)\b(?: that)?(?: \w+){0,2}) would\b", r"\1", d.get("label", ""), flags=re.I), re.I)
           and not re.fullmatch(r"[\w.\s+-]+", d.get("calc") or "*")):  # a plain sum of sourced numbers is not our estimate
         out("B-08", "warn", f"{d['id']} ('{d['label'][:40]}') reads like an estimate; set estimate: true, calc and assumptions")
     elif srcs.get(d.get("source_id"), {}).get("kind") == "derived" and not d.get("calc"):
@@ -975,14 +1103,16 @@ for s in content:
     b_ = s.get("body") or {}
     if b_.get("chart_type") == "waterfall":  # the bars show how the last one adds up
         covered |= {p_.get("data_ref") for p_ in b_["series"][0]["points"][-1:]} & est
-    if s.get("basis_line"):
-        if re.search(r"\d", s["basis_line"]) and re.search(r"[×÷+−=*/]|% of\b|\btimes\b|\bless\b|\bplus\b", s["basis_line"]):
-            covered |= est  # one line for the estimates of the slide
-        else:
-            out("B-08", "fail", "basis_line shows no calculation; write the inputs and how they combine", s["id"])
     # the basis also covers sibling estimates built from the same inputs (e.g. every bar of one projection)
     blocks = covered | {i for r in covered for i in (dps.get(r) or {}).get("derived_from", [])}
-    missing = {r for r in est - covered if not (set(dps[r].get("derived_from", [])) <= blocks)}
+    missing = {r for r in est - covered if _is_assumed(dps[r]) or not (set(dps[r].get("derived_from", [])) <= blocks)}
+    if s.get("basis_line"):
+        if re.search(r"\d", s["basis_line"]) and re.search(r"[×÷+−=*/]|% of\b|\btimes\b|\bless\b|\bplus\b", s["basis_line"]):
+            missing = set()  # one line for the estimates of the slide
+        elif any(_is_assumed(dps[r]) for r in est) and all(_is_assumed(dps[r]) for r in missing):
+            missing = set()  # the reason for a value that the team assumes
+        else:
+            out("B-08", "fail", "basis_line shows no calculation; write the inputs and how they combine", s["id"])
     if missing:
         out("B-08", "fail", f"estimate(s) {', '.join(sorted(missing))} shown without their basis; add a 'basis_line' (one small line), slide.basis (number cards, when the title's number is built here), an equation body, or a row 'basis', or move the derivation to its own slide (B-03)", s["id"])
     # B-05: a plain sum, difference or remainder of body numbers is the same information again
@@ -1115,7 +1245,7 @@ def _sourced_end(i, v):
         return True
     shown_ = v * 100 if d.get("unit") == "%" else v
     return any(abs(float(n_.replace(",", "")) - shown_) <= 1e-6 + abs(shown_) * 0.005
-               for p in dps.values() for n_ in re.findall(r"\d[\d,]*(?:\.\d+)?", str(p.get("excerpt") or "")))
+               for p in dps.values() for n_ in re.findall(r"\d[\d,]*(?:\.\d+)?", _cells(str(p.get("excerpt") or ""))))
 _modelled = set()
 for s in spec["slides"]:
     b = s.get("body") or {}
@@ -1240,6 +1370,7 @@ def value_in_excerpt(value, unit, text):
     cell = re.fullmatch(r'((?:[^="]|"[^"]*")*)= ?"([^"]*)"', text)
     if cell and re.search('"|column', cell[1], re.I):  # "Firms with >= 500 workers"; column 2025 = "1,350": the 500 and the year are not the value
         text = cell[2]
+    text = _cells(text)
     if value == 0 and re.search(r"\b(no|none|zero(?!\Wpoint\b)|nil|not any)\b", text, re.I):
         return True
     figures = excerpt_numbers(text)
@@ -1276,10 +1407,6 @@ def foreign_currency(unit, text):
 
 
 # ---- A-01: a number in a title is the number of its data point --------------------------------
-_ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:less|fewer) than)\s|[>≥])|"
-                    r"(?P<less>\b(?:under|below|less than|fewer than|at most|up to|nearly|almost|not? more than)\s|[<≤])|"
-                    r"\b(?:about|around|roughly|approximately|close to|some)\s|[~≈])\s*\S{0,3}$", re.I)
-_SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
 _first_digit = lambda m: m.start() + len(re.match(r"\D*", m[0])[0])
 for s in spec["slides"]:
     lm = s.get("lead_message") or {}
@@ -1296,32 +1423,17 @@ for s in spec["slides"]:
             out("A-07", "fail", f"data_ref {n['data_ref']} not in data_points", s["id"])
         if not d or len(figures) != 1:
             continue  # "twice" and "1 in 5" have no figure to compare
-        (raw, by), = excerpt_numbers(figures[0][0])
-        before, unit = re.sub(r"\$ $", "$", title[:figures[0].start()]), d.get("unit", "")
-        about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
-        ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
-        mark = _sign_of(figures[0])  # "8%" is not 8 percentage points, and "$3" is not 3 times
-        if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", title[figures[0].end():], re.I):
-            mark = "x"  # "3 times" is not $3M, but "1,200 times" can be 1.2 k
-        free = unit not in _UNIT_SCALE and mark != "x"  # a unit such as "customers" can hold the scale
-        amounts = [v * scale / s for v in ends for s in _scales_of(figures[0])  # in the scale of the title
-                   if (s < 1) == (scale < 1) and (free or unit.startswith(mark))]
-        if free or by == 1 and not mark:  # "$42" is not $42M
-            amounts += ends
-        # the value with the sign of the title; a title with no sign can give the direction in words ("falls by 3%")
-        minus = -1 if sign and sign[1] != "+" else 1
-        near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
-        above = (near - raw) * minus
-        wrong_side = about and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
-        if not wrong_side and abs(near - raw) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9:  # half a unit of the last digit in the title
+        misfit, start = _misfit(d, figures[0])
+        if not misfit:
             continue
-        said = title[min(m.start() for m in (at, about, sign) if m):at.end()]
-        shown_v = " to ".join(f"{v:g}%" if unit == "%" else f"{v:g} {unit}".strip() for v in ends)
-        if not about:
+        said, unit = title[min(start, at.start()):at.end()], d.get("unit", "")
+        shown_v = " to ".join(f"{v * 100:g}%" if unit == "%" else f"{v:g} {unit}".strip()
+                              for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else []))
+        if misfit == "number":
             out("A-01", "fail", f"the title says '{said}', but {d['id']} is {shown_v}; correct the title, the data_ref, or the value", s["id"])
-        elif wrong_side:
+        elif misfit == "side":
             out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}; change the word or the number", s["id"])
-        elif abs(near - raw) > 0.05 * near:
+        else:
             out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}: more than 5% apart; use a closer number", s["id"])
 
 
@@ -1362,7 +1474,7 @@ no_trace = {}
 for d in dps.values():
     src = srcs.get(d.get("source_id"), {})
     kind = src.get("kind")
-    if kind == "derived" or d.get("estimate"):
+    if kind == "derived" or d.get("estimate") and not _is_assumed(d):  # the user's material must state the value that it assumes
         continue
     vals = [d["value"]] + ([d["value_high"]] if "value_high" in d else [])
     text = d.get("excerpt")
@@ -1390,11 +1502,14 @@ for d in dps.values():
         out("V-02", "fail", f"{d['id']} is in {d['unit']} but its excerpt is in {cur}; convert it as a derived number (calc, rate and date in assumptions)", d["slide_id"])
     years = set(re.findall(r"(?:19|20)\d\d", d.get("period") or ""))
     context = " ".join(str(x or "") for x in (d.get("excerpt"), d.get("locator")))  # not the source's own date: a 2026 report often holds 2025 data
-    named = set(re.findall(r"(?:19|20)\d\d", context))
-    for a_, b_ in re.findall(r"((?:19|20)\d\d)\s*[–-]\s*((?:19|20)\d\d)", context):  # "2022–2026" names every year in it
+    context = re.sub(r"(?<![\d.])\d*\.\d+(?!\.?\d)", "#", context)  # a cell with 0.1930 does not show the year 1930
+    named = set(re.findall(r"(?<!\d)(?:19|20)\d\d(?=(?:\d\d){0,2}(?!\d))", context))  # and neither do 11930 and 19304, but the week 202524 is in 2025
+    for a_, b_ in re.findall(r"(?<!\d)((?:19|20)\d\d)\s*[–-]\s*((?:19|20)\d\d)(?!\d)", context):  # "2022–2026" names every year in it
         if int(a_) < int(b_) <= int(a_) + 30:
             named |= {str(y_) for y_ in range(int(a_), int(b_) + 1)}
-    if years and d.get("excerpt") and named and not years & named:
+    # 19304 kWh is not the year 1930, and 195000 is not a month, but 20240131 is a date
+    other = re.search(r'(?<!\d)(?:19|20)\d\d(?:(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))?(?!\d)|\b(?:column|week|month)\s+"?(?:19|20)\d\d(?:\d\d)?(?!\d)', context, re.I)
+    if years and d.get("excerpt") and other and not years & named:
         out("V-02", "warn", f"{d['id']}: period {d['period']} does not appear in its excerpt or locator, which name other years; check the value is for that period", d["slide_id"])
 for sid_, ids in no_trace.items():
     out("V-01", "warn", f"{len(ids)} data point(s) from {sid_} have neither excerpt nor locator ({', '.join(ids[:4])}{'…' if len(ids) > 4 else ''}); add the sheet, row or page they come from")

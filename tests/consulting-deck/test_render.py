@@ -556,19 +556,68 @@ class AxisTests(unittest.TestCase):
         return deck({}, points, layout={"variant": "takeaway_sidebar", "sidebar": sidebar})
 
 
+SIDES = (("off", "x"), ("off", "y"), ("ext", "cx"), ("ext", "cy"))
+
+
 def frame(shape: ET.Element) -> tuple[float, float, float, float]:
     """The left, top, right, and bottom edges of a shape or a line in inches."""
     place = f"./{SLIDE}spPr/{DRAWING}xfrm/{DRAWING}"
-    x, y, w, h = (
-        number(shape, place + k, n) / 914400 for k, n in (("off", "x"), ("off", "y"), ("ext", "cx"), ("ext", "cy"))
-    )
+    x, y, w, h = (number(shape, place + k, n) / 914400 for k, n in SIDES)
     return x, y, x + w, y + h
+
+
+def overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    """Whether two frames have a part in common. Frames that only touch have none."""
+    least = 0.001
+    return a[0] + least < b[2] and b[0] + least < a[2] and a[1] + least < b[3] and b[1] + least < a[3]
 
 
 def column(sheet: Any, letter: str, first: int) -> list[Any]:
     """The values of a column of a sheet, from the row ``first`` to the first empty cell."""
     values = [cell.value for cell in sheet[letter]][first - 1 :]
     return values[: values.index(None)] if None in values else values
+
+
+class TitleBreakTests(unittest.TestCase):
+    """PowerPoint can break a line after each hyphen. A title keeps a number and the word beside its hyphen in one line."""
+
+    def test_break_at_a_number(self) -> None:
+        """The first line has room for the first half of the word, so the box is made too narrow for it."""
+        numbers = [("6-", "year"), ("2026\u2013", "32"), ("mid-", "2027"), ("6%-", "8%"), ("$5M-", "$7M")]
+        for head, tail in (*numbers, ("co-", "op"), ("", "yearly")):
+            with self.subTest(head + tail):
+                start = "Our site pays back"
+                while self.width(f"{start} {head}{tail}") <= tokens.GRID["title_w"]:
+                    start += " it"
+                box = self.box(f"{start} {head}{tail} limit")
+                if (head, tail) in numbers:
+                    self.assertGreater(box, self.width(start) + 0.05)
+                    self.assertLess(box, self.width(f"{start} {head}") - 0.05)
+                else:
+                    self.assertAlmostEqual(box, tokens.GRID["title_w"], 4)
+
+    def test_title_that_needs_the_full_width(self) -> None:
+        """A word can stay in the first line, or the second line can be as long as the box."""
+        start, rest = "Our site pays back", "6-year limit"
+        while self.width(f"{start} 6-year") <= tokens.GRID["title_w"]:
+            start += " it"
+        while self.width(f"{rest} it") <= tokens.GRID["title_w"]:
+            rest += " it"
+        for title in ("The 6-year limit holds", f"{start} {rest}"):
+            with self.subTest(title):
+                self.assertAlmostEqual(self.box(title), tokens.GRID["title_w"], 4)
+
+    def width(self, text: str) -> float:
+        """The width of the text in the title font, in inches."""
+        return float(pptx_render.measure.width_pt(text, pptx_render.FONTS["title"], tokens.SIZES["title"], True) / 72)
+
+    def box(self, title: str) -> float:
+        """The width of the box of the title."""
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["lead_message"]["text"] = title
+        shapes = render(spec).slide.iter(SLIDE + "sp")
+        place = next(frame(shape) for shape in shapes if "".join(shape.itertext()) == title)
+        return place[2] - place[0]
 
 
 class SourceLineTests(unittest.TestCase):
@@ -587,6 +636,208 @@ class SourceLineTests(unittest.TestCase):
             point("firms", 12, "firms", source_id="survey", slide_id="es"),  # not on this slide
         ]
         self.assertIn("Sources: Export; rates; contract", render(spec).texts())
+
+    def test_inputs_of_a_calculation(self) -> None:
+        """A number that is calculated from other calculated numbers has the sources of all of them, also in a circle."""
+        for calc in ("rent * rate", "rent * rate + total * 0"):
+            with self.subTest(calc):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"].append({"id": "es", "role": "exec_summary", "status": "filled"})
+                spec["sources"] += [{"id": i, "kind": "user_provided", "name": i} for i in ("contract", "rates")]
+                spec["data_points"] += [
+                    point("rent", 96, source_id="contract", slide_id="es"),
+                    point("rate", 2, source_id="rates", slide_id="es"),
+                    derived("cost", 192, "$M", calc, slide_id="es"),
+                    derived("total", 384, "$M", "cost * 2"),
+                ]
+                self.assertIn("Sources: Export; rates; contract; team analysis", render(spec).texts())
+
+    def test_many_sources(self) -> None:
+        """A long source line starts higher, so that it ends on the slide, and all other parts end above it."""
+        tops = []
+        for count in (1, 5, 9, 14):
+            with self.subTest(count):
+                spec = chart_deck("column", [[5, 6]], limit=4)
+                texts = {"so_what": "Area 2 is ahead", "footnotes": ["The year ends in June"]}
+                bullets = {
+                    "variant": "takeaway_sidebar",
+                    "sidebar": {"kind": "bullets", "bullets": ["**Area 2** leads"]},
+                }
+                spec["slides"][0].update(layout=bullets, basis_line="$6M - $5M = $1M", **texts)
+                for i in range(count):
+                    name = f"Report {i} on the sales of all areas in the year 2026"
+                    spec["sources"].append({"id": f"r{i}", "kind": "user_provided", "name": name})
+                    spec["data_points"].append(point(f"n{i}", i, source_id=f"r{i}"))
+                page = render(spec).slide
+                shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                source, line = next(shape for shape in shapes if shape[1].startswith("Source"))
+                rows = pptx_render.measure.lines(
+                    line, source[2] - source[0], pptx_render.FONTS["body"], tokens.SIZES["source"]
+                )
+                self.assertGreater(source[3] - source[1] + 0.001, rows * tokens.GRID["line_h"])
+                self.assertLess(source[3], tokens.GRID["slide_h"])
+                tops.append(round(source[1], 3))
+                for shape in page.iter(SLIDE + "graphicFrame"):
+                    x, y, w, h = (number(shape, f".//{DRAWING}{k}", n) / 914400 for k, n in SIDES)
+                    shapes.append(((x, y, x + w, y + h), "the chart"))
+                below = [text for place, text in shapes if place[3] > source[1] + 0.001 and text not in ("1", "2")]
+                self.assertEqual([text[:9] for text in below], ["Sources: "])
+        self.assertEqual(tops[0], tops[1])  # two lines have their own room
+        self.assertEqual(sorted(set(tops[1:]), reverse=True), tops[1:])
+
+
+class TimelineTests(unittest.TestCase):
+    """The label of a milestone stays free of the line, of the other marks, and of the other labels."""
+
+    def test_label_of_a_milestone(self) -> None:
+        cases = {
+            "far apart": [(1, "Board decides"), (7, "First site opens")],
+            "in a row": [(1, "Board decides on the budget"), (2, "Offer signed by both sides"), (3, "Permits")],
+            "at the right end": [
+                (9, "Permits"),
+                (10, "Permits are ready"),
+                (12, "All ten sites are open for customers"),
+            ],
+            "the same month": [(3, "Board decides on the budget"), (4, "Offer ends"), (4, "Permits are ready")],
+            "the same last month": [(12, "Permits are ready"), (12, "Offer ends")],
+            "wide letters": [(1, "WWWWWWWWWWWWWWWWWWWWWWWW"), (5, "MMMMMMMM")],
+            "labels that face each other": [(10, "Permits are ready"), (11, "Board decides now")],
+            "every month": [(i, f"Site {i} is open now") for i in range(1, 13)],
+            "over two marks": [(8, "All ten sites are open for customers"), (10, "Go"), (11, "Permits are ready")],
+            "every one of 18 months": [(i, f"Site {i} opens") for i in range(1, 19)],
+            "on both sides of one mark": [(11, "Go"), (11, "All permits are ready")],
+            "over each other's mark, with a sidebar": [
+                (1, "Board approves the construction budget"),
+                (6, "City issues the final construction permit"),
+            ],
+        }
+        sidebar = {"variant": "takeaway_sidebar", "sidebar": {"kind": "bullets", "bullets": ["**First** the budget"]}}
+        for name, marks in cases.items():
+            with self.subTest(name):
+                months = [f"M{i}" for i in range(1, max(12, marks[-1][0]) + 1)]
+                bar = {"start": "M1", "end": "M12", "label": "Work"}
+                points = [{"at": f"M{i}", "label": label} for i, label in marks]
+                names = [label for _, label in marks]
+                body = {"kind": "timeline", "periods": months, "rows": [{"label": "Sites", "bars": [bar]}] * 2}
+                slide = {"layout": sidebar} if "sidebar" in name else {}
+                page = render(deck({**body, "milestones": points}, [point("a", 5)], **slide)).slide
+                shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                self.assertGreater(min(f[3] - f[1] for f, text in shapes if text == "Sites"), 1)  # height for the work
+                labels = [place for place, text in shapes if text in names]
+                self.assertEqual(len(labels), len(marks))
+                if name == "on both sides of one mark":
+                    self.assertEqual(labels[0][1], labels[1][1])  # they share a row
+                for place, text in shapes:
+                    if text in names:
+                        self.assertGreaterEqual(place[2] - place[0], self.width(text))
+                signs = [frame(s) for s in page.iter(SLIDE + "sp") if 'prst="diamond"' in ET.tostring(s, "unicode")]
+                self.assertEqual(len(signs), len(marks))
+                lines = [frame(line) for line in page.iter(SLIDE + "cxnSp")]
+                for i, label in enumerate(labels):
+                    found = [other for other in signs + lines + labels[:i] if overlap(label, other)]
+                    self.assertEqual(found, [], f"label {i} at {label}")
+                height = (signs[0][1] + signs[0][3]) / 2
+                pieces = [line for line in lines if abs(line[1] - height) < 0.01 and line[1] == line[3]]
+                self.assertGreater(sum(line[2] - line[0] for line in pieces), 3)  # the line is still there
+
+    def width(self, label: str) -> float:
+        """The width of the label of a milestone in inches."""
+        return float(pptx_render.measure.width_pt(label, pptx_render.FONTS["body"], tokens.SIZES["small"], True) / 72)
+
+
+class RowHeightTests(unittest.TestCase):
+    """A text that needs two lines gets the room for them."""
+
+    def test_header_of_the_first_column(self) -> None:
+        for head in ("Store", "Colorado store with 600 kW of spare power or more"):
+            with self.subTest(head):
+                body = {
+                    "kind": "bartable",
+                    "label_header": head,
+                    "columns": [{"header": "Visits"}, {"header": "Rival", "kind": "text"}],
+                    "rows": [{"label": name, "cells": [{"point": ref("a")}, {"text": "No"}]} for name in ("A", "B")],
+                }
+                page = render(deck(body, [point("a", 5)])).slide
+                shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                place = next(place for place, text in shapes if text == head)
+                self.assertGreaterEqual(place[3] - place[1], self.height(head, place, "label"))
+                self.assertEqual([text for f, text in shapes if text in ("Visits", "Rival") and f[3] != place[3]], [])
+
+    def test_contents_of_the_appendix(self) -> None:
+        long = (
+            "Owning earns more cash than the offer at higher use, but the gap repays the cost only above about 271 kWh"
+        )
+        for titles in ([long] * 5, ["Sales rise"] * 5, [long] + ["Sales rise"] * 29):
+            with self.subTest(len(titles), first=titles[0]):
+                spec = chart_deck("column", [[5, 6]])
+                page = spec["slides"].pop()
+                spec["slides"].append({"id": "app", "role": "appendix_divider", "status": "filled"})
+                for i, title in enumerate(titles):
+                    message = {**page["lead_message"], "text": title}
+                    spec["slides"].append({**page, "id": f"b{i}", "role": "backup", "lead_message": message})
+                found = render(spec).slide.iter(SLIDE + "sp")
+                rows = [frame(shape) for shape in found if "".join(shape.itertext()) in titles]
+                self.assertEqual(len(rows), len(titles))
+                self.assertLessEqual(rows[-1][3], tokens.GRID["content_bottom"] + 0.001)
+                if len(titles) == 5:
+                    self.assertGreater(rows[0][3] - rows[0][1], self.height(titles[0], rows[0], "body") + 0.15)
+
+    def height(self, text: str, place: tuple[float, float, float, float], size: str) -> float:
+        """The height of the text in a box of this width, in inches."""
+        points, bold = tokens.SIZES[size], size == "label"
+        lines = pptx_render.measure.lines(text, place[2] - place[0], pptx_render.FONTS["body"], points, bold)
+        return float(lines * points * 1.2 / 72)
+
+
+class RowBadgeTests(unittest.TestCase):
+    """A row id stands before the label of a table row. A word stands above it, so it does not read as a part of it."""
+
+    def test_badge(self) -> None:
+        for badge, first in (
+            ("1", ["1  Offer A"]),
+            ("B", ["B  Offer A"]),
+            ("R2.1", ["R2.1  Offer A"]),
+            ("WS-1", ["WS-1  Offer A"]),
+            ("2a", ["2a  Offer A"]),
+            ("50%", ["50%", "Offer A"]),
+            ("$5M", ["$5M", "Offer A"]),
+            ("Recommended", ["Recommended", "Offer A"]),
+            ("New", ["New", "Offer A"]),
+            (None, ["Offer A"]),
+        ):
+            with self.subTest(badge):
+                parts = self.paragraphs(
+                    self.first_cells({"label": "Offer A", **({"badge": badge} if badge else {})})[0]
+                )
+                self.assertEqual([text for text, _, _ in parts], first)
+                self.assertEqual(len({(size, color) for _, size, color in parts}), len(first))
+
+    def test_height_of_a_row(self) -> None:
+        """The row has room for the badge, all lines of the label, and the basis."""
+        row = {"badge": "Recommended", "label": "Offer without the ban on other chargers", "basis": "$70K / 50 = 1,400"}
+        rows = self.first_cells(*[row] * 7)
+        for found in rows:
+            size = self.paragraphs(found)[1][1]
+            lines = [pptx_render.measure.lines(row["label"], 2.0, pptx_render.FONTS["body"], size, True), 1, 1]
+            needed = sum(n * points for n, points in zip(lines, (size, size - 3, size - 3))) * 1.2 / 72 + 0.1
+            self.assertGreaterEqual(float(found.get("h", "nan")) / 914400, needed)
+
+    def first_cells(self, *rows: dict[str, Any]) -> list[ET.Element]:
+        """The table rows below the header row."""
+        cells = {"cells": [{"text": "10 sites"}, {"text": "None"}]}
+        body = {"kind": "table", "table_type": "comparison", "columns": ["Sites", "Cost"]}
+        page = render(deck({**body, "rows": [{**row, **cells} for row in rows]}, [point("a", 5)])).slide
+        return list(page.iter(DRAWING + "tr"))[1:]
+
+    def paragraphs(self, row: ET.Element) -> list[tuple[str, float, str]]:
+        """The text, the size, and the color of each paragraph of the first cell."""
+        cell = next(row.iter(DRAWING + "tc"))
+        found = []
+        for part in cell.iter(DRAWING + "p"):
+            color = next(part.iter(DRAWING + "srgbClr")).get("val", "")
+            text = "".join(t.text or "" for t in part.iter(DRAWING + "t"))
+            found.append((text, number(part, f".//{DRAWING}rPr", "sz") / 100, color))
+        return found
 
 
 class CalculationLabelTests(unittest.TestCase):
@@ -614,6 +865,55 @@ class CalculationLabelTests(unittest.TestCase):
                     ]
                     next(data for data in spec["data_points"] if data["id"] == estimate)["estimate"] = True
                     self.assertIn(text, render(spec).texts())
+
+
+class FootnoteTests(unittest.TestCase):
+    """The footnotes have numbers only when a text of the slide has the mark of the first one."""
+
+    def test_number_of_a_footnote(self) -> None:
+        notes = ["Without one-time sales", "2026 is a forecast"]
+        cases: list[tuple[dict[str, Any], list[str]]] = [
+            ({}, ["Note: Without one-time sales", "Note: 2026 is a forecast"]),
+            ({"so_what": "Area 2 has the most sales\u00b9"}, ["1  Without one-time sales", "2  2026 is a forecast"]),
+            ({"speaker_notes": "See the plan\u00b9"}, ["Note: Without one-time sales", "Note: 2026 is a forecast"]),
+            (
+                {"unit_line": "**Sales**, $M per km\u00b2 of the area"},
+                ["Note: Without one-time sales", "Note: 2026 is a forecast"],
+            ),
+        ]
+        for texts, lines in cases:
+            with self.subTest(texts):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"][0].update(footnotes=notes, **texts)
+                self.assertEqual(self.notes(spec), lines)
+
+    def test_lead_word_of_a_footnote(self) -> None:
+        """A note that starts with its own lead word, such as "Source:", gets no second one."""
+        own = ["Source: Export, page 4", "Source for 41%: the survey", "Note: 2026 is a forecast", "Estimate: 5 x 2"]
+        other = ["2026: a forecast", "In June, July: a forecast", "At 5:30 in the morning"]
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["footnotes"] = ["Without one-time sales", *own, *other]
+        lines = ["Note: Without one-time sales", *own, *(f"Note: {note}" for note in other)]
+        self.assertEqual(self.notes(spec), lines)
+        spec["slides"][0]["so_what"] = "Area 2 has the most sales\u00b9"
+        self.assertEqual(self.notes(spec)[:2], ["1  Without one-time sales", "2  Source: Export, page 4"])
+
+    def test_note_on_low_confidence(self) -> None:
+        """No text has a mark for this note, so it has no number. The script adds it after the footnotes."""
+        spec = chart_deck("column", [[5, 6]])
+        spec["sources"].append({"id": "news", "kind": "web", "tier": "T3", "name": "News"})
+        spec["data_points"][0]["source_id"] = "news"
+        spec["slides"][0].update(footnotes=["Without one-time sales"], so_what="Area 2 has the most sales\u00b9")
+        low = "Lower confidence (secondary source, not re-checked, or sources differ): Sales p00"
+        self.assertEqual(self.notes(spec), ["1  Without one-time sales", low])
+
+    def notes(self, spec: dict[str, Any]) -> list[str]:
+        """The paragraphs of the text box above the source line."""
+        for shape in render(spec).slide.iter(SLIDE + "sp"):
+            lines = ["".join(part.itertext()) for part in shape.iter(DRAWING + "p")]
+            if lines[0].endswith("Without one-time sales"):
+                return lines
+        return []
 
 
 class ConfidenceNoteTests(unittest.TestCase):
@@ -681,6 +981,17 @@ class GradeTests(unittest.TestCase):
         self.assertEqual((letter, reason[-9:]), ("C", "T3 source"))
         self.assertLess(len(reads), 60)
 
+    def test_estimate_and_assumption(self) -> None:
+        reason: dict[str, Any] = {"estimate": True, "assumptions": ["As much as Area 1"]}
+        points = [
+            point("guess", 1, source_id="s2", **reason),
+            derived("plan", 2, "$M", "guess * 2", **reason),
+            derived("total", 3, "$M", "guess + plan"),
+        ]
+        spec = pptx_render.Spec(deck({"kind": "kpi", "items": []}, points))
+        grades = [("E", "assumption"), ("E", "estimate"), ("E", "built on an estimate")]
+        self.assertEqual([grade(spec, name) for name in ("guess", "plan", "total")], grades)
+
     def test_calculations_from_each_other(self) -> None:
         """check.py refuses them, but the renderer can run without this check."""
         points = [
@@ -747,6 +1058,28 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual(
             [book["p1 (slide 1)"][cell].value for cell in ("A1", "A7", "J7")], ["=Sales rise", "=11 total", "=A1"]
         )
+
+    def test_assumed_value(self) -> None:
+        """The reader can change an assumed value, and sees why the team chose it, also when no formula reads it."""
+        spec = chart_deck("column", [[5, 6]])
+        why = ["As much as Area 1", "No growth"]
+        reason: dict[str, Any] = {"source_id": "s2", "estimate": True, "assumptions": why}
+        spec["data_points"] += [point("days", 30, "days", **reason), point("guess", 3, **reason)]
+        spec["data_points"].append(derived("total", 8, "$M", "p00 + guess"))
+        book = render(spec).book
+        rows = [[cell.value for cell in row] for row in book["Calculations"]["A5:H8"]]
+        listed = "\u2022 As much as Area 1\n\u2022 No growth"
+        self.assertEqual(
+            [[row[0], row[2], row[5], row[7]] for row in rows],
+            [["days", 30, "assumption", listed], ["guess", 3, "assumption", listed], ["p00", 5, "input", None]]
+            + [["total", "=C7+C6", "calculated", None]],
+        )
+        blue = [book["Calculations"][f"C{i}"].font.color.rgb == "001F4FD1" for i in range(5, 8)]
+        self.assertEqual(blue, [True] * 3)
+        built = [" ".join(book["p1 (slide 1)"][f"N{i}"].value.split()) for i in (5, 7, 8, 9)]
+        assumed, place = "Assumed: As much as Area 1; No growth ", "\u2192 Calculations!C"
+        total = "p00 + guess (from guess, p00) \u2192 live formula: Calculations!C8"
+        self.assertEqual(built, [place + "7", assumed + place + "5", assumed + place + "6", total])
 
     def test_names_in_the_data_of_a_chart(self) -> None:
         """A name that starts with "=" is a text there too. As a formula, it changes when someone edits the data."""

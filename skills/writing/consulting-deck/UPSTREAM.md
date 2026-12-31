@@ -131,10 +131,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   it has the source of each data point that the slide refers to, also in the
   `basis` strip, and of each data point with the `slide_id` of the slide. A
   bullet or another text shows a number without a reference. Upstream has only
-  the sources of the data points in the body, the layout, and the title. Rule
-  A-07 in `scripts/check.py` fails each data point whose source does not exist
-  and each derived one with no inputs. Upstream checks only the data points that
-  a value on a slide refers to.
+  the sources of the data points in the body, the layout, and the title. For a
+  calculated number, the line has the sources of all inputs in any number of
+  steps. Upstream reads only the direct inputs, so a number that is built on
+  another calculated number has fewer sources than it needs. A line with more
+  than two rows starts higher, and the other parts of the slide end higher. In
+  upstream, the third row is below the edge of the slide. Rule A-07 in
+  `scripts/check.py` fails each data point whose source does not exist and each
+  derived one with no inputs, unless it is a value that the team assumes.
+  Upstream checks only the data points that a value on a slide refers to.
 - `scripts/renderer/pptx_render.py`, note on low confidence: it also has each
   number of low confidence that is only in a text of the slide, such as a bullet
   or a footnote. This is a data point that has the `slide_id` of the slide, and
@@ -143,6 +148,40 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   a bullet has no note. A sidebar ends above the notes. Upstream lets them
   overlap the lower edge of the sidebar by 6 pixels on a slide with this note, a
   footnote, and no `so_what`.
+- `scripts/renderer/pptx_render.py`, footnotes: they have the numbers 1, 2, 3
+  only when a text of the slide has the mark of the first one (¹). Without a
+  mark, each one starts with "Note:", or with its own lead word ("Source: ...").
+  Upstream gives each note a number, and most slides have no text that the
+  number belongs to. The note on low confidence has no number. Rule A-01 in
+  `scripts/check.py` accepts a title number with a mark after it ("$6M¹").
+  `references/spec-guide.md` and `scripts/storyline.schema.json` explain the
+  marks.
+- `scripts/renderer/pptx_render.py`, milestones of a timeline: the line of the
+  milestones leaves out the labels that stand in its row. A label that would
+  cover the mark of another milestone goes to a lower row, if possible below the
+  label of that milestone. When this needs more than a third of the height, such
+  as for twelve milestones in twelve months, a label only stays away from the
+  marks and from the other labels. The line from a mark down to its label leaves
+  out the labels that it meets. The width of a label comes from the font. In
+  upstream, the line runs through the labels, the next mark can stand on a
+  label, and the width is an estimate from the number of letters.
+- `scripts/renderer/pptx_render.py`, `badge` of a table row: a row id such as
+  "1" or "R2" stands before the label. A word, such as "Recommended", has its
+  own small line above the label. Upstream writes both before the label, so
+  "Recommended" reads as a part of the name of the option. The description in
+  `scripts/storyline.schema.json` and the list in `references/archetypes.md`
+  explain the field.
+- `scripts/renderer/pptx_render.py`, break in a title: PowerPoint also breaks a
+  line after a hyphen, so a title could have "6-" in one line and "year limit"
+  in the next one. The box of such a title is now a little narrower, so that
+  "6-year" stays together, unless the title then needs one more line. A hyphen
+  between two words can still be the end of a line. Upstream leaves both breaks
+  to PowerPoint.
+- `scripts/renderer/pptx_render.py`, height of a text with two lines: the header
+  row of a bar table has room for all lines of `label_header`, and the rows of
+  the contents page of the appendix are as high as the longest title needs,
+  while the page has room. Upstream measures only the headers of the columns,
+  and gives each title of the contents at most 0.55 inches.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
@@ -211,12 +250,35 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   that is only the rounded result (3.4 for 3.355), the message and
   `references/spec-guide.md` say to store the result and to set `decimals` for
   the label. A formula gives only the low end of a range, so a calculated range
-  gives a warning. Without parentheses, the forms `-a ^ 2` and `a ^ b ^ c` fail,
-  because Excel reads them in another order than Python. A driver of the body
-  `model` must be in the formula of the result, directly or through another
+  gives a warning. A formula that only gives the wanted number gives a warning
+  too: its result does not change with one of its inputs (`gap - gap + 30`), or
+  it has a decimal number with four or more digits, such as 0.8008, that no text
+  of the data point has. Without parentheses, the forms `-a ^ 2` and `a ^ b ^ c`
+  fail, because Excel reads them in another order than Python. A driver of the
+  body `model` must be in the formula of the result, directly or through another
   formula (rule B-13). The rule reads `derived_from` only for a data point with
   no formula. Upstream also accepts one that only `derived_from` lists, although
   it cannot move the result.
+- `scripts/check.py`, estimates (rule B-08): the warning that a label "reads
+  like an estimate" ignores the "would" in an answer of a survey, such as
+  "members who say they would buy more". Upstream asks for `estimate: true`
+  there.
+- `scripts/check.py`, `scripts/renderer/grade.py`, and
+  `scripts/renderer/xlsx_render.py`, assumed values: a value that the team
+  assumes is an estimate with `assumptions` and with no `calc`, `formula`, or
+  `derived_from`. Rules A-07 and B-08 accept it, unless its source is a web
+  page. If the user is its source, the excerpt must show the value (V-01). The
+  `basis_line` of its slide gives the reason. The line needs no formula if the
+  slide has the basis of each calculated estimate in another place, such as the
+  `basis` of a row. The sheet "Calculations" lists the value as an assumption
+  that the reader can change, also when no formula reads it. Upstream fails such
+  a value, although `references/compile.md` asks for this form, so an agent has
+  to write a formula that only gives the wanted number. A new section of
+  `references/spec-guide.md` explains the form, and step 2 of `SKILL.md` refers
+  to it. The table in `references/compile.md` asks for a `basis_line`. Upstream
+  asks for a `basis` there, but this field is a strip of at least three number
+  cards. In the sheets of the slides, "live formula" now stands only beside a
+  number that has a formula.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`
@@ -225,27 +287,33 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `scripts/check.py`, title numbers: a number in `lead_message.numbers` must
   occur in the title as a complete number, so `24%` fails for a title with 124%.
   It must be the value of its data point, rounded to the last digit in the
-  title. A number directly after `$` is the complete amount, so "$42" fails for
-  $42M, but it passes in "from $42 to $50 million" and "$42-50 million", where
-  the scale stands after the second number. The unit must fit, so "8%" fails for
-  8 `pp`, "$3" fails for 3 `x`, and "3 times" fails for 3 `$M`. When the title
-  has the text of a declaration two times, the declaration is compared with the
-  first place that no earlier declaration has. A plus or minus sign directly
-  before a number must be the sign of the value. After a word such as "about" or
-  "more than", a difference of more than 5% and a value on the wrong side ("more
-  than 40%" for 39.6%) are reported as warnings. Number words, ratios such as "1
-  in 5", and ranges such as "4-5 years" are not compared. A scale word can start
-  with a capital letter ("Million"). A title number that no value on the slide
-  has can stand in a bullet of the sidebar, as `SKILL.md` says. Upstream accepts
-  it only in `basis_line`. In both places, the number can have another scale:
-  "$96,000" shows the "$96K" of a title. Upstream knows only the letters K, M,
-  and B there, so it accepts "$1.7bn" for "$1.2bn". A whole number below 10 with
-  no unit is a count, so "3 strong brands" and "3 billion-dollar brands" need no
-  declaration. Upstream gives a warning for each of them. A `data_ref` that does
-  not exist fails (rule A-07), also when the number is in the sidebar or in
-  `basis_line`. Upstream accepts the second case. A share ("1 in 5") and a ratio
-  ("3:1") still need one, also when the title has the same digit in a period
-  name such as "Q1".
+  title. An amount in full can be rounded like a label of its data point, by at
+  most 5%, so "$29,000" passes for 29.457 `$K`, as "$29K" does. A number
+  directly after `$` is the complete amount, so "$42" fails for $42M, but it
+  passes in "from $42 to $50 million" and "$42-50 million", where the scale
+  stands after the second number. The unit must fit, so "8%" fails for 8 `pp`,
+  "$3" fails for 3 `x`, and "3 times" fails for 3 `$M`. When the title has the
+  text of a declaration two times, the declaration is compared with the first
+  place that no earlier declaration has. A plus or minus sign directly before a
+  number must be the sign of the value. After a word such as "about" or "more
+  than", a difference of more than 5% and a value on the wrong side ("more than
+  40%" for 39.6%) are reported as warnings. In "only above 271 kWh", the number
+  is the limit itself, so it can also be rounded up from 270.762. Number words,
+  ratios such as "1 in 5", and ranges such as "4-5 years" are not compared. A
+  scale word can start with a capital letter ("Million"). A title number that no
+  value on the slide has can stand in a bullet of the sidebar, as `SKILL.md`
+  says. Upstream accepts it only in `basis_line`. In both places, the number can
+  have another scale: "$96,000" shows the "$96K" of a title. It can also have
+  more digits: "$29,457" shows "$29K" and "$29,000", but not "$30K" and
+  "$30,000". Upstream knows only the letters K, M, and B there, so it accepts
+  "$1.7bn" for "$1.2bn". With its unit, the number can also stand in a label of
+  the body, such as the category "Store with 600 kW or more". A whole number
+  below 10 with no unit is a count, so "3 strong brands" and "3 billion-dollar
+  brands" need no declaration. Upstream gives a warning for each of them. A
+  `data_ref` that does not exist fails (rule A-07), also when the number is in
+  the sidebar or in `basis_line`. Upstream accepts the second case. A share ("1
+  in 5") and a ratio ("3:1") still need one, also when the title has the same
+  digit in a period name such as "Q1".
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next
@@ -256,38 +324,58 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   enough: for 96 `$M`, "$96B" and "$96" need their own data points, and so does
   "8%" for 8 `pp`, and "3x" for 3 `$M`. A number with a unit must be the value
   with the same number of decimals. Upstream compares only the digits, and it
-  accepts "$12.4M" for 11.6 `$M`, because both round to 12. A number from 1900
-  to 2099 is a year only when it has no comma, no currency sign, and no unit
-  directly after it, so "$1,950" and "2,050 stores" need a data point. Upstream
-  reads them as years, and it gives a warning for a year or a count at the end
-  of a sentence ("in 2025.", "phase 2."), and for the 51 in "51.5-62 thousand".
-  A range needs no data point. A letter after a number is a unit only when it is
-  not a part of a word. Upstream reads "3 Midwest stores" as 3 million and gives
-  a warning. The unit can also be a word, so "$3 million", "$3bn", and "3
-  percent" need a data point. Upstream reads a number below 10 with such a word
-  as a count and gives no warning. "$3" needs a data point too, but not the "$1"
-  in "each $1 of sales". Upstream reads both as counts. The x in "3 x 3 grid" is
-  not a unit, and neither is the x in "3 x 2000 units" when a data point has the
-  value 2000. The 3 in "3 billion-dollar brands" is a count. Several spaces in a
-  row count as one.
+  accepts "$12.4M" for 11.6 `$M`, because both round to 12. After a word such as
+  "about" or "over", the number can be up to 5% from the value, on the side that
+  the word says, as in a title. The unit must be the same, and a unit that is a
+  word must follow the number. So "about $30,000" is right for 29.457 `$K`, but
+  "about 160 stores" needs a data point beside 157 `kWh`. Upstream gives a
+  warning for both. A number from 1900 to 2099 is a year only when it has no
+  comma, no currency sign, and no unit directly after it, so "$1,950" and "2,050
+  stores" need a data point. Upstream reads them as years, and it gives a
+  warning for a year or a count at the end of a sentence ("in 2025.", "phase
+  2."), and for the 51 in "51.5-62 thousand". The day of a date ("March 31",
+  "1/20/2027", "2027-01-20") needs no data point, and no declaration in a title.
+  Upstream reads it as a number. In "in March 31 stores opened", the 31 is still
+  a number. A number of the calendar in a calculation ("x 365 days", "24 hours a
+  day") and "24/7" need neither of them, but "a test of 365 days" and "24 hours
+  a week" need a data point. Upstream reads each of these as a number. The
+  warning quotes the start of the text as it is. Upstream leaves out the parts
+  that it does not check. A range needs no data point. A letter after a number
+  is a unit only when it is not a part of a word. Upstream reads "3 Midwest
+  stores" as 3 million and gives a warning. The unit can also be a word, so "$3
+  million", "$3bn", and "3 percent" need a data point. Upstream reads a number
+  below 10 with such a word as a count and gives no warning. "$3" needs a data
+  point too, but not the "$1" in "each $1 of sales". Upstream reads both as
+  counts. The x in "3 x 3 grid" is not a unit, and neither is the x in "3 x 2000
+  units" when a data point has the value 2000. The 3 in "3 billion-dollar
+  brands" is a count. Several spaces in a row count as one.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and
   not 1.5, which a slide shows as 150%. Upstream also accepts equal digits with
   another scale, and it accepts any figure up to 0.5 for a value below
   0.0000005. In the excerpt of a table cell, only the cell counts, so the name
-  of the column 2025 does not confirm the value 2025. A unit such as `customers`
-  can hold the scale itself, so equal digits are still enough there. A number
-  word from one to ninety-nine confirms the value too, so 3 is in "three runs of
-  2,000 cases". When the unit has a known scale, the scale must follow, so
-  "twelve percent" confirms 12%, "two points" confirms 2 pp, and "the last two
-  weeks" does not confirm 2%. "Two hundred", "two-thirds", "two point five", and
-  "two and a half" do not confirm 2, and a number word alone never refutes a
-  value. "Three quarters" confirms 3 only when the unit is `quarters`. Upstream
-  reads only digits, so it fails the value 3 there. The `content` of an input of
-  the kind `file` is its path, so the script does not look for a value in it.
-  Upstream does, so with the path `sales-2025.xlsx` it fails the value 383 when
-  it has only a `locator`.
+  of the column 2025 does not confirm the value 2025. In a row of a CSV file
+  ("Denver,CO,31,286,0.8"), each comma separates two cells, so the row confirms
+  31 and 286, and not 31286, also as an end of a range that is called evidence
+  (rule B-13). Upstream reads only 31,286 there. "$31,286" is one amount, also
+  in a row. A unit such as `customers` can hold the scale itself, so equal
+  digits are still enough there. A number word from one to ninety-nine confirms
+  the value too, so 3 is in "three runs of 2,000 cases". When the unit has a
+  known scale, the scale must follow, so "twelve percent" confirms 12%, "two
+  points" confirms 2 pp, and "the last two weeks" does not confirm 2%. "Two
+  hundred", "two-thirds", "two point five", and "two and a half" do not confirm
+  2, and a number word alone never refutes a value. "Three quarters" confirms 3
+  only when the unit is `quarters`. Upstream reads only digits, so it fails the
+  value 3 there. The `content` of an input of the kind `file` is its path, so
+  the script does not look for a value in it. Upstream does, so with the path
+  `sales-2025.xlsx` it fails the value 383 when it has only a `locator`.
+- `scripts/check.py`, year of an excerpt (rule V-02): the warning that an
+  excerpt is from another period needs a complete year or a date such as
+  20240131 in the excerpt or in the `locator`, or a year at the start of the
+  number of a column, a week, or a month (`column 202524`). Upstream also finds
+  a year in a longer number, so it reads the year 1930 in a cell with 11930 or
+  0.1930.
 - `scripts/check.py`, second sources: a source of the tier T4 in `corroboration`
   fails (rule V-03), because such a source must not give numbers. Upstream
   checks only the first source of a data point.

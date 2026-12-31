@@ -77,8 +77,10 @@ def render(spec_dict, out_path, primary="0B1F33"):
             calc = ""
             if d.get("formula") or d.get("derived_from"):
                 calc = (d.get("formula") or "") + (f"  (from {', '.join(d['derived_from'])})" if d.get("derived_from") else "")
+            elif d.get("estimate"):
+                calc = "Assumed: " + "; ".join(d.get("assumptions", []))
             if r in calc_rows:
-                calc += f"  → live formula: Calculations!C{calc_rows[r]}"
+                calc += f"  → {'live formula: ' if d.get('calc') else ''}Calculations!C{calc_rows[r]}"
             g, why = grade(spec, r, key)
             value = d.get("value")
             if d.get("value_high") is not None:  # a range: both ends, with the 15 digits that Excel keeps
@@ -183,8 +185,8 @@ def excel_formula(calc, cell_of):
 
 
 def _calculations(wb, spec, primary):
-    """Every estimate and derived number with its inputs, assumptions and a live Excel formula (B-08)."""
-    derived = [d for d in spec.dp.values() if d.get("calc")]
+    """Every estimate and derived number with its inputs, assumptions and a live Excel formula (B-08), and every value that the team assumes."""
+    derived = [d for d in spec.dp.values() if d.get("calc") or d.get("estimate")]
     if not derived:
         return {}
     need, order = set(), []
@@ -200,7 +202,8 @@ def _calculations(wb, spec, primary):
     ws = wb.create_sheet("Calculations")
     ws["A1"] = "How every estimate is built: change an input (blue) and the numbers below it update"
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = "Inputs come from the sources listed; estimates are team calculations. Assumptions are listed next to each estimate."
+    ws["A2"] = ("Inputs come from the sources listed, estimates are team calculations, and assumptions are values that the team chose. "
+                "The column Assumptions says what each one rests on.")
     ws["A2"].font = Font(color="6A7682")
     heads = ["Id", "Data point", "Value", "Unit", "Period", "Type", "Formula", "Assumptions", "Source", "Low", "High", "Why this range"]
     ws.append([]); ws.append(heads)
@@ -215,7 +218,7 @@ def _calculations(wb, spec, primary):
     for i in order:
         d = spec.dp[i]
         src = spec.src.get(d.get("source_id"), {})
-        kind = "estimate" if d.get("estimate") else ("calculated" if d.get("calc") else "input")
+        kind = ("estimate" if d.get("calc") else "assumption") if d.get("estimate") else ("calculated" if d.get("calc") else "input")
         value = excel_formula(d["calc"], cell_of) if d.get("calc") else d.get("value")
         ends = d.get("range") or ({"low": d["value"], "high": d["value_high"]} if d.get("value_high") is not None else {})
         ws.append([i, d.get("label"), value, d.get("unit"), d.get("period"), kind, d.get("formula"),
@@ -226,9 +229,9 @@ def _calculations(wb, spec, primary):
         v.number_format = "0.0%" if d.get("unit") == "%" else "#,##0.0#"
         for col in (10, 11):
             ws.cell(row=r, column=col).number_format = v.number_format
-        if kind == "input":
+        if not d.get("calc"):
             v.font = Font(color="1F4FD1")  # inputs in blue, formulas in black
-        if kind == "estimate":
+        if d.get("estimate"):
             for col in range(1, len(heads) + 1):
                 ws.cell(row=r, column=col).fill = PatternFill("solid", fgColor="EEF3FB")
         for col in range(1, len(heads) + 1):

@@ -124,8 +124,12 @@ Order: `cover`, `exec_summary`, content and backup slides by section, `end_page`
 - `role`: `cover`, `exec_summary`, `agenda_tracker`, `section_divider`, `content`, `backup` (needs `backup_of`; title prefix `"BACKUP:"`), `end_page`.
 - Navigation slides need only `id`, `role`, `status` (+ `section_id` for a divider, or for an agenda that emphasises a section): `{"id": "d2", "role": "section_divider", "section_id": "2", "status": "filled", "archetype": "section-divider", "message_type": "navigation"}`. Their text comes from `sections` and the exec summary.
 - `message_type`: `item`, `component`, `time-series`, `frequency`, `correlation`, `structure`, `argument`, `navigation`.
-- `lead_message.highlights` must equal the chart `highlight` (A-02). Declare every number in the title in `numbers` with a data_ref (A-01), but not a year or a count below 10 with no unit ("3 strong brands").
+- `lead_message.highlights` must equal the chart `highlight` (A-02). Declare every number in the title in `numbers` with a data_ref (A-01), but not a year, a date ("March 31"), a number of the calendar ("24/7", "365 days a year"), or a count below 10 with no unit ("3 strong brands").
 - `clauses: 2` needs `layout.variant: "split_2"` or a panels body.
+- `footnotes`: a note on the whole slide is shown as "Note: ...", or as you write
+  it if it starts with its own lead word ("Source: ..."). For a note on one
+  number or word, put the mark ¹ after it in the text (then ², ³). The notes of
+  the slide then have the numbers 1, 2, 3 in their order.
 
 ### Status
 
@@ -161,10 +165,11 @@ Always give a placeholder a `label` that says what data is needed; it is shown t
 - Ranges: `"value": 4, "value_high": 5, "unit": "years"` → "4–5 years". A `calc` gives only `value`, so `check.py` warns: calculate the high end by hand, or give each end its own data point.
 - One number, one data point: reuse it on every slide that shows it; `slide_id` is the first slide.
 - The source line of a slide cites each data point that the slide refers to and
-  each one with its `slide_id`. If a later slide shows a number only in a bullet
-  or in another text, write its source in `footnotes`.
+  each one with its `slide_id`. For a calculated number, it cites the sources of
+  all inputs, also of the inputs that are calculated. If a later slide shows a
+  number only in a bullet or in another text, write its source in `footnotes`.
 - **Decimals:** by default one above 1 ($2.3M), $0.7M for amounts under one, cents for plain-dollar prices ($7.55), none for whole numbers. If a number should read otherwise, give its data point `"decimals": 0`–`3` (for a percentage, counted on the percent: 3.5% is 1); on a chart, `value_format` (`0.0`) sets the decimals of all labels, and the data points give the unit. Without it, all bars and lines of a chart have the same number of decimals: the most that one of their values asks for or needs. The label of a `benchmark` line has its own. A small value such as 0.864 beside a value of 1 or more gets one decimal (0.9), so give it `decimals` if it must show more. Never correct a number in the finished PPTX: the workbook and the next render would not have it.
-- Sources: `{"id", "kind": "user_provided | web | derived", "name", "publisher", "url", "accessed", "published", "input_id"}`. User material beats web (D2). `derived` = your own calculation; each data point that cites it must list `derived_from` and `formula`.
+- Sources: `{"id", "kind": "user_provided | web | derived", "name", "publisher", "url", "accessed", "published", "input_id"}`. User material beats web (D2). `derived` = your own calculation; each data point that cites it must list `derived_from` and `formula`, or be a value that you assume (see "Values the team assumes").
 - `excerpt` is verbatim from the source, and the value must appear in it (V-01): `"value": 1.2, "unit": "$B"` matches "$1.23 billion"; `0.047` with `%` matches "4.7 percent"; `3` matches "three runs". If you computed the value from figures in the excerpt, it is a `derived` number with `calc`. User numbers carry an `excerpt` or at least a `locator` ("P&L export, Margin tab, row 14").
 - A number read from a spreadsheet or table cell gets an excerpt in this form, so `verify.py` can find the row: the row labels in quotes, then the column header and the cell as shown: `Q7 "did this business use AI in any of its business functions?", answer "Yes"; column 202524 = "17.3%"`.
 - `verified` is a field of a data point, not of a source. `verify.py --write` writes it (`{"result": "match", "at": "2026-11-10", "by": "verify.py"}`); set `"by": "verifier"` when you or an independent reviewer confirmed the page by reading it. Make a copy of the spec before `--write`: the script rewrites the file in place.
@@ -172,7 +177,7 @@ Always give a placeholder a `label` that says what data is needed; it is shown t
 - Web sources carry a `tier` (V-03): `T1` primary (official statistics, regulators, filings, peer-reviewed papers, a company about itself) · `T2` research firms, industry bodies, reputable surveys · `T3` reporting on another source: cite the primary instead, or name it in `"cites"` · `T4` never for numbers (blogs, vendor market claims, statistics aggregators, AI-generated pages). Give `published`; a source 4+ years old needs `"recency_ok": "<why it still holds>"` (V-04).
 - When a label could mean more than one thing, pin it down (V-02): `"geography": "US"`, `"definition": "employer firms only; share of firms, not of employees"`. A number in another currency becomes a derived number converted with a dated rate in `assumptions`.
 - **Calculated numbers carry `calc` (B-08):** a formula over data point ids with `+ - * / ^` and spaces around `-`, e.g. `"calc": "(pl1 - us1) * 100"`, or `"(b25 / b21) ^ (1 / 4) - 1"` for growth a year. Store the result with its digits (3.355, not 3.4); `decimals` sets the digits of the label. check.py recomputes it; the workbook turns it into a live Excel formula on the Calculations sheet.
-- **Estimates** (projections, sizings, uplifts) also carry `"estimate": true` and `"assumptions": ["...", "..."]`, and the slide that shows them must show their basis (next section).
+- **Estimates** (projections, sizings, uplifts) also carry `"estimate": true` and `"assumptions": ["...", "..."]`, and the slide that shows them must show their basis (next section). A value that you assume has no `calc` (see "Values the team assumes").
 
 ## Showing the basis of an estimate (B-08)
 
@@ -233,6 +238,31 @@ At most 3 quotes fit with headers on one slide in one row; 4–6 go in two rows 
 
 A target, split or threshold the user picked at a checkpoint is a data point like any other: add an input `{"id": "in-2", "kind": "qa_answer", "label": "Budget split chosen at storyline review", "content": "40/30/20/10"}`, a source `{"id": "s9", "kind": "user_provided", "name": "Budget split chosen by the exec team at storyline review", "input_id": "in-2"}`, and point the data point at it.
 
+## Values the team assumes
+
+Some values have no source, and you cannot calculate them, such as the sales of
+a site that is not open yet, or the result at which a test stops. Ask the user
+first: the answer is a value the user chose. If you set the value yourself,
+write it with its reason and with no formula:
+
+```json
+{"id": "kwh_mid", "slide_id": "7", "label": "Energy sold per day, middle case", "value": 250, "unit": "kWh",
+ "source_id": "s3", "estimate": true, "assumptions": ["Between the state average (210 kWh) and the best network (290 kWh)"]}
+```
+
+`s3` is the `derived` source. If the user's material states the assumption, cite
+that material, with an `excerpt` or a `locator`. The data point has no `calc`,
+`formula`, or `derived_from`. The slide that shows the value says that it is
+assumed, and why: in a `basis_line`, which needs no formula then, or in another
+form of "Showing the basis of an estimate". The workbook lists the value as an
+assumption that the reader can change.
+
+- Never write a formula that only gives the number you want, such as
+  `gap - gap + 30` or `kwh * 0.8008`: the workbook would show it as calculated.
+  `check.py` warns about both (B-08).
+- A number that you counted in a file is not an assumption. Cite the file, and
+  say in `locator` what you counted: "stores.csv, rows with parking above 150".
+
 ## Levers
 
 `body.headers: ["Move", "Why it matters"]` is required when items carry numbers (B-10). If the numbers differ in unit, each item also gets `"metric": "of shoppers say it is hard to find"`, shown under the number.
@@ -286,13 +316,14 @@ On a `ghost` slide, an unknown value needs only the sticker (L3).
 | B-04 exec summary ↔ slides | fail |
 | A-01 title numbers, A-02 highlights, A-04 count word, A-06 unit line, A-07 sources, L3 sticker on placeholders, status `filled` without placeholders | fail |
 | B-05 sidebar or callout repeats the body | fail |
-| B-08 calc does not recompute, estimate without calc/assumptions, estimate shown without basis | fail |
+| B-08 calc does not recompute, estimate without `assumptions`, estimate without `calc` that is not a value the team assumes, estimate shown without basis | fail |
 | B-10 lever numbers without headers, mixed units without metric | fail |
 | B-13 `equation` body with two inputs, or only + and −; `model` driver outside the result's calc, value outside its range, fewer than two ranged drivers, `threshold` in another unit; a range without `basis` or `kind`, or an assumed range in compile mode | fail |
 | B-13 estimate on 3+ inputs without an `estimate-model` slide (decks with an appendix); more than one `equation` slide in the storyline; `equation` slide whose title compares the result; `model` whose title names a limit but has no `threshold`, or whose `threshold` is unknown; table where most rows are formulas; an `evidence` range end that matches no sourced number; a range past the source's own ceiling or floor | warn |
 | units: bare "points" after a number | fail |
 | units: "pp", "Nx" or "vs." in a sentence | warn |
 | B-05 plain sum/difference in a sidebar, key takeaways repeating the exec summary | warn |
+| B-08 `calc` whose result does not change with one of its inputs (`gap - gap + 30`), or that has a number such as 0.8008 that no text of the data point has | warn |
 | A-03 title length, A-05 two clauses, D8 title period | warn |
 | B-06 unrelated sidebar number | warn |
 | S3 section divider without an existing section; quote citing an unknown source; scatter without x and y series; heatmap `low_is_better` naming no column | fail |

@@ -431,6 +431,7 @@
         },
         "footnotes": {
           "type": "array",
+          "description": "Notes at the foot of the slide, each shown as 'Note: ...', or as it is if it starts with its own lead word ('Source: ...'). When a text of the slide has the mark ¹, the notes have the numbers 1, 2, 3 in their order.",
           "items": {
             "type": "string"
           }
@@ -1421,7 +1422,7 @@
             "properties": {
               "badge": {
                 "type": "string",
-                "description": "Row id; becomes a tracker prefix on later slides (S2)."
+                "description": "Row id ('1', 'R2'), shown before the label; becomes a tracker prefix on later slides (S2). Any other text ('Recommended') stands on its own small line above the label."
               },
               "label": {
                 "type": "string"
@@ -2172,7 +2173,7 @@
         },
         "estimate": {
           "type": "boolean",
-          "description": "true for projections, sizings and uplifts: our own estimate, not a fact. Needs calc, assumptions and a visible basis on the slide (B-08)."
+          "description": "true for projections, sizings and uplifts: our own estimate, not a fact. Needs calc, assumptions and a visible basis on the slide (B-08). Also true for a value that the team assumes: it has the reason in assumptions, and no calc, formula, or derived_from."
         },
         "assumptions": {
           "type": "array",

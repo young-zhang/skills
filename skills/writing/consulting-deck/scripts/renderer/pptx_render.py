@@ -5,6 +5,7 @@ is a placeholder drawn as a dashed "?" (D5). Charts are native PowerPoint charts
 so the data stays editable (D3).
 """
 import copy
+import json
 import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
@@ -471,7 +472,31 @@ def unit_runs(unit_line, tok):
     return [runs]
 
 
-def chrome(c, spec, slide, page_no, footnotes=None):
+def _title_w(title):
+    """The width of the title box. PowerPoint also breaks a line after a hyphen. Where a line would end in "6-" with "year" in the next one,
+    the box is a little narrower, so that "6-year" goes to the next line as a whole."""
+    font = (FONTS["title"], S["title"], True)
+    lines = [" ".join(word for word, *_ in line) for line in measure.wrap([(title, *font)], G["title_w"])]
+    for line, below in zip(lines, lines[1:]):
+        head = re.match(r"\S*?(?:\d%?[-–](?=\S)|\S[-–](?=\$?\d))", below)
+        if head:
+            w = (measure.width_pt(line, *font) + measure.width_pt(f"{line} {head[0]}", *font)) / 2 / 72
+            if len(measure.wrap([(title, *font)], w)) == len(lines):
+                return min(w, G["title_w"])
+    return G["title_w"]
+
+
+def _footnotes(slide):
+    """The footnotes as the slide shows them. They have numbers only when a text of the slide has the mark of the first one (¹).
+    With no mark, a note starts with "Note:", or with its own lead word ("Source: ...")."""
+    shown = {k: v for k, v in slide.items() if k not in ("footnotes", "speaker_notes", "rationale")}
+    notes = slide.get("footnotes") or []
+    if "¹" in json.dumps(shown, ensure_ascii=False):
+        return [f"{i}  {note}" for i, note in enumerate(notes, 1)]
+    return [note if re.match(r"[^\W\d][^:.;,]{0,25}: ", note) else f"Note: {note}" for note in notes]
+
+
+def chrome(c, spec, slide, page_no):
     t = c.t
     m = G["margin"]
     # tracker (S3): every section label, current one emphasised
@@ -492,7 +517,7 @@ def chrome(c, spec, slide, page_no, footnotes=None):
     if slide.get("archetype") == "statement" and slide.get("status") != "ghost":
         title = ""  # the statement itself is the title, set large in the body
     if title:
-        c.text(m, G["title_top"], G["title_w"], G["title_h"], title, size=S["title"],
+        c.text(m, G["title_top"], _title_w(title), G["title_h"], title, size=S["title"],
                color=t["title"], font=t["font_title"], bold=True, line_spacing=0.95)
     if slide.get("unit_line"):
         c.text(m, G["unit_top"], G["title_w"], G["unit_h"], unit_runs(slide["unit_line"], t), size=S["unit"])
@@ -501,14 +526,13 @@ def chrome(c, spec, slide, page_no, footnotes=None):
         shp = c.rect(G["slide_w"] - m - w, G["tracker_top"] - 0.04, w, 0.29, fill=t["caution_bg"],
                      line=t["caution"], radius=0.05)
         c.label_in(shp, slide.get("sticker") or STICKER, size=9, color=t["caution_ink"], bold=True)
-    y = G["source_top"]
-    notes = list(footnotes or []) + list(slide.get("footnotes", []))
+    y = G["source_top"] - _source_rise(spec, slide)
+    lines = _footnotes(slide)
     low = spec.low_confidence(slide) if slide.get("role") in ("content", "backup") else []
     if low:
         txt = "; ".join(low)
-        notes.append("Lower confidence (secondary source, not re-checked, or sources differ): " + (txt if len(txt) < 110 else txt[:107] + "…"))
-    if notes:
-        lines = [f"{i + 1}  {n}" for i, n in enumerate(notes)]
+        lines.append("Lower confidence (secondary source, not re-checked, or sources differ): " + (txt if len(txt) < 110 else txt[:107] + "…"))
+    if lines:
         n_lines = sum(max(1, _lines(ln, G["title_w"], S["source"])) for ln in lines)
         if n_lines > len(lines) + 1:
             SIDEBAR_WARN.append(f"slide {slide.get('id')}: footnotes run to {n_lines} lines; keep each to one line "
@@ -517,30 +541,29 @@ def chrome(c, spec, slide, page_no, footnotes=None):
         c.text(m, top, G["title_w"], G["line_h"] * n_lines, lines, size=S["source"], color=t["muted"])
     src = source_line(spec, slide)
     if src:
-        c.text(m, y + (G["line_h"] if notes else 0) * 0, G["title_w"], G["line_h"], src, size=S["source"], color=t["muted"])
-    c.text(G["slide_w"] - m - 0.5, y, 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
+        c.text(m, y, G["title_w"], G["line_h"] * _source_lines(spec, slide), src, size=S["source"], color=t["muted"])
+    c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
 
 
 def source_line(spec, slide):
     own = [i for i, d in spec.dp.items() if d.get("slide_id") == slide["id"]]  # some of them are only in a text of the slide
     refs = collect_refs({"b": slide.get("body"), "l": slide.get("layout"), "m": slide.get("lead_message"), "s": slide}) + own
-    names, derived = [], False
-    for r in refs:
-        d = spec.dp.get(r)
-        if not d:
-            continue
-        s = spec.src.get(d.get("source_id"), {})
-        if s.get("kind") == "derived":
-            derived = True
-            for sub in d.get("derived_from", []):
-                sd = spec.dp.get(sub)
-                if sd:
-                    ss = spec.src.get(sd.get("source_id"), {})
-                    if ss.get("kind") != "derived" and ss.get("name") not in names:
-                        names.append(ss.get("name"))
-            continue
-        if s.get("name") and s["name"] not in names:
-            names.append(s["name"])
+    names, read, derived = [], set(), False
+    def add(ids):
+        """Add the sources of these data points, and of the inputs that a calculated one is built from, in any number of steps."""
+        nonlocal derived
+        for i in ids:
+            d = spec.dp.get(i)
+            if not d or i in read:
+                continue
+            read.add(i)
+            s = spec.src.get(d.get("source_id"), {})
+            if s.get("kind") == "derived":
+                derived = True
+                add(d.get("derived_from", []))
+            elif s.get("name") and s["name"] not in names:
+                names.append(s["name"])
+    add(refs)
     def cited(o):
         if isinstance(o, dict):
             if isinstance(o.get("source_id"), str):
@@ -563,11 +586,20 @@ def source_line(spec, slide):
     return f"{label}: " + "; ".join(names)
 
 
+def _source_lines(spec, slide):
+    return max(1, measure.lines(source_line(spec, slide), G["title_w"], FONTS["body"], S["source"]))
+
+
+def _source_rise(spec, slide):
+    """How much higher the source line starts, so that a long one ends on the slide. Two lines have their own room."""
+    return G["line_h"] * max(0, _source_lines(spec, slide) - 2)
+
+
 # ---------------------------------------------------------------- body area
 
-def _foot_lines_h(slide):
-    """Height of the footnotes as they wrap."""
-    return G["line_h"] * sum(max(1, _lines(f"{i + 1}  {n}", G["title_w"], S["source"])) for i, n in enumerate(slide.get("footnotes") or []))
+def _foot_lines_h(spec, slide):
+    """Height of the footnotes as they wrap, and of the part of a long source line that has no room of its own."""
+    return _source_rise(spec, slide) + G["line_h"] * sum(max(1, _lines(note, G["title_w"], S["source"])) for note in _footnotes(slide))
 
 
 def _sowhat_h(slide):
@@ -598,7 +630,7 @@ def body_box(spec, slide):
     bottom = G["content_bottom"]
     if slide.get("so_what") and slide.get("status") != "ghost":
         bottom -= _sowhat_h(slide) + G["gap"]
-    bottom -= _foot_lines_h(slide)  # wrapped footnotes take their real lines, so they never sit on the body
+    bottom -= _foot_lines_h(spec, slide)  # wrapped footnotes take their real lines, so they never sit on the body
     if slide.get("basis") and slide.get("status") != "ghost":
         bottom -= BASIS_H + G["gap"]
     elif slide.get("basis_line") and slide.get("status") != "ghost":
@@ -653,7 +685,7 @@ def sidebar(c, spec, slide, x=None, w=None):
     y = G["content_top"]
     bottom = G["content_bottom"] - ((_sowhat_h(slide) + G["gap"]) if slide.get("so_what") else 0)
     taken = slide.get("so_what") or spec.low_confidence(slide)  # by the bar or by the note
-    bottom -= _foot_lines_h(slide) if taken else max(0.0, _foot_lines_h(slide) - G["line_h"])  # one line has its own room
+    bottom -= _foot_lines_h(spec, slide) if taken else max(0.0, _foot_lines_h(spec, slide) - G["line_h"])  # one line has its own room
     h = bottom - y
     linked = _linked(slide, spec)
     open_ = spec.sidebar_style(sb) == "open" and not linked
@@ -2554,9 +2586,18 @@ def table(c, spec, body, box, slide=None):
         if not shade and not body.get("legend"):
             legend_h = 0
     ncols = len(cols) + 1
+
+    def label_runs(row, size, color=None):
+        """The paragraphs of a row label. A row id ("1", "R2") stands before the label. Any other badge ("Recommended") has its own small
+        line above it, so it does not read as a part of the label."""
+        mark, small = row.get("badge") or "", (False, t["muted"], size - 2)
+        inline = re.fullmatch(r"[A-Za-z]|[A-Z]{2}|#?[A-Za-z]{0,3}-?\d[\d.]*[a-z]?", mark)
+        return ([(mark, *small)] if mark and not inline else []) + [((mark + "  " if inline else "") + row["label"], True, color, size + 1)] + (
+            [(row["basis"], *small)] if row.get("basis") else [])  # B-08: how the row's estimate is built, under its label
+
     # row labels never break inside a word: the first column grows to the longest label word (up to 45%)
-    longest = max([measure.width_pt(wd, FONTS["body"], S["body"] + 1, True) / 72
-                   for r_ in rows for wd in ((r_.get("badge", "") + " ") if r_.get("badge") else "").split() + r_["label"].split()] or [0])
+    longest = max([measure.width_pt(wd, FONTS["body"], sz, bd) / 72
+                   for r_ in rows for tx, bd, _, sz in label_runs({**r_, "basis": ""}, S["body"]) for wd in tx.split()] or [0])
     first_w = min(max(w * 0.19, longest + 0.3), w * 0.45)
     if longest + 0.3 > w * 0.45:
         SIDEBAR_WARN.append(f"slide {(slide or {}).get('id')}: a row label word is wider than the label column; use a shorter label")
@@ -2622,16 +2663,13 @@ def table(c, spec, body, box, slide=None):
                 widths[j] += take
 
     def heights(size):
-        lsize = size + 1
         hh = max(_lines(col, widths[j], size, bold=True) for j, col in enumerate(cols, start=1)) * size * 1.2 / 72 + 0.16
         rh = []
         for i, row in enumerate(rows):
             n = max([_lines(tx, widths[j] - (chip_w + 0.1 if j - 1 < len(row["cells"]) and row["cells"][j - 1].get("status") else 0), size,
                             bold=bool(row.get("highlight") or i == co_row))  # highlighted rows are set in bold, which runs wider
                      for j, tx in enumerate(cell_texts(i, row), start=1) if tx] or [1])
-            lab_need = _lines(row["label"], widths[0], lsize, bold=True) * lsize * 1.2 / 72
-            if row.get("basis"):  # B-08: how the row's estimate is built, under its label
-                lab_need += _lines(row["basis"], widths[0], size - 2) * (size - 2) * 1.2 / 72
+            lab_need = sum(_lines(tx, widths[0], sz, bold=bd) * sz * 1.2 / 72 for tx, bd, _, sz in label_runs(row, size))
             need = max(n * size * 1.2 / 72, lab_need) + 0.18
             if harvey_type:
                 need = max(need, 0.5)
@@ -2727,10 +2765,8 @@ def table(c, spec, body, box, slide=None):
         tint = t["sidebar"] if on and not t["dark_sidebar"] else (t["panel"] if on else None)
         if heat and row.get("benchmark"):
             tint = t["panel"]
-        label = (row.get("badge", "") + "  " if row.get("badge") else "") + row["label"]
         lab_col = t["highlight"] if on else (t["muted"] if row.get("benchmark") else t["title"])
-        put(tb.cell(i, 0), label, bold=True, color=lab_col, size=size + 1, fill=tint,
-            runs=[(label, True, lab_col), (row["basis"], False, t["muted"], size - 2)] if row.get("basis") else None)
+        put(tb.cell(i, 0), "", fill=tint, runs=label_runs(row, size, lab_col))
         texts = cell_texts(i - 1, row)
         for j, txt in enumerate(texts, start=1):
             cell = row["cells"][j - 1] if j - 1 < len(row["cells"]) else {}
@@ -3954,7 +3990,7 @@ def content(c, spec, slide, page_no):
                color=c.t["muted"], line_spacing=1.0)
     if slide.get("status") != "ghost" and (body or {}).get("kind") != "matrix":
         sidebar(c, spec, slide)
-    so_what_bar(c, slide)
+    so_what_bar(c, spec, slide)
     chrome(c, spec, slide, page_no)
     return warn
 
@@ -4268,24 +4304,26 @@ def appendix_divider(c, spec, slide, page_no, pages=None):
     tw = G["slide_w"] - tx - m
     back = [s for s in spec.raw["slides"] if s["role"] == "backup"]
     top = 1.0
-    rh = min(0.55, (G["slide_h"] - 1.6 - top) / max(1, len(back)))
+    titles = [(s.get("lead_message") or {}).get("text", "") for s in back]
+    tallest = max([_est_h(title, tw - 0.9, S["body"], 1.0) for title in titles] or [0])
+    rh = min(max(0.55, tallest + 0.2), (G["content_bottom"] - top) / max(1, len(back)))
     c.text(tx, top - 0.45, tw, 0.35, "Contents", size=S["header"], bold=True, color=t["title"])
-    for i, s in enumerate(back):
+    for i, (s, title) in enumerate(zip(back, titles)):
         yy = top + i * rh
-        c.text(tx, yy, tw - 0.9, rh, (s.get("lead_message") or {}).get("text", ""), size=S["body"], color=t["text"], anchor="m", line_spacing=1.0)
+        c.text(tx, yy, tw - 0.9, rh, title, size=S["body"], color=t["text"], anchor="m", line_spacing=1.0)
         if pages and s["id"] in pages:
             c.text(tx + tw - 0.8, yy, 0.8, rh, f"p. {pages[s['id']]}", size=S["label"] + 1, color=t["muted"], anchor="m", align="r")
         c.line(tx, yy + rh, tx + tw, yy + rh, color=t["rule"])
     c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
 
 
-def so_what_bar(c, slide):
+def so_what_bar(c, spec, slide):
     if not slide.get("so_what") or slide.get("status") == "ghost":
         return
     t = c.t
     m = G["margin"]
     sh = _sowhat_h(slide)
-    y = G["content_bottom"] - sh - _foot_lines_h(slide)
+    y = G["content_bottom"] - sh - _foot_lines_h(spec, slide)
     if slide.get("so_what_style") == "line":
         # no label: public decks never print "So what"; a bold sentence under a rule, accent bar on the left
         c.line(m, y + 0.02, G["slide_w"] - m, y + 0.02, color=t["rule"], weight=0.75)
@@ -4654,38 +4692,53 @@ def timeline(c, spec, slide, body, box):
     pw = gw / len(periods)
     idx = {p: i for i, p in enumerate(periods)}
     head_h = 0.4
-    ms = body.get("milestones", [])
-    # milestone labels: estimate each label's span; a label that would collide moves to a second line
-    placed, lanes = [], []
-    for m_ in ms:
-        if m_["at"] not in idx:
-            continue
+    # milestones: the label starts right of its mark. It ends left of it where the slide ends, and where it would face such a label,
+    # because each of the two would then cover the mark of the other
+    def covers(a, b, at):
+        return a - 0.15 < at < b + 0.15
+    ms = []  # (place of the mark, left end, right end, and text of the label)
+    for m_ in sorted((k for k in body.get("milestones", []) if k["at"] in idx), key=lambda k: -idx[k["at"]]):  # from the last mark back
         mx = gx + (idx[m_["at"]] + 0.5) * pw
-        lab_w = min(pw * 1.6, len(m_["label"]) * S["small"] * 0.5 / 72 + 0.1)
-        right = mx + 0.14 + lab_w > x + w
-        span = (mx - 0.14 - lab_w, mx + 0.14) if right else (mx - 0.14, mx + 0.14 + lab_w)
-        lane = 0
-        while any(l_ == lane and not (span[1] < a_ or span[0] > b_) for (a_, b_), l_ in zip(placed, lanes)):
-            lane += 1
-        placed.append(span); lanes.append(lane)
-        m_["_layout"] = (mx, lab_w, right, lane)
-    ms_h = (0.55 + 0.26 * max(lanes or [0])) if ms else 0
+        lab_w = measure.width_pt(m_["label"], FONTS["body"], S["small"], True) / 72 + 0.05
+        right, left = mx + 0.14, mx - 0.14 - lab_w
+        faces = left > x and any(b < at and mx < at and covers(a, b, mx) and covers(right, right + lab_w, at) for at, a, b, _ in ms)
+        start = left if faces or right + lab_w > x + w else right
+        ms.insert(0, (mx, start, start + lab_w, m_["label"]))
+    # a label that would cover another label or mark goes to a lower row, below the row of that mark, whose line would cross it
+    covered = [{j for j, k in enumerate(ms) if k[0] != mx and covers(a, b, k[0])} for mx, a, b, _ in ms]
+    for free in (True, False):  # many marks side by side would need a row each: then a label is only below the marks, and leaves height for the work
+        lanes = {}
+        while len(lanes) < len(ms):
+            i = min((j for j in range(len(ms)) if j not in lanes), key=lambda j: len(covered[j] - lanes.keys()))  # its marks have a row
+            lane = 0
+            while any(lane <= free * lanes.get(j, 0) for j in covered[i]) or any(lane == n and (j in covered[i] or i in covered[j] or  # its line
+                    ms[i][1] < ms[j][2] + 0.1 and ms[j][1] < ms[i][2] + 0.1) for j, n in lanes.items()):
+                lane += 1
+            lanes[i] = lane
+        ms_h = 0.55 + 0.26 * max(lanes.values()) if ms else 0
+        if ms_h <= h / 3:
+            break
     for i, p in enumerate(periods):
         c.rect(gx + i * pw + 0.02, y, pw - 0.04, head_h, fill=t["panel"])
         c.text(gx + i * pw, y + 0.08, pw, 0.26, p, size=S["label"], bold=True, color=t["title"], align="c")
     if ms:
         my = y + head_h + 0.12
-        c.line(gx, my + 0.12, gx + gw, my + 0.12, color=t["rule"])
-        for m_ in ms:
-            if "_layout" not in m_:
-                continue
-            mx, lw_, right, lane = m_.pop("_layout")
+        start = gx  # the line leaves out the labels in its row
+        for a, b in sorted((min(mx, a - 0.06), max(mx, b + 0.06)) for i, (mx, a, b, _) in enumerate(ms) if not lanes[i]) + [(gx + gw, gx + gw)]:
+            if a > start:
+                c.line(start, my + 0.12, a, my + 0.12, color=t["rule"])
+            start = max(start, b)
+        for i, (mx, a, b, label) in enumerate(ms):
             c.rect(mx - 0.1, my + 0.02, 0.2, 0.2, fill=t["primary"], shape=MSO_SHAPE.DIAMOND)
-            ly = my - 0.02 + lane * 0.26
-            if lane:
-                c.line(mx, my + 0.22, mx, ly + 0.04, color=t["rule"])
-            c.text(mx - 0.14 - lw_ if right else mx + 0.14, ly, lw_, 0.28, m_["label"], size=S["small"], bold=True,
-                   color=t["title"], align="r" if right else "l", wrap=False)
+            ly = my - 0.02 + lanes[i] * 0.26
+            at, cuts = my + 0.22, [n for n in range(1, lanes[i]) if any(lanes[j] == n and i in covered[j] for j in lanes)]
+            for n in cuts:  # the line leaves out the labels that cover it, and then stands beside its own label
+                if my - 0.02 + n * 0.26 > at + 0.03:
+                    c.line(mx, at, mx, my - 0.02 + n * 0.26, color=t["rule"])
+                at = my + 0.24 + n * 0.26
+            if lanes[i]:
+                c.line(mx, at, mx, ly + (0.2 if cuts else 0.04), color=t["rule"])
+            c.text(a, ly, b - a, 0.26, label, size=S["small"], bold=True, color=t["title"], align="r" if a < mx else "l", wrap=False)
     top = y + head_h + ms_h + 0.12
     rh = (y + h - top) / max(1, len(rows))
     for i in range(1, len(periods)):
@@ -5021,7 +5074,8 @@ def bartable(c, spec, slide, body, box):
     bar_w = (rest - text_w * text_n) / max(1, bar_n)
     widths = [bar_w if k == "bar" else text_w for k in kinds]
     xs = [x + lab_w + sum(widths[:j]) for j in range(len(cols))]
-    head_h = max(_est_h(col["header"], wd - 0.2, S["label"], 1.0, bold=True) for col, wd in zip(cols, widths)) + 0.12
+    heads = [(body.get("label_header") or "", lab_w - 0.1)] + [(col["header"], wd - 0.2) for col, wd in zip(cols, widths)]
+    head_h = max(_est_h(text, wd, S["label"], 1.0, bold=True) for text, wd in heads) + 0.12
     if body.get("label_header"):
         c.text(x, y, lab_w - 0.1, head_h - 0.08, body["label_header"], size=S["label"], bold=True, color=t["muted"], anchor="b")
     for col, cx, wd in zip(cols, xs, widths):
