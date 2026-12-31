@@ -176,7 +176,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   that looks like a cell, such as `C5`, does not change the cell of another id.
 - `scripts/renderer/grade.py`: the script finds the grade of each calculated
   number once. Upstream finds it again for each way from a number to its inputs,
-  so a slide with a long chain of calculations can take hours.
+  so a slide with a long chain of calculations can take hours. A number in a
+  title or in the executive summary has the grade A only when a second source
+  has the same value, within 2%. When the only second source has another value
+  and a `note`, the grade is B. Upstream gives it the grade A and calls it
+  corroborated.
 - `scripts/check.py`, `calc`: an id in `calc` that `derived_from` does not list
   is a failure. The Excel formula then had the id in place of a cell. Two data
   points that are calculated from each other fail too (rule A-07), because they

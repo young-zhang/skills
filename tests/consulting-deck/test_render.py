@@ -634,6 +634,27 @@ class GradeTests(unittest.TestCase):
         spec = pptx_render.Spec(deck({"kind": "kpi", "items": []}, points))
         self.assertEqual([grade(spec, name)[0] for name in ("a", "b")], ["E", "E"])
 
+    def test_second_source_with_another_value(self) -> None:
+        """A note explains the other value. It does not make the source a confirmation."""
+        cases: list[tuple[list[tuple[float, str]], str, str]] = [
+            ([(1234600, "")], "A", "re-checked, corroborated"),
+            ([(1900000, "")], "C", "second source w2 says 1.9e+06"),
+            ([(1900000, "It has more areas")], "B", "key number; the second source has another value"),
+            ([(1900000, "It has more areas"), (1234600, "")], "A", "re-checked, corroborated"),
+            ([], "B", "key number with one source"),
+        ]
+        for others, letter, reason in cases:
+            with self.subTest(others):
+                second = [{"source_id": "w2", "value": value, "note": note} for value, note in others]
+                number = point(
+                    "a", 1234567, "users", source_id="w1", verified={"result": "match"}, corroboration=second
+                )
+                spec = pptx_render.Spec(deck({"kind": "kpi", "items": []}, [number]))
+                spec.src["w1"] = {"id": "w1", "kind": "web", "tier": "T1"}
+                self.assertEqual(grade(spec, "a", {"a"}), (letter, reason))
+                # a number that is in no title needs no second source
+                self.assertEqual(grade(spec, "a"), ("A", "re-checked") if letter == "B" else (letter, reason))
+
 
 class WorkbookTests(unittest.TestCase):
     """The workbook gives the source of each data point, and counts the values that are not known."""

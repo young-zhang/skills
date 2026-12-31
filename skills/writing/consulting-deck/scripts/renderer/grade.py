@@ -64,6 +64,7 @@ def grade(spec, dp_id, key=frozenset(), _known=None):
         return "B", "user data" if src.get("kind") == "user_provided" else src.get("kind", "")
     if ver.get("result") != "match":
         return "B", "not re-checked"
-    if dp_id in key and not d.get("corroboration"):
-        return "B", "key number with one source"
-    return "A", "re-checked" + (", corroborated" if d.get("corroboration") else "")
+    same = any(isinstance(c.get("value"), (int, float)) and agrees(c["value"], d["value"]) for c in d.get("corroboration", []))
+    if dp_id in key and not same:
+        return "B", "key number; the second source has another value" if d.get("corroboration") else "key number with one source"
+    return "A", "re-checked" + (", corroborated" if same else "")
