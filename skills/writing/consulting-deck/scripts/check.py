@@ -3,7 +3,7 @@
 Usage: python check.py <spec.json> [--schema docs/spec/storyline.schema.json]
 Exit code 1 if any rule fails. Warnings do not fail.
 """
-import argparse, functools, json, math, re, sys, pathlib
+import argparse, functools, graphlib, json, math, re, sys, pathlib
 from decimal import Decimal
 
 ap = argparse.ArgumentParser()
@@ -785,6 +785,10 @@ for d in dps.values():
         out("A-07", "fail", f"{d['id']} is derived but lists no inputs", d["slide_id"])
     for x in d.get("derived_from", []):
         if x not in dps: out("A-07", "fail", f"{d['id']} derived from unknown {x}")
+try:
+    graphlib.TopologicalSorter({d["id"]: d.get("derived_from", []) for d in dps.values()}).prepare()
+except graphlib.CycleError as loop:  # such a number has no source, and Excel cannot calculate its formula
+    out("A-07", "fail", f"calculated from each other: {', '.join(loop.args[1])}; give one of them its own source")
 
 # A-12 variety: no single conclusion device dominates, and no three in a row
 body_slides = [s for s in content if s.get("status") != "ghost" and s.get("archetype") != "statement"]

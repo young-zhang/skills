@@ -174,16 +174,18 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   excerpt from a web page, stays text. `**` in a `calc` becomes `^`, and an id
   that looks like a cell, such as `C5`, does not change the cell of another id.
 - `scripts/check.py`, `calc`: an id in `calc` that `derived_from` does not list
-  is a failure. The Excel formula then had the id in place of a cell. The check
-  finds the ids in the text of `calc` in the same way as the workbook. The value
-  can differ from the result by half a unit of its last stored digit, up to
-  0.011, or by 1%, and a percentage by at most half a percentage point. Upstream
-  accepts a difference of 0.011 in every unit, so a result of 1% can be stored
-  as 2%. For a value that is only the rounded result (3.4 for 3.355), the
-  message and `references/spec-guide.md` say to store the result and to set
-  `decimals` for the label. A formula gives only the low end of a range, so a
-  calculated range gives a warning. The forms `-a ^ 2` and `a ^ b ^ c` fail,
-  because Excel reads them in another order than Python.
+  is a failure. The Excel formula then had the id in place of a cell. Two data
+  points that are calculated from each other fail too (rule A-07), because they
+  have no source and Excel cannot calculate them. The check finds the ids in the
+  text of `calc` in the same way as the workbook. The value can differ from the
+  result by half a unit of its last stored digit, up to 0.011, or by 1%, and a
+  percentage by at most half a percentage point. Upstream accepts a difference
+  of 0.011 in every unit, so a result of 1% can be stored as 2%. For a value
+  that is only the rounded result (3.4 for 3.355), the message and
+  `references/spec-guide.md` say to store the result and to set `decimals` for
+  the label. A formula gives only the low end of a range, so a calculated range
+  gives a warning. The forms `-a ^ 2` and `a ^ b ^ c` fail, because Excel reads
+  them in another order than Python.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`

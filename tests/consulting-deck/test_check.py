@@ -1067,6 +1067,20 @@ class CalculationTests(CheckTest):
                 spec["data_points"].append(derived("total", value, "$M", calc))
                 self.assert_reports(spec, *([] if right else ["total: calc cannot be evaluated: Excel reads -a ^ 2"]))
 
+    def test_calculation_from_its_own_result(self) -> None:
+        """Such a number has no source, and Excel cannot calculate its formula."""
+        cases: list[tuple[dict[str, str], list[str]]] = [
+            ({"a": "b + 1", "b": "a - 1"}, ["calculated from each other: a, b, a"]),
+            ({"a": "a * 1"}, ["calculated from each other: a, a"]),
+            ({"a": "p00 + p01", "b": "a - p00", "c": "a + b - p01"}, []),
+        ]
+        for calcs, texts in cases:
+            with self.subTest(calcs):
+                spec = chart_deck("column", [[5, 6]])
+                values = {"a": 11, "b": 6 if "c" in calcs else 10, "c": 11}
+                spec["data_points"] += [derived(name, values[name], "$M", calc) for name, calc in calcs.items()]
+                self.assert_reports(spec, *texts)
+
     def test_high_end_of_a_range(self) -> None:
         """A formula gives one value, so it cannot confirm the high end."""
         spec = chart_deck("column", [[5, 6]])
