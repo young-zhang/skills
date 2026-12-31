@@ -146,7 +146,7 @@ def find(excerpt, page):
         page = " ".join(" ".join(r) for rows in page for r in rows)
     e, no_notes = norm(excerpt), _SUP_NOTE.sub(" ", _NOTE.sub("", page))
     for year in re.findall(r"\b((?:19|20)\d\d)(?:\.\s|\W*$)", excerpt):  # a sentence ends with it: "in 2025.3 The", but not "$1999.99" or "2023.5 MW"
-        no_notes = re.sub(rf"(?<!{_MONEY}{year}\.)(?<=\b{year}\.)\d\d?(?![\w%]|[.,]\d)", "", no_notes)
+        no_notes = re.sub(rf"(?<!{_MONEY}{year}\.)(?<=\b{year}\.)\d\d?(?![\w%]|[.,]\d|\s+(?:[a-z]|(?i:thousand|million|billion|trillion)))", "", no_notes)  # not "2025.3 million"
     return _find(e, norm(page)) or _find(e, norm(no_notes))
 
 

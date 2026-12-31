@@ -307,13 +307,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   with no other figure between them. The number of a footnote does not count.
   This is a number of one or two digits in brackets ("firms [3] fell"), in a
   `<sup>` tag, directly after a word ("firms3 fell"), or directly after `)`,
-  `%`, or a period that follows a letter, `)`, `%`, or a year ("in 2025.3 The").
-  A `<sup>` tag after a figure that is not a year counts, because it can be a
-  part of the figure, as in "$9<sup>99</sup>". Each part of an excerpt with an
-  ellipsis must be on the page, in the same order, and a part of 12 characters
-  or less must be within 300 characters of the parts beside it. Upstream also
-  accepts a part of a figure and a figure from another sentence nearby, and it
-  ignores the parts of 12 characters or less.
+  `%`, or a period that follows a letter, `)`, `%`, or a year ("in 2025.3 The",
+  but not "2025.3 million"). A `<sup>` tag after a figure that is not a year
+  counts, because it can be a part of the figure, as in "$9<sup>99</sup>". Each
+  part of an excerpt with an ellipsis must be on the page, in the same order,
+  and a part of 12 characters or less must be within 300 characters of the parts
+  beside it. Upstream also accepts a part of a figure and a figure from another
+  sentence nearby, and it ignores the parts of 12 characters or less.
 - `scripts/verify.py`, tables: the column in an excerpt must exist, and its name
   can have several words. The row that fits the quoted labels best must have the
   value. A label that is an entire cell fits better than a row that only has its
