@@ -466,6 +466,9 @@ class TitleTests(CheckTest):
             ("SALES FALL FROM $40 TO $6 MILLION", "$40", 40, "$M", []),
             ("It costs $40 and $6 million", "$40", 40, "$M", []),
             ("It costs $40 and 6 million users pay", "$40", 40, "$M", ["the title says '$40', but p00 is 40 $M"]),
+            ("The profit is $-40 in all areas", "$-40", -40, "$M", ["the title says '$-40', but p00 is -40 $M"]),
+            ("The profit is $\u221240M in all areas", "$\u221240M", -40, "$M", []),
+            ("The profit rises from $-40 to $-6 million", "$-40", -40, "$M", []),
             ("Sales are 3 times the costs", "3 times", 3, "$/month", ["but p00 is 3 $/month"]),
             ("Sales are 3 times the costs", "3 times", 3, "$M", ["the title says '3 times', but p00 is 3 $M"]),
             ("SALES ARE 3 TIMES THE COSTS", "3 TIMES", 3, "$M", ["the title says '3 TIMES', but p00 is 3 $M"]),
@@ -783,6 +786,8 @@ class TextTests(unittest.TestCase):
             (3, "x", "3 x the costs", True),
             (3, "times the costs", "3x the costs", True),
             (0.003, "k", "3x the costs", False),
+            (-40, "$M", "a profit of $-40", False),
+            (-40, "$M", "a profit of $-40M", True),
             (96, "million trips", "96 million trips", True),
         ]
         for value, unit, said, right in cases:
