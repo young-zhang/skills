@@ -997,12 +997,12 @@ import ast, operator
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
 # the ids that excel_formula in renderer/xlsx_render.py finds: the longest one first, so "annual-cost" does not read "cost"
 _IDS = re.compile(rf"(?<![\w.])(?:{'|'.join(re.escape(i) for i in sorted(dps, key=len, reverse=True))})(?![\w-])")
-def _eval(expr):
-    """The result of the formula, and the ids of the data points that it reads."""
+def _eval(expr, values=None):
+    """The result of the formula, and the ids of the data points that it reads. ``values`` stands in for the values of the data points."""
     e = " ".join(expr.split()).replace("−", "-").replace("×", "*").replace("÷", "/").replace("^", "**")
     env, read = {}, []
     def variable(m):
-        read.append(m[0]); env[f"_v{len(env)}"] = dps[m[0]]["value"]
+        read.append(m[0]); env[f"_v{len(env)}"] = values[m[0]] if values else dps[m[0]]["value"]
         return f"_v{len(env) - 1}"
     e = _IDS.sub(variable, e)
     power = lambda n: isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow)
@@ -1017,6 +1017,20 @@ def _eval(expr):
         if isinstance(n, ast.Name) and n.id in env: return env[n.id]
         raise ValueError(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / ^ only; spaces around '-')")
     return ev(ast.parse(e, mode="eval")), read
+def _idle(calc, ids):
+    """The inputs that do not change the result, as in "a - a + 30". The values are made up: real ones can be equal, or zero."""
+    trial = {i: 1 + (k + 1) * 0.618 % 1 for k, i in enumerate(dict.fromkeys(ids))}
+    try:
+        result = _eval(calc, trial)[0]
+        return [i for i in trial if abs(_eval(calc, {**trial, i: trial[i] + 1})[0] - result) <= 1e-12 * abs(result)]
+    except ArithmeticError:  # the made-up values do not fit the formula
+        return []
+def _unexplained(d):
+    """The numbers in the calc with four or more digits and a decimal point that no text of the data point has, such as 0.8008 for "about 80%"."""
+    told = {float(n.replace(",", "")) for t in [d["label"], d.get("formula") or "", *d.get("assumptions", [])] for n in re.findall(r"\d[\d,]*(?:\.\d+)?", t)}
+    return [n for n in re.findall(r"\d*\.\d+", _IDS.sub(" ", d["calc"]))
+            if len(n.replace(".", "").strip("0")) > 3 and not {float(n), round(float(n) * 100, 9)} & told]
+_ASSUME = "If you assume the value, or counted it in a file, write no formula (references/spec-guide.md, 'Values the team assumes')"
 for d in dps.values():
     if d.get("calc"):
         try:
@@ -1033,6 +1047,14 @@ for d in dps.values():
             if d.get("value_high") is not None:
                 out("B-08", "warn", f"{d['id']}: calc gives only the low end of the range, and no check calculates the high end {d['value_high']}; "
                     "calculate it by hand, or give each end its own data point with a calc")
+            idle = _idle(d["calc"], read)
+            if idle:
+                out("B-08", "warn", f"{d['id']}: the result of its calc does not change with {', '.join(idle)}; a formula shows how its inputs give the value. {_ASSUME}")
+            elif not read:
+                out("B-08", "warn", f"{d['id']}: its calc reads no data point, so nobody can tell where the value comes from. {_ASSUME}")
+            for n in _unexplained(d):
+                out("B-08", "warn", f"{d['id']}: no text says what the {n} in its calc is; write it in 'formula' with its meaning (\"x 1.609 km per mile\"), "
+                    f"or give it its own data point. {_ASSUME}")
         except Exception as ex:
             out("B-08", "fail", f"{d['id']}: calc cannot be evaluated: {ex}")
     if d.get("estimate"):

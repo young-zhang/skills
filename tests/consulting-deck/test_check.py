@@ -1508,6 +1508,31 @@ class CalculationTests(CheckTest):
                     spec["slides"][0]["basis_line"] = line
                 self.assert_reports(spec, *texts)
 
+    def test_formula_that_only_gives_the_wanted_number(self) -> None:
+        """An input changes the result, and a text says what a number such as 0.8008 is. Areas 1 and 2 have equal sales."""
+        idle, unknown = "the result of its calc does not change with", "total: no text says what the"
+        cases: list[tuple[str, float, dict[str, Any], list[str]]] = [
+            ("p00 - p00 + 30", 30, {}, [f"{idle} p00;"]),
+            ("p00 / p00 + p01 / p01", 2, {}, [f"{idle} p00, p01;"]),
+            ("p02 * 2 + p00 - p00", 14, {}, [f"{idle} p00;"]),
+            ("30", 30, {"derived_from": ["p00"]}, ["total: its calc reads no data point"]),
+            ("(p01 - p00) * p02", 0, {}, []),
+            ("p02 * 1000000000 - p00", 6999999995, {}, []),
+            ("(1 - p00) ^ (p02 / 3) * 0 + p02", 7, {}, [f"{idle} p00;"]),
+            ("2 ^ (p02 * 1000) / 2 ^ (p02 * 1000) * p00", 5, {}, []),
+            ("p00 * 0.8008", 4.004, {"formula": "about 80% of Area 1"}, [f"{unknown} 0.8008 in its calc is"]),
+            ("p00 * 0.8008", 4.004, {"formula": "Area 1 x 0.8008 km per unit"}, []),
+            ("p00 * 0.8008", 4.004, {"formula": "Area 1", "assumptions": ["80.08% of the sales"]}, []),
+            ("p00 * 0.8", 4, {"formula": "80% of Area 1"}, []),
+            ("p00 * 1460", 7300, {"formula": "4 ports, each day of a year"}, []),
+            ("p00 * (2026 - 2019)", 35, {"formula": "Area 1 x years"}, []),
+        ]
+        for calc, value, fields, texts in cases:
+            with self.subTest(calc, **fields):
+                spec = chart_deck("column", [[5, 5, 7]])
+                spec["data_points"].append(derived("total", value, "$M", calc, **fields))
+                self.assert_reports(spec, *texts)
+
     def test_label_that_reads_like_an_estimate(self) -> None:
         """What people say that they would do is an answer in a survey, not an estimate of the team."""
         warning = "reads like an estimate; set estimate: true"

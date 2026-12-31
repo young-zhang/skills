@@ -255,6 +255,7 @@ assumption that the reader can change.
 
 - Never write a formula that only gives the number you want, such as
   `gap - gap + 30` or `kwh * 0.8008`: the workbook would show it as calculated.
+  `check.py` warns about both (B-08).
 - A number that you counted in a file is not an assumption. Cite the file, and
   say in `locator` what you counted: "stores.csv, rows with parking above 150".
 
@@ -318,6 +319,7 @@ On a `ghost` slide, an unknown value needs only the sticker (L3).
 | units: bare "points" after a number | fail |
 | units: "pp", "Nx" or "vs." in a sentence | warn |
 | B-05 plain sum/difference in a sidebar, key takeaways repeating the exec summary | warn |
+| B-08 `calc` whose result does not change with one of its inputs (`gap - gap + 30`), or that has a number such as 0.8008 that no text of the data point has | warn |
 | A-03 title length, A-05 two clauses, D8 title period | warn |
 | B-06 unrelated sidebar number | warn |
 | S3 section divider without an existing section; quote citing an unknown source; scatter without x and y series; heatmap `low_is_better` naming no column | fail |

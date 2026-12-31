@@ -228,9 +228,12 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   that is only the rounded result (3.4 for 3.355), the message and
   `references/spec-guide.md` say to store the result and to set `decimals` for
   the label. A formula gives only the low end of a range, so a calculated range
-  gives a warning. Without parentheses, the forms `-a ^ 2` and `a ^ b ^ c` fail,
-  because Excel reads them in another order than Python. A driver of the body
-  `model` must be in the formula of the result, directly or through another
+  gives a warning. A formula that only gives the wanted number gives a warning
+  too: its result does not change with one of its inputs (`gap - gap + 30`), or
+  it has a decimal number with four or more digits, such as 0.8008, that no text
+  of the data point has. Without parentheses, the forms `-a ^ 2` and `a ^ b ^ c`
+  fail, because Excel reads them in another order than Python. A driver of the
+  body `model` must be in the formula of the result, directly or through another
   formula (rule B-13). The rule reads `derived_from` only for a data point with
   no formula. Upstream also accepts one that only `derived_from` lists, although
   it cannot move the result.
