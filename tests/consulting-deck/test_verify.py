@@ -188,6 +188,7 @@ class TableTests(unittest.TestCase):
             ["IN", "Interest rate of 0.5%", "", "19%", "20%"],
             ["IN", "Interest rate of 5.0%", "", "21%", "22%"],
             ["IN", "Firms with 10 -19 workers", "", "23%", "24%"],
+            ["IN", "Change from Q2 2024 to Q2 2025", "", "29%", "30%"],
             ["500", "-3% to 0% of growth", "", "25%", "26%"],
             ["IN", "Stores", "", "1350", "2400.0"],
         ]
@@ -223,6 +224,8 @@ class TableTests(unittest.TestCase):
             ('"IN", "Interest rate at .5%"; column Q3 2025 = "19%"', True),
             ('"IN", "Interest rate at .5%"; column Q3 2025 = "21%"', False),
             ('"IN", "All firms with 10-19 workers"; column Q3 2025 = "23%"', True),
+            ('"IN", "The change from Q2 2024 to Q2 2025"; column Q3 2025 = "29%"', True),
+            ('"IN", "The change from Q3 2024 to Q3 2025"; column Q3 2025 = "29%"', False),
             ('"500", "-3% to 0% growth"; column Q3 2025 = "25%"', True),
             ('"IN", "Stores"; column Q3 2025 = "1,350"', True),
             ('"IN", "Stores"; column Q4 2025 = "2,400"', True),

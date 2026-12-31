@@ -87,7 +87,7 @@ def _fit(label, w, cells, words):
     An entire cell fits better than words: "Total" is also in "Total cost", and the state "IN" has no words here."""
     if label in cells:
         return 2
-    number, same = lambda ws: any(not n[0].isalpha() for n in ws), len(w & words) / max(len(w), 1)
+    number, same = lambda ws: any(re.search(r"\d", n) for n in ws), len(w & words) / max(len(w), 1)  # also "q3" and "fy25"
     if number(w - words):  # "at least 100 workers" is not "at least 500 workers"
         return 0
     if same >= 0.7 and number(w):  # also when another cell of the row has a 100
