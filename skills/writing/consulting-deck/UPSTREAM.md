@@ -87,10 +87,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   optional (`0.##`), all labels have as many of them as the values need, so
   $0.42M is not shown as $0M. The axes of a cost curve show 20%, not 0.2, and
   1,000,000, not 1e+06. The legend of a map keeps its unit when the first region
-  has no value. It has more decimals when two of its limits read the same
-  ($1.21M and $1.24M). Upstream writes $1.2M for both. In a dumbbell chart that
-  has the order of the gaps, the rows whose gap is not known come last. Upstream
-  counts the unknown end as 0, so such a row can come first.
+  has no value. It has more decimals, up to six, when two of its limits read the
+  same ($1.21M and $1.24M). Upstream writes $1.2M for both. In a dumbbell chart
+  that has the order of the gaps, the rows whose gap is not known come last.
+  Upstream counts the unknown end as 0, so such a row can come first.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,
@@ -193,13 +193,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `=Profit` is also a text in the workbook with the data of a chart
   (`scripts/renderer/pptx_render.py`). `**` in a `calc` becomes `^`, and an id
   that looks like a cell, such as `C5`, does not change the cell of another id.
-- `scripts/renderer/grade.py`: the script finds the grade of each calculated
-  number once. Upstream finds it again for each way from a number to its inputs,
-  so a slide with a long chain of calculations can take hours. A number in a
-  title or in the executive summary has the grade A only when a second source
-  has the same value, within 2%. When the only second source has another value
-  and a `note`, the grade is B. Upstream gives it the grade A and calls it
-  corroborated.
+- `scripts/renderer/grade.py`: to grade a number, the script finds the grade of
+  each calculation behind it once. Upstream finds it again for each way from the
+  number to its inputs, so a slide with a long chain of calculations can take
+  hours. A number from the web in a title or in the executive summary has the
+  grade A only when a second source has the same value, within 2%. When the only
+  second source has another value and a `note`, the grade is B. Upstream gives
+  it the grade A and calls it corroborated.
 - `scripts/check.py`, `calc`: an id in `calc` that `derived_from` does not list
   is a failure. The Excel formula then had the id in place of a cell. Two data
   points that are calculated from each other fail too (rule A-07), because they
@@ -307,14 +307,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   on the page differs, the figures must be the same ones in the same places,
   with no other figure between them. The number of a footnote does not count.
   This is a number of one or two digits in brackets ("firms [3] fell"), in a
-  `<sup>` tag, directly after a word ("firms3 fell"), or directly after `)`,
-  `%`, or a period that follows a letter, `)`, `%`, or a year ("in 2025.3 The",
-  but not "2025.3 million"). A `<sup>` tag after a figure that is not a year
-  counts, because it can be a part of the figure, as in "$9<sup>99</sup>". Each
-  part of an excerpt with an ellipsis must be on the page, in the same order,
-  and a part of 12 characters or less must be within 300 characters of the parts
-  beside it. Upstream also accepts a part of a figure and a figure from another
-  sentence nearby, and it ignores the parts of 12 characters or less.
+  `<sup>` tag, after three small letters and before a space and a small letter
+  ("firms3 fell"), or directly after `)`, `%`, or a period that follows a
+  letter, `)`, `%`, or a year ("in 2025.3 The", but not "2025.3 million"). A
+  `<sup>` tag directly after a digit counts, except after a year, because it can
+  be a part of the figure, as in "$9<sup>99</sup>". Each part of an excerpt with
+  an ellipsis must be on the page, in the same order, and a part of 12
+  characters or less must be within 300 characters of the parts beside it.
+  Upstream also accepts a part of a figure and a figure from another sentence
+  nearby, and it ignores the parts of 12 characters or less.
 - `scripts/verify.py`, tables: the column in an excerpt must exist, and its name
   can have several words. The row that fits the quoted labels best must have the
   value. A label that is an entire cell fits better than a row that only has its

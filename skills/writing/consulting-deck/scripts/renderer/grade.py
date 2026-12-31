@@ -44,7 +44,7 @@ def grade(spec, dp_id, key=frozenset(), _known=None):
     src = spec.src.get(d.get("source_id"), {})
     if src.get("kind") == "derived":
         # a calculation is as good as its weakest input
-        known = {} if _known is None else _known  # each grade once, also when many calculations read one point
+        known = {} if _known is None else _known  # the grade of each calculation once, also when many others read it
         if dp_id not in known:
             known[dp_id] = None  # for a calculation that leads back to this point
             ins = [g for g in [grade(spec, i, key, known) for i in d.get("derived_from", [])] if g]
