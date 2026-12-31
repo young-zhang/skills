@@ -40,11 +40,12 @@ def page_text(body, ctype, url):
             return " ".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(body)).pages)
         except ImportError:
             raise RuntimeError("PDF needs pymupdf or pypdf (pip install pymupdf)")
-    if "spreadsheet" in ctype or "excel" in ctype or u.endswith((".xlsx", ".xlsm")) or body[:2] == b"PK":
+    table = "csv" in ctype or u.endswith(".csv")  # some sites send it with the content type of Excel
+    if body[:4] == b"PK\x03\x04" or not table and ("spreadsheet" in ctype or "excel" in ctype or u.endswith((".xlsx", ".xlsm"))):
         from openpyxl import load_workbook
         wb = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
         return [[["" if c is None else str(c) for c in row] for row in ws.iter_rows(values_only=True)] for ws in wb.worksheets]
-    if "csv" in ctype or u.endswith(".csv"):
+    if table:
         import csv
         return [list(csv.reader(io.StringIO(body.decode("utf-8", errors="replace"))))]
     if u.endswith(".xls"):

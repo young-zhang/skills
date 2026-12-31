@@ -24,7 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sample_deck import SCRIPTS
 
-find = runpy.run_path(str(SCRIPTS / "verify.py"), run_name="verify")["find"]
+verify = runpy.run_path(str(SCRIPTS / "verify.py"), run_name="verify")
+find, page_text = verify["find"], verify["page_text"]
 
 
 class TextTests(unittest.TestCase):
@@ -157,6 +158,16 @@ class TableTests(unittest.TestCase):
         for excerpt, expected in cases:
             with self.subTest(excerpt):
                 self.assertEqual(find(excerpt, [[["Notes"]], sheet]), expected)
+
+
+class PageTests(unittest.TestCase):
+    def test_table_with_the_content_type_of_excel(self) -> None:
+        """Some sites send a CSV file with this content type. An Excel file starts with "PK" too, and then with two more bytes."""
+        for name in ("Area", "PK"):
+            with self.subTest(name):
+                body = f"{name},2025\nNorth,1350\n".encode()
+                sheets = page_text(body, "application/vnd.ms-excel", "https://example.org/sales.csv?id=3")
+                self.assertEqual(sheets, [[[name, "2025"], ["North", "1350"]]])
 
 
 if __name__ == "__main__":

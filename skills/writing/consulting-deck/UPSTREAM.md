@@ -288,7 +288,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   can have several words. The row that fits the quoted labels best must have the
   value. A label that is an entire cell fits better than a row that only has its
   words. Upstream accepts the value of any column when it does not find the
-  column, and the value of each row that has 70% of the words of all labels.
+  column, and the value of each row that has 70% of the words of all labels. A
+  CSV file can have the content type of Excel. Upstream then reports that it
+  cannot open the page.
 - `references/archetypes.md` and `scripts/storyline.schema.json`: the text about
   a benchmark row in a bar table says that its bars are on the scale of the
   column. The schema says that a chart does not draw `total`.
