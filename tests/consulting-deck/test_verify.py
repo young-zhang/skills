@@ -198,6 +198,7 @@ class TableTests(unittest.TestCase):
             ["IN", "Firms with 10% -19% growth", "", "27%", "28%"],
             ["IN", "Change from Q2 2024 to Q2 2025", "", "29%", "30%"],
             ["500", "-3% to 0% of growth", "", "25%", "26%"],
+            ["IN", "Income below -$5 million", "", "31%", "32%"],
             ["IN", "Stores", "", "1350", "2400.0"],
         ]
         row = f'State "AL", "{now}", answer "Yes"'
@@ -236,6 +237,8 @@ class TableTests(unittest.TestCase):
             ('"IN", "The change from Q2 2024 to Q2 2025"; column Q3 2025 = "29%"', True),
             ('"IN", "The change from Q3 2024 to Q3 2025"; column Q3 2025 = "29%"', False),
             ('"500", "-3% to 0% growth"; column Q3 2025 = "25%"', True),
+            ('"IN", "The income below -$5 million"; column Q3 2025 = "31%"', True),
+            ('"IN", "The income below $5 million"; column Q3 2025 = "31%"', False),
             ('"IN", "Stores"; column Q3 2025 = "1,350"', True),
             ('"IN", "Stores"; column Q4 2025 = "2,400"', True),
         ]

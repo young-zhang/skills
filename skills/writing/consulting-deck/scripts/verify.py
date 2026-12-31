@@ -72,7 +72,8 @@ def _cell(t):
 
 def _words(t):
     """The words and the numbers of a label: "-5%" is not "5%", and "0.5" is not "5.0", but "10% -19%" is "10%-19%"."""
-    words = re.findall(r"(?:(?<![\w.)%])(?<![\d%]\s)-)?\d+(?:\.\d+)*|[a-z0-9]+", _cell(t))
+    t = re.sub(rf"-{_MONEY}\s?(?=\d)", "-", _cell(t))  # "-$5" is -5
+    words = re.findall(r"(?:(?<![\w.)%])(?<![\d%]\s)-)?\d+(?:\.\d+)*|[a-z0-9]+", t)
     return set(words) - {"the", "a", "an", "of", "in", "or", "and", "to", "for", "this", "its"}
 
 
