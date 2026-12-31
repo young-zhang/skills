@@ -136,6 +136,16 @@ class TableTests(unittest.TestCase):
             ["IN", now, "Yes", "31%", "32%"],
             ["IN", "Total cost", "", "$40", "$50"],
             ["IN", "Total", "", "$60", "$70"],
+            ["IN", "Firms with at least 500 workers", "100 answers", "7%", "8%"],
+            ["IN", "Firms with at least 1,000 workers", "", "9%", "10%"],
+            ["IN", "Firms with at least 1000 workers in Ohio", "", "11%", "12%"],
+            ["IN", "Growth of \u22125% to 0%", "", "13%", "14%"],
+            ["IN", "Growth of 0% to 5%", "", "15%", "16%"],
+            ["IN", "Interest rate of 0.5%", "", "19%", "20%"],
+            ["IN", "Interest rate of 5.0%", "", "21%", "22%"],
+            ["IN", "Firms with 10 -19 workers", "", "23%", "24%"],
+            ["500", "-3% to 0% of growth", "", "25%", "26%"],
+            ["IN", "Stores", "", "1350", "2400.0"],
         ]
         row = f'State "AL", "{now}", answer "Yes"'
         cases = [
@@ -154,6 +164,24 @@ class TableTests(unittest.TestCase):
             (f'State "IN", "{now}", answer "Yes"; column Q3 2025 = "17%"', False),
             ('"IN", "Total"; column Q3 2025 = "$60"', True),
             ('"IN", "Total"; column Q3 2025 = "$40"', False),
+            ('"IN", "Firms that have at least 500 workers"; column Q3 2025 = "7%"', True),
+            ('"IN", "Firms with at least 100 workers"; column Q3 2025 = "7%"', False),
+            ('"IN", "Firms with at least 200 workers"; column Q3 2025 = "7%"', False),
+            ('"IN", "Firms with at least 500 workers, 100 answers"; column Q3 2025 = "7%"', True),
+            ('"IN", "Firms that have at least 1000 workers"; column Q3 2025 = "9%"', True),
+            ('"IN", "Firms with at least 1000 workers"; column Q3 2025 = "9%"', True),
+            ('"IN", "Firms with at least 1000 workers"; column Q3 2025 = "11%"', False),
+            ('"IN", "Growth from 0% to 5%"; column Q3 2025 = "13%"', False),
+            ('"IN", "Growth from 0% to 5%"; column Q3 2025 = "15%"', True),
+            ('"IN", "Growth from -5% to 0%"; column Q3 2025 = "13%"', True),
+            ('"IN", "Interest rate at 5.0%"; column Q3 2025 = "19%"', False),
+            ('"IN", "Interest rate at 5.0%"; column Q3 2025 = "21%"', True),
+            ('"IN", "Interest rate at .5%"; column Q3 2025 = "19%"', True),
+            ('"IN", "Interest rate at .5%"; column Q3 2025 = "21%"', False),
+            ('"IN", "All firms with 10-19 workers"; column Q3 2025 = "23%"', True),
+            ('"500", "-3% to 0% growth"; column Q3 2025 = "25%"', True),
+            ('"IN", "Stores"; column Q3 2025 = "1,350"', True),
+            ('"IN", "Stores"; column Q4 2025 = "2,400"', True),
         ]
         for excerpt, expected in cases:
             with self.subTest(excerpt):

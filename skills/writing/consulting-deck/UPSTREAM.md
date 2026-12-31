@@ -287,7 +287,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `scripts/verify.py`, tables: the column in an excerpt must exist, and its name
   can have several words. The row that fits the quoted labels best must have the
   value. A label that is an entire cell fits better than a row that only has its
-  words. Upstream accepts the value of any column when it does not find the
+  words. A label with another number does not fit: "at least 100 workers" is not
+  the row "at least 500 workers", also when another cell of this row has the
+  number 100. The sign and the decimals are a part of the number, so "0% to 5%"
+  is not the row "-5% to 0%". "1,000" and "1000" are the same number, also as
+  the value. Upstream accepts the value of any column when it does not find the
   column, and the value of each row that has 70% of the words of all labels. A
   CSV file can have the content type of Excel. Upstream then reports that it
   cannot open the page.

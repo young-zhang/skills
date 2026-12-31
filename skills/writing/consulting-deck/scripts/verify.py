@@ -63,14 +63,37 @@ def norm(t):
     return re.sub(r"\s+", " ", t).strip().lower()
 
 
+def _cell(t):
+    """A cell or a label as norm() writes it, but "1,000" and "1000.0" are "1000", and ".5" is "0.5"."""
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))|(?<=\d)\.0+(?![\d.])", "", norm(t))
+    return re.sub(r"(?<![\w.])\.(?=\d)", "0.", t)
+
+
 def _words(t):
-    return set(re.findall(r"[a-z0-9]+", norm(t))) - {"the", "a", "an", "of", "in", "or", "and", "to", "for", "this", "its"}
+    """The words and the numbers of a label: "-5%" is not "5%", and "0.5" is not "5.0", but "10 -19" is "10-19"."""
+    words = re.findall(r"(?:(?<![\w.)%])(?<!\d\s)-)?\d+(?:\.\d+)*|[a-z0-9]+", _cell(t))
+    return set(words) - {"the", "a", "an", "of", "in", "or", "and", "to", "for", "this", "its"}
 
 
 @functools.lru_cache(maxsize=None)  # a deck can have many excerpts from one sheet
 def _row(cells):
-    """The cells of a row as norm() writes them, and the words of the row."""
-    return [norm(c) for c in cells], _words(" ".join(cells))
+    """The cells of a row, and the words of the row."""
+    return [_cell(c) for c in cells], _words(" ; ".join(cells))
+
+
+def _fit(label, w, cells, words):
+    """How well a label with the words w fits a row: 2 for an entire cell, else the part of its words that the row has.
+    An entire cell fits better than words: "Total" is also in "Total cost", and the state "IN" has no words here."""
+    if label in cells:
+        return 2
+    number, same = lambda ws: any(not n[0].isalpha() for n in ws), len(w & words) / max(len(w), 1)
+    if number(w - words):  # "at least 100 workers" is not "at least 500 workers"
+        return 0
+    if same >= 0.7 and number(w):  # also when another cell of the row has a 100
+        near = max(map(_words, cells), key=lambda c: len(c & w))
+        if number(w - near) and number(near - w):
+            return 0
+    return same
 
 
 def find_in_table(excerpt, sheets):
@@ -80,8 +103,8 @@ def find_in_table(excerpt, sheets):
     m = re.search(r'(?:column\s+([^;=]+?)\s*)?=\s*"([^"]+)"\s*$', excerpt.strip(), re.I)
     if not m:
         return None
-    col, val = norm(m.group(1) or "").strip('"'), norm(m.group(2))
-    labels = [(norm(t), _words(t)) for t in re.findall(r'"([^"]+)"', excerpt[:m.start()])]
+    col, val = _cell(m.group(1) or "").strip('"'), _cell(m.group(2))
+    labels = [(_cell(t), _words(t)) for t in re.findall(r'"([^"]+)"', excerpt[:m.start()])]
     found, best = [0], [0]  # how well the labels fit the best row that holds the value, and the best row of all
     for sheet in sheets:
         rows = [_row(tuple(r)) for r in sheet]
@@ -89,9 +112,7 @@ def find_in_table(excerpt, sheets):
         if col and not head:
             continue
         for cells, words in rows:
-            # an entire cell fits better than words: "Total" is also in "Total cost", and the state "IN" has no words here;
-            # the label that fits worst decides, then the next one
-            fit = sorted(2 if t in cells else len(w & words) / max(len(w), 1) for t, w in labels) or [2]
+            fit = sorted(_fit(t, w, cells, words) for t, w in labels) or [2]  # the label that fits worst decides, then the next one
             best = max(best, fit)
             if val in (cells[head.index(col):][:1] if head else cells):
                 found = max(found, fit)
