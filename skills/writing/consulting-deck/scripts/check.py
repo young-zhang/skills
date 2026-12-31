@@ -904,15 +904,16 @@ def _tol(x):
 # B-08: estimates show how they were built. calc must recompute the value; estimates need assumptions
 import ast, operator
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
+# the ids that excel_formula in renderer/xlsx_render.py finds: the longest one first, so "annual-cost" does not read "cost"
+_IDS = re.compile(rf"(?<![\w.])(?:{'|'.join(re.escape(i) for i in sorted(dps, key=len, reverse=True))})(?![\w-])")
 def _eval(expr):
     """The result of the formula, and the ids of the data points that it reads."""
     e = " ".join(expr.split()).replace("−", "-").replace("×", "*").replace("÷", "/").replace("^", "**")
-    ids = "|".join(re.escape(i) for i in sorted(dps, key=len, reverse=True))
     env, read = {}, []
     def variable(m):
         read.append(m[0]); env[f"_v{len(env)}"] = dps[m[0]]["value"]
         return f"_v{len(env) - 1}"
-    e = re.sub(rf"(?<![\w.])(?:{ids})(?![\w-])", variable, e)  # the ids that excel_formula in renderer/xlsx_render.py finds
+    e = _IDS.sub(variable, e)
     power = lambda n: isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow)
     bare = lambda start, n: power(n) and "(" not in e[start:n.col_offset]  # a power that is not in parentheses
     def ev(n):
@@ -1099,7 +1100,7 @@ def _inputs_of(did, seen=None):
     """Every data point the calc of `did` reads, directly or through other calcs."""
     seen = set() if seen is None else seen
     d = dps.get(did) or {}
-    names = {i for i in dps if re.search(rf"(?<![\w.]){re.escape(i)}(?![\w-])", d["calc"])} if d.get("calc") else set(d.get("derived_from", []))
+    names = set(_IDS.findall(d["calc"].replace("−", "-")) if d.get("calc") else d.get("derived_from", []))
     for i in names - seen:
         seen.add(i)
         _inputs_of(i, seen)

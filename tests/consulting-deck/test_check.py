@@ -1146,12 +1146,14 @@ class CalculationTests(CheckTest):
             ("build / gain", 3, "build + run", 10, [failure]),
             ("cost / gain", 5, "build + run", 10, []),
             ("cost / gain", 3, "build * 1", 6, [failure]),
+            ("all-run / gain", 2, "build + run", 10, [failure.replace("run", "build"), failure]),
+            ("all\u2212run / gain", 2, "build + run", 10, [failure.replace("run", "build"), failure]),
         ]
         for calc, value, cost, total, texts in cases:
             with self.subTest(calc, cost=cost):
-                points = [point(name, number) for name, number in zip(names, (6, 4, 2))]
+                points = [point(name, number) for name, number in zip((*names, "all-run"), (6, 4, 2, 4))]
                 drivers = [{"point": ref(name), "label": f"Driver {name}", "basis": "Table 1"} for name in names]
-                points += [derived("years", value, "years", calc, derived_from=[*names, "cost"])]
+                points += [derived("years", value, "years", calc, derived_from=[*names, "cost", "all-run"])]
                 points += [derived("cost", total, "$M", cost, derived_from=["build", "run"])]
                 body = {"kind": "model", "drivers": drivers, "result": {"point": ref("years"), "label": "Time"}}
                 self.assert_reports(deck(body, points), *texts, rule="is not an input")
