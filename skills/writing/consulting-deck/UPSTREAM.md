@@ -119,7 +119,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   bubble size has a dashed outline and a `?` after its name, like a point with
   an unknown position. Upstream draws it as a known bubble that has the average
   size. A chart with an unknown position has no trend line. Upstream draws the
-  line, and the place that the renderer makes up for this point changes it.
+  line, and the place that the renderer makes up for this point changes it. In
+  the workbook that PowerPoint opens to edit the data of the chart, the values
+  of x have the format of their unit. In a bubble chart they have no format,
+  because the sizes always have the same one. Upstream gives x and the sizes the
+  format of y, so $10M shows as 1000.0% there.
 - `scripts/renderer/pptx_render.py` and `references/spec-guide.md`, source line:
   it has the source of each data point that the slide refers to, also in the
   `basis` strip, and of each data point with the `slide_id` of the slide. A

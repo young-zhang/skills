@@ -157,8 +157,8 @@ class LabelTests(unittest.TestCase):
                 )
 
     def test_scatter_axes_without_a_format(self) -> None:
-        """The numbers of an axis have the decimals of its step: with one decimal, 0.25 shows as 0.3. The cells of x and y
-        have one format, which keeps a decimal when the steps are whole numbers."""
+        """The numbers of an axis have the decimals of its step: with one decimal, 0.25 shows as 0.3. The cells keep a
+        decimal when the steps are whole numbers."""
         cases: list[tuple[str, list[float], list[float], list[str]]] = [
             ("index", [10, 20, 35], [0.3, 0.7, 1.2], ["#,##0", "#,##0.00"]),
             ("index", [1, 5, 11], [10, 20, 35], ["#,##0.0", "#,##0"]),
@@ -179,6 +179,20 @@ class LabelTests(unittest.TestCase):
         body = chart("scatter", {"Share": ["a", "b"], "Change": ["c", "d"]}, x_format="0.0", value_format="0%")
         axes = render(deck(body, points)).charts[0].iterfind(f".//{CHART}valAx/{CHART}numFmt")
         self.assertEqual([number_format.get("formatCode") for number_format in axes], ["0.0%", "0"])
+
+    def test_cells_of_a_scatter(self) -> None:
+        """Each column of the data has its own unit. In a cell with a percent format, Excel reads a typed 12 as 12%."""
+        points = [point(f"{name}{i}", 0.2 + i, unit) for name, unit in zip("xyz", ("$M", "%", "k")) for i in range(3)]
+        names: dict[str, list[str | None]] = {letter: [f"{letter.lower()}{i}" for i in range(3)] for letter in "XYZ"}
+        for columns, formats, codes in (
+            ("XY", {}, ['"$"#,##0.0"M"', "0.0%"]),
+            ("XY", {"x_format": "0.00", "value_format": "0"}, ['"$"0.00"M"', "0%"]),
+            ("XYZ", {}, ["General", "0.0%", "General"]),
+        ):
+            with self.subTest(codes):
+                body = chart("scatter", {letter: names[letter] for letter in columns}, **formats)
+                cells = render(deck(body, points)).chart_cells()
+                self.assertEqual([cell.number_format for cell in cells if cell.row == 3], codes)
 
     def test_unknown_point_of_a_scatter(self) -> None:
         """A point with an unknown position or an unknown bubble size has a "?", and a dashed outline in place of a fill."""

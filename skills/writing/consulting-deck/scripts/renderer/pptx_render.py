@@ -2176,18 +2176,18 @@ def scatter(c, spec, slide, body, box):
     decimals = lambda unit, step: max(0, -Decimal(f"{step * (100 if unit == '%' else 1):.6g}").normalize().as_tuple().exponent)
     fx = excel_format(ux, body.get("x_format"), decimals(ux, xstep))
     fy = excel_format(uy, body.get("value_format"), decimals(uy, ystep))
-    cells = excel_format(uy, body.get("value_format"))  # one format for x, y, and size: steps of 10 on y must not show x 0.2 as 0
+    cells = excel_format(uy, body.get("value_format"))  # in the data of the chart: with a decimal, also when the steps have none
     axis_h = 0.62  # room under the plot for tick labels and the x-axis title
     axis_w = 0.95  # room left of the plot for tick labels and the y-axis title
     if sizes is not None:
-        cd = BubbleChartData(number_format=cells)
-        s_ = cd.add_series(ser[1]["name"])
+        cd = BubbleChartData()  # x and size share a format there, and can have two units
+        s_ = cd.add_series(ser[1]["name"], number_format=cells)
         for xv, yv, sv in zip(xs, ys, sizes):
             s_.add_data_point(xv, yv, sv)
         ctype = XL_CHART_TYPE.BUBBLE
     else:
-        cd = XyChartData(number_format=cells)
-        s_ = cd.add_series(ser[1]["name"])
+        cd = XyChartData(number_format=excel_format(ux, body.get("x_format")))
+        s_ = cd.add_series(ser[1]["name"], number_format=cells)
         for xv, yv in zip(xs, ys):
             s_.add_data_point(xv, yv)
         ctype = XL_CHART_TYPE.XY_SCATTER
