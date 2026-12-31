@@ -1019,6 +1019,27 @@ class ExcerptTests(CheckTest):
         spec["data_points"][0].update(value=2025, excerpt='State "AL"; column 2025 = ""')
         self.assert_reports(spec, "excerpt has no figure to check 2025 against")
 
+    def test_year_of_the_period(self) -> None:
+        """An excerpt with another year than the period can be from another period. A number is not a year."""
+        cases: list[tuple[str, str, bool]] = [
+            ("2025", "17,Provo,UT,11930,29,383,1.8", True),
+            ("2025", "Provo: 19304 kWh for 383 cars", True),
+            ("2025", "Provo,0.1930,2019.5,383", True),
+            ("2025", "383 cars at a share of 0.1930.", True),
+            ("2025", "Sales in 2019: 383", False),
+            ("2025", "Sales on 31.12.2019: 383", False),
+            ("2025", "Provo,2019,383,12", False),
+            ("2023", "Sales in 2022-2026: 383", True),
+            ("2025", 'Answer "Yes"; column 202524 = "383"', True),
+            ("2024", 'Answer "Yes"; column 202524 = "383"', False),
+            ("2025", "Week 202524, published in 2026: 383", True),
+        ]
+        for period, excerpt, right in cases:
+            with self.subTest(f"{period}: {excerpt}"):
+                spec = chart_deck("column", [[383]])
+                spec["data_points"][0].update(period=period, excerpt=excerpt)
+                self.assert_reports(spec, *([] if right else [f"period {period} does not appear in its excerpt"]))
+
     def test_number_with_no_excerpt(self) -> None:
         """A pasted text is the excerpt of its numbers. The content of a file is only its path."""
         cases: list[tuple[str, str, dict[str, str], list[str]]] = [

@@ -290,6 +290,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   there. The `content` of an input of the kind `file` is its path, so the script
   does not look for a value in it. Upstream does, so with the path
   `sales-2025.xlsx` it fails the value 383 when it has only a `locator`.
+- `scripts/check.py`, year of an excerpt (rule V-02): the warning that an
+  excerpt is from another period needs a complete year in the excerpt or in the
+  `locator`, or a year at the start of a column name (`column 202524`). Upstream
+  also finds a year in a longer number, so it reads the year 1930 in a cell with
+  11930 or 0.1930.
 - `scripts/check.py`, second sources: a source of the tier T4 in `corroboration`
   fails (rule V-03), because such a source must not give numbers. Upstream
   checks only the first source of a data point.

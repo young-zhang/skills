@@ -1404,7 +1404,9 @@ for d in dps.values():
     for a_, b_ in re.findall(r"((?:19|20)\d\d)\s*[–-]\s*((?:19|20)\d\d)", context):  # "2022–2026" names every year in it
         if int(a_) < int(b_) <= int(a_) + 30:
             named |= {str(y_) for y_ in range(int(a_), int(b_) + 1)}
-    if years and d.get("excerpt") and named and not years & named:
+    # a cell with 11930 or 0.1930 does not show the year 1930, but "column 202524" shows 2025
+    other = re.search(r'(?<!\d)(?:19|20)\d\d(?!\d)|\bcolumn\s+"?(?:19|20)\d\d', re.sub(r"(?<![\d.])\d*\.\d+(?!\.?\d)", "", context), re.I)
+    if years and d.get("excerpt") and other and not years & named:
         out("V-02", "warn", f"{d['id']}: period {d['period']} does not appear in its excerpt or locator, which name other years; check the value is for that period", d["slide_id"])
 for sid_, ids in no_trace.items():
     out("V-01", "warn", f"{len(ids)} data point(s) from {sid_} have neither excerpt nor locator ({', '.join(ids[:4])}{'…' if len(ids) > 4 else ''}); add the sheet, row or page they come from")
