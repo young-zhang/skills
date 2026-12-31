@@ -4,6 +4,7 @@ Usage: python check.py <spec.json> [--schema docs/spec/storyline.schema.json]
 Exit code 1 if any rule fails. Warnings do not fail.
 """
 import argparse, functools, json, math, re, sys, pathlib
+from decimal import Decimal
 
 ap = argparse.ArgumentParser()
 ap.add_argument("spec")
@@ -891,9 +892,7 @@ for place, texts in _written():
                 out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
 def _tol(x):
     """Half a unit of the last shown digit of x, so 1.2 matches 1.23 and 40 matches 40.4."""
-    s = f"{abs(x):.6f}".rstrip("0").rstrip(".")
-    dec = len(s.split(".")[1]) if "." in s else 0
-    return 0.5 * 10 ** -dec + 1e-9
+    return 0.5 * 10 ** min(0, Decimal(f"{x:.12g}").as_tuple().exponent) + 1e-9
 
 
 # B-08: estimates show how they were built. calc must recompute the value; estimates need assumptions

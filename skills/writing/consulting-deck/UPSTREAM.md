@@ -241,19 +241,20 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and
   not 1.5, which a slide shows as 150%. Upstream also accepts equal digits with
-  another scale. In the excerpt of a table cell, only the cell counts, so the
-  name of the column 2025 does not confirm the value 2025. A unit such as
-  `customers` can hold the scale itself, so equal digits are still enough there.
-  A number word from one to ninety-nine confirms the value too, so 3 is in
-  "three runs of 2,000 cases". When the unit has a known scale, the scale must
-  follow, so "twelve percent" confirms 12%, "two points" confirms 2 pp, and "the
-  last two weeks" does not confirm 2%. "Two hundred", "two-thirds", "two point
-  five", and "two and a half" do not confirm 2, and a number word alone never
-  refutes a value. "Three quarters" confirms 3 only when the unit is `quarters`.
-  Upstream reads only digits, so it fails the value 3 there. The `content` of an
-  input of the kind `file` is its path, so the script does not look for a value
-  in it. Upstream does, so with the path `sales-2025.xlsx` it fails the value
-  383 when it has only a `locator`.
+  another scale, and it accepts any figure up to 0.5 for a value below
+  0.0000005. In the excerpt of a table cell, only the cell counts, so the name
+  of the column 2025 does not confirm the value 2025. A unit such as `customers`
+  can hold the scale itself, so equal digits are still enough there. A number
+  word from one to ninety-nine confirms the value too, so 3 is in "three runs of
+  2,000 cases". When the unit has a known scale, the scale must follow, so
+  "twelve percent" confirms 12%, "two points" confirms 2 pp, and "the last two
+  weeks" does not confirm 2%. "Two hundred", "two-thirds", "two point five", and
+  "two and a half" do not confirm 2, and a number word alone never refutes a
+  value. "Three quarters" confirms 3 only when the unit is `quarters`. Upstream
+  reads only digits, so it fails the value 3 there. The `content` of an input of
+  the kind `file` is its path, so the script does not look for a value in it.
+  Upstream does, so with the path `sales-2025.xlsx` it fails the value 383 when
+  it has only a `locator`.
 - `scripts/check.py`, units: the values on one scale must have one unit. One
   scale is an axis of a chart with its benchmark, a column of a bar table or of
   a heat map without its benchmark rows, a dumbbell chart, a map, the widths or

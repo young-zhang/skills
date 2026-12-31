@@ -912,6 +912,8 @@ class ExcerptTests(CheckTest):
             (500, "firms", '"Firms with 500 workers" = "1,350"', False),
             (500, "firms", '"Firms with >= 500 workers"; column 2025 = "1,350"', False),
             (1350, "firms", '"Firms with >= 500 workers"; column 2025 = "1,350"', True),
+            (0.0000005, "$", "A token costs $0.0000005", True),
+            (0.0000005, "$", "A token costs $0.40", False),
         ]
         for value, unit, excerpt, right in cases:
             with self.subTest(f"{value} {unit}: {excerpt}"):
@@ -1025,6 +1027,7 @@ class CalculationTests(CheckTest):
             (0.15, "$", 0.1538, True),
             (194.3, "$K", 195.1, True),
             (120, "$M", 123, False),
+            (0.0000005, "$", 0.01, False),
         ]
         for value, unit, result, right in cases:
             with self.subTest(f"{result} stored as {value} {unit}"):
