@@ -73,6 +73,10 @@ class TextTests(unittest.TestCase):
             ("Operating income (97) 12 45 in $ million", "Operating income ( 97 ) 12 ( 45 ) in $ million", False),
             ("Sales rose by 12% (4% with no new stores)", "Sales rose by 12% ( 4% with no new stores).", True),
             ("Costs (in $ million): (-97)", "Costs (in $ million): ( -97 )", True),
+            ("In the survey of 2025, sales rose by 12%", "In the survey of (2025), sales rose by 12%.", True),
+            ("Sales rose by 12% (2025)", "Sales rose by 12% in 2025.", True),
+            ("The operating income was $2025", "The operating income was ($2025).", False),
+            ("The operating income was 2,025", "The operating income was (2,025).", False),
         )
 
     def test_number_word(self) -> None:

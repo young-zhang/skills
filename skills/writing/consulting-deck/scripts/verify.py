@@ -133,8 +133,8 @@ _NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%]\.)|(?<=[A-Za-z)%]\.[\"\u201d]))
 _SUP_NOTE = re.compile(rf"(?<!{_MONEY}\d{{4}})(?<!{_MONEY}\d{{4}}\.)(?:(?<![\d\s])(?<!\d\.)|(?<=\b(?:19|20)\d\d)|(?<=\b(?:19|20)\d\d\.))\s*\x1f\s*[\[(]?\d\d?[\])]?(?![\w%]|[.,]\d)")
 
 
-# a loss, as accounts write it: "($97 million)", "( 97 )"
-_LOSS = re.compile(rf"\((?=\s?(?!-)(?:{_FIGURE.pattern})\s?\))\s?")
+# a loss, as accounts write it: "($97 million)", "( 97 )"; but "(2025)" is a year
+_LOSS = re.compile(rf"\((?=\s?(?!-|(?:19|20)\d\d\s?\))(?:{_FIGURE.pattern})\s?\))\s?")
 
 
 def find(excerpt, page):
