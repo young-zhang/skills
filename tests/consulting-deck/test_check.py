@@ -938,6 +938,38 @@ class ExcerptTests(CheckTest):
                 spec["data_points"][0].update(unit=unit, excerpt=excerpt)
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
 
+    def test_row_of_a_csv_file(self) -> None:
+        """A comma in a row of a CSV file separates two cells. In a sentence, the same digits are one number."""
+        row = '1,"Denver, South",CO,15840,31,286,0.8,640'
+        cases: list[tuple[float, str, str, bool]] = [
+            (31, "visits", row, True),
+            (286, "visits", row, True),
+            (640, "visits", row, True),
+            (28, "visits", row, False),
+            (86, "visits", row, False),
+            (31, "visits", "Row 5, Denver: 15840,31,286,0.8", True),
+            (286, "visits", "Denver,31,286", True),
+            (286, "visits", "Denver,31,286,", True),
+            (350, "visits", "12,350,7", True),
+            (123, "visits", "2025,123,456", True),
+            (350, "visits", 'North,"1,350",7', False),
+            (1350, "visits", 'North,"1,350",7', True),
+            (31, "visits", "31,286 visits", False),
+            (31286, "visits", "31,286 visits", True),
+            (286, "visits", "In 2025, 31,286, or 5% more", False),
+            (286, "visits", "31,286,640 visits", False),
+            (31, "visits", "31,286 visits in Denver,Colorado", False),
+            (200, "$", "Sales ($1,200,000,+5%)", False),
+            (1200000, "$", "Sales ($1,200,000,+5%)", True),
+            (1.2, "$B", "Sales,$1.2 billion", True),
+            (1.2, "$M", "Sales,$1.2 billion", False),
+        ]
+        for value, unit, excerpt, right in cases:
+            with self.subTest(f"{value} {unit}: {excerpt}"):
+                spec = chart_deck("column", [[value]])
+                spec["data_points"][0].update(unit=unit, excerpt=excerpt)
+                self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
+
     def test_number_word(self) -> None:
         """A number word can confirm the value. Other words can hide a larger or smaller number, so none can refute it."""
         cases: list[tuple[float, str, str, bool]] = [

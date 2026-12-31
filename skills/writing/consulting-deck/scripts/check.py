@@ -1234,12 +1234,22 @@ _JOIN = (rf"(?<=ty)-?\W|\W(?=(?:{_OTHER})\b)|(?<=hundred)\W(?:and\W)?|\Wand\W(?:
 _SPELLED_NUM = re.compile(rf"\b((?:{_PART})\b(?:(?:{_JOIN})(?:{_PART})\b)*)(\Wpoints?\b)?", re.I)
 
 
+def _cells(text):
+    """The text with " | " between the cells of a row of a CSV file: "CO,31,286,0.8" has the cells 31 and 286. "31,286" alone and "$31,286" are one number."""
+    number = r"\d{1,3}(?:,\d{3})+(?!\d)"
+    def split(m):
+        row = "," in re.sub(rf'"[^"]*"|(?<!\d){number}', "", m[0].rstrip(","))
+        return re.sub(rf'("[^"]*"|{_MONEY}{number})|,', lambda c: c[1] or " | ", m[0]) if row else m[0]
+    return re.sub(r'(?:"[^"]*"|[^\s"])+', split, text)
+
+
 def value_in_excerpt(value, unit, text):
     """True / False, or None when the text has no figure to compare. A number word can confirm the value, but not refute it."""
     text = " ".join((text or "").split())
     cell = re.fullmatch(r'((?:[^="]|"[^"]*")*)= ?"([^"]*)"', text)
     if cell and re.search('"|column', cell[1], re.I):  # "Firms with >= 500 workers"; column 2025 = "1,350": the 500 and the year are not the value
         text = cell[2]
+    text += " | " + _cells(text)
     if value == 0 and re.search(r"\b(no|none|zero(?!\Wpoint\b)|nil|not any)\b", text, re.I):
         return True
     figures = excerpt_numbers(text)
