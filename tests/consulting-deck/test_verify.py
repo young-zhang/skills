@@ -112,7 +112,38 @@ class TextTests(unittest.TestCase):
                 self.assertTrue(find("Churn (1.14%) fell in all areas", page))
         self.assert_found(
             ("Churn fell in all areas in 2025.3 Costs rose", "Churn fell in all areas in 2025.3 Costs rose.", True),
+            ("Churn fell in all areas in 2025", "Churn fell in all areas in 2025.3 Costs rose.", True),
+            ("Churn fell in all areas in 2025. Costs rose.", "Churn fell in all areas in 2025.3 Costs rose.", True),
+            ("Churn fell in all areas to 12.", "Churn fell in all areas to 12.3 Costs rose.", False),
+            ("The laptop costs $1999", "The laptop costs $1999.99 in all areas.", False),
+            ("Sales of 2023 units in 2025", "Sales of 2023.5 units in 2025.", False),
+            ("The firms have 1234 stores", "The firms have 12[3]34 stores.", False),
+            ("Churn of small firms fell to 12%", "Churn of small firms3 fell to 12% in 2025.", True),
+            ("Churn of small firms fell to 12%", "Churn of small firms [3] fell to 12% in 2025.", True),
+            ('"Churn fell." Costs rose by 12%', "\u201cChurn fell.\u201d3 Costs rose by 12% in 2025.", True),
+            ("Churn of small firms 12%", "Churn of small firms3 5% 12%", False),
         )
+
+    def test_footnote_number_on_a_web_page(self) -> None:
+        for excerpt, body, expected in (
+            ("The 96 million users pay $9 a month", b"The 96 million users<sup>3</sup> pay $9 a month.", True),
+            (
+                "The 96 million users pay $9",
+                b'The <b>96 million users</b><sup><a href="#n">[3]</a></sup> pay $9.',
+                True,
+            ),
+            ("Sales rose by 12%. Costs fell in 2025.", b"Sales rose by 12%.<sup>(3)</sup> Costs fell in 2025.", True),
+            ("Sales rose in 2025. Costs fell by 12%.", b"Sales rose in 2025.<sup>3</sup> Costs fell by 12%.", True),
+            ("The 96 million users 3 pay $9 a month", b"The 96 million users<sup>3</sup> pay $9 a month.", True),
+            ("The plan costs $9 a month", b"The plan costs <b>$9</b><sup>99</sup> a month.", False),
+            ("The plan costs $9. a month", b"The plan costs $9.<sup>99</sup> a month.", False),
+            ("The laptop costs $1999 in all areas", b"The laptop costs $1999<sup>99</sup> in all areas.", False),
+            ("The laptop costs $1999. in all areas", b"The laptop costs $1999.<sup>99</sup> in all areas.", False),
+            ("A sample has 10 cells", b"A sample has 10<sup>6</sup> cells.", False),
+        ):
+            with self.subTest(body):
+                page = page_text(b"<p>" + body + b"</p>", "text/html", "https://example.org/report")
+                self.assertEqual(find(excerpt, page), expected)
 
     def test_ellipsis(self) -> None:
         page = "The share of small firms with AI grew quickly from 2019 on, to 48%."

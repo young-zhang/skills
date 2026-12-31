@@ -52,6 +52,7 @@ def page_text(body, ctype, url):
         raise RuntimeError("legacy .xls cannot be read; open it and confirm by hand")
     text = body.decode("utf-8", errors="replace")
     text = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", text)
+    text = re.sub(r"(?i)<sup\b[^>]*>", "\x1f", text)  # for _SUP_NOTE; norm() makes it a space
     text = re.sub(r"(?s)<[^>]+>", " ", text)
     return html.unescape(text)
 
@@ -121,11 +122,15 @@ def find_in_table(excerpt, sheets):
 
 _ONE = "one|two|three|four|five|six|seven|eight|nine"
 _WORD = rf"(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[\s\u2010\u2011-]\s?(?:{_ONE}))?|{_ONE}|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen"
+_MONEY = r"[$£¥\u20a0-\u20cf]"  # a currency sign
 # a complete figure, with the sign, the currency, the percent sign, and the scale beside it: 1,120, -12.5%, $1.2 million, three hundred
-_FIGURE = re.compile(rf"(?:(?:(?<![\w%)-])-)?(?:[$£¥\u20a0-\u20cf]\s?)?\.?\d+(?:[.,]\d+)*|\b(?:{_WORD})\b)"
+_FIGURE = re.compile(rf"(?:(?:(?<![\w%)-])-)?(?:{_MONEY}\s?)?\.?\d+(?:[.,]\d+)*|\b(?:{_WORD})\b)"
                      r"(?:\s?(?:%|(?:percent|hundred|thousand|million|billion|trillion)(?![a-z])|(?:mn|mm|bn|tn|[kmbt])(?![a-z\d]|&[a-z])))?")
-# the number of a footnote in the text of a PDF: "(1.14%)10 remained", "in the survey.1 The"
-_NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%])\.)\d\d?(?![\w%]|[.,]\d)")
+# the number of a footnote: "(1.14%)10 remained", "in the survey.1 The", "small firms3 fell", "small firms [3] fell"
+_NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%]\.)|(?<=[A-Za-z)%]\.[\"\u201d]))\d\d?(?![\w%]|[.,]\d)"
+                   r"|(?<=[a-z]{3})\d\d?(?=\s[a-z])|\s?\[\d\d?\](?!\d)")
+# "small firms<sup>3</sup> fell", where page_text() writes \x1f for the tag; but "$9<sup>99</sup>" is a price, and 10<sup>6</sup> is a number
+_SUP_NOTE = re.compile(rf"(?<!{_MONEY}\d{{4}})(?<!{_MONEY}\d{{4}}\.)(?:(?<![\d\s])(?<!\d\.)|(?<=\b(?:19|20)\d\d)|(?<=\b(?:19|20)\d\d\.))\s*\x1f\s*[\[(]?\d\d?[\])]?(?![\w%]|[.,]\d)")
 
 
 # a loss, as accounts write it: "($97 million)", "( 97 )"
@@ -139,7 +144,9 @@ def find(excerpt, page):
         if got is not None:
             return got
         page = " ".join(" ".join(r) for rows in page for r in rows)
-    e, no_notes = norm(excerpt), _NOTE.sub(lambda m: m[0].rstrip("0123456789"), page)
+    e, no_notes = norm(excerpt), _SUP_NOTE.sub(" ", _NOTE.sub("", page))
+    for year in re.findall(r"\b((?:19|20)\d\d)(?:\.\s|\W*$)", excerpt):  # a sentence ends with it: "in 2025.3 The", but not "$1999.99" or "2023.5 MW"
+        no_notes = re.sub(rf"(?<!{_MONEY}{year}\.)(?<=\b{year}\.)\d\d?(?![\w%]|[.,]\d)", "", no_notes)
     return _find(e, norm(page)) or _find(e, norm(no_notes))
 
 
