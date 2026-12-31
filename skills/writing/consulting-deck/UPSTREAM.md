@@ -265,13 +265,14 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   assumes is an estimate with `assumptions` and with no `calc`, `formula`, or
   `derived_from`. Rules A-07 and B-08 accept it, unless its source is a web
   page. If the user is its source, the excerpt must show the value (V-01). The
-  `basis_line` of its slide gives the reason and needs no formula. The sheet
-  "Calculations" lists the value as an assumption that the reader can change,
-  also when no formula reads it. Upstream fails such a value, although
-  `references/compile.md` asks for this form, so an agent has to write a formula
-  that only gives the wanted number. A new section of `references/spec-guide.md`
-  explains the form. In the sheets of the slides, "live formula" now stands only
-  beside a number that has a formula.
+  `basis_line` of its slide gives the reason. The line needs no formula if the
+  slide has the basis of each calculated estimate in another place, such as the
+  `basis` of a row. The sheet "Calculations" lists the value as an assumption
+  that the reader can change, also when no formula reads it. Upstream fails such
+  a value, although `references/compile.md` asks for this form, so an agent has
+  to write a formula that only gives the wanted number. A new section of
+  `references/spec-guide.md` explains the form. In the sheets of the slides,
+  "live formula" now stands only beside a number that has a formula.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`

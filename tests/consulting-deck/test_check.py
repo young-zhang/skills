@@ -1562,6 +1562,39 @@ class CalculationTests(CheckTest):
                     spec["slides"][0]["basis_line"] = line
                 self.assert_reports(spec, *texts)
 
+    def test_assumed_value_beside_a_calculated_one(self) -> None:
+        """The row of a calculated estimate shows its calculation. The basis_line then only says why the other row has an assumed value."""
+        assumed: dict[str, Any] = {"estimate": True, "assumptions": ["As much as last year"], "source_id": "s2"}
+        points = [point("base", 5), derived("plan", 10, "$M", "base * 2", estimate=True, assumptions=["Twice"])]
+        points += [
+            derived("half", 2.5, "$M", "base / 2", estimate=True, assumptions=["Half"]),
+            point("guess", 9, **assumed),
+        ]
+        missing, formula = "shown without their basis", "basis_line shows no calculation"
+        for shown, basis, line, texts in (
+            (["plan", "guess"], "$5M x 2 = $10M", "Area 2: assumed, as much as last year", []),
+            (["plan", "half", "guess"], "$5M x 2 = $10M", "Area 3: assumed, as much as last year", []),
+            (["guess"], "Assumed", "As much as last year", []),
+            (["plan", "guess"], "$5M x 2 = $10M", None, ["estimate(s) guess " + missing]),
+            (
+                ["plan", "guess"],
+                None,
+                "Area 2: assumed, as much as last year",
+                [formula, "estimate(s) guess, plan " + missing],
+            ),
+            (["plan"], "$5M x 2 = $10M", "Twice as much as last year", [formula]),
+        ):
+            with self.subTest(shown=shown, basis=basis, line=line):
+                rows: list[dict[str, Any]] = [
+                    {"label": f"Area {n}", "cells": [{"point": ref(p)}]} for n, p in enumerate(shown, 1)
+                ]
+                if basis:
+                    rows[0]["basis"] = basis
+                spec = deck({"kind": "table", "table_type": "comparison", "columns": ["Sales"], "rows": rows}, points)
+                if line:
+                    spec["slides"][0]["basis_line"] = line
+                self.assert_reports(spec, *texts, rule="B-08")
+
     def test_formula_that_only_gives_the_wanted_number(self) -> None:
         """An input changes the result, and a text says what a number such as 0.8008 is. Areas 1 and 2 have equal sales."""
         idle, unknown = "the result of its calc does not change with", "total: no text says what the"

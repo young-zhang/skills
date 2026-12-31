@@ -1093,16 +1093,16 @@ for s in content:
     b_ = s.get("body") or {}
     if b_.get("chart_type") == "waterfall":  # the bars show how the last one adds up
         covered |= {p_.get("data_ref") for p_ in b_["series"][0]["points"][-1:]} & est
-    if s.get("basis_line"):
-        if re.search(r"\d", s["basis_line"]) and re.search(r"[×÷+−=*/]|% of\b|\btimes\b|\bless\b|\bplus\b", s["basis_line"]):
-            covered |= est  # one line for the estimates of the slide
-        elif est and all(_is_assumed(dps[r]) for r in est):
-            covered |= est  # the reason for a value that the team assumes
-        else:
-            out("B-08", "fail", "basis_line shows no calculation; write the inputs and how they combine", s["id"])
     # the basis also covers sibling estimates built from the same inputs (e.g. every bar of one projection)
     blocks = covered | {i for r in covered for i in (dps.get(r) or {}).get("derived_from", [])}
     missing = {r for r in est - covered if _is_assumed(dps[r]) or not (set(dps[r].get("derived_from", [])) <= blocks)}
+    if s.get("basis_line"):
+        if re.search(r"\d", s["basis_line"]) and re.search(r"[×÷+−=*/]|% of\b|\btimes\b|\bless\b|\bplus\b", s["basis_line"]):
+            missing = set()  # one line for the estimates of the slide
+        elif any(_is_assumed(dps[r]) for r in est) and all(_is_assumed(dps[r]) for r in missing):
+            missing = set()  # the reason for a value that the team assumes
+        else:
+            out("B-08", "fail", "basis_line shows no calculation; write the inputs and how they combine", s["id"])
     if missing:
         out("B-08", "fail", f"estimate(s) {', '.join(sorted(missing))} shown without their basis; add a 'basis_line' (one small line), slide.basis (number cards, when the title's number is built here), an equation body, or a row 'basis', or move the derivation to its own slide (B-03)", s["id"])
     # B-05: a plain sum, difference or remainder of body numbers is the same information again
