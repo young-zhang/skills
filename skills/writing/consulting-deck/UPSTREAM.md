@@ -353,17 +353,18 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   0.0000005. In the excerpt of a table cell, only the cell counts, so the name
   of the column 2025 does not confirm the value 2025. In a row of a CSV file
   ("Denver,CO,31,286,0.8"), each comma separates two cells, so the row confirms
-  31 and 286. Upstream reads only 31,286 there. "$31,286" is one amount, also in
-  a row. A unit such as `customers` can hold the scale itself, so equal digits
-  are still enough there. A number word from one to ninety-nine confirms the
-  value too, so 3 is in "three runs of 2,000 cases". When the unit has a known
-  scale, the scale must follow, so "twelve percent" confirms 12%, "two points"
-  confirms 2 pp, and "the last two weeks" does not confirm 2%. "Two hundred",
-  "two-thirds", "two point five", and "two and a half" do not confirm 2, and a
-  number word alone never refutes a value. "Three quarters" confirms 3 only when
-  the unit is `quarters`. Upstream reads only digits, so it fails the value 3
-  there. The `content` of an input of the kind `file` is its path, so the script
-  does not look for a value in it. Upstream does, so with the path
+  31 and 286, and not 31286, also as an end of a range that is called evidence
+  (rule B-13). Upstream reads only 31,286 there. "$31,286" is one amount, also
+  in a row. A unit such as `customers` can hold the scale itself, so equal
+  digits are still enough there. A number word from one to ninety-nine confirms
+  the value too, so 3 is in "three runs of 2,000 cases". When the unit has a
+  known scale, the scale must follow, so "twelve percent" confirms 12%, "two
+  points" confirms 2 pp, and "the last two weeks" does not confirm 2%. "Two
+  hundred", "two-thirds", "two point five", and "two and a half" do not confirm
+  2, and a number word alone never refutes a value. "Three quarters" confirms 3
+  only when the unit is `quarters`. Upstream reads only digits, so it fails the
+  value 3 there. The `content` of an input of the kind `file` is its path, so
+  the script does not look for a value in it. Upstream does, so with the path
   `sales-2025.xlsx` it fails the value 383 when it has only a `locator`.
 - `scripts/check.py`, year of an excerpt (rule V-02): the warning that an
   excerpt is from another period needs a complete year or a date such as

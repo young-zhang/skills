@@ -1241,6 +1241,7 @@ class ExcerptTests(CheckTest):
             (31, "visits", row, True),
             (286, "visits", row, True),
             (640, "visits", row, True),
+            (31286, "visits", row, False),
             (28, "visits", row, False),
             (86, "visits", row, False),
             (31, "visits", "Row 5, Denver: 15840,31,286,0.8", True),
@@ -1265,6 +1266,24 @@ class ExcerptTests(CheckTest):
                 spec = chart_deck("column", [[value]])
                 spec["data_points"][0].update(unit=unit, excerpt=excerpt)
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
+
+    def test_range_in_a_row_of_a_csv_file(self) -> None:
+        """An end of a range that is called evidence can be a cell of a row, but not two cells in one number (rule B-13)."""
+        for high, texts in ((286, []), (31286, ["high 31286 is called evidence but matches no sourced number"])):
+            with self.subTest(high):
+                ends = {"low": 31, "high": high, "kind": "evidence", "basis": "sites in the export"}
+                points = [
+                    point("visits", 200, "visits", range=ends),
+                    point("price", 5, "$"),
+                    point("days", 300, "days"),
+                ]
+                points += [point("row", 286, "sites", excerpt="Denver,CO,31,286")]
+                points += [
+                    derived("sales", 300000, "$", "visits * price * days", estimate=True, assumptions=["Each day"])
+                ]
+                drivers = [{"point": ref(p["id"]), "label": p["id"], "basis": "The export"} for p in points[:3]]
+                body = {"kind": "model", "drivers": drivers, "result": {"point": ref("sales"), "label": "Sales"}}
+                self.assert_reports(deck(body, points), *texts, rule="is called evidence")
 
     def test_number_word(self) -> None:
         """A number word can confirm the value. Other words can hide a larger or smaller number, so none can refute it."""
