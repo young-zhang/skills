@@ -158,10 +158,13 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   marks.
 - `scripts/renderer/pptx_render.py`, milestones of a timeline: the line of the
   milestones leaves out the labels that stand in its row. A label that would
-  cover the mark of another milestone goes to a lower row. The width of a label
-  comes from the font. In upstream, the line runs through the labels, the next
-  mark can stand on a label, and the width is an estimate from the number of
-  letters.
+  cover the mark of another milestone goes to a lower row, if possible below the
+  label of that milestone. When this needs more than a third of the height, such
+  as for twelve milestones in twelve months, a label only stays away from the
+  marks and from the other labels. The line from a mark down to its label leaves
+  out the labels that it meets. The width of a label comes from the font. In
+  upstream, the line runs through the labels, the next mark can stand on a
+  label, and the width is an estimate from the number of letters.
 - `scripts/renderer/pptx_render.py`, `badge` of a table row: a row id such as
   "1" or "R2" stands before the label. A word, such as "Recommended", has its
   own small line above the label. Upstream writes both before the label, so

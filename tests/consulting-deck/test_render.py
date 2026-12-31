@@ -704,18 +704,29 @@ class TimelineTests(unittest.TestCase):
             "labels that face each other": [(10, "Permits are ready"), (11, "Board decides now")],
             "every month": [(i, f"Site {i} is open now") for i in range(1, 13)],
             "over two marks": [(8, "All ten sites are open for customers"), (10, "Go"), (11, "Permits are ready")],
+            "every one of 18 months": [(i, f"Site {i} opens") for i in range(1, 19)],
+            "on both sides of one mark": [(11, "Go"), (11, "All permits are ready")],
+            "over each other's mark, with a sidebar": [
+                (1, "Board approves the construction budget"),
+                (6, "City issues the final construction permit"),
+            ],
         }
+        sidebar = {"variant": "takeaway_sidebar", "sidebar": {"kind": "bullets", "bullets": ["**First** the budget"]}}
         for name, marks in cases.items():
             with self.subTest(name):
-                months = [f"M{i}" for i in range(1, 13)]
+                months = [f"M{i}" for i in range(1, max(12, marks[-1][0]) + 1)]
                 bar = {"start": "M1", "end": "M12", "label": "Work"}
                 points = [{"at": f"M{i}", "label": label} for i, label in marks]
                 names = [label for _, label in marks]
                 body = {"kind": "timeline", "periods": months, "rows": [{"label": "Sites", "bars": [bar]}] * 2}
-                page = render(deck({**body, "milestones": points}, [point("a", 5)])).slide
+                slide = {"layout": sidebar} if "sidebar" in name else {}
+                page = render(deck({**body, "milestones": points}, [point("a", 5)], **slide)).slide
                 shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                self.assertGreater(min(f[3] - f[1] for f, text in shapes if text == "Sites"), 1)  # height for the work
                 labels = [place for place, text in shapes if text in names]
                 self.assertEqual(len(labels), len(marks))
+                if name == "on both sides of one mark":
+                    self.assertEqual(labels[0][1], labels[1][1])  # they share a row
                 for place, text in shapes:
                     if text in names:
                         self.assertGreaterEqual(place[2] - place[0], self.width(text))

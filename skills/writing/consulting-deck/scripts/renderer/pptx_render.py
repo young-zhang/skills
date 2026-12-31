@@ -4706,15 +4706,18 @@ def timeline(c, spec, slide, body, box):
         ms.insert(0, (mx, start, start + lab_w, m_["label"]))
     # a label that would cover another label or mark goes to a lower row, below the row of that mark, whose line would cross it
     covered = [{j for j, k in enumerate(ms) if k[0] != mx and covers(a, b, k[0])} for mx, a, b, _ in ms]
-    lanes = {}
-    while len(lanes) < len(ms):
-        i = min((j for j in range(len(ms)) if j not in lanes), key=lambda j: len(covered[j] - lanes.keys()))  # its marks have a row
-        lane = 0
-        while any(lane <= lanes.get(j, 0) for j in covered[i]) or any(
-                lane == n and ms[i][1] < ms[j][2] + 0.1 and ms[j][1] < ms[i][2] + 0.1 for j, n in lanes.items()):
-            lane += 1
-        lanes[i] = lane
-    ms_h = 0.55 + 0.26 * max(lanes.values()) if ms else 0
+    for free in (True, False):  # many marks side by side would need a row each: then a label is only below the marks, and leaves height for the work
+        lanes = {}
+        while len(lanes) < len(ms):
+            i = min((j for j in range(len(ms)) if j not in lanes), key=lambda j: len(covered[j] - lanes.keys()))  # its marks have a row
+            lane = 0
+            while any(lane <= free * lanes.get(j, 0) for j in covered[i]) or any(lane == n and (j in covered[i] or i in covered[j] or  # its line
+                    ms[i][1] < ms[j][2] + 0.1 and ms[j][1] < ms[i][2] + 0.1) for j, n in lanes.items()):
+                lane += 1
+            lanes[i] = lane
+        ms_h = 0.55 + 0.26 * max(lanes.values()) if ms else 0
+        if ms_h <= h / 3:
+            break
     for i, p in enumerate(periods):
         c.rect(gx + i * pw + 0.02, y, pw - 0.04, head_h, fill=t["panel"])
         c.text(gx + i * pw, y + 0.08, pw, 0.26, p, size=S["label"], bold=True, color=t["title"], align="c")
@@ -4728,8 +4731,13 @@ def timeline(c, spec, slide, body, box):
         for i, (mx, a, b, label) in enumerate(ms):
             c.rect(mx - 0.1, my + 0.02, 0.2, 0.2, fill=t["primary"], shape=MSO_SHAPE.DIAMOND)
             ly = my - 0.02 + lanes[i] * 0.26
+            at, cuts = my + 0.22, [n for n in range(1, lanes[i]) if any(lanes[j] == n and i in covered[j] for j in lanes)]
+            for n in cuts:  # the line leaves out the labels that cover it, and then stands beside its own label
+                if my - 0.02 + n * 0.26 > at + 0.03:
+                    c.line(mx, at, mx, my - 0.02 + n * 0.26, color=t["rule"])
+                at = my + 0.24 + n * 0.26
             if lanes[i]:
-                c.line(mx, my + 0.22, mx, ly + 0.04, color=t["rule"])
+                c.line(mx, at, mx, ly + (0.2 if cuts else 0.04), color=t["rule"])
             c.text(a, ly, b - a, 0.26, label, size=S["small"], bold=True, color=t["title"], align="r" if a < mx else "l", wrap=False)
     top = y + head_h + ms_h + 0.12
     rh = (y + h - top) / max(1, len(rows))
