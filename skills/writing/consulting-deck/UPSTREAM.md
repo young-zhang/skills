@@ -138,8 +138,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   than two rows starts higher, and the other parts of the slide end higher. In
   upstream, the third row is below the edge of the slide. Rule A-07 in
   `scripts/check.py` fails each data point whose source does not exist and each
-  derived one with no inputs. Upstream checks only the data points that a value
-  on a slide refers to.
+  derived one with no inputs, unless it is a value that the team assumes.
+  Upstream checks only the data points that a value on a slide refers to.
 - `scripts/renderer/pptx_render.py`, note on low confidence: it also has each
   number of low confidence that is only in a text of the slide, such as a bullet
   or a footnote. This is a data point that has the `slide_id` of the slide, and
@@ -271,8 +271,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   that the reader can change, also when no formula reads it. Upstream fails such
   a value, although `references/compile.md` asks for this form, so an agent has
   to write a formula that only gives the wanted number. A new section of
-  `references/spec-guide.md` explains the form. In the sheets of the slides,
-  "live formula" now stands only beside a number that has a formula.
+  `references/spec-guide.md` explains the form, and step 2 of `SKILL.md` refers
+  to it. The table in `references/compile.md` asks for a `basis_line`. Upstream
+  asks for a `basis` there, but this field is a strip of at least three number
+  cards. In the sheets of the slides, "live formula" now stands only beside a
+  number that has a formula.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`

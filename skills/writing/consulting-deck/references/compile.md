@@ -42,7 +42,7 @@ write data points as usual (Step 2 of `SKILL.md`, rules V-01–V-04):
 |---|---|
 | in the evidence | sourced: excerpt from the evidence |
 | reproducible from sourced inputs | `derived` with `derived_from`, `formula`, `calc` |
-| an assumption the analysis states | `estimate: true` with `assumptions`, no `calc`, the analysis as its source, and a `basis` on the slide |
+| an assumption the analysis states | `estimate: true` with `assumptions`, no `calc`, the analysis as its source, and a `basis_line` on the slide |
 | not found and not reproducible | sourced from the analysis itself (a `user_provided` source whose `input_id` is the analysis), and listed in `compile.untraceable` |
 
 Keep the source's precision: a data point shows one decimal above 1 by default, so give `"decimals": 2` to a number the source writes as 1.92, rather than typing it into a text cell.
