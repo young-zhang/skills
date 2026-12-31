@@ -169,7 +169,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   describes the data that a `?` needs. A value that is a range has both ends on
   the sheet of a slide, and in the columns "Low" and "High" of the sheet
   "Calculations" when the data point has no `range`. Upstream writes only the
-  low end.
+  low end. The value of a second source has up to 15 digits. Upstream writes
+  1234568 as 1.23457e+06.
 - `scripts/renderer/xlsx_render.py`, formulas: only the values on the sheet
   "Calculations" are formulas. A text that starts with `=`, for example an
   excerpt from a web page, stays text. `**` in a `calc` becomes `^`, and an id

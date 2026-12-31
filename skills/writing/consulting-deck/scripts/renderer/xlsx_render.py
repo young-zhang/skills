@@ -156,7 +156,7 @@ def _checks(spec, d, why):
                      (f" by {v['by']}" if v.get("by") else "") + (f": {v['note']}" if v.get("note") else ""))
     for c in d.get("corroboration", []):
         name = spec.src.get(c.get("source_id"), {}).get("name", c.get("source_id"))
-        val = f" = {c['value']:g}" if isinstance(c.get("value"), (int, float)) else ""
+        val = f" = {c['value']:.15g}" if isinstance(c.get("value"), (int, float)) else ""
         parts.append(f"second source: {name}{val}" + (f" ({c['note']})" if c.get("note") else ""))
     return "\n".join(p for p in parts if p)
 

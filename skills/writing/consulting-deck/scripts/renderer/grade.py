@@ -59,7 +59,7 @@ def grade(spec, dp_id, key=frozenset(), _known=None):
             return "C", f"re-check: {ver['result'].replace('_', ' ')}"
     for c in d.get("corroboration", []):
         if isinstance(c.get("value"), (int, float)) and not agrees(c["value"], d["value"]) and not c.get("note"):
-            return "C", f"second source {c.get('source_id')} says {c['value']:g}"
+            return "C", f"second source {c.get('source_id')} says {c['value']:.15g}"
     if src.get("kind") != "web":
         return "B", "user data" if src.get("kind") == "user_provided" else src.get("kind", "")
     if ver.get("result") != "match":

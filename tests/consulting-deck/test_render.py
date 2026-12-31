@@ -638,7 +638,7 @@ class GradeTests(unittest.TestCase):
         """A note explains the other value. It does not make the source a confirmation."""
         cases: list[tuple[list[tuple[float, str]], str, str]] = [
             ([(1234600, "")], "A", "re-checked, corroborated"),
-            ([(1900000, "")], "C", "second source w2 says 1.9e+06"),
+            ([(1900000, "")], "C", "second source w2 says 1900000"),
             ([(1900000, "It has more areas")], "B", "key number; the second source has another value"),
             ([(1900000, "It has more areas"), (1234600, "")], "A", "re-checked, corroborated"),
             ([], "B", "key number with one source"),
@@ -654,6 +654,10 @@ class GradeTests(unittest.TestCase):
                 self.assertEqual(grade(spec, "a", {"a"}), (letter, reason))
                 # a number that is in no title needs no second source
                 self.assertEqual(grade(spec, "a"), ("A", "re-checked") if letter == "B" else (letter, reason))
+        self.assertEqual(
+            xlsx_render._checks(spec, {**number, "corroboration": [{"source_id": "w2", "value": 1234568}]}, "")[-9:],
+            "= 1234568",
+        )
 
 
 class WorkbookTests(unittest.TestCase):
