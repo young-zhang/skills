@@ -1,6 +1,6 @@
 {
   "name": "yz",
-  "version": "26.364.0",
+  "version": "26.364.1",
   "description": "A portable collection of agent skills and utilities for Claude Code, Codex CLI, Google Antigravity, GitHub Copilot CLI, and OpenCode.",
   "author": {
     "name": "Young Zhang",
