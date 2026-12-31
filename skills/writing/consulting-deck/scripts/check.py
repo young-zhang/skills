@@ -530,15 +530,26 @@ def excerpt_numbers(text):
     return out
 
 
+def _sign_of(m):
+    """The sign of the number that _NUM or _TEXT_NUM found: "pp", "%", "$", or "" for none."""
+    return ("pp" if re.search("pp|point", m[0], re.I) else "%" if re.search("%|cent", m[0], re.I)
+            else "$" if m.string[:m.start(1)].rstrip().endswith("$") else "")
+
+
+def _scales_of(m):
+    """The scales that this number can have. "From $96 to $120 million" and "$96-120M" have the scale of the 96 only after the 120."""
+    by, after = excerpt_numbers(m.string[m.start(1):])[0][1], m.string[m.end():]
+    end = re.match(r"\s?(?:to|and|or|[-\u2013])\s?[-\u2212]?\$?\s?(?=\d)", after, re.I)
+    return {by, excerpt_numbers(after[end.end():])[0][1]} if by == 1 and end and _sign_of(m) == "$" else {by}
+
+
 def _in_line(number, line):
     """Is the title's number written in the basis_line or a sidebar bullet ('$3M' is met by '−$3.0M', '$2.99M' or '$3,000,000', not by '3.0%')?"""
     def read(text):
         """The unit, the amount, and half a unit of the last digit of each number."""
         for m in _NUM.finditer(text or ""):
             (raw, by), = excerpt_numbers(m[0])
-            unit = "$" if text[:m.start()].rstrip().endswith("$") else re.match(r"\s?x\b|\w*", text[m.end():])[0].strip()  # x, bps
-            if by < 1:
-                unit = "pp" if re.search("pp|point", m[3], re.I) else "%"
+            unit = _sign_of(m) or re.match(r"\s?x\b|\w*", text[m.end():])[0].strip()  # x, bps
             yield unit, raw * by, 0.5 * by * 10 ** (1 - len(m[2] or "."))
     unit, amount, room = next(read(number), ("", math.inf, 0))
     return any(u == unit and abs(a - amount) <= room * (1 + 1e-9) for u, a, _ in read(line))
@@ -1250,12 +1261,14 @@ _ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:les
 _SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
 for s in spec["slides"]:
     lm = s.get("lead_message") or {}
-    title = " ".join((lm.get("text") or "").split())
+    title, after = " ".join((lm.get("text") or "").split()), {}
     for n in lm.get("numbers") or []:
-        at = _said(n).search(title)
+        key = " ".join(n["text"].lower().split())  # "$12m" is "$12M", as in _said()
+        at = _said(n).search(title, after.get(key, 0)) or _said(n).search(title)  # "+12% in Asia, -12% in Europe"
         if not at:
             out("A-01", "fail", f"title number '{n['text']}' is not in the title as a complete number; declare it as the title writes it", s["id"])
             continue
+        after[key] = at.end()
         d, figures = dps.get(n.get("data_ref")), [m for m in _NUM.finditer(title) if at.start() <= m.start() < at.end()]
         if not d or len(figures) != 1:
             continue  # "twice" and "1 in 5" have no figure to compare
@@ -1263,8 +1276,13 @@ for s in spec["slides"]:
         before, unit = re.sub(r"\$ $", "$", title[:figures[0].start()]), d.get("unit", "")
         about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
         ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
-        amounts = [v * scale / by for v in ends if (by < 1) == (scale < 1)]  # in the scale of the title
-        if unit not in _UNIT_SCALE or by == 1 and not before.endswith("$"):  # "$42" is not $42M
+        mark = _sign_of(figures[0])  # "8%" is not 8 percentage points, and "$3" is not 3 times
+        if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", title[figures[0].end():]):
+            mark = "x"  # "3 times" is not $3M, but "1,200 times" can be 1.2 k
+        free = unit not in _UNIT_SCALE and mark != "x"  # a unit such as "customers" can hold the scale
+        amounts = [v * scale / s for v in ends for s in _scales_of(figures[0])  # in the scale of the title
+                   if (s < 1) == (scale < 1) and (free or unit.startswith(mark))]
+        if free or by == 1 and not mark:  # "$42" is not $42M
             amounts += ends
         # the value with the sign of the title; a title with no sign can give the direction in words ("falls by 3%")
         minus = -1 if sign and sign[1] != "+" else 1

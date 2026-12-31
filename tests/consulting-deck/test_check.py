@@ -424,6 +424,21 @@ class TitleTests(CheckTest):
             ("Sales reach $40 million", "$40", 40, "$M", []),
             ("Sales reach $40", "$40", 40, "$M", ["[FAIL] A-01 slide 1 the title says '$40', but p00 is 40 $M"]),
             ("Sales reach US$ 40", "40", 40, "$M", ["the title says '40', but p00 is 40 $M"]),
+            ("Sales fall from $40 to $6 million", "$40", 40, "$M", []),
+            ("Sales are $40\u2013$6 million", "$40", 40, "$M", []),
+            ("Sales fall from $40 to 6 million", "$40", 40, "$M", []),
+            ("Sales are between $40 and 6 million", "$40", 40, "$M", []),
+            ("Sales are $40-6M in each area", "$40", 40, "$M", []),
+            ("Profit goes from -$40 to -$6 million", "-$40", -40, "$M", []),
+            ("Sales of $40 miss the plan of 6 million", "$40", 40, "$M", ["the title says '$40', but p00 is 40 $M"]),
+            (
+                "Sales fall from $40 to $6",
+                "$40",
+                40,
+                "$M",
+                ["the title says '$40', but p00 is 40 $M"],
+            ),
+            ("The price is $40 and $6 more in winter", "$40", 40, "$", []),
             ("Sales reach $40", "$40", 0.4, "%", ["the title says '$40', but p00 is 40%"]),
             ("Sales reach $40 in each month", "$40", 40, "$/month", []),
             ("Sales reach $40 Million", "$40", 40, "$B", ["but p00 is 40 $B"]),
@@ -435,6 +450,20 @@ class TitleTests(CheckTest):
             ("Sales rise by a share of 0.42", "0.42", 0.42, "%", ["but p00 is 42%"]),
             ("Sales reach 1.2M accounts", "1.2M", 1200000, "accounts", []),
             ("Margin falls by 8 percentage points", "8 percentage points", -8, "pp", []),
+            ("Margin falls by 8 percentage points", "8 percentage points", -0.08, "%", ["but p00 is -8%"]),
+            ("Margin falls by 8%", "8%", -8, "pp", ["the title says '8%', but p00 is -8 pp"]),
+            ("Margin falls by 8 Percent", "8 Percent", -8, "pp", ["but p00 is -8 pp"]),
+            ("Sales rise to $3 per dollar spent", "$3", 3, "x", ["the title says '$3', but p00 is 3 x"]),
+            ("SALES FALL FROM $40 TO $6 MILLION", "$40", 40, "$M", []),
+            ("Sales are 3 times the costs", "3 times", 3, "$/month", ["but p00 is 3 $/month"]),
+            ("Sales are 3 times the costs", "3 times", 3, "$M", ["the title says '3 times', but p00 is 3 $M"]),
+            ("Sales are 3x the costs", "3x", 3, "$M", ["write 'N times'", "the title says '3x', but p00 is 3 $M"]),
+            ("Sales are 3 times the costs", "3 times", 3, "x", []),
+            ("Sales are 3 times the costs", "3", 3, "times the costs", []),
+            ("Users open it 1,200 times a day", "1,200 times", 1.2, "k", []),
+            ("Users open it 3 million times a day", "3 million times", 3, "M", []),
+            ("Sales reach $42M", "$42M", 42, "M", ["but p00 is 42 M"]),
+            ("Sales reach $42M", "$42M", 42, "million dollars", []),
             ("Prices rise by about $2.50", "$2.50", 2.48, "$", []),
             ("Prices rise by about $100", "$100", 95, "$", ["says 'about $100', but p00 is 95 $: more than 5% apart"]),
             (
@@ -498,6 +527,24 @@ class TitleTests(CheckTest):
                     "numbers": [{"text": said, "data_ref": "p00"}],
                     "highlights": [],
                 }
+                self.assert_reports(spec, *texts)
+
+    def test_number_two_times_in_a_title(self) -> None:
+        """Each declaration takes the next place that has its text, so each one has its own sign."""
+        spec = chart_deck("column", [[12, -12]])
+        for title, second, texts in (
+            ("Sales change by +$12M in Area 1 and -$12M in Area 2", "$12M", []),
+            ("Sales change by +$12M in Area 1 and -$12M in Area 2", "$12m", []),
+            (
+                "Sales change by +$12M in Area 1 and +$12M in Area 2",
+                "$12M",
+                ["the title says '+$12M', but p01 is -12 $M"],
+            ),
+            ("Sales change by $12M in both areas", "$12M", []),
+        ):
+            with self.subTest(title, second=second):
+                numbers = [{"text": "$12M", "data_ref": "p00"}, {"text": second, "data_ref": "p01"}]
+                spec["slides"][0]["lead_message"].update(text=title, numbers=numbers)
                 self.assert_reports(spec, *texts)
 
     def test_count_in_a_title(self) -> None:

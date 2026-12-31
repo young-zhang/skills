@@ -193,10 +193,14 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   occur in the title as a complete number, so `24%` fails for a title with 124%.
   It must be the value of its data point, rounded to the last digit in the
   title. A number directly after `$` is the complete amount, so "$42" fails for
-  $42M. A plus or minus sign directly before a number must be the sign of the
-  value. After a word such as "about" or "more than", a difference of more than
-  5% and a value on the wrong side ("more than 40%" for 39.6%) are reported as
-  warnings. Number words, ratios such as "1 in 5", and ranges such as "4-5
+  $42M, but it passes in "from $42 to $50 million" and "$42-50 million", where
+  the scale stands after the second number. The unit must fit, so "8%" fails for
+  8 `pp`, "$3" fails for 3 `x`, and "3 times" fails for 3 `$M`. When two
+  declarations have the same text, each one is compared with its own place in
+  the title. A plus or minus sign directly before a number must be the sign of
+  the value. After a word such as "about" or "more than", a difference of more
+  than 5% and a value on the wrong side ("more than 40%" for 39.6%) are reported
+  as warnings. Number words, ratios such as "1 in 5", and ranges such as "4-5
   years" are not compared. A scale word can start with a capital letter
   ("Million"). A title number that no value on the slide has can stand in a
   bullet of the sidebar, as `SKILL.md` says. Upstream accepts it only in
