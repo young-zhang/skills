@@ -301,15 +301,16 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   value on the slide has can stand in a bullet of the sidebar, as `SKILL.md`
   says. Upstream accepts it only in `basis_line`. In both places, the number can
   have another scale: "$96,000" shows the "$96K" of a title. It can also have
-  more digits: "$29,457" shows "$29K" and "$29,000". Upstream knows only the
-  letters K, M, and B there, so it accepts "$1.7bn" for "$1.2bn". With its unit,
-  the number can also stand in a label of the body, such as the category "Store
-  with 600 kW or more". A whole number below 10 with no unit is a count, so "3
-  strong brands" and "3 billion-dollar brands" need no declaration. Upstream
-  gives a warning for each of them. A `data_ref` that does not exist fails (rule
-  A-07), also when the number is in the sidebar or in `basis_line`. Upstream
-  accepts the second case. A share ("1 in 5") and a ratio ("3:1") still need
-  one, also when the title has the same digit in a period name such as "Q1".
+  more digits: "$29,457" shows "$29K" and "$29,000", but not "$30K" and
+  "$30,000". Upstream knows only the letters K, M, and B there, so it accepts
+  "$1.7bn" for "$1.2bn". With its unit, the number can also stand in a label of
+  the body, such as the category "Store with 600 kW or more". A whole number
+  below 10 with no unit is a count, so "3 strong brands" and "3 billion-dollar
+  brands" need no declaration. Upstream gives a warning for each of them. A
+  `data_ref` that does not exist fails (rule A-07), also when the number is in
+  the sidebar or in `basis_line`. Upstream accepts the second case. A share ("1
+  in 5") and a ratio ("3:1") still need one, also when the title has the same
+  digit in a period name such as "Q1".
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next

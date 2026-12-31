@@ -563,8 +563,9 @@ def _in_line(number, line):
             (raw, by), = excerpt_numbers(m[0])
             unit = _sign_of(m) or re.match(r"\s?x\b|\w*", text[m.end():])[0].strip()  # x, bps
             half = 0.5 * by * 10 ** (1 - len(m[2] or "."))
-            if raw >= 1000 and not m[2] and not m[3]:  # "$29,000" is as exact as "$29K", but at most 5% apart
-                half = min(0.5 * 10 ** len(re.search("[0,]*$", m[1])[0].replace(",", "")), raw / 19)
+            if raw >= 1000 and not m[2] and not m[3]:  # "$30,000" is as exact as "$30K", but at most 5% apart
+                digits = m[1].replace(",", "")
+                half = min(0.5 * 10 ** min(len(digits) - len(digits.rstrip("0")), (len(digits) - 1) // 3 * 3), raw / 19)
             yield unit, raw * by, half
     unit, amount, room = next(read(number), ("", math.inf, 0))
     return any(u == unit and abs(a - amount) <= room * (1 + 1e-9) for u, a, _ in read(line))
