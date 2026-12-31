@@ -128,6 +128,10 @@ _FIGURE = re.compile(rf"(?:(?:(?<![\w%)-])-)?(?:[$£¥\u20a0-\u20cf]\s?)?\.?\d+(
 _NOTE = re.compile(r"(?:(?<=[)%])|(?<=[A-Za-z)%])\.)\d\d?(?![\w%]|[.,]\d)")
 
 
+# a loss, as accounts write it: "($97 million)", "( 97 )"
+_LOSS = re.compile(rf"\((?=\s?(?!-)(?:{_FIGURE.pattern})\s?\))\s?")
+
+
 def find(excerpt, page):
     """'match' when the excerpt is on the page verbatim or nearly (≥ 0.85 similar around one of its figures)."""
     if isinstance(page, list):  # spreadsheet: list of sheets of rows
@@ -143,6 +147,7 @@ def _find(e, p):
     """True when the excerpt e is on the page p; norm() made both."""
     # Each figure becomes one character, so "12" is not in "12.5", "120", or "1,120", and "$1.2 million" is not almost
     # "$1.2 billion". No page has a lone surrogate, and "\0" is a figure that the excerpt does not have.
+    e, p = (_LOSS.sub("(-", t) for t in (e, p))
     complete = lambda figure: re.sub(r"\s|(?<=[a-z])\W+(?=[a-z])", "", figure)  # "twenty five" is "twenty-five"
     nums = sorted(dict.fromkeys(map(complete, _FIGURE.findall(e))), key=len, reverse=True)
     nums = {n: chr(0xD800 + i) for i, n in enumerate(nums)}

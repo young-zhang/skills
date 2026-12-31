@@ -62,6 +62,19 @@ class TextTests(unittest.TestCase):
             ("Sales reached $1.2 million", "Sales reached $ 1.2\nmillion3 in 2025.", True),
         )
 
+    def test_loss_in_parentheses(self) -> None:
+        """Accounts write a loss of 97 as (97), so an excerpt with no parentheses has another number."""
+        page = "The operating income was ($97 million) in the last year."
+        self.assert_found(
+            ("The operating income was $97 million in the last year", page, False),
+            ("The operating income was ($97 million) in the last year", page, True),
+            ("The operating income was -$97 million in the last year", page, True),
+            ("Operating income (97) 12 (45) in $ million", "Operating income ( 97 ) 12 ( 45 ) in $ million", True),
+            ("Operating income (97) 12 45 in $ million", "Operating income ( 97 ) 12 ( 45 ) in $ million", False),
+            ("Sales rose by 12% (4% with no new stores)", "Sales rose by 12% ( 4% with no new stores).", True),
+            ("Costs (in $ million): (-97)", "Costs (in $ million): ( -97 )", True),
+        )
+
     def test_number_word(self) -> None:
         self.assert_found(
             ("The pilot has three runs of 2,000 cases each", "The pilot has four runs of 2,000 cases each.", False),
