@@ -161,8 +161,9 @@ Always give a placeholder a `label` that says what data is needed; it is shown t
 - Ranges: `"value": 4, "value_high": 5, "unit": "years"` → "4–5 years". A `calc` gives only `value`, so `check.py` warns: calculate the high end by hand, or give each end its own data point.
 - One number, one data point: reuse it on every slide that shows it; `slide_id` is the first slide.
 - The source line of a slide cites each data point that the slide refers to and
-  each one with its `slide_id`. If a later slide shows a number only in a bullet
-  or in another text, write its source in `footnotes`.
+  each one with its `slide_id`. For a calculated number, it cites the sources of
+  all inputs, also of the inputs that are calculated. If a later slide shows a
+  number only in a bullet or in another text, write its source in `footnotes`.
 - **Decimals:** by default one above 1 ($2.3M), $0.7M for amounts under one, cents for plain-dollar prices ($7.55), none for whole numbers. If a number should read otherwise, give its data point `"decimals": 0`–`3` (for a percentage, counted on the percent: 3.5% is 1); on a chart, `value_format` (`0.0`) sets the decimals of all labels, and the data points give the unit. Without it, all bars and lines of a chart have the same number of decimals: the most that one of their values asks for or needs. The label of a `benchmark` line has its own. A small value such as 0.864 beside a value of 1 or more gets one decimal (0.9), so give it `decimals` if it must show more. Never correct a number in the finished PPTX: the workbook and the next render would not have it.
 - Sources: `{"id", "kind": "user_provided | web | derived", "name", "publisher", "url", "accessed", "published", "input_id"}`. User material beats web (D2). `derived` = your own calculation; each data point that cites it must list `derived_from` and `formula`.
 - `excerpt` is verbatim from the source, and the value must appear in it (V-01): `"value": 1.2, "unit": "$B"` matches "$1.23 billion"; `0.047` with `%` matches "4.7 percent"; `3` matches "three runs". If you computed the value from figures in the excerpt, it is a `derived` number with `calc`. User numbers carry an `excerpt` or at least a `locator` ("P&L export, Margin tab, row 14").

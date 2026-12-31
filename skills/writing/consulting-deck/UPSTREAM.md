@@ -131,10 +131,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   it has the source of each data point that the slide refers to, also in the
   `basis` strip, and of each data point with the `slide_id` of the slide. A
   bullet or another text shows a number without a reference. Upstream has only
-  the sources of the data points in the body, the layout, and the title. Rule
-  A-07 in `scripts/check.py` fails each data point whose source does not exist
-  and each derived one with no inputs. Upstream checks only the data points that
-  a value on a slide refers to.
+  the sources of the data points in the body, the layout, and the title. For a
+  calculated number, the line has the sources of all inputs in any number of
+  steps. Upstream reads only the direct inputs, so a number that is built on
+  another calculated number has fewer sources than it needs. A line with more
+  than two rows starts higher, and the other parts of the slide end higher. In
+  upstream, the third row is below the edge of the slide. Rule A-07 in
+  `scripts/check.py` fails each data point whose source does not exist and each
+  derived one with no inputs. Upstream checks only the data points that a value
+  on a slide refers to.
 - `scripts/renderer/pptx_render.py`, note on low confidence: it also has each
   number of low confidence that is only in a text of the slide, such as a bullet
   or a footnote. This is a data point that has the `slide_id` of the slide, and

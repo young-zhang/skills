@@ -556,12 +556,13 @@ class AxisTests(unittest.TestCase):
         return deck({}, points, layout={"variant": "takeaway_sidebar", "sidebar": sidebar})
 
 
+SIDES = (("off", "x"), ("off", "y"), ("ext", "cx"), ("ext", "cy"))
+
+
 def frame(shape: ET.Element) -> tuple[float, float, float, float]:
     """The left, top, right, and bottom edges of a shape or a line in inches."""
     place = f"./{SLIDE}spPr/{DRAWING}xfrm/{DRAWING}"
-    x, y, w, h = (
-        number(shape, place + k, n) / 914400 for k, n in (("off", "x"), ("off", "y"), ("ext", "cx"), ("ext", "cy"))
-    )
+    x, y, w, h = (number(shape, place + k, n) / 914400 for k, n in SIDES)
     return x, y, x + w, y + h
 
 
@@ -587,6 +588,54 @@ class SourceLineTests(unittest.TestCase):
             point("firms", 12, "firms", source_id="survey", slide_id="es"),  # not on this slide
         ]
         self.assertIn("Sources: Export; rates; contract", render(spec).texts())
+
+    def test_inputs_of_a_calculation(self) -> None:
+        """A number that is calculated from other calculated numbers has the sources of all of them, also in a circle."""
+        for calc in ("rent * rate", "rent * rate + total * 0"):
+            with self.subTest(calc):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"].append({"id": "es", "role": "exec_summary", "status": "filled"})
+                spec["sources"] += [{"id": i, "kind": "user_provided", "name": i} for i in ("contract", "rates")]
+                spec["data_points"] += [
+                    point("rent", 96, source_id="contract", slide_id="es"),
+                    point("rate", 2, source_id="rates", slide_id="es"),
+                    derived("cost", 192, "$M", calc, slide_id="es"),
+                    derived("total", 384, "$M", "cost * 2"),
+                ]
+                self.assertIn("Sources: Export; rates; contract; team analysis", render(spec).texts())
+
+    def test_many_sources(self) -> None:
+        """A long source line starts higher, so that it ends on the slide, and all other parts end above it."""
+        tops = []
+        for count in (1, 5, 9, 14):
+            with self.subTest(count):
+                spec = chart_deck("column", [[5, 6]], limit=4)
+                texts = {"so_what": "Area 2 is ahead", "footnotes": ["The year ends in June"]}
+                bullets = {
+                    "variant": "takeaway_sidebar",
+                    "sidebar": {"kind": "bullets", "bullets": ["**Area 2** leads"]},
+                }
+                spec["slides"][0].update(layout=bullets, basis_line="$6M - $5M = $1M", **texts)
+                for i in range(count):
+                    name = f"Report {i} on the sales of all areas in the year 2026"
+                    spec["sources"].append({"id": f"r{i}", "kind": "user_provided", "name": name})
+                    spec["data_points"].append(point(f"n{i}", i, source_id=f"r{i}"))
+                page = render(spec).slide
+                shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                source, line = next(shape for shape in shapes if shape[1].startswith("Source"))
+                rows = pptx_render.measure.lines(
+                    line, source[2] - source[0], pptx_render.FONTS["body"], tokens.SIZES["source"]
+                )
+                self.assertGreater(source[3] - source[1] + 0.001, rows * tokens.GRID["line_h"])
+                self.assertLess(source[3], tokens.GRID["slide_h"])
+                tops.append(round(source[1], 3))
+                for shape in page.iter(SLIDE + "graphicFrame"):
+                    x, y, w, h = (number(shape, f".//{DRAWING}{k}", n) / 914400 for k, n in SIDES)
+                    shapes.append(((x, y, x + w, y + h), "the chart"))
+                below = [text for place, text in shapes if place[3] > source[1] + 0.001 and text not in ("1", "2")]
+                self.assertEqual([text[:9] for text in below], ["Sources: "])
+        self.assertEqual(tops[0], tops[1])  # two lines have their own room
+        self.assertEqual(sorted(set(tops[1:]), reverse=True), tops[1:])
 
 
 class CalculationLabelTests(unittest.TestCase):

@@ -501,7 +501,7 @@ def chrome(c, spec, slide, page_no, footnotes=None):
         shp = c.rect(G["slide_w"] - m - w, G["tracker_top"] - 0.04, w, 0.29, fill=t["caution_bg"],
                      line=t["caution"], radius=0.05)
         c.label_in(shp, slide.get("sticker") or STICKER, size=9, color=t["caution_ink"], bold=True)
-    y = G["source_top"]
+    y = G["source_top"] - _source_rise(spec, slide)
     notes = list(footnotes or []) + list(slide.get("footnotes", []))
     low = spec.low_confidence(slide) if slide.get("role") in ("content", "backup") else []
     if low:
@@ -517,30 +517,29 @@ def chrome(c, spec, slide, page_no, footnotes=None):
         c.text(m, top, G["title_w"], G["line_h"] * n_lines, lines, size=S["source"], color=t["muted"])
     src = source_line(spec, slide)
     if src:
-        c.text(m, y + (G["line_h"] if notes else 0) * 0, G["title_w"], G["line_h"], src, size=S["source"], color=t["muted"])
-    c.text(G["slide_w"] - m - 0.5, y, 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
+        c.text(m, y, G["title_w"], G["line_h"] * _source_lines(spec, slide), src, size=S["source"], color=t["muted"])
+    c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
 
 
 def source_line(spec, slide):
     own = [i for i, d in spec.dp.items() if d.get("slide_id") == slide["id"]]  # some of them are only in a text of the slide
     refs = collect_refs({"b": slide.get("body"), "l": slide.get("layout"), "m": slide.get("lead_message"), "s": slide}) + own
-    names, derived = [], False
-    for r in refs:
-        d = spec.dp.get(r)
-        if not d:
-            continue
-        s = spec.src.get(d.get("source_id"), {})
-        if s.get("kind") == "derived":
-            derived = True
-            for sub in d.get("derived_from", []):
-                sd = spec.dp.get(sub)
-                if sd:
-                    ss = spec.src.get(sd.get("source_id"), {})
-                    if ss.get("kind") != "derived" and ss.get("name") not in names:
-                        names.append(ss.get("name"))
-            continue
-        if s.get("name") and s["name"] not in names:
-            names.append(s["name"])
+    names, read, derived = [], set(), False
+    def add(ids):
+        """Add the sources of these data points, and of the inputs that a calculated one is built from, in any number of steps."""
+        nonlocal derived
+        for i in ids:
+            d = spec.dp.get(i)
+            if not d or i in read:
+                continue
+            read.add(i)
+            s = spec.src.get(d.get("source_id"), {})
+            if s.get("kind") == "derived":
+                derived = True
+                add(d.get("derived_from", []))
+            elif s.get("name") and s["name"] not in names:
+                names.append(s["name"])
+    add(refs)
     def cited(o):
         if isinstance(o, dict):
             if isinstance(o.get("source_id"), str):
@@ -563,11 +562,21 @@ def source_line(spec, slide):
     return f"{label}: " + "; ".join(names)
 
 
+def _source_lines(spec, slide):
+    return max(1, measure.lines(source_line(spec, slide), G["title_w"], FONTS["body"], S["source"]))
+
+
+def _source_rise(spec, slide):
+    """How much higher the source line starts, so that a long one ends on the slide. Two lines have their own room."""
+    return G["line_h"] * max(0, _source_lines(spec, slide) - 2)
+
+
 # ---------------------------------------------------------------- body area
 
-def _foot_lines_h(slide):
-    """Height of the footnotes as they wrap."""
-    return G["line_h"] * sum(max(1, _lines(f"{i + 1}  {n}", G["title_w"], S["source"])) for i, n in enumerate(slide.get("footnotes") or []))
+def _foot_lines_h(spec, slide):
+    """Height of the footnotes as they wrap, and of the part of a long source line that has no room of its own."""
+    return _source_rise(spec, slide) + G["line_h"] * sum(
+        max(1, _lines(f"{i + 1}  {n}", G["title_w"], S["source"])) for i, n in enumerate(slide.get("footnotes") or []))
 
 
 def _sowhat_h(slide):
@@ -598,7 +607,7 @@ def body_box(spec, slide):
     bottom = G["content_bottom"]
     if slide.get("so_what") and slide.get("status") != "ghost":
         bottom -= _sowhat_h(slide) + G["gap"]
-    bottom -= _foot_lines_h(slide)  # wrapped footnotes take their real lines, so they never sit on the body
+    bottom -= _foot_lines_h(spec, slide)  # wrapped footnotes take their real lines, so they never sit on the body
     if slide.get("basis") and slide.get("status") != "ghost":
         bottom -= BASIS_H + G["gap"]
     elif slide.get("basis_line") and slide.get("status") != "ghost":
@@ -653,7 +662,7 @@ def sidebar(c, spec, slide, x=None, w=None):
     y = G["content_top"]
     bottom = G["content_bottom"] - ((_sowhat_h(slide) + G["gap"]) if slide.get("so_what") else 0)
     taken = slide.get("so_what") or spec.low_confidence(slide)  # by the bar or by the note
-    bottom -= _foot_lines_h(slide) if taken else max(0.0, _foot_lines_h(slide) - G["line_h"])  # one line has its own room
+    bottom -= _foot_lines_h(spec, slide) if taken else max(0.0, _foot_lines_h(spec, slide) - G["line_h"])  # one line has its own room
     h = bottom - y
     linked = _linked(slide, spec)
     open_ = spec.sidebar_style(sb) == "open" and not linked
@@ -3954,7 +3963,7 @@ def content(c, spec, slide, page_no):
                color=c.t["muted"], line_spacing=1.0)
     if slide.get("status") != "ghost" and (body or {}).get("kind") != "matrix":
         sidebar(c, spec, slide)
-    so_what_bar(c, slide)
+    so_what_bar(c, spec, slide)
     chrome(c, spec, slide, page_no)
     return warn
 
@@ -4279,13 +4288,13 @@ def appendix_divider(c, spec, slide, page_no, pages=None):
     c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
 
 
-def so_what_bar(c, slide):
+def so_what_bar(c, spec, slide):
     if not slide.get("so_what") or slide.get("status") == "ghost":
         return
     t = c.t
     m = G["margin"]
     sh = _sowhat_h(slide)
-    y = G["content_bottom"] - sh - _foot_lines_h(slide)
+    y = G["content_bottom"] - sh - _foot_lines_h(spec, slide)
     if slide.get("so_what_style") == "line":
         # no label: public decks never print "So what"; a bold sentence under a rule, accent bar on the left
         c.line(m, y + 0.02, G["slide_w"] - m, y + 0.02, color=t["rule"], weight=0.75)
