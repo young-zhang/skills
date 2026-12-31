@@ -621,6 +621,13 @@ class TitleTests(CheckTest):
                 spec["slides"][0].update(lead_message=title, **fields)
                 self.assert_reports(spec, *texts, rule="A-01")
 
+    def test_unknown_data_point_of_a_title(self) -> None:
+        """The same number in a bullet does not make up for a data point that does not exist."""
+        spec = chart_deck("column", [[383, 113]])
+        title = {"text": "Area 1 has $383M", "numbers": [{"text": "$383M", "data_ref": "typo"}]}
+        spec["slides"][0].update(lead_message=title, layout=self.sidebar("Area 1 has $383M"))
+        self.assert_reports(spec, "[FAIL] A-07 slide 1 data_ref typo not in data_points")
+
     def test_declared_amount_in_another_scale(self) -> None:
         """The text beside the chart can write the number of the title in another scale, but not less exactly."""
         cases: list[tuple[float, str, str, str, bool]] = [

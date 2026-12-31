@@ -208,9 +208,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   shows the "$96K" of a title. Upstream knows only the letters K, M, and B
   there, so it accepts "$1.7bn" for "$1.2bn". A whole number below 10 with no
   unit is a count, so "3 strong brands" and "3 billion-dollar brands" need no
-  declaration. Upstream gives a warning for each of them. A share ("1 in 5") and
-  a ratio ("3:1") still need one, also when the title has the same digit in a
-  period name such as "Q1".
+  declaration. Upstream gives a warning for each of them. A `data_ref` that does
+  not exist fails (rule A-07), also when the number is in the sidebar or in
+  `basis_line`. Upstream accepts the second case. A share ("1 in 5") and a ratio
+  ("3:1") still need one, also when the title has the same digit in a period
+  name such as "Q1".
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next

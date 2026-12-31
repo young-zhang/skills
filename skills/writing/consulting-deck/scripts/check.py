@@ -1270,6 +1270,8 @@ for s in spec["slides"]:
             continue
         after[key] = at.end()
         d, figures = dps.get(n.get("data_ref")), [m for m in _NUM.finditer(title) if at.start() <= m.start() < at.end()]
+        if n.get("data_ref") and not d:
+            out("A-07", "fail", f"data_ref {n['data_ref']} not in data_points", s["id"])
         if not d or len(figures) != 1:
             continue  # "twice" and "1 in 5" have no figure to compare
         (raw, by), = excerpt_numbers(figures[0][0])
