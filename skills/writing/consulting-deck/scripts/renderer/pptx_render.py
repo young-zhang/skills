@@ -4301,11 +4301,13 @@ def appendix_divider(c, spec, slide, page_no, pages=None):
     tw = G["slide_w"] - tx - m
     back = [s for s in spec.raw["slides"] if s["role"] == "backup"]
     top = 1.0
-    rh = min(0.55, (G["slide_h"] - 1.6 - top) / max(1, len(back)))
+    titles = [(s.get("lead_message") or {}).get("text", "") for s in back]
+    tallest = max([_est_h(title, tw - 0.9, S["body"], 1.0) for title in titles] or [0])
+    rh = min(max(0.55, tallest + 0.2), (G["content_bottom"] - top) / max(1, len(back)))
     c.text(tx, top - 0.45, tw, 0.35, "Contents", size=S["header"], bold=True, color=t["title"])
-    for i, s in enumerate(back):
+    for i, (s, title) in enumerate(zip(back, titles)):
         yy = top + i * rh
-        c.text(tx, yy, tw - 0.9, rh, (s.get("lead_message") or {}).get("text", ""), size=S["body"], color=t["text"], anchor="m", line_spacing=1.0)
+        c.text(tx, yy, tw - 0.9, rh, title, size=S["body"], color=t["text"], anchor="m", line_spacing=1.0)
         if pages and s["id"] in pages:
             c.text(tx + tw - 0.8, yy, 0.8, rh, f"p. {pages[s['id']]}", size=S["label"] + 1, color=t["muted"], anchor="m", align="r")
         c.line(tx, yy + rh, tx + tw, yy + rh, color=t["rule"])
@@ -5061,7 +5063,8 @@ def bartable(c, spec, slide, body, box):
     bar_w = (rest - text_w * text_n) / max(1, bar_n)
     widths = [bar_w if k == "bar" else text_w for k in kinds]
     xs = [x + lab_w + sum(widths[:j]) for j in range(len(cols))]
-    head_h = max(_est_h(col["header"], wd - 0.2, S["label"], 1.0, bold=True) for col, wd in zip(cols, widths)) + 0.12
+    heads = [(body.get("label_header") or "", lab_w - 0.1)] + [(col["header"], wd - 0.2) for col, wd in zip(cols, widths)]
+    head_h = max(_est_h(text, wd, S["label"], 1.0, bold=True) for text, wd in heads) + 0.12
     if body.get("label_header"):
         c.text(x, y, lab_w - 0.1, head_h - 0.08, body["label_header"], size=S["label"], bold=True, color=t["muted"], anchor="b")
     for col, cx, wd in zip(cols, xs, widths):

@@ -734,6 +734,50 @@ class TimelineTests(unittest.TestCase):
         return float(pptx_render.measure.width_pt(label, pptx_render.FONTS["body"], tokens.SIZES["small"], True) / 72)
 
 
+class RowHeightTests(unittest.TestCase):
+    """A text that needs two lines gets the room for them."""
+
+    def test_header_of_the_first_column(self) -> None:
+        for head in ("Store", "Colorado store with 600 kW of spare power or more"):
+            with self.subTest(head):
+                body = {
+                    "kind": "bartable",
+                    "label_header": head,
+                    "columns": [{"header": "Visits"}, {"header": "Rival", "kind": "text"}],
+                    "rows": [{"label": name, "cells": [{"point": ref("a")}, {"text": "No"}]} for name in ("A", "B")],
+                }
+                page = render(deck(body, [point("a", 5)])).slide
+                shapes = [(frame(shape), "".join(shape.itertext())) for shape in page.iter(SLIDE + "sp")]
+                place = next(place for place, text in shapes if text == head)
+                self.assertGreaterEqual(place[3] - place[1], self.height(head, place, "label"))
+                self.assertEqual([text for f, text in shapes if text in ("Visits", "Rival") and f[3] != place[3]], [])
+
+    def test_contents_of_the_appendix(self) -> None:
+        long = (
+            "Owning earns more cash than the offer at higher use, but the gap repays the cost only above about 271 kWh"
+        )
+        for titles in ([long] * 5, ["Sales rise"] * 5, [long] + ["Sales rise"] * 29):
+            with self.subTest(len(titles), first=titles[0]):
+                spec = chart_deck("column", [[5, 6]])
+                page = spec["slides"].pop()
+                spec["slides"].append({"id": "app", "role": "appendix_divider", "status": "filled"})
+                for i, title in enumerate(titles):
+                    message = {**page["lead_message"], "text": title}
+                    spec["slides"].append({**page, "id": f"b{i}", "role": "backup", "lead_message": message})
+                found = render(spec).slide.iter(SLIDE + "sp")
+                rows = [frame(shape) for shape in found if "".join(shape.itertext()) in titles]
+                self.assertEqual(len(rows), len(titles))
+                self.assertLessEqual(rows[-1][3], tokens.GRID["content_bottom"] + 0.001)
+                if len(titles) == 5:
+                    self.assertGreater(rows[0][3] - rows[0][1], self.height(titles[0], rows[0], "body") + 0.15)
+
+    def height(self, text: str, place: tuple[float, float, float, float], size: str) -> float:
+        """The height of the text in a box of this width, in inches."""
+        points, bold = tokens.SIZES[size], size == "label"
+        lines = pptx_render.measure.lines(text, place[2] - place[0], pptx_render.FONTS["body"], points, bold)
+        return float(lines * points * 1.2 / 72)
+
+
 class RowBadgeTests(unittest.TestCase):
     """A row id stands before the label of a table row. A word stands above it, so it does not read as a part of it."""
 

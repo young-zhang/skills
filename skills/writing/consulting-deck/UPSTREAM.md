@@ -173,6 +173,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   "6-year" stays together, unless the title then needs one more line. A hyphen
   between two words can still be the end of a line. Upstream leaves both breaks
   to PowerPoint.
+- `scripts/renderer/pptx_render.py`, height of a text with two lines: the header
+  row of a bar table has room for all lines of `label_header`, and the rows of
+  the contents page of the appendix are as high as the longest title needs,
+  while the page has room. Upstream measures only the headers of the columns,
+  and gives each title of the contents at most 0.55 inches.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a
