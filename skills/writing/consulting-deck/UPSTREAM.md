@@ -154,6 +154,12 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   comes from the font. In upstream, the line runs through the labels, the next
   mark can stand on a label, and the width is an estimate from the number of
   letters.
+- `scripts/renderer/pptx_render.py`, `badge` of a table row: a row id such as
+  "1" or "R2" stands before the label. A word, such as "Recommended", has its
+  own small line above the label. Upstream writes both before the label, so
+  "Recommended" reads as a part of the name of the option. The description in
+  `scripts/storyline.schema.json` and the list in `references/archetypes.md`
+  explain the field.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a

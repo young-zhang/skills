@@ -1421,7 +1421,7 @@
             "properties": {
               "badge": {
                 "type": "string",
-                "description": "Row id; becomes a tracker prefix on later slides (S2)."
+                "description": "Row id ('1', 'R2'), shown before the label; becomes a tracker prefix on later slides (S2). Any other text ('Recommended') stands on its own small line above the label."
               },
               "label": {
                 "type": "string"

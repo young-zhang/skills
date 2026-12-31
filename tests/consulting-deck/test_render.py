@@ -692,6 +692,57 @@ class TimelineTests(unittest.TestCase):
         return float(pptx_render.measure.width_pt(label, pptx_render.FONTS["body"], tokens.SIZES["small"], True) / 72)
 
 
+class RowBadgeTests(unittest.TestCase):
+    """A row id stands before the label of a table row. A word stands above it, so it does not read as a part of it."""
+
+    def test_badge(self) -> None:
+        for badge, first in (
+            ("1", ["1  Offer A"]),
+            ("B", ["B  Offer A"]),
+            ("R2.1", ["R2.1  Offer A"]),
+            ("WS-1", ["WS-1  Offer A"]),
+            ("2a", ["2a  Offer A"]),
+            ("50%", ["50%", "Offer A"]),
+            ("$5M", ["$5M", "Offer A"]),
+            ("Recommended", ["Recommended", "Offer A"]),
+            ("New", ["New", "Offer A"]),
+            (None, ["Offer A"]),
+        ):
+            with self.subTest(badge):
+                parts = self.paragraphs(
+                    self.first_cells({"label": "Offer A", **({"badge": badge} if badge else {})})[0]
+                )
+                self.assertEqual([text for text, _, _ in parts], first)
+                self.assertEqual(len({(size, color) for _, size, color in parts}), len(first))
+
+    def test_height_of_a_row(self) -> None:
+        """The row has room for the badge, all lines of the label, and the basis."""
+        row = {"badge": "Recommended", "label": "Offer without the ban on other chargers", "basis": "$70K / 50 = 1,400"}
+        rows = self.first_cells(*[row] * 7)
+        for found in rows:
+            size = self.paragraphs(found)[1][1]
+            lines = [pptx_render.measure.lines(row["label"], 2.0, pptx_render.FONTS["body"], size, True), 1, 1]
+            needed = sum(n * points for n, points in zip(lines, (size, size - 3, size - 3))) * 1.2 / 72 + 0.1
+            self.assertGreaterEqual(float(found.get("h", "nan")) / 914400, needed)
+
+    def first_cells(self, *rows: dict[str, Any]) -> list[ET.Element]:
+        """The table rows below the header row."""
+        cells = {"cells": [{"text": "10 sites"}, {"text": "None"}]}
+        body = {"kind": "table", "table_type": "comparison", "columns": ["Sites", "Cost"]}
+        page = render(deck({**body, "rows": [{**row, **cells} for row in rows]}, [point("a", 5)])).slide
+        return list(page.iter(DRAWING + "tr"))[1:]
+
+    def paragraphs(self, row: ET.Element) -> list[tuple[str, float, str]]:
+        """The text, the size, and the color of each paragraph of the first cell."""
+        cell = next(row.iter(DRAWING + "tc"))
+        found = []
+        for part in cell.iter(DRAWING + "p"):
+            color = next(part.iter(DRAWING + "srgbClr")).get("val", "")
+            text = "".join(t.text or "" for t in part.iter(DRAWING + "t"))
+            found.append((text, number(part, f".//{DRAWING}rPr", "sz") / 100, color))
+        return found
+
+
 class CalculationLabelTests(unittest.TestCase):
     """The label of a calculation on a slide says "estimated" only when the slide has an estimate."""
 

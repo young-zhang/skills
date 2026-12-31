@@ -2563,9 +2563,18 @@ def table(c, spec, body, box, slide=None):
         if not shade and not body.get("legend"):
             legend_h = 0
     ncols = len(cols) + 1
+
+    def label_runs(row, size, color=None):
+        """The paragraphs of a row label. A row id ("1", "R2") stands before the label. Any other badge ("Recommended") has its own small
+        line above it, so it does not read as a part of the label."""
+        mark, small = row.get("badge") or "", (False, t["muted"], size - 2)
+        inline = re.fullmatch(r"[A-Za-z]|[A-Z]{2}|#?[A-Za-z]{0,3}-?\d[\d.]*[a-z]?", mark)
+        return ([(mark, *small)] if mark and not inline else []) + [((mark + "  " if inline else "") + row["label"], True, color, size + 1)] + (
+            [(row["basis"], *small)] if row.get("basis") else [])  # B-08: how the row's estimate is built, under its label
+
     # row labels never break inside a word: the first column grows to the longest label word (up to 45%)
-    longest = max([measure.width_pt(wd, FONTS["body"], S["body"] + 1, True) / 72
-                   for r_ in rows for wd in ((r_.get("badge", "") + " ") if r_.get("badge") else "").split() + r_["label"].split()] or [0])
+    longest = max([measure.width_pt(wd, FONTS["body"], sz, bd) / 72
+                   for r_ in rows for tx, bd, _, sz in label_runs({**r_, "basis": ""}, S["body"]) for wd in tx.split()] or [0])
     first_w = min(max(w * 0.19, longest + 0.3), w * 0.45)
     if longest + 0.3 > w * 0.45:
         SIDEBAR_WARN.append(f"slide {(slide or {}).get('id')}: a row label word is wider than the label column; use a shorter label")
@@ -2631,16 +2640,13 @@ def table(c, spec, body, box, slide=None):
                 widths[j] += take
 
     def heights(size):
-        lsize = size + 1
         hh = max(_lines(col, widths[j], size, bold=True) for j, col in enumerate(cols, start=1)) * size * 1.2 / 72 + 0.16
         rh = []
         for i, row in enumerate(rows):
             n = max([_lines(tx, widths[j] - (chip_w + 0.1 if j - 1 < len(row["cells"]) and row["cells"][j - 1].get("status") else 0), size,
                             bold=bool(row.get("highlight") or i == co_row))  # highlighted rows are set in bold, which runs wider
                      for j, tx in enumerate(cell_texts(i, row), start=1) if tx] or [1])
-            lab_need = _lines(row["label"], widths[0], lsize, bold=True) * lsize * 1.2 / 72
-            if row.get("basis"):  # B-08: how the row's estimate is built, under its label
-                lab_need += _lines(row["basis"], widths[0], size - 2) * (size - 2) * 1.2 / 72
+            lab_need = sum(_lines(tx, widths[0], sz, bold=bd) * sz * 1.2 / 72 for tx, bd, _, sz in label_runs(row, size))
             need = max(n * size * 1.2 / 72, lab_need) + 0.18
             if harvey_type:
                 need = max(need, 0.5)
@@ -2736,10 +2742,8 @@ def table(c, spec, body, box, slide=None):
         tint = t["sidebar"] if on and not t["dark_sidebar"] else (t["panel"] if on else None)
         if heat and row.get("benchmark"):
             tint = t["panel"]
-        label = (row.get("badge", "") + "  " if row.get("badge") else "") + row["label"]
         lab_col = t["highlight"] if on else (t["muted"] if row.get("benchmark") else t["title"])
-        put(tb.cell(i, 0), label, bold=True, color=lab_col, size=size + 1, fill=tint,
-            runs=[(label, True, lab_col), (row["basis"], False, t["muted"], size - 2)] if row.get("basis") else None)
+        put(tb.cell(i, 0), "", fill=tint, runs=label_runs(row, size, lab_col))
         texts = cell_texts(i - 1, row)
         for j, txt in enumerate(texts, start=1):
             cell = row["cells"][j - 1] if j - 1 < len(row["cells"]) else {}
