@@ -199,6 +199,10 @@ class TableTests(unittest.TestCase):
             ["IN", "Change from Q2 2024 to Q2 2025", "", "29%", "30%"],
             ["500", "-3% to 0% of growth", "", "25%", "26%"],
             ["IN", "Income below -$5 million", "", "31%", "32%"],
+            ["IN", "Scope 1 and 2 emissions", "", "33%", "34%"],
+            ["IN", "Workers aged 16 to 24 (3)", "", "35%", "36%"],
+            ["IN", "Workers aged 25 to 54 years2", "", "37%", "38%"],
+            ["IN", "Phase 4 and phase5 costs", "", "39%", "40%"],
             ["IN", "Stores", "", "1350", "2400.0"],
         ]
         row = f'State "AL", "{now}", answer "Yes"'
@@ -239,6 +243,12 @@ class TableTests(unittest.TestCase):
             ('"500", "-3% to 0% growth"; column Q3 2025 = "25%"', True),
             ('"IN", "The income below -$5 million"; column Q3 2025 = "31%"', True),
             ('"IN", "The income below $5 million"; column Q3 2025 = "31%"', False),
+            ('"IN", "All scope 1 and 2 emissions"; column Q3 2025 = "33%"', True),
+            ('"IN", "Scope 1 emissions"; column Q3 2025 = "33%"', False),
+            ('"IN", "All workers aged 16 to 24"; column Q3 2025 = "35%"', True),
+            ('"IN", "All workers aged 16"; column Q3 2025 = "35%"', False),
+            ('"IN", "Workers aged 25 to 54 years"; column Q3 2025 = "37%"', True),
+            ('"IN", "Phase 4 costs"; column Q3 2025 = "39%"', False),
             ('"IN", "Stores"; column Q3 2025 = "1,350"', True),
             ('"IN", "Stores"; column Q4 2025 = "2,400"', True),
         ]

@@ -319,13 +319,15 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   value. A label that is an entire cell fits better than a row that only has its
   words. A label with another number does not fit: "at least 100 workers" is not
   the row "at least 500 workers", also when another cell of this row has the
-  number 100. The sign and the decimals are a part of the number, so "0% to 5%"
-  is not the row "-5% to 0%". A word with a digit counts as a number, so
-  "Q3 2025" is not the row "Q2 2025". "1,000" and "1000" are the same number,
-  also as the value. Upstream accepts the value of any column when it does not
-  find the column, and the value of each row that has 70% of the words of all
-  labels. A CSV file can have the content type of Excel. Upstream then reports
-  that it cannot open the page.
+  number 100. When the label has a number, the cell of the row can have no other
+  one, except the mark of a footnote at its end, so "Scope 1" is not the row
+  "Scope 1 and 2". The sign and the decimals are a part of the number, so "0% to
+  5%" is not the row "-5% to 0%". A word with a digit counts as a number, so "Q3
+  2025" is not the row "Q2 2025". "1,000" and "1000" are the same number, also
+  as the value. Upstream accepts the value of any column when it does not find
+  the column, and the value of each row that has 70% of the words of all labels.
+  A CSV file can have the content type of Excel. Upstream then reports that it
+  cannot open the page.
 - `references/archetypes.md` and `scripts/storyline.schema.json`: the text about
   a benchmark row in a bar table says that its bars are on the scale of the
   column. The schema says that a chart does not draw `total`.

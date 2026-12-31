@@ -77,6 +77,9 @@ def _words(t):
     return set(words) - {"the", "a", "an", "of", "in", "or", "and", "to", "for", "this", "its"}
 
 
+_MARK = re.compile(r"(?:[(\[]\d\d?[)\]]|(?<=[a-z]{3})\d\d?)$")  # the mark of a footnote at the end of a cell: "Sales (2)", "Sales [2]", "Sales2"
+
+
 @functools.lru_cache(maxsize=None)  # a deck can have many excerpts from one sheet
 def _row(cells):
     """The cells of a row, and the words of the row."""
@@ -91,9 +94,9 @@ def _fit(label, w, cells, words):
     number, same = lambda ws: any(re.search(r"\d", n) for n in ws), len(w & words) / max(len(w), 1)  # also "q3" and "fy25"
     if number(w - words):  # "at least 100 workers" is not "at least 500 workers"
         return 0
-    if same >= 0.7 and number(w):  # also when another cell of the row has a 100
-        near = max(map(_words, cells), key=lambda c: len(c & w))
-        if number(w - near) and number(near - w):
+    if same >= 0.7 and number(w):  # also when another cell of the row has a 100; and "Scope 1" is not "Scope 1 and 2"
+        near = max((_words(_MARK.sub("", c)) for c in cells), key=lambda c: len(c & w))
+        if number(near - w):
             return 0
     return same
 
