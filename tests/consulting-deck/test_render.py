@@ -259,6 +259,20 @@ class LabelTests(unittest.TestCase):
                 texts = render(deck({**body, "style": style}, [point("share", 0.42, "%")])).texts()
                 self.assertEqual([t for t in texts if "%" in t], labels)
 
+    def test_near_limits_in_the_legend_of_a_map(self) -> None:
+        """Two limits of the classes do not read the same."""
+        regions = [{"code": code, "point": ref(code)} for code in ("CA", "TX", "NY")]
+        points = [point(code, value) for code, value in (("CA", 1.2), ("TX", 1.25), ("NY", 1.3))]
+        body = {"kind": "map", "geo": "us_states", "style": "choropleth", "regions": regions}
+        for breaks, labels in (
+            ({"breaks": [1.21, 1.24]}, ["$1.24M or more", "$1.21M\u2013$1.24M", "Under $1.21M"]),
+            ({"breaks": [1.2411, 1.2412]}, ["$1.2412M or more", "$1.2411M\u2013$1.2412M", "Under $1.2411M"]),
+            ({"breaks": [1.2, 1.3]}, ["$1.3M or more", "$1.2M\u2013$1.3M", "Under $1.2M"]),
+        ):
+            with self.subTest(breaks):
+                texts = render(deck({**body, **breaks}, points)).texts()
+                self.assertEqual([t for t in texts if "$1" in t], labels)
+
     def test_shades_of_a_map(self) -> None:
         """In each theme, the lowest class of a map is clearly darker than a region with no data."""
         no_data = pptx_render._luma(pptx_render.MAP_LAND)

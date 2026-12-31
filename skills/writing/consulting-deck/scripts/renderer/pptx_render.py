@@ -3517,7 +3517,9 @@ def map_body(c, spec, slide, body, box):
         br = br or [0]
         cols = _class_colors(t, len(br) + 1)
         unit = next(((spec.dpoint(r.get("point")) or {}).get("unit") for r in body.get("regions", []) if spec.dpoint(r.get("point"))), "")
-        f_ = lambda v: fmt(v, unit, None)
+        # more decimals only when two limits read the same: $1.21M and $1.24M, not $1.2M two times
+        dec = next((n for n in (None, *range(1, 7)) if len({fmt(b, unit, decimals=n) for b in br}) == len(br)), None)
+        f_ = lambda v: fmt(v, unit, decimals=dec)
         for code, v in vals.items():
             if v is not None:
                 colors[code] = cols[sum(1 for b in br if v >= b)]

@@ -86,7 +86,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   decimals of the format are optional (`0.##`), all labels have as many of them
   as the values need, so $0.42M is not shown as $0M. The axes of a cost curve
   show 20%, not 0.2, and 1,000,000, not 1e+06. The legend of a map keeps its
-  unit when the first region has no value.
+  unit when the first region has no value. It has more decimals when two of its
+  limits read the same ($1.21M and $1.24M). Upstream writes $1.2M for both.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,
