@@ -273,7 +273,7 @@ def fmt(value, unit=None, value_format=None, signed=False, decimals=None):
         out = fmt(-value, unit, value_format, decimals=decimals)
         return "−" + out if re.search("[1-9]", out) else out
     if value_format:
-        f = excel_format(unit, _fixed_decimals(value_format, [value * 100 if unit == "%" else value]))
+        f = excel_format(unit, _fixed_decimals(unit, value_format, [value]))
         decimals = len(re.match(r"0*", f.split(".")[1]).group(0)) if "." in f else 0
         if f.endswith("%"):
             return f"{sign}{half_up(value * 100, decimals):.{decimals}f}%".replace("-", "−")
@@ -312,10 +312,11 @@ def _shared_decimals(spec, points, scale=1, most=3):
     return max(own + [min(most, len(t_.split(".")[1])) if "." in t_ else 0 for t_ in texts], default=0)
 
 
-def _fixed_decimals(value_format, values):
+def _fixed_decimals(unit, value_format, values):
     """The format with as many of its optional decimals as the values need: "0.##" is "0.00" for 0.42, and "0" for 47."""
+    scale = 100 if excel_format(unit, value_format).endswith("%") else 1  # as fmt() and Excel show the value
     def zeros(m):
-        need = max([m[1].count("0")] + [len(f"{half_up(v, len(m[1])):f}".rstrip("0").partition(".")[2]) for v in values])
+        need = max([m[1].count("0")] + [len(f"{half_up(v * scale, len(m[1])):f}".rstrip("0").partition(".")[2]) for v in values])
         return "." + "0" * need if need else ""
     return re.sub(r"\.([0#]*#[0#]*)", zeros, value_format or "")
 
@@ -325,7 +326,7 @@ def _chart_format(spec, unit, body, points):
     needs: none for whole numbers, cents for $7.55, one for 47.25, two for 1.04x, and up to three when all values are below 1 (0.864)."""
     scale = 100 if unit == "%" else 1
     small = all(abs(spec.value(p) or 0) * scale < 1 for p in points)
-    value_format = _fixed_decimals(body.get("value_format"), [(spec.value(p) or 0) * scale for p in points])
+    value_format = _fixed_decimals(unit, body.get("value_format"), [spec.value(p) or 0 for p in points])
     return excel_format(unit, value_format, _shared_decimals(spec, points, scale, 3 if small else 2 if unit in ("$", "x") else 1))
 
 
