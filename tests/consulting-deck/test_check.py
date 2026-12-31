@@ -905,6 +905,53 @@ class TextTests(unittest.TestCase):
                 spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
                 self.assertEqual(self.reported(spec) == [], right)
 
+    def test_number_after_about(self) -> None:
+        """After a word such as "about" or "over", a number can be 5% from its data point, on the side that the word says."""
+        cases: list[tuple[float, str, str, bool]] = [
+            (29.457, "$K", "about $30,000 of grants", True),
+            (29.457, "$K", "about $30K of grants", True),
+            (29.457, "$K", "About US$ 30,000 of grants", True),
+            (29.457, "$K", "~$30,000 of grants", True),
+            (29.457, "$K", "$30,000 of grants", False),
+            (29.457, "$K", "about $32,000 of grants", False),
+            (29.457, "$K", "about $30M of grants", False),
+            (29.457, "$K", "about 30% of the grants", False),
+            (29.457, "$K", "about 30,000 cars", False),
+            (29.457, "$K", "under $30,000 of grants", True),
+            (29.457, "$K", "over $30,000 of grants", False),
+            (30.8, "$K", "over $30,000 of grants", True),
+            (0.446, "%", "about 46% of the cars", True),
+            (0.446, "%", "about 46 percentage points", False),
+            (-3.1, "pp", "a change below -3.0 pp", True),
+            (-2.9, "pp", "a change below -3.0 pp", False),
+            (3.1, "x", "about 3.2x the sales", True),
+            (162800, "cars", "about 160,000 cars a week", True),
+            (162800, "cars a year", "about 160 thousand more cars", True),
+            (162800, "visits", "about 160,000 cars a week", False),
+            (162.8, "k", "about 160,000 cars a week", True),
+            (157, "cars", "about 160 cars", True),
+            (157, "cars", "about 160 of the cars", True),
+            (157, "cars", "about 160 million cars", False),
+            (157, "cars", "about 160% of cars", False),
+            (157, "cars", "about 160 carpets", False),
+            (157, "cars", "about 160 stores selling cars", False),
+            (157, "M cars", "about 160 million cars", True),
+            (157, "M cars", "about 160 thousand cars", False),
+            (157, "M", "about 160M cars", True),
+            (157, "M", "about 160 cars", False),
+            (157000, "cars", "about 160 thousand cars", True),
+            (157000, "cars", "about 160,000 thousand cars", False),
+            (1, "store", "about 1.02 stores", True),
+            (480, "$/sq ft", "about $500 a sq ft", True),
+            (480, "$ per store", "about $500 per store", True),
+            (480, "$ per store", "about $500 per car", False),
+            (480, "$ per store", "about 500 stores", False),
+        ]
+        for value, unit, said, right in cases:
+            with self.subTest(f"{said} for {value} {unit}"):
+                spec = deck({"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}, [point("a", value, unit)])
+                self.assertEqual(self.reported(spec) == [], right)
+
     def test_year(self) -> None:
         """A year needs no data point. An amount from 1,900 to 2,099 needs one."""
         years = "In 2021, sales; 2022 Boston; 2023 x-axis; ~2030; the 1990s; in 2025."

@@ -259,23 +259,27 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   enough: for 96 `$M`, "$96B" and "$96" need their own data points, and so does
   "8%" for 8 `pp`, and "3x" for 3 `$M`. A number with a unit must be the value
   with the same number of decimals. Upstream compares only the digits, and it
-  accepts "$12.4M" for 11.6 `$M`, because both round to 12. A number from 1900
-  to 2099 is a year only when it has no comma, no currency sign, and no unit
-  directly after it, so "$1,950" and "2,050 stores" need a data point. Upstream
-  reads them as years, and it gives a warning for a year or a count at the end
-  of a sentence ("in 2025.", "phase 2."), and for the 51 in "51.5-62 thousand".
-  The day of a date ("March 31", "1/20/2027", "2027-01-20") needs no data point,
-  and no declaration in a title. Upstream reads it as a number. In "in March 31
-  stores opened", the 31 is still a number. A range needs no data point. A
-  letter after a number is a unit only when it is not a part of a word. Upstream
-  reads "3 Midwest stores" as 3 million and gives a warning. The unit can also
-  be a word, so "$3 million", "$3bn", and "3 percent" need a data point.
-  Upstream reads a number below 10 with such a word as a count and gives no
-  warning. "$3" needs a data point too, but not the "$1" in "each $1 of sales".
-  Upstream reads both as counts. The x in "3 x 3 grid" is not a unit, and
-  neither is the x in "3 x 2000 units" when a data point has the value 2000. The
-  3 in "3 billion-dollar brands" is a count. Several spaces in a row count as
-  one.
+  accepts "$12.4M" for 11.6 `$M`, because both round to 12. After a word such as
+  "about" or "over", the number can be up to 5% from the value, on the side that
+  the word says, as in a title. The unit must be the same, and a unit that is a
+  word must follow the number. So "about $30,000" is right for 29.457 `$K`, but
+  "about 160 stores" needs a data point beside 157 `kWh`. Upstream gives a
+  warning for both. A number from 1900 to 2099 is a year only when it has no
+  comma, no currency sign, and no unit directly after it, so "$1,950" and "2,050
+  stores" need a data point. Upstream reads them as years, and it gives a
+  warning for a year or a count at the end of a sentence ("in 2025.", "phase
+  2."), and for the 51 in "51.5-62 thousand". The day of a date ("March 31",
+  "1/20/2027", "2027-01-20") needs no data point, and no declaration in a title.
+  Upstream reads it as a number. In "in March 31 stores opened", the 31 is still
+  a number. A range needs no data point. A letter after a number is a unit only
+  when it is not a part of a word. Upstream reads "3 Midwest stores" as 3
+  million and gives a warning. The unit can also be a word, so "$3 million",
+  "$3bn", and "3 percent" need a data point. Upstream reads a number below 10
+  with such a word as a count and gives no warning. "$3" needs a data point too,
+  but not the "$1" in "each $1 of sales". Upstream reads both as counts. The x
+  in "3 x 3 grid" is not a unit, and neither is the x in "3 x 2000 units" when a
+  data point has the value 2000. The 3 in "3 billion-dollar brands" is a count.
+  Several spaces in a row count as one.
 - `scripts/check.py`, `value_in_excerpt`: a scale word in an excerpt counts when
   the unit has a known scale, so "$1.2 billion" does not confirm $1.2M. A
   percent sign counts in the same way, so "1.5%" confirms the value 0.015 and

@@ -860,6 +860,50 @@ def _in_full(raw, value, scale):
     """Is raw this value in full, rounded like a label with 0-3 decimals and by at most 5%: 29,000 or 29,500 for 29.457 and the scale 1,000?"""
     return scale > 1 and abs(value * scale - raw) <= 0.05 * value * scale and any(
         math.floor(value * 10 ** n + 0.5 + 1e-9) * scale / 10 ** n == raw for n in range(4))
+_ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:less|fewer) than)\s|[>≥])|"
+                    r"(?P<less>\b(?:under|below|less than|fewer than|at most|up to|nearly|almost|not? more than)\s|[<≤])|"
+                    r"\b(?:about|around|roughly|approximately|close to|some)\s|[~≈])\s*\S{0,3}$", re.I)
+_SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
+def _misfit(d, m, size=None):
+    """Why the number m of a text is not the value of a data point, and where the words before m start that belong to it. The reason is
+    "number" for another number, "side" for the wrong side of a word such as "over", "far" for more than 5% apart after a word such as
+    "about", or "" when the number fits. With the scale of the data point in size, only an amount in this scale fits."""
+    m = _NUM.match(m.string, m.start(1))
+    (raw, by), = excerpt_numbers(m[0])
+    before, unit = re.sub(r"\$ $", "$", m.string[:m.start()]), d.get("unit", "")
+    about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
+    ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
+    mark = _sign_of(m)  # "8%" is not 8 percentage points, and "$3" is not 3 times
+    if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", m.string[m.end():], re.I):
+        mark = "x"  # "3 times" is not $3M, but "1,200 times" can be 1.2 k
+    free = unit not in _UNIT_SCALE and mark != "x"  # a unit such as "customers" can hold the scale
+    amounts = [v * scale / s for v in ends for s in _scales_of(m)  # in the scale of the text
+               if (s < 1) == (scale < 1) and (free or unit.startswith(mark))]
+    if size:
+        amounts = [v * size / s for v in ends for s in _scales_of(m)]
+    elif free or by == 1 and not mark:  # "$42" is not $42M
+        amounts += ends
+    # the value with the sign of the text; a text with no sign can give the direction in words ("falls by 3%")
+    minus = -1 if sign and sign[1] != "+" else 1
+    near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
+    above = (near - raw) * minus
+    wrong_side = about and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
+    in_full = (mark == "$") == unit.startswith("$") and any(_in_full(raw, v * minus if sign else abs(v), scale / by) for v in ends)
+    fits = not wrong_side and (in_full or abs(near - raw) <= 0.5 * 10 ** (1 - len(m[2] or ".")) + 1e-9  # half a unit of the last digit in the text
+                               or about and abs(near - raw) <= 0.05 * near)
+    return "" if fits else "side" if wrong_side else "far" if about else "number", min(x.start() for x in (about, sign, m) if x)
+def _is_about(m):
+    """A word such as "about" or "over" stands before the number m of a text, and a data point with the same unit fits it as in a title.
+    A unit that is a word must follow the number, so "about 160 stores" is not 157 kWh."""
+    for d in dps.values() if _ABOUT.search(re.sub(r"\$ $", "$", m.string[:m.start(1)])) else ():
+        unit = d.get("unit", "")
+        words = re.findall(r"[^\W\d_]+", unit.lower())
+        size = _UNIT_SCALE.get(unit) or next((_SCALE_WORDS[w] for w in words if w in _SCALE_WORDS), 1)  # "M cars"
+        noun = re.escape(next((w for w in words if len(w) > 1 and w not in _SCALE_WORDS and w not in ("per", "of", "an")), "?"))
+        named = re.match(rf"\s?(?:of (?:\w+ )?)?(?:[\w-]+ )?(?:{noun}|{noun.rstrip('s')}s?)\b", m.string[m.end():], re.I)
+        if re.match(r"\$|%|pp|x\b|", unit)[0] == _sign_of(m) and (unit in _UNIT_SCALE or named) and not _misfit(d, m, size)[0]:
+            return True
+    return False
 _YEAR = re.compile(rf"(?<!{_MONEY})(?<!{_MONEY}[\s\u2212-])(19|20)\d\d(?![.,]?\d|\s?(%|pp)|[xKMBkmb])")  # not "$2,000", "US$ 2000", or "2000%"
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
              "footer", "support", "situation", "approach", "sub", "label"}
@@ -911,7 +955,7 @@ for place, texts in _written():
             # "$12.4M" is not 11.6 $M; a number with no unit can be something else, such as a version, so the whole number is enough there
             places = [len(raw.partition(".")[2])] if m[2] or _is_money(m) else [0, 1]
             shown = any(_in_other_scale(m, by) or any(round(v, n) in _shown_values(by, _sign_of(m), n) for n in places) for by in _scales_of(m))
-            if not shown and raw not in seen:
+            if not shown and raw not in seen and not _is_about(m):
                 seen.add(raw)
                 out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
 def _tol(x):
@@ -1304,10 +1348,6 @@ def foreign_currency(unit, text):
 
 
 # ---- A-01: a number in a title is the number of its data point --------------------------------
-_ABOUT = re.compile(r"(?:(?P<more>\b(?:over|above|more than|at least|not? (?:less|fewer) than)\s|[>≥])|"
-                    r"(?P<less>\b(?:under|below|less than|fewer than|at most|up to|nearly|almost|not? more than)\s|[<≤])|"
-                    r"\b(?:about|around|roughly|approximately|close to|some)\s|[~≈])\s*\S{0,3}$", re.I)
-_SIGN = re.compile(r"(?<![\w%)/+-])([+\u2212\u2013-])\S{0,3}$")  # -3%, -$3M, not 1-3%, +/-3%
 _first_digit = lambda m: m.start() + len(re.match(r"\D*", m[0])[0])
 for s in spec["slides"]:
     lm = s.get("lead_message") or {}
@@ -1324,33 +1364,17 @@ for s in spec["slides"]:
             out("A-07", "fail", f"data_ref {n['data_ref']} not in data_points", s["id"])
         if not d or len(figures) != 1:
             continue  # "twice" and "1 in 5" have no figure to compare
-        (raw, by), = excerpt_numbers(figures[0][0])
-        before, unit = re.sub(r"\$ $", "$", title[:figures[0].start()]), d.get("unit", "")
-        about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
-        ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
-        mark = _sign_of(figures[0])  # "8%" is not 8 percentage points, and "$3" is not 3 times
-        if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", title[figures[0].end():], re.I):
-            mark = "x"  # "3 times" is not $3M, but "1,200 times" can be 1.2 k
-        free = unit not in _UNIT_SCALE and mark != "x"  # a unit such as "customers" can hold the scale
-        amounts = [v * scale / s for v in ends for s in _scales_of(figures[0])  # in the scale of the title
-                   if (s < 1) == (scale < 1) and (free or unit.startswith(mark))]
-        if free or by == 1 and not mark:  # "$42" is not $42M
-            amounts += ends
-        # the value with the sign of the title; a title with no sign can give the direction in words ("falls by 3%")
-        minus = -1 if sign and sign[1] != "+" else 1
-        near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
-        above = (near - raw) * minus
-        wrong_side = about and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
-        in_full = (mark == "$") == unit.startswith("$") and any(_in_full(raw, v * minus if sign else abs(v), scale / by) for v in ends)
-        if not wrong_side and (in_full or abs(near - raw) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9):  # half a unit of the last digit in the title
+        misfit, start = _misfit(d, figures[0])
+        if not misfit:
             continue
-        said = title[min(m.start() for m in (at, about, sign) if m):at.end()]
-        shown_v = " to ".join(f"{v:g}%" if unit == "%" else f"{v:g} {unit}".strip() for v in ends)
-        if not about:
+        said, unit = title[min(start, at.start()):at.end()], d.get("unit", "")
+        shown_v = " to ".join(f"{v * 100:g}%" if unit == "%" else f"{v:g} {unit}".strip()
+                              for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else []))
+        if misfit == "number":
             out("A-01", "fail", f"the title says '{said}', but {d['id']} is {shown_v}; correct the title, the data_ref, or the value", s["id"])
-        elif wrong_side:
+        elif misfit == "side":
             out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}; change the word or the number", s["id"])
-        elif abs(near - raw) > 0.05 * near:
+        else:
             out("A-01", "warn", f"the title says '{said}', but {d['id']} is {shown_v}: more than 5% apart; use a closer number", s["id"])
 
 
