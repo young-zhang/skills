@@ -569,6 +569,17 @@ _SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d\s(?:
                            r"\d[\s-]?(?:p\.p\.|(?:bps|basis points?|fold|times|(?:second|minute|hour|day|week|month|quarter|year)s?)\b)", re.I)
 
 
+_YYYY, _DAY = r"(?:19|20)\d\d", r"(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?"
+_MONTH = (r"(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\b|"
+          r"(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?)")
+_DAYS = rf"{_DAY}(?:\s?(?:[-\u2013]|to)\s?{_DAY})?"
+# a date, whose day is not a number to prove: "March 31", "10-15 Sept. 2027", "the 31st of March", "1/20/2027", "2027-01-20";
+# but "in March 31 stores opened", "March 31%", "March 10,000", and "March 12 million" have such a number
+_DATE = re.compile(rf"(?<!\b[Ii]n )\b{_MONTH} {_DAYS}(?![\w%]|[.,]\d|\s(?:%|(?:ppt?s?|[xkmKMBT]|{_UNIT})\b))(?:,? {_YYYY}\b)?|"
+                   rf"(?<![\w.,/$-])(?<!{_MONEY})(?<!{_MONEY}\s){_DAYS}(?: of)? {_MONTH}(?:,? {_YYYY}\b)?|"
+                   rf"(?<![\w./-])(?:{_DAY}([/.]){_DAY}\1{_YYYY}|{_YYYY}([-/])(?:0[1-9]|1[0-2])\2{_DAY})(?![\w/-]|\.\d)")
+
+
 def _is_money(m):
     """Does a currency sign stand before this match of _TEXT_NUM?"""
     return bool(re.search(rf"{_MONEY}[\s\u2212-]?$", m.string[:m.start(1)]))
@@ -595,7 +606,7 @@ for s in spec["slides"]:
     elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
     if lm["text"].rstrip().endswith("."): out("D8", "warn", "title ends with a period", sid)
     # A-01 numbers in title appear on slide
-    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", " ".join(lm["text"].split()))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
+    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", _DATE.sub("", " ".join(lm["text"].split())))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
     title = _TEXT_NUM.sub(lambda m: "" if _is_small(m) and not _SMALL_AMOUNT.match(m.string, m.start(1)) else m[0], title)  # a count: "3 brands"
     nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", title)
     nums = [n for n in nums if not re.fullmatch(r"(19|20)\d\d(s)?", n.strip().rstrip(",.;:"))]  # years are not claims
@@ -877,7 +888,7 @@ def _written():
 for place, texts in _written():
     seen = set()
     for txt in texts:
-        txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", " ".join(txt.split()))  # year ranges like 2021–25
+        txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", _DATE.sub("", " ".join(txt.split())))  # year ranges like 2021–25
         txt = re.sub(r"N\s?[–-]\s?N|N\s+or more|\bN\+".replace("N", r"\d[\d,]*(?:\.\d+)?"), "", txt)  # class labels like "20–49", "250 or more"
         for m in _TEXT_NUM.finditer(txt):
             raw = m.group(1).replace(",", "")

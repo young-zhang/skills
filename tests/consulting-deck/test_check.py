@@ -610,6 +610,35 @@ class TitleTests(CheckTest):
                 spec["slides"][0]["lead_message"]["text"] = f"We plan {said}"
                 self.assert_reports(spec, *[f"title numbers {numbers} not declared"] * bool(numbers), rule="A-01")
 
+    def test_date_in_a_title(self) -> None:
+        """The day of a date is not a number that the slide must prove."""
+        dates = ["March 31", "Mar. 31, 2027", "May 10-15", "June 10 to 15", "the 31st of March", "10\u201315 Sept 2027"]
+        dates += ["1/20/2027", "20.01.2027", "2027-01-20", "2027/01/20"]
+        for date in dates:
+            with self.subTest(date):
+                self.assertEqual(self.undeclared(f"Open the first store by {date}"), [])
+                self.assertEqual(self.undeclared(f"By {date}, 12 stores open"), ["12 "])
+        for said, number in (
+            ("In March 31 stores opened", "31 "),
+            ("Sales in March 31% above April", "31%"),
+            ("Expect for March 31 % more", "31 %"),
+            ("Expect for March 12.5 thousand visits", "12.5 "),
+            ("Expect for March 10,000 visits", "10,000 "),
+            ("Expect for March 12 million visits", "12 "),
+            ("Expect for March 12K visits", "12K"),
+            ("Expect for March 12 pp more", "12 pp"),
+            ("Buses march 31 miles", "31 "),
+            ("Split the budget 10/20/30", "10"),
+            ("Split the budget 40/60/2027", "40"),
+        ):
+            with self.subTest(said):
+                self.assertEqual(self.undeclared(said)[:1], [number])
+
+    def undeclared(self, title: str) -> list[str]:
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["lead_message"]["text"] = title
+        return re.findall(r"'([^']*)'", " ".join(re.findall(r"title numbers \[(.*?)\] not", "\n".join(check(spec)))))
+
     def test_declared_end_of_a_range(self) -> None:
         for said, texts in (("8%", []), ("0%", []), ("4%", ["but range is -8% to 0%"])):
             with self.subTest(said):
@@ -829,6 +858,18 @@ class TextTests(unittest.TestCase):
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{years}; {amounts}"}]}
         found = [re.sub(r"[^\d.]", "", number) for number in self.reported(deck(body, [point("a", 96, "$K")]))]
         self.assertEqual(found, [re.sub(r"[^\d.]", "", amount) for amount in amounts.split("; ")])
+
+    def test_date(self) -> None:
+        """The day of a date needs no data point."""
+        dates = (
+            "By March 31, 2027; on 2027-01-20; Dec. 10-15; 31 March; 12/31/2026; on 11 to 14 October; from Aug 11 to 12"
+        )
+        amounts = (
+            "In May 11 stores; March 12%; April 13.5 hours; June 14 thousand visits; \u20ac15 May prices; 16/17/18"
+        )
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{dates}; {amounts}"}]}
+        found = ["11", "12%", "13.5", "14 thousand", "15", "16", "17", "18"]
+        self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
 
     def test_letter_after_a_number(self) -> None:
         """The letter of a unit is not a part of the next word. A number below 10 with no unit needs no data point."""
