@@ -544,6 +544,50 @@ class TitleTests(CheckTest):
                 }
                 self.assert_reports(spec, *texts)
 
+    def test_amount_in_full(self) -> None:
+        """A title can write 29.457 $K as "$29,000", because "$29K" is right too."""
+        cases: list[tuple[str, float, str, list[str]]] = [
+            ("$29,000", 29.457, "$K", []),
+            ("$29,500", 29.457, "$K", []),
+            ("$29,457", 29.457, "$K", []),
+            ("$30,000", 29.457, "$K", ["the title says '$30,000', but p00 is 29.457 $K"]),
+            ("$29,400", 29.457, "$K", ["the title says '$29,400', but p00 is 29.457 $K"]),
+            ("$3,500,000", 3.47, "$M", []),
+            ("$3,000,000", 3.47, "$M", ["the title says '$3,000,000', but p00 is 3.47 $M"]),
+            ("$4,000,000", 3.47, "$M", ["the title says '$4,000,000', but p00 is 3.47 $M"]),
+            ("$3,500K", 3.47, "$M", []),
+            ("52,000 trips", 51.5, "k", []),
+            ("about $1,000", 1.49, "$K", ["says 'about $1,000', but p00 is 1.49 $K: more than 5% apart"]),
+            ("$29,000", 29457, "$", ["the title says '$29,000', but p00 is 29457 $"]),
+            ("$29,000", 29.457, "k", ["the title says '$29,000', but p00 is 29.457 k"]),
+            ("29,000 trips", 29457, "k", ["the title says '29,000 trips', but p00 is 29457 k"]),
+            ("29,000 trips", 29.457, "$K", ["the title says '29,000 trips', but p00 is 29.457 $K"]),
+            ("-$29,000", -29.457, "$K", []),
+            ("-$29,000", 29.457, "$K", ["the title says '-$29,000', but p00 is 29.457 $K"]),
+            ("under $29,000", 29.457, "$K", ["says 'under $29,000', but p00 is 29.457 $K; change the word"]),
+            ("over $29,000", 29.457, "$K", []),
+            ("from $29,000 to $40,000", 29.457, "$K", []),
+        ]
+        for said, value, unit, texts in cases:
+            with self.subTest(f"{said} for {value} {unit}"):
+                spec = chart_deck("column", [[value, 40]])
+                for data in spec["data_points"]:
+                    data["unit"] = unit
+                number = re.sub("^(about|under|over|from) | to .*", "", said)
+                spec["slides"][0]["lead_message"].update(
+                    text=f"The gap is {said} for each site", numbers=[{"text": number, "data_ref": "p00"}]
+                )
+                self.assert_reports(spec, *texts, rule="A-01")
+
+    def test_amount_in_full_with_a_sign(self) -> None:
+        """The digits of the low end of a range do not confirm a number with the sign of the high end."""
+        for said, texts in (("-$29,000", []), ("+$29,000", ["says '+$29,000', but range is -29.457 $K to 10 $K"])):
+            with self.subTest(said):
+                body = {"kind": "kpi", "items": [{"point": ref("range"), "caption": "change of the sales"}]}
+                title = {"text": f"Sales change by {said}", "numbers": [{"text": said, "data_ref": "range"}]}
+                spec = deck(body, [point("range", -29.457, "$K", value_high=10)], lead_message=title)
+                self.assert_reports(spec, *texts)
+
     def test_number_two_times_in_a_title(self) -> None:
         """Each declaration takes the next place that has its text, so each one has its own sign."""
         spec = chart_deck("column", [[12, -12]])
@@ -680,6 +724,17 @@ class TitleTests(CheckTest):
             (96, "$K", "$0.1M", "$96K", True),
             (96, "$K", "$96K", "$0.096 million", True),
             (96, "$K", "$96K", "$95,000", False),
+            (29.457, "$K", "$29,000", "$29,457", True),
+            (29.457, "$K", "$29,000", "$29K", True),
+            (29.457, "$K", "$29,500", "$29,457", True),
+            (29.457, "$K", "$29000", "$29457", True),
+            (1.052, "$K", "$1,000", "$1,052", True),
+            (29.457, "$K", "$29,000", "$29,600", False),
+            (29.457, "$K", "$29,457", "$29,000", False),
+            (3.47, "$M", "$3,500,000", "$3.47M", True),
+            (1, "$M", "$1,000K", "$1.4M", False),
+            (1, "$K", "$1,000", "$1,400", False),
+            (40, "stores", "40 stores", "42 stores", False),
             (96, "$K", "$96K", "$0.1M", False),
             (96, "$K", "$96K", "96,000 trips", False),
             (96, "$K", "$96 thousand", "$96 million", False),

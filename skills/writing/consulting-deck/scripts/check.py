@@ -553,7 +553,10 @@ def _in_line(number, line):
         for m in _NUM.finditer(text or ""):
             (raw, by), = excerpt_numbers(m[0])
             unit = _sign_of(m) or re.match(r"\s?x\b|\w*", text[m.end():])[0].strip()  # x, bps
-            yield unit, raw * by, 0.5 * by * 10 ** (1 - len(m[2] or "."))
+            half = 0.5 * by * 10 ** (1 - len(m[2] or "."))
+            if raw >= 1000 and not m[2] and not m[3]:  # "$29,000" is as exact as "$29K", but at most 5% apart
+                half = min(0.5 * 10 ** len(re.search("[0,]*$", m[1])[0].replace(",", "")), raw / 19)
+            yield unit, raw * by, half
     unit, amount, room = next(read(number), ("", math.inf, 0))
     return any(u == unit and abs(a - amount) <= room * (1 + 1e-9) for u, a, _ in read(line))
 
@@ -853,6 +856,10 @@ def _in_other_scale(m, by):
                 for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
             return True
     return False
+def _in_full(raw, value, scale):
+    """Is raw this value in full, rounded like a label with 0-3 decimals and by at most 5%: 29,000 or 29,500 for 29.457 and the scale 1,000?"""
+    return scale > 1 and abs(value * scale - raw) <= 0.05 * value * scale and any(
+        math.floor(value * 10 ** n + 0.5 + 1e-9) * scale / 10 ** n == raw for n in range(4))
 _YEAR = re.compile(rf"(?<!{_MONEY})(?<!{_MONEY}[\s\u2212-])(19|20)\d\d(?![.,]?\d|\s?(%|pp)|[xKMBkmb])")  # not "$2,000", "US$ 2000", or "2000%"
 TEXT_KEYS = {"text", "basis_line", "caption", "so_what", "unit_line", "header", "detail", "bullets", "note", "relation", "drivers",
              "footer", "support", "situation", "approach", "sub", "label"}
@@ -1334,7 +1341,8 @@ for s in spec["slides"]:
         near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
         above = (near - raw) * minus
         wrong_side = about and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
-        if not wrong_side and abs(near - raw) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9:  # half a unit of the last digit in the title
+        in_full = (mark == "$") == unit.startswith("$") and any(_in_full(raw, v * minus if sign else abs(v), scale / by) for v in ends)
+        if not wrong_side and (in_full or abs(near - raw) <= 0.5 * 10 ** (1 - len(figures[0][2] or ".")) + 1e-9):  # half a unit of the last digit in the title
             continue
         said = title[min(m.start() for m in (at, about, sign) if m):at.end()]
         shown_v = " to ".join(f"{v:g}%" if unit == "%" else f"{v:g} {unit}".strip() for v in ends)
