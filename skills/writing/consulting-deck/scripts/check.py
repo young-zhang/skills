@@ -1500,12 +1500,13 @@ for d in dps.values():
         out("V-02", "fail", f"{d['id']} is in {d['unit']} but its excerpt is in {cur}; convert it as a derived number (calc, rate and date in assumptions)", d["slide_id"])
     years = set(re.findall(r"(?:19|20)\d\d", d.get("period") or ""))
     context = " ".join(str(x or "") for x in (d.get("excerpt"), d.get("locator")))  # not the source's own date: a 2026 report often holds 2025 data
-    named = set(re.findall(r"(?:19|20)\d\d", context))
-    for a_, b_ in re.findall(r"((?:19|20)\d\d)\s*[–-]\s*((?:19|20)\d\d)", context):  # "2022–2026" names every year in it
+    context = re.sub(r"(?<![\d.])\d*\.\d+(?!\.?\d)", "#", context)  # a cell with 0.1930 does not show the year 1930
+    named = set(re.findall(r"(?<!\d)(?:19|20)\d\d(?=(?:\d\d){0,2}(?!\d))", context))  # and neither do 11930 and 19304, but the week 202524 is in 2025
+    for a_, b_ in re.findall(r"(?<!\d)((?:19|20)\d\d)\s*[–-]\s*((?:19|20)\d\d)(?!\d)", context):  # "2022–2026" names every year in it
         if int(a_) < int(b_) <= int(a_) + 30:
             named |= {str(y_) for y_ in range(int(a_), int(b_) + 1)}
-    # a cell with 11930 or 0.1930 does not show the year 1930, but "column 202524" shows 2025
-    other = re.search(r'(?<!\d)(?:19|20)\d\d(?!\d)|\bcolumn\s+"?(?:19|20)\d\d', re.sub(r"(?<![\d.])\d*\.\d+(?!\.?\d)", "", context), re.I)
+    # 19304 kWh is not the year 1930, and 195000 is not a month, but 20240131 is a date
+    other = re.search(r'(?<!\d)(?:19|20)\d\d(?:(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))?(?!\d)|\b(?:column|week|month)\s+"?(?:19|20)\d\d(?:\d\d)?(?!\d)', context, re.I)
     if years and d.get("excerpt") and other and not years & named:
         out("V-02", "warn", f"{d['id']}: period {d['period']} does not appear in its excerpt or locator, which name other years; check the value is for that period", d["slide_id"])
 for sid_, ids in no_trace.items():
