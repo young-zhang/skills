@@ -558,7 +558,7 @@ def _in_line(number, line):
 _WORD = r"[\w&]|\.\w|[-\u2013](?!plus\b|\d[\d,.]*\s?[xkmKMBT]\b)\w"  # after the letter in "3 Midwest stores", "3 M&A deals", "6 K-8 schools"; not in "$3 M-plus", "$3 M-5 M"
 _UNIT = r"(?i:per\s?cent(?:age[\s-]points?)?|thousand|million|billion|trillion|bn|mm)|[Mm]n|[Tt]n"  # not "3 MN stores"
 _TIMES = r"x\s(?!(?:19|20)\d\d(?!\d))\d"  # "3 x 3 grid", not "3 x 2025E EBITDA"
-_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d[\d,]*\.?\d*)(\s?(?:%|pp)|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
+_TEXT_NUM = re.compile(rf"(?<![\w.])[$~]?(\d+(?:,\d+)*(?:\.\d+)?)(\s?(?:%|pp)|[\s-]?(?:{_UNIT})(?![A-Za-z\d])|[xkmKMBT](?![A-Za-z\d])|\s(?!{_TIMES})[xkmKMBT](?!{_WORD}))?")
 _MONEY = r"[$\xa2-\xa5\u0e3f\u20a0-\u20cf]"  # a currency sign
 # not a count, although _TEXT_NUM reads no unit: "€3", "1 in 5", "4 of our 6", "3:1", "3 p.p.", "3 points", "3 times", "9 months"; "phase 2 in 2027" and "a 3-point plan" have a count
 _SMALL_AMOUNT = re.compile(rf"(?<={_MONEY})\d|(?<={_MONEY}[\s\u2212-])\d|\d\s(?:points?|pts?)\b|"
@@ -871,7 +871,7 @@ for place, texts in _written():
     seen = set()
     for txt in texts:
         txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", " ".join(txt.split()))  # year ranges like 2021–25
-        txt = re.sub(r"\d[\d,]*\s?[–-]\s?\d[\d,]*|\d[\d,]*\s+or more|\b\d[\d,]*\+", "", txt)  # class labels like "20–49", "250 or more"
+        txt = re.sub(r"N\s?[–-]\s?N|N\s+or more|\bN\+".replace("N", r"\d[\d,]*(?:\.\d+)?"), "", txt)  # class labels like "20–49", "250 or more"
         for m in _TEXT_NUM.finditer(txt):
             raw = m.group(1).replace(",", "")
             if not raw or _YEAR.match(txt, m.start(1)) or _is_small(m):

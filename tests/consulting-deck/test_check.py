@@ -749,6 +749,9 @@ class TextTests(unittest.TestCase):
             (96000, "$", "$97K", False),
             (51500, "trips", "51.5K trips", True),
             (51.5, "k", "51,500 trips", True),
+            (51.5, "k", "51.5-62 thousand trips", True),
+            (51.5, "k", "51.5+ thousand trips", True),
+            (0.135, "%", "13.5\u201315.2% of the areas", True),
             (12, "pp", "0.12", False),
             (96, "$K", "$96B", False),
             (96, "$K", "$96 million", False),
@@ -817,6 +820,12 @@ class TextTests(unittest.TestCase):
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{counts}; {amounts}"}]}
         found = ["$3M", "4 M", "5B", "$6 B", "7 B", "8K", "9x", "1.5 x", "2%", "1 %", "3.5pp", "4.5 pp", "2.5 K", "11"]
         self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
+
+    def test_period_after_a_number(self) -> None:
+        """A period or a comma after a number is not a part of it."""
+        caption = "Goal of phase 2. Areas 1, 3, and 4. Up to 11. Then 12, or 5.5."
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": caption}]}
+        self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), ["11", "12", "5.5"])
 
     def test_small_amount(self) -> None:
         """An amount below 10 is not a count. "Each $1" gives no value."""
