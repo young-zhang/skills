@@ -688,6 +688,28 @@ class TitleTests(CheckTest):
         spec["slides"][0]["lead_message"]["text"] = title
         return re.findall(r"'([^']*)'", " ".join(re.findall(r"title numbers \[(.*?)\] not", "\n".join(check(spec)))))
 
+    def test_limit_in_a_title(self) -> None:
+        """In "only above 271 kWh", the number is the limit itself, so it can be rounded up or down."""
+        side, far = "change the word or the number", "more than 5% apart"
+        cases: list[tuple[float, str, str, list[str]]] = [
+            (270.762, "only above 271 kWh", "271 kWh", []),
+            (270.762, "Only at more than 271 kWh", "271 kWh", []),
+            (270.762, "only above 270 kWh", "270 kWh", []),
+            (270.762, "only above 280 kWh", "280 kWh", [side]),
+            (270.762, "only above 240 kWh", "240 kWh", [far]),
+            (270.762, "above 271 kWh", "271 kWh", [side]),
+            (271.4, "only below 271 kWh", "271 kWh", []),
+            (271.4, "only below 270 kWh", "270 kWh", [side]),
+            (271.4, "below 271 kWh", "271 kWh", [side]),
+            (270.762, "only about 271 kWh", "271 kWh", []),
+        ]
+        for value, said, number, texts in cases:
+            with self.subTest(f"{said} for {value}"):
+                body = {"kind": "kpi", "items": [{"point": ref("limit"), "caption": "break-even use"}]}
+                title = {"text": f"A port pays back {said} a day", "numbers": [{"text": number, "data_ref": "limit"}]}
+                spec = deck(body, [point("limit", value, "kWh")], lead_message=title)
+                self.assert_reports(spec, *texts)
+
     def test_declared_end_of_a_range(self) -> None:
         for said, texts in (("8%", []), ("0%", []), ("4%", ["but range is -8% to 0%"])):
             with self.subTest(said):

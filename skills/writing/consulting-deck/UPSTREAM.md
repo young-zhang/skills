@@ -239,20 +239,21 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   place that no earlier declaration has. A plus or minus sign directly before a
   number must be the sign of the value. After a word such as "about" or "more
   than", a difference of more than 5% and a value on the wrong side ("more than
-  40%" for 39.6%) are reported as warnings. Number words, ratios such as "1 in
-  5", and ranges such as "4-5 years" are not compared. A scale word can start
-  with a capital letter ("Million"). A title number that no value on the slide
-  has can stand in a bullet of the sidebar, as `SKILL.md` says. Upstream accepts
-  it only in `basis_line`. In both places, the number can have another scale:
-  "$96,000" shows the "$96K" of a title. It can also have more digits: "$29,457"
-  shows "$29K" and "$29,000". Upstream knows only the letters K, M, and B there,
-  so it accepts "$1.7bn" for "$1.2bn". A whole number below 10 with no unit is a
-  count, so "3 strong brands" and "3 billion-dollar brands" need no declaration.
-  Upstream gives a warning for each of them. A `data_ref` that does not exist
-  fails (rule A-07), also when the number is in the sidebar or in `basis_line`.
-  Upstream accepts the second case. A share ("1 in 5") and a ratio ("3:1") still
-  need one, also when the title has the same digit in a period name such as
-  "Q1".
+  40%" for 39.6%) are reported as warnings. In "only above 271 kWh", the number
+  is the limit itself, so it can also be rounded up from 270.762. Number words,
+  ratios such as "1 in 5", and ranges such as "4-5 years" are not compared. A
+  scale word can start with a capital letter ("Million"). A title number that no
+  value on the slide has can stand in a bullet of the sidebar, as `SKILL.md`
+  says. Upstream accepts it only in `basis_line`. In both places, the number can
+  have another scale: "$96,000" shows the "$96K" of a title. It can also have
+  more digits: "$29,457" shows "$29K" and "$29,000". Upstream knows only the
+  letters K, M, and B there, so it accepts "$1.7bn" for "$1.2bn". A whole number
+  below 10 with no unit is a count, so "3 strong brands" and "3 billion-dollar
+  brands" need no declaration. Upstream gives a warning for each of them. A
+  `data_ref` that does not exist fails (rule A-07), also when the number is in
+  the sidebar or in `basis_line`. Upstream accepts the second case. A share ("1
+  in 5") and a ratio ("3:1") still need one, also when the title has the same
+  digit in a period name such as "Q1".
 - `scripts/check.py`, numbers in texts: the warning for a number that no data
   point has also covers the undeclared numbers in titles, backup slides, the
   governing thought, the executive summary, the key takeaways, and the next
