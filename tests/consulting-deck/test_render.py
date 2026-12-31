@@ -578,6 +578,48 @@ def column(sheet: Any, letter: str, first: int) -> list[Any]:
     return values[: values.index(None)] if None in values else values
 
 
+class TitleBreakTests(unittest.TestCase):
+    """PowerPoint can break a line after each hyphen. A title keeps a number and the word beside its hyphen in one line."""
+
+    def test_break_at_a_number(self) -> None:
+        """The first line has room for the first half of the word, so the box is made too narrow for it."""
+        numbers = [("6-", "year"), ("2026\u2013", "32"), ("mid-", "2027"), ("6%-", "8%"), ("$5M-", "$7M")]
+        for head, tail in (*numbers, ("co-", "op"), ("", "yearly")):
+            with self.subTest(head + tail):
+                start = "Our site pays back"
+                while self.width(f"{start} {head}{tail}") <= tokens.GRID["title_w"]:
+                    start += " it"
+                box = self.box(f"{start} {head}{tail} limit")
+                if (head, tail) in numbers:
+                    self.assertGreater(box, self.width(start) + 0.05)
+                    self.assertLess(box, self.width(f"{start} {head}") - 0.05)
+                else:
+                    self.assertAlmostEqual(box, tokens.GRID["title_w"], 4)
+
+    def test_title_that_needs_the_full_width(self) -> None:
+        """A word can stay in the first line, or the second line can be as long as the box."""
+        start, rest = "Our site pays back", "6-year limit"
+        while self.width(f"{start} 6-year") <= tokens.GRID["title_w"]:
+            start += " it"
+        while self.width(f"{rest} it") <= tokens.GRID["title_w"]:
+            rest += " it"
+        for title in ("The 6-year limit holds", f"{start} {rest}"):
+            with self.subTest(title):
+                self.assertAlmostEqual(self.box(title), tokens.GRID["title_w"], 4)
+
+    def width(self, text: str) -> float:
+        """The width of the text in the title font, in inches."""
+        return float(pptx_render.measure.width_pt(text, pptx_render.FONTS["title"], tokens.SIZES["title"], True) / 72)
+
+    def box(self, title: str) -> float:
+        """The width of the box of the title."""
+        spec = chart_deck("column", [[5, 6]])
+        spec["slides"][0]["lead_message"]["text"] = title
+        shapes = render(spec).slide.iter(SLIDE + "sp")
+        place = next(frame(shape) for shape in shapes if "".join(shape.itertext()) == title)
+        return place[2] - place[0]
+
+
 class SourceLineTests(unittest.TestCase):
     """The source line of a slide has the source of each number on the slide."""
 

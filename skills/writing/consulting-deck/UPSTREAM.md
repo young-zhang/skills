@@ -160,6 +160,12 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   "Recommended" reads as a part of the name of the option. The description in
   `scripts/storyline.schema.json` and the list in `references/archetypes.md`
   explain the field.
+- `scripts/renderer/pptx_render.py`, break in a title: PowerPoint also breaks a
+  line after a hyphen, so a title could have "6-" in one line and "year limit"
+  in the next one. The box of such a title is now a little narrower, so that
+  "6-year" stays together, unless the title then needs one more line. A hyphen
+  between two words can still be the end of a line. Upstream leaves both breaks
+  to PowerPoint.
 - `scripts/check.py`, schema: when the spec does not fit the schema, the script
   prints these failures and stops with exit code 1. The other checks run when
   the spec is valid. Upstream always runs them all, and some of them stop with a

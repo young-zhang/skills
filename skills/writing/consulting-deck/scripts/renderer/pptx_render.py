@@ -471,6 +471,20 @@ def unit_runs(unit_line, tok):
     return [runs]
 
 
+def _title_w(title):
+    """The width of the title box. PowerPoint also breaks a line after a hyphen. Where a line would end in "6-" with "year" in the next one,
+    the box is a little narrower, so that "6-year" goes to the next line as a whole."""
+    font = (FONTS["title"], S["title"], True)
+    lines = [" ".join(word for word, *_ in line) for line in measure.wrap([(title, *font)], G["title_w"])]
+    for line, below in zip(lines, lines[1:]):
+        head = re.match(r"\S*?(?:\d%?[-–](?=\S)|\S[-–](?=\$?\d))", below)
+        if head:
+            w = (measure.width_pt(line, *font) + measure.width_pt(f"{line} {head[0]}", *font)) / 2 / 72
+            if len(measure.wrap([(title, *font)], w)) == len(lines):
+                return min(w, G["title_w"])
+    return G["title_w"]
+
+
 def chrome(c, spec, slide, page_no, footnotes=None):
     t = c.t
     m = G["margin"]
@@ -492,7 +506,7 @@ def chrome(c, spec, slide, page_no, footnotes=None):
     if slide.get("archetype") == "statement" and slide.get("status") != "ghost":
         title = ""  # the statement itself is the title, set large in the body
     if title:
-        c.text(m, G["title_top"], G["title_w"], G["title_h"], title, size=S["title"],
+        c.text(m, G["title_top"], _title_w(title), G["title_h"], title, size=S["title"],
                color=t["title"], font=t["font_title"], bold=True, line_spacing=0.95)
     if slide.get("unit_line"):
         c.text(m, G["unit_top"], G["title_w"], G["unit_h"], unit_runs(slide["unit_line"], t), size=S["unit"])
