@@ -1108,6 +1108,25 @@ class CalculationTests(CheckTest):
                 body = {"kind": "model", "drivers": drivers, "result": result}
                 self.assert_reports(deck(body, points), *texts, rule=" B-13 ")
 
+    def test_driver_that_the_formula_does_not_read(self) -> None:
+        """The list of inputs does not make it a driver: another value of it gives the same result."""
+        names = ("build", "run", "gain")
+        failure = "[FAIL] B-13 slide 1 driver run is not an input of years's calc"
+        cases: list[tuple[str, float, str, float, list[str]]] = [
+            ("(build + run) / gain", 5, "build + run", 10, []),
+            ("build / gain", 3, "build + run", 10, [failure]),
+            ("cost / gain", 5, "build + run", 10, []),
+            ("cost / gain", 3, "build * 1", 6, [failure]),
+        ]
+        for calc, value, cost, total, texts in cases:
+            with self.subTest(calc, cost=cost):
+                points = [point(name, number) for name, number in zip(names, (6, 4, 2))]
+                drivers = [{"point": ref(name), "label": f"Driver {name}", "basis": "Table 1"} for name in names]
+                points += [derived("years", value, "years", calc, derived_from=[*names, "cost"])]
+                points += [derived("cost", total, "$M", cost, derived_from=["build", "run"])]
+                body = {"kind": "model", "drivers": drivers, "result": {"point": ref("years"), "label": "Time"}}
+                self.assert_reports(deck(body, points), *texts, rule="is not an input")
+
     def test_ids_are_read_as_in_the_workbook(self) -> None:
         """An id can have a hyphen and a point, so a minus sign needs spaces around it."""
         for calc, texts in (("1 - 2.50 + 1-2", []), ("1-2.50 + 1-2", ["total: calc cannot be evaluated"])):

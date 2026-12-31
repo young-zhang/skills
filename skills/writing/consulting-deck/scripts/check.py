@@ -1097,9 +1097,7 @@ def _inputs_of(did, seen=None):
     """Every data point the calc of `did` reads, directly or through other calcs."""
     seen = set() if seen is None else seen
     d = dps.get(did) or {}
-    names = set(d.get("derived_from", []))
-    if d.get("calc"):
-        names |= {i for i in dps if re.search(rf"(?<![\w.]){re.escape(i)}(?![\w-])", d["calc"])}
+    names = {i for i in dps if re.search(rf"(?<![\w.]){re.escape(i)}(?![\w-])", d["calc"])} if d.get("calc") else set(d.get("derived_from", []))
     for i in names - seen:
         seen.add(i)
         _inputs_of(i, seen)

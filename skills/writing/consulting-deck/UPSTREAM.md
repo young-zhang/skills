@@ -185,7 +185,11 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   `references/spec-guide.md` say to store the result and to set `decimals` for
   the label. A formula gives only the low end of a range, so a calculated range
   gives a warning. Without parentheses, the forms `-a ^ 2` and `a ^ b ^ c` fail,
-  because Excel reads them in another order than Python.
+  because Excel reads them in another order than Python. A driver of the body
+  `model` must be in the formula of the result, directly or through another
+  formula (rule B-13). The rule reads `derived_from` only for a data point with
+  no formula. Upstream also accepts one that only `derived_from` lists, although
+  it cannot move the result.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`
