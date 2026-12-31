@@ -87,7 +87,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   as the values need, so $0.42M is not shown as $0M. The axes of a cost curve
   show 20%, not 0.2, and 1,000,000, not 1e+06. The legend of a map keeps its
   unit when the first region has no value. It has more decimals when two of its
-  limits read the same ($1.21M and $1.24M). Upstream writes $1.2M for both.
+  limits read the same ($1.21M and $1.24M). Upstream writes $1.2M for both. In a
+  dumbbell chart that has the order of the gaps, the rows whose gap is not known
+  come last. Upstream counts the unknown end as 0, so such a row can come first.
 - `scripts/renderer/pptx_render.py`, axis: the value axis of a column chart, and
   of a line chart with a benchmark, holds all that the chart draws: negative
   values, both ends of a stack, the heights that stand in for unknown values,

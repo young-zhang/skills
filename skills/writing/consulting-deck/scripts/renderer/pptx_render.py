@@ -5088,7 +5088,7 @@ def dumbbell(c, spec, slide, body, box):
     rows = list(body["rows"])
     vals = lambda r: (spec.value(r["from"]), spec.value(r["to"]))
     if body.get("sort", "gap") == "gap":
-        rows.sort(key=lambda r: -abs((vals(r)[1] or 0) - (vals(r)[0] or 0)))
+        rows.sort(key=lambda r: (True, 0) if None in vals(r) else (False, -abs(vals(r)[1] - vals(r)[0])))  # an unknown gap comes last
     known = [v for r in rows for v in vals(r) if v is not None] or [0, 1]
     lo, hi, step = _nice_axis(known + [0] if min(known) >= 0 else known)
     fam = FONTS["body"]
