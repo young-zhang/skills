@@ -1437,6 +1437,8 @@ for d in dps.values():
             out("V-06", "fail", f"{d['id']}: second source {c['source_id']} is not in sources", d["slide_id"]); continue
         if c["source_id"] == d.get("source_id"):
             out("V-06", "fail", f"{d['id']}: second source is the same source", d["slide_id"]); continue
+        if other.get("tier") == "T4":
+            out("V-03", "fail", f"{d['id']}: second source {c['source_id']} is T4 (blog, vendor marketing, aggregator); it cannot confirm a number", d["slide_id"])
         pubs = {(src.get("publisher") or "").strip().lower(), (other.get("publisher") or "").strip().lower()} - {""}
         if len(pubs) == 1 and src.get("publisher") and other.get("publisher") or src.get("id") in str(other.get("cites") or ""):
             out("V-06", "warn", f"{d['id']}: second source {c['source_id']} is not independent (same publisher, or it cites the first)", d["slide_id"])

@@ -262,6 +262,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   the kind `file` is its path, so the script does not look for a value in it.
   Upstream does, so with the path `sales-2025.xlsx` it fails the value 383 when
   it has only a `locator`.
+- `scripts/check.py`, second sources: a source of the tier T4 in `corroboration`
+  fails (rule V-03), because such a source must not give numbers. Upstream
+  checks only the first source of a data point.
 - `scripts/check.py`, units: the values on one scale must have one unit. One
   scale is an axis of a chart with its benchmark, a column of a bar table or of
   a heat map without its benchmark rows, a dumbbell chart, a map, the widths or

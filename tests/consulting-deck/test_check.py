@@ -1001,6 +1001,18 @@ class SourceTests(CheckTest):
                     data_point["source_id"] = source
                 self.assert_reports(spec, f"p00 {report}", f"rent {report}", rule="A-07")
 
+    def test_second_source_that_is_not_citable(self) -> None:
+        """A T4 source (a blog, an aggregator) cannot confirm a number."""
+        web = {"kind": "web", "published": "2026-01-01", "url": "https://example.org"}
+        for tier, texts in (("T1", []), ("T4", ["[FAIL] V-03 slide 1 p00: second source w2 is T4"])):
+            with self.subTest(tier):
+                spec = chart_deck("column", [[383]])
+                second = {"source_id": "w2", "value": 383, "excerpt": "Sales of $383 million"}
+                spec["data_points"][0].update(source_id="w1", excerpt="Sales: $383 million", corroboration=[second])
+                for name, level in (("w1", "T1"), ("w2", tier)):
+                    spec["sources"].append({"id": name, "name": name, "publisher": name, "tier": level, **web})
+                self.assert_reports(spec, *texts)
+
 
 class CalculationTests(CheckTest):
     """The value of a calculated data point follows from the data points in its formula."""
