@@ -124,7 +124,7 @@ Order: `cover`, `exec_summary`, content and backup slides by section, `end_page`
 - `role`: `cover`, `exec_summary`, `agenda_tracker`, `section_divider`, `content`, `backup` (needs `backup_of`; title prefix `"BACKUP:"`), `end_page`.
 - Navigation slides need only `id`, `role`, `status` (+ `section_id` for a divider, or for an agenda that emphasises a section): `{"id": "d2", "role": "section_divider", "section_id": "2", "status": "filled", "archetype": "section-divider", "message_type": "navigation"}`. Their text comes from `sections` and the exec summary.
 - `message_type`: `item`, `component`, `time-series`, `frequency`, `correlation`, `structure`, `argument`, `navigation`.
-- `lead_message.highlights` must equal the chart `highlight` (A-02). Declare every number in the title in `numbers` with a data_ref (A-01), but not a year, a date ("March 31"), or a count below 10 with no unit ("3 strong brands").
+- `lead_message.highlights` must equal the chart `highlight` (A-02). Declare every number in the title in `numbers` with a data_ref (A-01), but not a year, a date ("March 31"), a number of the calendar ("24/7", "365 days a year"), or a count below 10 with no unit ("3 strong brands").
 - `clauses: 2` needs `layout.variant: "split_2"` or a panels body.
 
 ### Status

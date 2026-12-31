@@ -678,6 +678,11 @@ class TitleTests(CheckTest):
             with self.subTest(said):
                 self.assertEqual(self.undeclared(said)[:1], [number])
 
+    def test_calendar_number_in_a_title(self) -> None:
+        """The number of days in a year is not a number that the slide must prove."""
+        self.assertEqual(self.undeclared("Offer 24/7 support, 365 days a year"), [])
+        self.assertEqual(self.undeclared("Pay back in 24 months, not in 365 days"), ["24 ", "365 "])
+
     def undeclared(self, title: str) -> list[str]:
         spec = chart_deck("column", [[5, 6]])
         spec["slides"][0]["lead_message"]["text"] = title
@@ -972,6 +977,57 @@ class TextTests(unittest.TestCase):
         body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": f"{dates}; {amounts}"}]}
         found = ["11", "12%", "13.5", "14 thousand", "15", "16", "17", "18"]
         self.assertEqual(self.reported(deck(body, [point("a", 96, "$K")])), found)
+
+    def test_calendar_number(self) -> None:
+        """The number of days in a year needs no data point in a calculation, but a period of 365 days does."""
+        constants = [
+            "96 x 4 x 365 days = 319",
+            "96 \xd7 366 days",
+            "96 * 365 = 319",
+            "(96 + 4) x 365) / 319",
+            "365 days x 96",
+            "12 months \u00d7 96",
+            "96 \u00f7 12 months",
+            "96 / 52 weeks",
+            "24 hours a day, 365 days a year",
+            "96 x 24 hours a day x 365 days",
+            "96 x 365 - 319 = 319",
+            "60 minutes per hour",
+            "12 months in a year",
+            "52 weeks/year",
+            "help 24/7",
+        ]
+        for said in constants:
+            with self.subTest(said):
+                self.assertEqual(self.numbers(said), [])
+        for said, found in (
+            ("a test of 365 days", ["365"]),
+            ("in 12 months", ["12"]),
+            ("96 x 12 stores", ["12"]),
+            ("96 x 365 stores", ["365"]),
+            ("96 x 52 kWh", ["52"]),
+            ("96 x 24 months", ["24"]),
+            ("96 / 124/7", ["124"]),
+            ("each store opens 60 hours a week", ["60"]),
+            ("work of 24 hours a week", ["24"]),
+            ("96 x 24 hours a week", ["24"]),
+            ("60 minutes/day", ["60"]),
+            ("96 x 365-day contracts", ["365"]),
+            ("$0.96 x 12 months", ["$0.96"]),
+        ):
+            with self.subTest(said):
+                self.assertEqual(self.numbers(said), found)
+
+    def test_quote_in_the_message(self) -> None:
+        """The warning quotes the text as it is on the slide, with the parts that need no data point."""
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": "By March 31, 12  stores open 24/7"}]}
+        found = [line for line in check(deck(body, [point("a", 96, "$K")])) if "has no data point" in line]
+        self.assertEqual([line.split(": ")[-1] for line in found], ['"By March 31, 12 stores open 24/7"'])
+
+    def numbers(self, said: str) -> list[str]:
+        """The numbers of a caption that need a data point. The data points are 96 and 319."""
+        body = {"kind": "kpi", "items": [{"point": ref("a"), "caption": said}]}
+        return self.reported(deck(body, [point("a", 96, "$K"), point("b", 319, "MWh")]))
 
     def test_letter_after_a_number(self) -> None:
         """The letter of a unit is not a part of the next word. A number below 10 with no unit needs no data point."""

@@ -583,6 +583,19 @@ _DATE = re.compile(rf"(?<!\b[Ii]n )\b{_MONTH} {_DAYS}(?![\w%]|[.,]\d|\s(?:%|(?:p
                    rf"(?<![\w./-])(?:{_DAY}([/.]){_DAY}\1{_YYYY}|{_YYYY}([-/])(?:0[1-9]|1[0-2])\2{_DAY})(?![\w/-]|\.\d)")
 
 
+_BY = r"(?:(?<![A-Za-z])x|[\u00d7*\u00f7]|/(?!\s?[A-Za-z]))"
+_EACH = r"(?: (?:an?|per|in an?|each|every) |\s?/\s?)"
+_FIXED = {r"36[56] days": "year", "52 weeks": "year", "12 months": "year", "8,?760 hours": "year", "168 hours": "week", "24 hours": "day",
+          "60 minutes": "hour", "60 seconds": "minute"}
+# a number of the calendar in a calculation, which is not data: "x 365 days", "12 months x", "24 hours a day", "24/7"; but not "24 hours a week"
+_CALENDAR = re.compile("|".join(
+    [rf"\s?{_BY}\s?{n}\b(?!{_EACH}[a-z])|(?<![\w.,])(?:{_BY}\s?)?{n}(?:{_EACH}{period}\b|\s?{_BY}\s?)" for n, period in _FIXED.items()]
+    + [rf"\s?{_BY}\s?36[56](?=\s*(?:x\s|-\s|[^\w\s%.,-]|$)|[.,](?:\s|$))", r"(?<![\w./])24/7(?:/365)?(?![\w/])"]), re.I)
+def _undated(text):
+    """The text in one line, without the dates and the calendar numbers, which need no data point."""
+    return _CALENDAR.sub("", _DATE.sub("", " ".join(text.split())))
+
+
 def _is_money(m):
     """Does a currency sign stand before this match of _TEXT_NUM?"""
     return bool(re.search(rf"{_MONEY}[\s\u2212-]?$", m.string[:m.start(1)]))
@@ -609,7 +622,7 @@ for s in spec["slides"]:
     elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
     if lm["text"].rstrip().endswith("."): out("D8", "warn", "title ends with a period", sid)
     # A-01 numbers in title appear on slide
-    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", _DATE.sub("", " ".join(lm["text"].split())))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
+    title = re.sub(r"\(\d+/\d+\)|\b(?:Q|H|FY)\d\b|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", _undated(lm["text"]))  # "(1/2)" continuations; "Q1 2028", "H2": period names, not claims
     title = _TEXT_NUM.sub(lambda m: "" if _is_small(m) and not _SMALL_AMOUNT.match(m.string, m.start(1)) else m[0], title)  # a count: "3 brands"
     nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", title)
     nums = [n for n in nums if not re.fullmatch(r"(19|20)\d\d(s)?", n.strip().rstrip(",.;:"))]  # years are not claims
@@ -938,8 +951,8 @@ def _written():
                             "exec_summary": st.get("exec_summary")})
 for place, texts in _written():
     seen = set()
-    for txt in texts:
-        txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", _DATE.sub("", " ".join(txt.split())))  # year ranges like 2021–25
+    for said in texts:
+        txt = re.sub(r"(19|20)\d\d\s?[–-]\s?\d{2,4}", "", _undated(said))  # year ranges like 2021–25
         txt = re.sub(r"N\s?[–-]\s?N|N\s+or more|\bN\+".replace("N", r"\d[\d,]*(?:\.\d+)?"), "", txt)  # class labels like "20–49", "250 or more"
         for m in _TEXT_NUM.finditer(txt):
             raw = m.group(1).replace(",", "")
@@ -957,7 +970,7 @@ for place, texts in _written():
             shown = any(_in_other_scale(m, by) or any(round(v, n) in _shown_values(by, _sign_of(m), n) for n in places) for by in _scales_of(m))
             if not shown and raw not in seen and not _is_about(m):
                 seen.add(raw)
-                out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{txt[:50]}\"", place)
+                out("D5", "warn", f"number '{m.group(0).strip()}' in text has no data point; add one (or remove the number): \"{' '.join(said.split())[:50]}\"", place)
 def _tol(x):
     """Half a unit of the last shown digit of x, so 1.2 matches 1.23 and 40 matches 40.4."""
     return 0.5 * 10 ** min(0, Decimal(f"{x:.12g}").as_tuple().exponent) + 1e-9
