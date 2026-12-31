@@ -53,7 +53,7 @@ QA: fail if an `equation` body (content or backup) has two inputs, or only + and
 
 ## A · Measured on public decks
 
-- **A-01** Numbers in the title appear on the slide (a total bar, highlighted bar, callout or sidebar). QA: title numbers are declared in `lead_message.numbers` with a data_ref shown in the body or sidebar.
+- **A-01** Numbers in the title appear on the slide (a total bar, highlighted bar, callout or sidebar). QA: title numbers are declared in `lead_message.numbers` with a data_ref shown in the body or sidebar. A limit can also stand in a label of the body, such as the category "Store with 600 kW or more".
 - **A-02** Highlight only what the title concludes about; everything else stays neutral, including inputs, components and steps that explain it. What the title compares it with takes the primary colour (`compare`): gray < primary < accent. A conclusion about a difference puts the accent on the gap between the bars, not on a bar (`gap`); one about a growth rate puts it on the growth arrow (`growth`). QA: chart `highlight` = title `highlights`, in panels too; callout and statement emphasis must be words of the title.
 - **A-03** Titles: 2 lines recommended; warn at 22–25 words or 3 lines; fail above 25 words. (Median 14 words; 90% ≤ 20.)
 - **A-04** A count word in the title equals the number of elements ("three levers" = 3 rows).

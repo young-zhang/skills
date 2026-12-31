@@ -596,6 +596,20 @@ def _undated(text):
     return _CALENDAR.sub("", _DATE.sub("", " ".join(text.split())))
 
 
+def _said(number):
+    """Finds a declared title number as a complete number or word: "24%" is not in "124%"."""
+    text = re.escape(" ".join(number["text"].split()))
+    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?!\w|[.,]\d)", re.I)
+
+
+def _labels(o):
+    """Each text in a part of a slide, such as the categories of a chart and the names of the rows, but not the ids and number formats."""
+    if isinstance(o, str):
+        yield " ".join(o.split())
+    for v in [v for k, v in o.items() if not k.endswith(("_format", "_ref"))] if isinstance(o, dict) else o if isinstance(o, list) else []:
+        yield from _labels(v)
+
+
 def _is_money(m):
     """Does a currency sign stand before this match of _TEXT_NUM?"""
     return bool(re.search(rf"{_MONEY}[\s\u2212-]?$", m.string[:m.start(1)]))
@@ -634,7 +648,8 @@ for s in spec["slides"]:
         ref = n.get("data_ref")
         if s["status"] in ("filled", "qa_passed") and not ref:
             out("A-01", "fail", f"title number '{n['text']}' has no data_ref", sid)
-        elif ref and not any(p.get("data_ref") == ref for p in pts) and not any(_in_line(n["text"], line) for line in lines):
+        elif (ref and not any(p.get("data_ref") == ref for p in pts) and not any(_in_line(n["text"], line) for line in lines)
+              and not any(_said(n).search(label) for label in _labels(body))):
             out("A-01", "fail", f"title number '{n['text']}' ({ref}) is not shown in the body, sidebar, basis_line or basis strip", sid)
     # A-02 highlights
     if body and body.get("kind") == "chart":
@@ -932,10 +947,6 @@ def _texts(o, key=None):
     elif isinstance(o, list):
         for v in o:
             yield from _texts(v, key)
-def _said(number):
-    """Finds a declared title number as a complete number or word: "24%" is not in "124%"."""
-    text = re.escape(" ".join(number["text"].split()))
-    return re.compile(rf"(?:(?<!\w)|(?=\W))(?<!\d[.,]){text}(?!\w|[.,]\d)", re.I)
 def _written():
     """(slide id, texts) for each place that shows numbers. A ghost slide and a flow deck have no data yet."""
     for s in spec["slides"]:

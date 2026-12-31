@@ -735,6 +735,37 @@ class TitleTests(CheckTest):
                 spec["slides"][0].update(lead_message=title, **fields)
                 self.assert_reports(spec, *texts, rule="A-01")
 
+    def test_declared_number_in_a_label(self) -> None:
+        """A title number that is a limit can stand in the name of a bar or of a row. A number format is not a text."""
+        bars = chart("column", {"Cost": ["a", "600"]}, value_format="0%")
+        rows = {"kind": "bartable", "columns": [{"header": f"Cost {i}, $K"} for i in (1, 2)]}
+        for names, number, right in (
+            (["600 kW or more", "Less than 600 kW"], "600 kW", True),
+            (["Enough", "Less than 600\nkW"], "600 kW", True),
+            (["Enough", "Not enough"], "600", False),
+            (["1,600 kW or more", "Less than 600 stores"], "600 kW", False),
+            (["Growth of more than 0%", "No growth"], "0%", True),
+            (["Growth", "No growth"], "0%", False),
+        ):
+            for body in (
+                {**bars, "categories": names},
+                {
+                    **rows,
+                    "rows": [{"label": name, "cells": [{"point": ref(p)} for p in ("a", "600")]} for name in names],
+                },
+            ):
+                with self.subTest(number, names=names, kind=body["kind"]):
+                    points = [point("a", 465, "$K"), point("600", 605, "$K")]
+                    points.append(point("limit", *((0, "%") if number == "0%" else (600, "kW"))))
+                    title = {
+                        "text": f"Under {number}, a site costs more",
+                        "numbers": [{"text": number, "data_ref": "limit"}],
+                    }
+                    missing = f"title number '{number}' (limit) is not shown in the body"
+                    self.assert_reports(
+                        deck(body, points, lead_message=title), *([] if right else [missing]), rule="A-01"
+                    )
+
     def test_unknown_data_point_of_a_title(self) -> None:
         """The same number in a bullet does not make up for a data point that does not exist."""
         spec = chart_deck("column", [[383, 113]])
