@@ -1410,6 +1410,24 @@ class CalculationTests(CheckTest):
                 body = {"kind": "model", "drivers": drivers, "result": {"point": ref("years"), "label": "Time"}}
                 self.assert_reports(deck(body, points), *texts, rule="is not an input")
 
+    def test_label_that_reads_like_an_estimate(self) -> None:
+        """What people say that they would do is an answer in a survey, not an estimate of the team."""
+        warning = "reads like an estimate; set estimate: true"
+        for label, texts in (
+            ("Members who say they would buy more", []),
+            ("Members who said that they would buy more", []),
+            ("Saying our prices would matter, share of all members", []),
+            ("Members who would buy more", [warning]),
+            ("Members who say the forecast would hold", [warning]),
+            ("Sales that members say they would add, forecast for 2027", [warning]),
+            ("Members who say no, and sales that would be lost", [warning]),
+            ("Potential sales", [warning]),
+        ):
+            with self.subTest(label):
+                spec = chart_deck("column", [[5, 6]])
+                spec["data_points"].append(derived("total", 30, "$M", "p00 * p01", label=label))
+                self.assert_reports(spec, *texts)
+
     def test_ids_are_read_as_in_the_workbook(self) -> None:
         """An id can have a hyphen and a point, so a minus sign needs spaces around it."""
         for calc, texts in (("1 - 2.50 + 1-2", []), ("1-2.50 + 1-2", ["total: calc cannot be evaluated"])):

@@ -1022,7 +1022,9 @@ for d in dps.values():
     if d.get("estimate"):
         if not d.get("calc"): out("B-08", "fail", f"{d['id']} is an estimate without calc (needed for the live Excel formula)")
         if not d.get("assumptions"): out("B-08", "fail", f"{d['id']} is an estimate without assumptions")
-    elif (srcs.get(d.get("source_id"), {}).get("kind") == "derived" and re.search(r"project|forecast|estimat|uplift|potential|would", d.get("label", ""), re.I)
+    elif (srcs.get(d.get("source_id"), {}).get("kind") == "derived"
+          # "members who say they would buy more" is an answer in a survey
+          and re.search(r"project|forecast|estimat|uplift|potential|would", re.sub(r"(\bsa(?:y|ys|id|ying)\b(?: that)?(?: \w+){0,2}) would\b", r"\1", d.get("label", ""), flags=re.I), re.I)
           and not re.fullmatch(r"[\w.\s+-]+", d.get("calc") or "*")):  # a plain sum of sourced numbers is not our estimate
         out("B-08", "warn", f"{d['id']} ('{d['label'][:40]}') reads like an estimate; set estimate: true, calc and assumptions")
     elif srcs.get(d.get("source_id"), {}).get("kind") == "derived" and not d.get("calc"):

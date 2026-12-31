@@ -217,6 +217,10 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   formula (rule B-13). The rule reads `derived_from` only for a data point with
   no formula. Upstream also accepts one that only `derived_from` lists, although
   it cannot move the result.
+- `scripts/check.py`, estimates (rule B-08): the warning that a label "reads
+  like an estimate" ignores the "would" in an answer of a survey, such as
+  "members who say they would buy more". Upstream asks for `estimate: true`
+  there.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`
