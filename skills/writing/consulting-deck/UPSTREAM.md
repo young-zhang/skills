@@ -184,8 +184,8 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   that is only the rounded result (3.4 for 3.355), the message and
   `references/spec-guide.md` say to store the result and to set `decimals` for
   the label. A formula gives only the low end of a range, so a calculated range
-  gives a warning. The forms `-a ^ 2` and `a ^ b ^ c` fail, because Excel reads
-  them in another order than Python.
+  gives a warning. Without parentheses, the forms `-a ^ 2` and `a ^ b ^ c` fail,
+  because Excel reads them in another order than Python.
 - `scripts/renderer/pptx_render.py`, label of a calculation: the label before a
   `basis_line` is "How we estimated it" only when the slide shows an estimate or
   a number that is built on one. The same rule sets the `header` of a `basis`
