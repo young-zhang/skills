@@ -779,6 +779,10 @@ class TextTests(unittest.TestCase):
             (0.18, "%", "18 ppts more", False),
             (18, "pp", "3 ppts more", False),
             (0.18, "%", "18 pp more", False),
+            (3, "$M", "3x the costs", False),
+            (3, "x", "3 x the costs", True),
+            (3, "times the costs", "3x the costs", True),
+            (0.003, "k", "3x the costs", False),
             (96, "million trips", "96 million trips", True),
         ]
         for value, unit, said, right in cases:

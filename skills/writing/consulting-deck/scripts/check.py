@@ -532,8 +532,8 @@ def excerpt_numbers(text):
 
 
 def _sign_of(m):
-    """The sign of the number that _NUM or _TEXT_NUM found: "pp", "%", "$", or "" for none."""
-    return ("pp" if re.search("pp|point", m[0], re.I) else "%" if re.search("%|cent", m[0], re.I)
+    """The sign of the number that _NUM or _TEXT_NUM found: "pp", "%", "x" (only from _TEXT_NUM), "$", or "" for none."""
+    return ("pp" if re.search("pp|point", m[0], re.I) else "%" if re.search("%|cent", m[0], re.I) else "x" if m[0].endswith("x")
             else "$" if m.string[:m.start(1)].rstrip().endswith("$") else "")
 
 
@@ -816,7 +816,7 @@ for s in content:
 @functools.lru_cache(maxsize=None)
 def _shown_values(by, sign, places):
     """The numbers of the data points, rounded to this number of decimals, that a text can write with this scale and sign: "$96B" is
-    not 96 $K, "$96" is not 96 $M, and "8%" is not 8 pp. A word can hold the unit, as in "sales of 96"."""
+    not 96 $K, "$96" is not 96 $M, "8%" is not 8 pp, and "3x" is not 3 $M. A word can hold the unit, as in "sales of 96"."""
     vals = set()
     for d in dps.values():
         unit = d.get("unit")
@@ -831,13 +831,13 @@ def _shown_values(by, sign, places):
     return vals
 def _in_other_scale(m, by):
     """A data point has this number of a text in another scale: 96 $K for $96,000 and $0.1M, and 96,000 $ for $96K."""
-    raw, dollars = float(m[1].replace(",", "")), _sign_of(m) == "$"
+    raw, sign = float(m[1].replace(",", "")), _sign_of(m)
     clean = lambda x: float(f"{x:.12g}")  # 23, not 22.999999999999996
     for d in dps.values():
         scale = max(1, _UNIT_SCALE.get(d.get("unit"), 1))
         # half up to the last digit in the text, or to 0-3 decimals as in a label: $5,000 for 4.5 $K, not $4,000
         steps = (by / 10 ** len(m[1].partition(".")[2]), scale, scale / 10, scale / 100, scale / 1000)
-        if 1 <= by != scale and (d.get("unit") or "").startswith("$") == dollars and any(
+        if 1 <= by != scale and sign != "x" and (d.get("unit") or "").startswith("$") == (sign == "$") and any(
                 math.floor(clean(abs(v) * scale / step) + 0.5) == clean(raw * by / step)
                 for v in (d.get("value"), d.get("value_high")) if isinstance(v, (int, float)) for step in steps):
             return True
