@@ -782,6 +782,25 @@ class TitleTests(CheckTest):
                         deck(body, points, lead_message=title), *([] if right else [missing]), rule="A-01"
                     )
 
+    def test_declared_number_in_an_id(self) -> None:
+        """The slide does not show the ids of the boxes of an organization chart and of a source, but it shows the labels and the quotes."""
+        links = {
+            "side": [{"label": "Board", "attach": "600"}],
+            "roles": [{"node": "600", "bullets": ["Plans the sites"]}],
+        }
+        for said, texts in (("Operations", ["title number '600' (limit) is not shown"]), ("600 people", [])):
+            nodes = [{"id": "600", "label": said}, {"id": "b", "label": "Sales", "parent": "600"}]
+            quotes = [{"header": "Size", "text": said, "speaker": "A manager", "source_id": "600"}] * 2
+            for body in (
+                {"kind": "org", "nodes": nodes, **links},
+                {"kind": "text", "style": "quotes", "quotes": quotes},
+            ):
+                with self.subTest(said, body=body["kind"]):
+                    title = {"text": "A unit has 600 people", "numbers": [{"text": "600", "data_ref": "limit"}]}
+                    spec = deck(body, [point("limit", 600, "people")], lead_message=title)
+                    spec["sources"].append({**spec["sources"][0], "id": "600"})
+                    self.assert_reports(spec, *texts, rule="A-01")
+
     def test_unknown_data_point_of_a_title(self) -> None:
         """The same number in a bullet does not make up for a data point that does not exist."""
         spec = chart_deck("column", [[383, 113]])

@@ -606,7 +606,7 @@ def _labels(o):
     """Each text in a part of a slide, such as the categories of a chart and the names of the rows, but not the ids and number formats."""
     if isinstance(o, str):
         yield " ".join(o.split())
-    for v in [v for k, v in o.items() if not k.endswith(("_format", "_ref"))] if isinstance(o, dict) else o if isinstance(o, list) else []:
+    for v in [v for k, v in o.items() if not re.search("(^|_)id$|^(parent|node|attach)$|_refs?$|_format$", k)] if isinstance(o, dict) else o if isinstance(o, list) else []:
         yield from _labels(v)
 
 
