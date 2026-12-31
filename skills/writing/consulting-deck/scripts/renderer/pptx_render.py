@@ -1148,7 +1148,8 @@ def _chart(c, spec, slide, body, box):
         name_size, fits = _fit_names(cats, slot * 0.96, fam, name_size)
     else:
         gap = None
-        name_size, fits = _fit_names(cats, w * 0.92 / max(n_cat, 1) * 0.96, fam, name_size)
+        slot = w * 0.92 / max(n_cat, 1)
+        name_size, fits = _fit_names(cats, slot * 0.96, fam, name_size)
     if not fits:
         SIDEBAR_WARN.append(f"slide {slide.get('id')}: category names do not fit their slots at 9 pt; shorten them")
     _font(ch.category_axis.tick_labels, t, size=name_size)
@@ -1297,7 +1298,7 @@ def _chart(c, spec, slide, body, box):
     if body.get("marks") or body.get("outline"):
         _chart_marks(c, spec, slide, body, ch, (x, y, w, h), cats, series, unit, nf, label_size, name_size,
                      gap if gap is not None else 45, horiz, multi, bool(bench_line))
-    if not horiz and ctype != "line":
+    if not horiz:
         name_h = max(measure.lines(str(cn), slot * 0.96, fam, name_size) for cn in cats) * name_size * 1.25 / 72 + 0.16
     if not bench_line and (named or growth and ctype == "column" and not multi):
         _growth_columns(c, spec, gf, (x, y, w, h), series, unit, nf, growth, colors, highlight, label_size, name_h, names_w, side, named, under)

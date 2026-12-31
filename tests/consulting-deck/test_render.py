@@ -360,6 +360,12 @@ class AxisTests(unittest.TestCase):
         page = draw("column", [[95, 100]], benchmark={"label": "Limit", "point": ref(None)})
         self.assertEqual(axis(page)[0], 0)
 
+    def test_forecast_with_no_known_value(self) -> None:
+        for kind in ("column", "stacked_column", "stacked_100", "line"):
+            for count in (1, 2):
+                with self.subTest(f"{kind} {count}"):
+                    self.assertIn("Forecast", draw(kind, [[None] * 3] * count, forecast_from="Area 3").texts())
+
     def test_names_of_the_layers(self) -> None:
         for rows, limit in (([[10, 9], [4, 2]], 12), ([[10, 9], [-4, 2]], None)):
             with self.subTest(f"{rows} {limit}"):
