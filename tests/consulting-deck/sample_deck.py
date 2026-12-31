@@ -136,12 +136,16 @@ def check(spec: dict[str, Any], valid: bool = True) -> list[str]:
 
 
 class Rendered(NamedTuple):
-    """What the tests read from the files of render.py: the first slide, the charts of the deck, and the workbook."""
+    """What the tests read from the files of render.py: the first slide, the charts of the deck, and the workbook.
+
+    ``chart_books`` has the file with the data of each chart, which PowerPoint opens when someone edits the data.
+    """
 
     printed: str
     slide: ET.Element
     charts: list[ET.Element]
     book: Any
+    chart_books: list[bytes]
 
     def texts(self) -> list[str]:
         """The text of each shape on the slide."""
@@ -152,6 +156,13 @@ class Rendered(NamedTuple):
         return [
             [_text(label) for label in series.iter(CHART + "dLbl")] for series in self.charts[0].iter(CHART + "ser")
         ]
+
+    def chart_cells(self) -> list[Any]:
+        """The cells with the data of the first chart."""
+        import openpyxl
+
+        sheet = openpyxl.load_workbook(io.BytesIO(self.chart_books[0])).worksheets[0]
+        return [cell for row in sheet.iter_rows() for cell in row if cell.value is not None]
 
 
 def render(spec: dict[str, Any]) -> Rendered:
@@ -164,7 +175,8 @@ def render(spec: dict[str, Any]) -> Rendered:
         with zipfile.ZipFile(Path(folder, "deck.pptx")) as pptx:
             names = sorted(n for n in pptx.namelist() if re.fullmatch(r"ppt/charts/chart\w*\.xml", n))
             charts = [ET.fromstring(pptx.read(name)) for name in names]
-            return Rendered(printed, ET.fromstring(pptx.read("ppt/slides/slide1.xml")), charts, book)
+            data = [pptx.read(name) for name in sorted(pptx.namelist()) if name.startswith("ppt/embeddings/")]
+            return Rendered(printed, ET.fromstring(pptx.read("ppt/slides/slide1.xml")), charts, book, data)
 
 
 def _text(node: ET.Element) -> str:

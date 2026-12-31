@@ -182,7 +182,9 @@ This skill is copied from `hire-your-mck` by Brian Lee.
   1234568 as 1.23457e+06.
 - `scripts/renderer/xlsx_render.py`, formulas: only the values on the sheet
   "Calculations" are formulas. A text that starts with `=`, for example an
-  excerpt from a web page, stays text. `**` in a `calc` becomes `^`, and an id
+  excerpt from a web page, stays text. A category or a series name such as
+  `=Profit` is also a text in the workbook with the data of a chart
+  (`scripts/renderer/pptx_render.py`). `**` in a `calc` becomes `^`, and an id
   that looks like a cell, such as `C5`, does not change the cell of another id.
 - `scripts/renderer/grade.py`: the script finds the grade of each calculated
   number once. Upstream finds it again for each way from a number to its inputs,

@@ -11,12 +11,14 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from lxml import etree
 from pptx import Presentation
+from pptx.chart import xlsx as chart_xlsx
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from xlsxwriter import Workbook
 
 from . import measure
 from pptx.oxml.ns import qn
@@ -27,6 +29,8 @@ from . import tokens
 G = tokens.GRID
 S = tokens.SIZES
 STICKER = "ILLUSTRATIVE — DATA NEEDED"
+# python-pptx writes the data of a chart to a workbook; a name that starts with "=" is a text there, not a formula
+chart_xlsx.Workbook = lambda file, options: Workbook(file, {**options, "strings_to_formulas": False})
 READ_MIN = 12  # pt: body text below this reads as too small (holdout review, 2026-11-23)
 LABEL_MIN = 10  # pt: the same for captions and labels (text that starts below body size)
 

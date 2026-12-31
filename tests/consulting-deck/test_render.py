@@ -723,6 +723,20 @@ class WorkbookTests(unittest.TestCase):
             [book["p1 (slide 1)"][cell].value for cell in ("A1", "A7", "J7")], ["=Sales rise", "=11 total", "=A1"]
         )
 
+    def test_names_in_the_data_of_a_chart(self) -> None:
+        """A name that starts with "=" is a text there too. As a formula, it changes when someone edits the data."""
+        for kind in ("column", "waterfall"):
+            with self.subTest(kind):
+                spec = chart_deck("column", [[5, 6]])
+                spec["slides"][0]["body"] = {
+                    **chart(kind, {"=Plan": ["p00", "p01"]}),
+                    "categories": ["=1+1", "= Profit"],
+                }
+                cells = render(spec).chart_cells()
+                self.assertEqual([cell.coordinate for cell in cells if cell.data_type == "f"], [])
+                names = {"=1+1", "= Profit", *(["=Plan"] if kind == "column" else [])}  # a waterfall has its own series
+                self.assertLessEqual(names, {cell.value for cell in cells})
+
     def test_both_ends_of_a_range(self) -> None:
         spec = chart_deck("column", [[5, 6]])
         spec["data_points"][0].update(value_high=5.5, range={"low": 4, "high": 7, "basis": "Two forecasts"})
