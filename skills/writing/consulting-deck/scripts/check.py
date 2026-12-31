@@ -1232,6 +1232,9 @@ _SPELLED_NUM = re.compile(rf"\b((?:{_PART})\b(?:(?:{_JOIN})(?:{_PART})\b)*)(\Wpo
 def value_in_excerpt(value, unit, text):
     """True / False, or None when the text has no figure to compare. A number word can confirm the value, but not refute it."""
     text = " ".join((text or "").split())
+    cell = re.fullmatch(r'((?:[^="]|"[^"]*")*)= ?"([^"]*)"', text)
+    if cell and re.search('"|column', cell[1], re.I):  # "Firms with >= 500 workers"; column 2025 = "1,350": the 500 and the year are not the value
+        text = cell[2]
     if value == 0 and re.search(r"\b(no|none|zero(?!\Wpoint\b)|nil|not any)\b", text, re.I):
         return True
     figures = excerpt_numbers(text)

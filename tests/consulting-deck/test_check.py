@@ -907,6 +907,11 @@ class ExcerptTests(CheckTest):
             (42, "% of sales", "42% of the sales", True),
             (4.2, "accounts", "4.2 million accounts", True),
             (12, "x", "12 M&A deals for each one before", True),
+            (1350, "stores", 'State "AL", "Active stores"; column 2025 = "1,350"', True),
+            (2025, "stores", 'State "AL", "Active stores"; column 2025 = "1,350"', False),
+            (500, "firms", '"Firms with 500 workers" = "1,350"', False),
+            (500, "firms", '"Firms with >= 500 workers"; column 2025 = "1,350"', False),
+            (1350, "firms", '"Firms with >= 500 workers"; column 2025 = "1,350"', True),
         ]
         for value, unit, excerpt, right in cases:
             with self.subTest(f"{value} {unit}: {excerpt}"):
@@ -960,6 +965,8 @@ class ExcerptTests(CheckTest):
                 self.assert_reports(spec, *([] if right else ["is not in its excerpt"]))
         spec["data_points"][0].update(value=2500, excerpt="Two thousand five hundred units")
         self.assert_reports(spec, "excerpt has no figure to check 2500 against")
+        spec["data_points"][0].update(value=2025, excerpt='State "AL"; column 2025 = ""')
+        self.assert_reports(spec, "excerpt has no figure to check 2025 against")
 
     def test_number_with_no_excerpt(self) -> None:
         """A pasted text is the excerpt of its numbers. The content of a file is only its path."""
@@ -967,7 +974,9 @@ class ExcerptTests(CheckTest):
             ("file", "exports/sales-2025.xlsx", {"locator": "Table 1"}, []),
             ("file", "exports/sales-2025.xlsx", {}, ["have neither excerpt nor locator"]),
             ("pasted_research", "Sales in 2025: 383", {}, []),
+            ("pasted_research", 'north = "383"; south = "12"', {}, []),
             ("pasted_research", "Sales in 2025: 384", {"locator": "Table 1"}, ["is not in its excerpt"]),
+            ("pasted_research", 'north: 384; status = "closed"', {}, ["is not in its excerpt"]),
         ]
         for kind, content, place, reports in cases:
             with self.subTest(f"{kind}: {content}, {place}"):
