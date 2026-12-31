@@ -727,12 +727,17 @@ class TitleTests(CheckTest):
             (271.4, "only below 270 kWh", "270 kWh", [side]),
             (271.4, "below 271 kWh", "271 kWh", [side]),
             (270.762, "only about 271 kWh", "271 kWh", []),
+            (29.8, "only above $30K", "$30K", []),
+            (29.8, "only above $30,000", "$30,000", []),
+            (29.8, "only above $31,000", "$31,000", [side]),
+            (29.8, "above $30,000", "$30,000", [side]),
+            (30.2, "only below $30,000", "$30,000", []),
         ]
         for value, said, number, texts in cases:
             with self.subTest(f"{said} for {value}"):
                 body = {"kind": "kpi", "items": [{"point": ref("limit"), "caption": "break-even use"}]}
                 title = {"text": f"A port pays back {said} a day", "numbers": [{"text": number, "data_ref": "limit"}]}
-                spec = deck(body, [point("limit", value, "kWh")], lead_message=title)
+                spec = deck(body, [point("limit", value, "$K" if "$" in number else "kWh")], lead_message=title)
                 self.assert_reports(spec, *texts)
 
     def test_declared_end_of_a_range(self) -> None:

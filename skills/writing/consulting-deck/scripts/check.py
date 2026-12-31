@@ -931,10 +931,10 @@ def _misfit(d, m, size=None):
     near = min((v * minus if sign else abs(v) for v in amounts), key=lambda v: abs(v - raw), default=-math.inf)
     above = (near - raw) * minus
     rounded = abs(near - raw) <= 0.5 * 10 ** (1 - len(m[2] or ".")) + 1e-9  # half a unit of the last digit in the text
+    rounded |= mark == ("$" if unit.startswith("$") else "") and any(_in_full(raw, v * minus if sign else abs(v), scale / by) for v in ends)
     limit = about and re.search(r"\bonly (?:at |for |with )?$", before[:about.start()], re.I)  # in "only above 271 kWh", 271 is the value itself
     wrong_side = about and not (limit and rounded) and (about["more"] and above < -1e-9 * raw or about["less"] and above > 1e-9 * raw)
-    in_full = mark == ("$" if unit.startswith("$") else "") and any(_in_full(raw, v * minus if sign else abs(v), scale / by) for v in ends)
-    fits = not wrong_side and (in_full or rounded or about and abs(near - raw) <= 0.05 * near)
+    fits = not wrong_side and (rounded or about and abs(near - raw) <= 0.05 * near)
     return "" if fits else "side" if wrong_side else "far" if about else "number", min(x.start() for x in (about, sign, m) if x)
 def _is_about(m):
     """A word such as "about" or "over" stands before the number m of a text, and a data point with the same unit fits it as in a title.
