@@ -1300,7 +1300,7 @@ for s in spec["slides"]:
         about, sign, scale = _ABOUT.search(before), _SIGN.search(before), _UNIT_SCALE.get(unit, 1)
         ends = [v * 100 if unit == "%" else v for v in [d["value"]] + ([d["value_high"]] if "value_high" in d else [])]
         mark = _sign_of(figures[0])  # "8%" is not 8 percentage points, and "$3" is not 3 times
-        if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", title[figures[0].end():]):
+        if not mark and unit.startswith(("$", "%", "pp")) and re.match(r"\s?(?:x|times)\b", title[figures[0].end():], re.I):
             mark = "x"  # "3 times" is not $3M, but "1,200 times" can be 1.2 k
         free = unit not in _UNIT_SCALE and mark != "x"  # a unit such as "customers" can hold the scale
         amounts = [v * scale / s for v in ends for s in _scales_of(figures[0])  # in the scale of the title

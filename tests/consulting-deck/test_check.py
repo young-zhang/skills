@@ -468,6 +468,7 @@ class TitleTests(CheckTest):
             ("It costs $40 and 6 million users pay", "$40", 40, "$M", ["the title says '$40', but p00 is 40 $M"]),
             ("Sales are 3 times the costs", "3 times", 3, "$/month", ["but p00 is 3 $/month"]),
             ("Sales are 3 times the costs", "3 times", 3, "$M", ["the title says '3 times', but p00 is 3 $M"]),
+            ("SALES ARE 3 TIMES THE COSTS", "3 TIMES", 3, "$M", ["the title says '3 TIMES', but p00 is 3 $M"]),
             ("Sales are 3x the costs", "3x", 3, "$M", ["write 'N times'", "the title says '3x', but p00 is 3 $M"]),
             ("Sales are 3 times the costs", "3 times", 3, "x", []),
             ("Sales are 3 times the costs", "3", 3, "times the costs", []),
