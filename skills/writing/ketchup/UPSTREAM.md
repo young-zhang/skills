@@ -15,8 +15,9 @@ Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
-- `SKILL.md`: removed the slash command from the description, because the
-  command is different in each harness.
+- `SKILL.md`, the description: replaced the last sentence, "Use for /ketchup.",
+  with "Runs only when you invoke it.", because the slash command is different
+  in each harness.
 - `SKILL.md`, "Visuals": removed the two mentions of the command `/visualize`:
   "a chart or diagram from `/visualize`" is now "a chart or diagram", and "a
   `/visualize` chart" is now "a chart". This repository does not have this

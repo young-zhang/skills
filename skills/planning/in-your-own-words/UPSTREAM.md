@@ -15,7 +15,8 @@ by Lauren Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
-- `SKILL.md`: removed the slash command from the description, because the
+- `SKILL.md`, the description: replaced the last sentence, "Use for
+  /in-your-own-words.", with "Runs only when you invoke it.", because the slash
   command is different in each harness.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI

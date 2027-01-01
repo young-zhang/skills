@@ -14,6 +14,9 @@ Roman Pronskiy (<https://pronskiy.com>).
 
 - Added the license to the frontmatter. Changed the description to cover each
   secondary agent.
+- `SKILL.md`, the frontmatter: added `argument-hint`, which shows the optional
+  `--secondary <harness>` and the question, and `compatibility`, which says that
+  the skill requires Python 3.9 or later and the selected CLI.
 - Renamed `consult` to `duel-consult` to avoid collisions with other plugins.
 - Replaced the Codex shell command with `scripts/consult.py`. It runs the
   selected CLI with read-only restrictions in a fresh temporary directory,

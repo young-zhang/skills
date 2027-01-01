@@ -421,6 +421,19 @@ This skill is copied from `hire-your-mck` by Brian Lee.
 - `references/archetypes.md` and `scripts/storyline.schema.json`: the text about
   a benchmark row in a bar table says that its bars are on the scale of the
   column. The schema says that a chart does not draw `total`.
+- `references/principles.md`: the text describes the changed scripts. B-08 says
+  that a value that the team assumes has no formula and that the slide gives its
+  reason. It also has the new conditions for a failure and for a warning about a
+  `calc`. A-01 says that a limit in a title can stand in a label of the body.
+  V-01 and V-05 include number words such as "three". Under "Grades", the grade
+  E includes a value that the team assumes.
+- `references/spec-guide.md`: these parts also describe the changed scripts: the
+  title numbers that need no declaration, one unit on each scale, the high end
+  of a calculated range, the decimals that `value_format` and `decimals` set, a
+  number word in an `excerpt`, the label of a `basis_line`, and the B-08 rows in
+  the table of checks.
+- `scripts/storyline.schema.json`: the description of `estimate` says that it is
+  also true for a value that the team assumes.
 - The other text, the other scripts, the rest of the schema, the themes, the map
   data, and the examples are unchanged. The tests of the changed scripts are in
   `tests/consulting-deck/` of this repository.

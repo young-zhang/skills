@@ -14,6 +14,12 @@ by Roman Pronskiy (<https://pronskiy.com>).
 
 - Added the license to the frontmatter. Changed the description to cover each
   secondary agent.
+- `SKILL.md`, the frontmatter: added `argument-hint`, which shows the optional
+  `--secondary <harness>` and the task, and `compatibility`, which says that the
+  skill requires Python 3.9 or later and the selected CLI.
+- `SKILL.md`, the introduction: added "Do steps 1 to 4 before you turn on plan
+  mode." The two agents then finish the drafts and the debate first, and plan
+  mode only presents the finished plan.
 - The host agent chairs the debate. It passes the selected secondary and a
   self-contained prompt to the read-only procedure in `duel-consult`.
 - Replaced the Codex shell examples and summary table with the steps for

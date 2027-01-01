@@ -15,8 +15,9 @@ Tan, in the Cursor plugins repository.
 ## Changes
 
 - `SKILL.md`: added the frontmatter line `license: MIT (see LICENSE)`.
-- `SKILL.md`: removed the slash command from the description, because the
-  command is different in each harness.
+- `SKILL.md`, the description: replaced the last sentence, "Use for /reframe.",
+  with "Runs only when you invoke it.", because the slash command is different
+  in each harness.
 - The rest of `SKILL.md` is unchanged.
 - Added `agents/openai.yaml` with `allow_implicit_invocation: false`. Codex CLI
   ignores the `disable-model-invocation` frontmatter field, so without this file

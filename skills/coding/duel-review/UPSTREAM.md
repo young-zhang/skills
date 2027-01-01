@@ -14,6 +14,15 @@ by Roman Pronskiy (<https://pronskiy.com>).
 
 - Added the license to the frontmatter. Changed the description to cover each
   secondary agent.
+- `SKILL.md`, the frontmatter: added `argument-hint`, which shows the optional
+  `--secondary <harness>` and the link, number, or branch, and `compatibility`,
+  which says that the skill requires Python 3.9 or later, the selected CLI, and
+  `gh` or `glab`.
+- `SKILL.md`, "Review", step 2: added a paragraph that tells the primary agent
+  to pass the local checkout with `--repo`, and the head commit of the change
+  with `--rev`, to the script of `duel-consult`. The secondary can then read the
+  code around the diff. Without a local checkout, the prompt has the callers of
+  each changed function.
 - The host agent chairs the review. It passes the selected secondary and a
   self-contained prompt to the read-only procedure in `duel-consult`.
 - Added GitLab merge requests through `glab`. Kept GitHub support through
