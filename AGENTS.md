@@ -405,13 +405,16 @@ When to set a new version:
   version: the branch brings one new version to `master`.
 - If you add commits after the pull request or merge request is open, check
   the version again before the merge.
-- A change that touches no file under `skills/` and no plugin manifest or
-  marketplace file keeps the version that `master` has, on `master` and on any
-  other branch. Examples are changes to only `README.md`, `AGENTS.md`,
-  `.agents/skills/`, `.claude/skills/`, `tests/`, `package.json`, or
-  `.opencode-plugin/`. The users of the harnesses that read the version get
-  nothing new from such a change, and a new version would offer them an update
-  with no changes.
+- A change that does not affect how a packaged skill works, and that touches no
+  plugin manifest or marketplace file, keeps the version that `master` has, on
+  `master` and on any other branch. The users of the harnesses that read the
+  version get nothing new from such a change, and a new version would offer them
+  an update that changes nothing for them. Examples are changes to only these
+  files:
+  - Files in a skill directory that the skill does not use when it runs:
+    `UPSTREAM.md`, `MCP.md`, and license and notice files.
+  - Files outside `skills/`: `README.md`, `AGENTS.md`, `.agents/skills/`,
+    `.claude/skills/`, `tests/`, `package.json`, or `.opencode-plugin/`.
 
 How to work out the new version: run `git fetch origin master`, then compare
 the version on `origin/master` with the local date of the commit. Do not
